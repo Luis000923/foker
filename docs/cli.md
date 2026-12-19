@@ -378,6 +378,59 @@ Commit verificado del árbol validado (exige --message; sin push ni merge)
 | --message | string | "" | commit: mensaje del commit (se añaden los trailers Foker-Task/Attempt/Evidence) |
 | --ack-hooks | boolean | false | commit: reconoce que los hooks de commit presentes no se ejecutan (queda en la attestation) |
 
+## foker task diagnose
+
+Diagnostica por qué una tarea está bloqueada y quién puede resolverlo (local, sin IA)
+
+| Flag | Tipo | Default | Descripción |
+|---|---|---|---|
+
+
+## foker task resolve
+
+Aplica las preautorizaciones vigentes a una tarea que espera aprobación; si no bastan, conserva el bloqueo
+
+| Flag | Tipo | Default | Descripción |
+|---|---|---|---|
+
+
+## foker approvals grant
+
+Preautoriza (persona, TTY) cambios repetitivos de bajo riesgo: --category dependency_change|approval_path --paths … --ttl 7d --reason …
+
+| Flag | Tipo | Default | Descripción |
+|---|---|---|---|
+| --category | string | "" | Categorías separadas por comas: dependency_change, approval_path |
+| --paths | string | "" | Globs autorizados, separados por comas (no se admiten rutas protegidas ni de secretos) |
+| --ttl | string | "" | Caducidad: <n>m, <n>h o <n>d (máximo 30d) |
+| --max-uses | string | "" | Número máximo de aprobaciones automáticas (opcional) |
+| --reason | string | "" | Motivo (queda en el ledger de cada aprobación automática) |
+
+## foker approvals list
+
+Lista las preautorizaciones del repositorio
+
+| Flag | Tipo | Default | Descripción |
+|---|---|---|---|
+
+
+## foker approvals revoke
+
+Revoca una preautorización (efecto inmediato)
+
+| Flag | Tipo | Default | Descripción |
+|---|---|---|---|
+
+
+## foker env describe
+
+Vista segura del entorno: nombres, tipo, formato y propósito; los secretos salen como __FOKER_SECRET_<NOMBRE>__
+
+| Flag | Tipo | Default | Descripción |
+|---|---|---|---|
+| --file | string | "" | Archivo de entorno (por defecto .env); solo se lee |
+| --example | string | "" | Archivo de ejemplo/esquema (por defecto .env.example) |
+
 ## foker commit verify
 
 Verifica la attestation Foker de un commit (refs/notes/foker-attest)

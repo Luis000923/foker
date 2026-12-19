@@ -55,7 +55,9 @@ function matches(text: string): Match[] {
     regex.lastIndex = 0;
     for (let m = regex.exec(text); m; m = regex.exec(text)) {
       const value = m[group ?? 0];
-      if (!value || /EXAMPLE|xxxx|placeholder|<[^>]*>|\$\{|process\.env/i.test(m[0])) continue;
+      // El placeholder de Foker solo exime cuando es el valor completo: `"__FOKER_SECRET_A__<secreto>"` no.
+      if (!value || /^__FOKER_SECRET_[A-Za-z0-9_]+__$/.test(value)) continue;
+      if (/EXAMPLE|xxxx|placeholder|<[^>]*>|\$\{|process\.env/i.test(m[0])) continue;
       if (rule === 'generic-password-assignment' && entropy(value) < 3.5) continue;
       const start = m.index + (group ? m[0].indexOf(value) : 0);
       found.push({ start, end: start + value.length, rule });

@@ -58,7 +58,7 @@ export type TaskState = ("PENDING" | "PLANNED" | "RUNNING" | "VALIDATING" | "REJ
  */
 export type Glob = string
 /**
- * mcp:<clientInfo.name> | cli:<usuario> (declarativo) | id:<identidad> (autorización firmada verificada, FTIE-3) | foker (transiciones automáticas).
+ * mcp:<clientInfo.name> | cli:<usuario> (declarativo) | id:<identidad> (autorización firmada verificada, FTIE-3) | grant:<id> (preautorización humana aplicada por el motor de resolución, ADR-051) | foker (transiciones automáticas).
  */
 export type Actor = string
 /**
@@ -323,6 +323,8 @@ foker_task_get_input?: FokerTaskGetInput
 foker_task_get_output?: FokerTaskGetOutput
 foker_task_cancel_input?: FokerTaskCancelInput
 foker_task_cancel_output?: FokerTaskCancelOutput
+foker_task_resolve_input?: FokerTaskResolveInput
+foker_task_resolve_output?: FokerTaskResolveOutput
 foker_task_submit_input?: FokerTaskSubmitInput
 foker_task_submit_output?: FokerTaskSubmitOutput
 }
@@ -2519,6 +2521,13 @@ task_id: TaskId
 }
 export interface FokerTaskCancelInput {
 task_id: TaskId
+}
+export interface FokerTaskResolveInput {
+task_id: TaskId
+apply?: boolean
+}
+export interface FokerTaskResolveOutput {
+
 }
 export interface FokerTaskSubmitInput {
 task_id: TaskId

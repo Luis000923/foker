@@ -9,6 +9,7 @@ import {
   type ContextRequest,
   checkDependenciesInRepo,
   deriveScopePaths,
+  diagnoseTask,
   drainGitWarnings,
   type Engine,
   FokerError,
@@ -21,6 +22,7 @@ import {
   normalizePath,
   openEngine,
   projectBaseline,
+  resolveTask,
   shrinkPayload,
   submitTask,
   TaskStore,
@@ -272,6 +274,18 @@ function serverFactory(options: FokerServerOptions) {
       if (typeof args['task_id'] === 'string') await tasks.touch(args['task_id']);
       if (name === 'foker_task_get')
         return { data: (await tasks.get(String(args['task_id']))) as unknown as Record<string, unknown> };
+      // Issue #24 (ADR-051): diagnóstico y resolución deterministas; MCP aplica preautorizaciones humanas
+      // existentes, nunca las crea (no hay herramienta para ello).
+      const resolveOptions = options.trustBaseDir
+        ? { grantsBaseDir: options.trustBaseDir, authzBaseDir: options.trustBaseDir }
+        : {};
+      if (name === 'foker_task_resolve') {
+        const id = String(args['task_id']);
+        if (args['apply'] !== true)
+          return { data: (await diagnoseTask(root, id, resolveOptions)) as unknown as Record<string, unknown> };
+        const r = await resolveTask(root, id, resolveOptions);
+        return { data: { state: r.task.state, record: r.record, diagnosis: r.diagnosis } };
+      }
       if (name === 'foker_task_cancel')
         return { data: (await tasks.cancel(String(args['task_id']))) as unknown as Record<string, unknown> };
       if (name === 'foker_check') {

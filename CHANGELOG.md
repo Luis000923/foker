@@ -6,6 +6,16 @@ mayor sea 0, una versión menor puede romper compatibilidad.
 
 El detalle de cada versión, con evidencias y límites, está en [docs/versions/](docs/versions/README.md).
 
+## [Unreleased]
+
+### Añadido
+
+- Issue #24 · Resolución determinista de bloqueos ([ADR-051](docs/adr/ADR-051-resolucion-determinista-de-bloqueos.md)):
+  `foker task diagnose` y `foker task resolve`, preautorizaciones humanas acotadas (`foker approvals grant|list|revoke`),
+  diario `.foker/resolutions/`, integración en `autofoker` y herramienta MCP `foker_task_resolve`
+  (`apply` para aplicar). Sin modelos ni red; no aplica en modo `enforced`.
+- `foker env describe`: vista seudonimizada del entorno (`__FOKER_SECRET_<NOMBRE>__`).
+
 ## [0.1.5] - 2026-12-14
 
 Publicada en npm con las etiquetas `latest` y `beta`. Salta 0.1.4: reúne todo lo integrado desde 0.1.3.

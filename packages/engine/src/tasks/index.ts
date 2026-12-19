@@ -698,6 +698,61 @@ export class TaskStore {
     });
     return outcome;
   }
+  /**
+   * Issue #24 (ADR-051) · Aprobación aplicada por el motor de resolución en nombre de una preautorización
+   * humana previa. Solo fuera de `enforced` (allí task.approve exige un desafío firmado de este candidato).
+   * `decide` se evalúa bajo el lock de la tarea, con el registro fresco: si devuelve null no cambia nada.
+   * La Approval Integrity Gate se aplica igual que a una aprobación humana.
+   */
+  async autoApprove(
+    id: string,
+    decide: (
+      task: TaskRecord,
+    ) => Promise<{ actor: `grant:${string}`; reason: string; commit: () => Promise<boolean> } | null>,
+  ): Promise<{ task: TaskRecord; applied: boolean }> {
+    const mode = await resolveAuthz(this.root, this.authzOptions());
+    if (mode.mode === 'enforced')
+      throw new AuthorizationError(
+        'signature_required',
+        'Con registro de autorización activo, task.approve exige un desafío firmado: no hay resolución automática',
+      );
+    let invalidated: AuthorizationError | null = null;
+    let applied = false;
+    const task = await this.mutate(id, async (task) => {
+      if (task.state !== 'AWAITING_APPROVAL')
+        throw new FokerError('FKR-TSK-002', `Resolución automática no permitida en ${task.state}`);
+      const decision = await decide(task);
+      if (!decision) return;
+      if (!/^grant:grt_[a-z0-9]{20}$/.test(decision.actor))
+        throw new FokerError('FKR-INP-001', 'La resolución automática exige actor grant:<id>');
+      try {
+        await checkCandidateIntegrity(this.root, task, await this.events(id), {
+          profile: mode.profile,
+          ...(this.options.configPath ? { configPath: this.options.configPath } : {}),
+        });
+      } catch (error) {
+        if (!(error instanceof AuthorizationError) || !INVALIDATING.has(error.reason)) throw error;
+        invalidated = error;
+        await this.move(task, 'RUNNING', 'foker', `approval_invalidated: ${error.reason}`);
+        return;
+      }
+      // Los usos de la preautorización se consumen solo cuando la integridad ya está comprobada.
+      if (!(await decision.commit())) return;
+      task.approvals.push({ action: 'approve', actor: decision.actor, at: this.now(), reason: decision.reason });
+      await this.move(
+        task,
+        task.commit_required ? 'APPROVED' : 'COMPLETED',
+        decision.actor,
+        decision.reason,
+        undefined,
+        false,
+        { assurance: 'L0' },
+      );
+      applied = true;
+    });
+    if (invalidated) throw invalidated;
+    return { task, applied };
+  }
   approve(id: string, actor: string, reason?: string, options?: HumanOptions) {
     return this.human(id, 'approve', actor, reason, undefined, options);
   }
