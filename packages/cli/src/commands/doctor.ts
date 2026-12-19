@@ -291,7 +291,10 @@ export async function runDoctor(
   );
 
   const gitignorePath = join(root, '.gitignore');
-  const gitignore = existsSync(gitignorePath) ? readFileSync(gitignorePath, 'utf8') : '';
+  const gitignore = await readFile(gitignorePath, 'utf8').catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return '';
+    throw error;
+  });
   let ignored = fallbackIgnored(gitignore);
   try {
     await exec('git', ['check-ignore', '-q', '.foker/x'], { cwd: root, timeout: 5000 });

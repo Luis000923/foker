@@ -145,9 +145,10 @@ function tidy(line: string): string {
       i % 2
         ? part
         : part
+            // Runs collapse first, so the single-space patterns below are equivalent to ` +` without backtracking.
             .replace(/[ \t]{2,}/g, ' ')
-            .replace(/ +([,.;:!?)\]])/g, '$1')
-            .replace(/([([]) +/g, '$1'),
+            .replace(/ ([,.;:!?)\]])/g, '$1')
+            .replace(/([([]) /g, '$1'),
     )
     .join('');
   return `${indent}${body}`.trimEnd();

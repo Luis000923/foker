@@ -1,4 +1,4 @@
-import { lstat, mkdtemp, readFile, symlink, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { detectExecutionHosts, type ExecutionHost, executionPaths, executionRoute } from '@foker/integrations';
@@ -13,6 +13,9 @@ it('no confunde marcadores de proyecto, entorno ambiguo y cliente activo', () =>
   expect(detectExecutionHosts(() => false, { DEVIN_PROJECT_DIR: 'x', CLAUDE_PROJECT_DIR: 'y' }).active_hint).toBeNull();
 });
 
+/** Missing-file assertion that reads instead of checking first, so the test has no check-then-use of its own. */
+const expectMissing = (path: string) => expect(readFile(path)).rejects.toMatchObject({ code: 'ENOENT' });
+
 it.each(Object.keys(executionPaths) as ExecutionHost[])(
   'ciclo reversible sin permisos o cambios ajenos: %s',
   async (host) => {
@@ -22,7 +25,7 @@ it.each(Object.keys(executionPaths) as ExecutionHost[])(
       manageExecution(root, host, '/cli.js', binding, apply, remove);
     expect((await run(base, false)).action).toBe('create');
     const path = join(root, executionPaths[host]);
-    await expect(lstat(path)).rejects.toThrow();
+    await expectMissing(path);
     expect((await run()).action).toBe('create');
     expect((await run()).action).toBe('none');
     expect((await run({ ...base, hash: 'new' })).action).toBe('update');
@@ -33,7 +36,7 @@ it.each(Object.keys(executionPaths) as ExecutionHost[])(
     expect(await readFile(path, 'utf8')).toBe(`${body}\n`);
     await writeFile(path, body);
     expect((await run(base, true, true)).action).toBe('remove');
-    await expect(lstat(path)).rejects.toThrow();
+    await expectMissing(path);
     await writeFile(path, '{}');
     await expect(run()).rejects.toThrow();
     expect(await readFile(path, 'utf8')).toBe('{}');
@@ -45,7 +48,7 @@ it.skipIf(process.platform === 'win32')('no sigue enlaces ni adopta archivos de 
   const other = await mkdtemp(join(tmpdir(), 'fsde-out-'));
   await symlink(other, join(root, '.codex'));
   await expect(manageExecution(root, 'codex', '/bin.js', { hash: 'x', checks: ['t'] }, true)).rejects.toThrow();
-  await expect(lstat(join(other, 'config.toml'))).rejects.toThrow();
+  await expectMissing(join(other, 'config.toml'));
 });
 
 it('router: equivalencia exacta o fallback; no sustituye el permiso original', () => {

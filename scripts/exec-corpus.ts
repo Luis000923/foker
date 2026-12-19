@@ -52,9 +52,10 @@ function sanitize(text: string): string {
   if (user.length > 2) s = s.replaceAll(user, '<user>');
   return s;
 }
-function sh(command: string, cwd: string, env: Record<string, string> = {}, timeoutKill?: number): Run {
-  const full = timeoutKill ? `timeout -s KILL ${timeoutKill} ${command}` : command;
-  const r = spawnSync('bash', ['-c', `${full} 2>&1`], {
+// The shell script is constant: the command and its arguments travel as argv, never as shell text.
+function sh(argv: string[], cwd: string, env: Record<string, string> = {}, timeoutKill?: number): Run {
+  const full = timeoutKill ? ['timeout', '-s', 'KILL', String(timeoutKill), ...argv] : argv;
+  const r = spawnSync('bash', ['-c', 'exec "$@" 2>&1', 'bash', ...full], {
     cwd,
     env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0', CI: 'true', ...env },
     encoding: 'utf8',
@@ -64,9 +65,11 @@ function sh(command: string, cwd: string, env: Record<string, string> = {}, time
   const killed = timeoutKill && r.status === 137;
   return { text: r.stdout ?? '', exit_code: killed ? null : r.status, signal: killed ? 'SIGKILL' : (r.signal ?? null) };
 }
-function machine(command: string, cwd: string, env: Record<string, string> = {}): string {
-  return spawnSync('bash', ['-c', command], {
+function machine(argv: string[], cwd: string, env: Record<string, string> = {}): string {
+  const [file, ...args] = argv as [string, ...string[]];
+  return spawnSync(file, args, {
     cwd,
+    stdio: ['ignore', 'pipe', 'ignore'],
     env: { ...process.env, NO_COLOR: '1', CI: 'true', ...env },
     encoding: 'utf8',
     maxBuffer: 512 * 1024 * 1024,
@@ -114,20 +117,20 @@ const tsconfig = JSON.stringify({
       'export const arr: string[] = [1, 2];',
     ].join('\n'),
   });
-  const run = sh(`${bin('tsc')} -p . --pretty false`, dir);
+  const run = sh([bin('tsc'), '-p', '.', '--pretty', 'false'], dir);
   save('tsc-fail', { tool: 'tsc', check: 'typecheck', case: 'fail' }, run, tsGold(run.text));
 }
 {
   const dir = join(tmp, 'ts-rep');
   const body = Array.from({ length: 400 }, (_, i) => `export const v${i}: number = 's${i}';`).join('\n');
   write(dir, { 'tsconfig.json': tsconfig, 'rep.ts': body });
-  const run = sh(`${bin('tsc')} -p . --pretty false`, dir);
+  const run = sh([bin('tsc'), '-p', '.', '--pretty', 'false'], dir);
   save('tsc-repetitive', { tool: 'tsc', check: 'typecheck', case: 'repetitive' }, run, tsGold(run.text));
 }
 save(
   'tsc-pass-repo',
   { tool: 'tsc', check: 'typecheck', case: 'pass', source: 'pnpm typecheck' },
-  sh('pnpm typecheck', repo),
+  sh(['pnpm', 'typecheck'], repo),
   [],
 );
 
@@ -139,8 +142,8 @@ save(
     'b.js': 'export function f(x) {\n  debugger;\n  return x\n}\n',
     'c.js': 'var y = 2\nexport default y\n',
   });
-  const run = sh(`${bin('biome')} check .`, dir);
-  const json = JSON.parse(machine(`${bin('biome')} check --reporter=json . 2>/dev/null`, dir).trim());
+  const run = sh([bin('biome'), 'check', '.'], dir);
+  const json = JSON.parse(machine([bin('biome'), 'check', '--reporter=json', '.'], dir).trim());
   const gold: Gold[] = (
     json.diagnostics as { category: string; severity: string; location?: { path: string; start?: { line: number } } }[]
   ).map((d) => ({
@@ -154,7 +157,12 @@ save(
   }));
   save('biome-fail', { tool: 'biome', check: 'lint', case: 'fail' }, run, gold);
 }
-save('biome-pass-repo', { tool: 'biome', check: 'lint', case: 'pass', source: 'pnpm lint' }, sh('pnpm lint', repo), []);
+save(
+  'biome-pass-repo',
+  { tool: 'biome', check: 'lint', case: 'pass', source: 'pnpm lint' },
+  sh(['pnpm', 'lint'], repo),
+  [],
+);
 
 // ---------- Vitest ----------
 {
@@ -176,8 +184,8 @@ save('biome-pass-repo', { tool: 'biome', check: 'lint', case: 'pass', source: 'p
       "test('ok', () => { expect(true).toBe(true); });",
     ].join('\n'),
   });
-  const run = sh(`${bin('vitest')} run --root .`, dir);
-  machine(`${bin('vitest')} run --root . --reporter=json --outputFile=${join(tmp, 'vt.json')} 2>/dev/null`, dir);
+  const run = sh([bin('vitest'), 'run', '--root', '.'], dir);
+  machine([bin('vitest'), 'run', '--root', '.', '--reporter=json', `--outputFile=${join(tmp, 'vt.json')}`], dir);
   const json = JSON.parse(readFileSync(join(tmp, 'vt.json'), 'utf8')) as {
     testResults: { assertionResults: { status: string; title: string }[] }[];
   };
@@ -196,14 +204,14 @@ save('biome-pass-repo', { tool: 'biome', check: 'lint', case: 'pass', source: 'p
   save(
     'vitest-interrupted',
     { tool: 'vitest', check: 'test-ts', case: 'interrupted' },
-    sh(`${bin('vitest')} run --root .`, dir, {}, 6),
+    sh([bin('vitest'), 'run', '--root', '.'], dir, {}, 6),
     [],
   );
 }
 save(
   'vitest-pass-repo-verbose',
   { tool: 'vitest', check: 'test-ts', case: 'large-pass', source: 'pnpm exec vitest run --reporter=verbose' },
-  sh('pnpm exec vitest run --reporter=verbose', repo),
+  sh(['pnpm', 'exec', 'vitest', 'run', '--reporter=verbose'], repo),
   [],
 );
 
@@ -219,7 +227,7 @@ interface CargoMessage {
   spans: { is_primary: boolean; file_name: string; line_start: number }[];
 }
 const cargoGold = (dir: string, sub: string, levels: string[]): Gold[] =>
-  machine(`cargo ${sub} --offline --message-format=json 2>/dev/null`, dir, { CARGO_TARGET_DIR: join(tmp, 'target') })
+  machine(['cargo', sub, '--offline', '--message-format=json'], dir, { CARGO_TARGET_DIR: join(tmp, 'target') })
     .split('\n')
     .filter((l) => l.startsWith('{'))
     .map((l) => JSON.parse(l) as { reason: string; message: CargoMessage })
@@ -243,7 +251,7 @@ const cargoGold = (dir: string, sub: string, levels: string[]): Gold[] =>
     ].join('\n'),
   );
   const env = { CARGO_TARGET_DIR: join(tmp, 'target') };
-  const run = sh('cargo check --offline', dir, env);
+  const run = sh(['cargo', 'check', '--offline'], dir, env);
   save(
     'cargo-check-fail',
     { tool: 'cargo-check', check: 'check-rust', case: 'fail' },
@@ -259,7 +267,7 @@ const cargoGold = (dir: string, sub: string, levels: string[]): Gold[] =>
     [...fns, 'pub fn g(v: &Vec<u32>) -> usize { v.len() }', 'pub fn h(s: String) -> String { s.clone() }'].join('\n'),
   );
   const env = { CARGO_TARGET_DIR: join(tmp, 'target') };
-  const run = sh('cargo clippy --offline', dir, env);
+  const run = sh(['cargo', 'clippy', '--offline'], dir, env);
   save(
     'clippy-repetitive',
     { tool: 'clippy', check: 'clippy', case: 'repetitive' },
@@ -285,7 +293,7 @@ const cargoGold = (dir: string, sub: string, levels: string[]): Gold[] =>
       '}',
     ].join('\n'),
   );
-  const run = sh('cargo test --offline', dir, { CARGO_TARGET_DIR: join(tmp, 'target') });
+  const run = sh(['cargo', 'test', '--offline'], dir, { CARGO_TARGET_DIR: join(tmp, 'target') });
   save(
     'cargo-test-fail',
     { tool: 'cargo-test', check: 'test-rust', case: 'fail', gold_source: 'manual' },
@@ -297,19 +305,19 @@ const repoEnv = { CARGO_TARGET_DIR: repoTarget };
 save(
   'cargo-check-pass-repo',
   { tool: 'cargo-check', check: 'check-rust', case: 'pass', source: 'cargo check --workspace' },
-  sh('cargo check --workspace', repo, repoEnv),
+  sh(['cargo', 'check', '--workspace'], repo, repoEnv),
   [],
 );
 save(
   'clippy-pass-repo',
   { tool: 'clippy', check: 'clippy', case: 'pass', source: 'cargo clippy --workspace --all-targets' },
-  sh('cargo clippy --workspace --all-targets', repo, repoEnv),
+  sh(['cargo', 'clippy', '--workspace', '--all-targets'], repo, repoEnv),
   [],
 );
 save(
   'cargo-test-pass-repo',
   { tool: 'cargo-test', check: 'test-rust', case: 'large-pass', source: 'cargo test --workspace' },
-  sh('cargo test --workspace', repo, repoEnv),
+  sh(['cargo', 'test', '--workspace'], repo, repoEnv),
   [],
 );
 
@@ -405,7 +413,7 @@ const findingGold = (findings: FindingLike[]): Gold[] =>
 save(
   'killed-loop',
   { tool: 'generic', check: 'build', case: 'interrupted' },
-  sh(`node -e "let i=0;setInterval(()=>console.log('compilando paso '+(i++)),20)"`, tmp, {}, 2),
+  sh(['node', '-e', "let i=0;setInterval(()=>console.log('compilando paso '+(i++)),20)"], tmp, {}, 2),
   [],
 );
 // Formato del repo para los JSON del corpus (sin excepciones en biome.json).

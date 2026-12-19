@@ -10,9 +10,11 @@
  * `begin` se adopta de forma explícita: entra en el delta de seguridad que ven scope, policy y
  * secret-scan, y queda registrada en la evidencia sellada. Abrir la tarea tarde no excluye nada.
  */
-import { lstat, readFile } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { type FileHandle, lstat, open } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { TaskChange } from '@foker/schemas';
+import { assertOpenedPathIsRegular } from '../fs-bounded.js';
 import { gitOptional, readLinkGit } from './git-io.js';
 import { blobOid, treeEntries } from './snapshot.js';
 
@@ -22,13 +24,52 @@ export interface PreexistingChange extends TaskChange {
   mode: string | null;
 }
 
+/** Result of {@link probePath}: what a path is, learned without a separate check-then-read step. */
+export type PathProbe =
+  | { kind: 'missing' | 'symlink' | 'directory' | 'other' }
+  | { kind: 'file'; mode: number; data: Buffer | undefined };
+
+/**
+ * Classifies `path` and, for regular files, optionally reads it. Type, mode and content come from one open
+ * descriptor, so the path cannot be swapped between the check and the read. Symbolic links are never
+ * followed. `lstat` runs only when the open fails (dangling or directory targets) or on platforms without
+ * `O_NOFOLLOW`; it only classifies, nothing is read through the path afterwards.
+ */
+export async function probePath(path: string, readData: boolean): Promise<PathProbe> {
+  let handle: FileHandle;
+  try {
+    handle = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+  } catch (error) {
+    const info = await lstat(path).catch(() => null);
+    if (!info) return { kind: 'missing' };
+    if (info.isSymbolicLink()) return { kind: 'symlink' };
+    if (info.isDirectory()) return { kind: 'directory' };
+    if (info.isFile()) throw error;
+    return { kind: 'other' };
+  }
+  try {
+    const info = await handle.stat();
+    // Fail closed: a link, a swapped file or an uninspectable path is never reported as a regular file.
+    if (!(await assertOpenedPathIsRegular(handle, path))) {
+      // Keep the pre-existing classification when the path is a readable link; anything else stays 'other'.
+      const linkInfo = await lstat(path).catch(() => null);
+      return { kind: linkInfo?.isSymbolicLink() ? 'symlink' : 'other' };
+    }
+    if (info.isDirectory()) return { kind: 'directory' };
+    if (!info.isFile()) return { kind: 'other' };
+    return { kind: 'file', mode: info.mode, data: readData ? await handle.readFile() : undefined };
+  } finally {
+    await handle.close();
+  }
+}
+
 async function currentEntry(root: string, path: string, format: 'sha1' | 'sha256') {
   const full = join(root, path);
-  const stat = await lstat(full).catch(() => null);
-  if (!stat) return null;
-  if (stat.isSymbolicLink()) return { mode: '120000', oid: blobOid(await readLinkGit(full), format) };
-  if (!stat.isFile()) return { mode: 'other', oid: '' };
-  return { mode: stat.mode & 0o111 ? '100755' : '100644', oid: blobOid(await readFile(full), format) };
+  const probe = await probePath(full, true);
+  if (probe.kind === 'missing') return null;
+  if (probe.kind === 'symlink') return { mode: '120000', oid: blobOid(await readLinkGit(full), format) };
+  if (probe.kind !== 'file') return { mode: 'other', oid: '' };
+  return { mode: probe.mode & 0o111 ? '100755' : '100644', oid: blobOid(probe.data ?? Buffer.alloc(0), format) };
 }
 
 /**

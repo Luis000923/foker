@@ -65,7 +65,11 @@ async function git(root: string, args: string[]): Promise<string | null> {
 }
 
 /** Prefijo literal de un glob o ruta (`src/a/**` → `src/a/`). */
-const prefix = (target: string) => target.replace(/#.*$/, '').replace(/\*.*$/, '');
+const prefix = (target: string) => {
+  const cut = [target.indexOf('#'), target.indexOf('*')].filter((i) => i !== -1);
+  return cut.length ? target.slice(0, Math.min(...cut)) : target;
+};
+const dirOf = (path: string) => path.slice(0, path.lastIndexOf('/') + 1);
 const inTargets = (id: string, targets: string[]) =>
   targets.length === 0 || targets.some((t) => id === prefix(t) || id.startsWith(prefix(t).replace(/\/?$/, '/')));
 const isFileTarget = (t: string) => !t.includes('#') && !t.includes('*');
@@ -406,7 +410,7 @@ async function conventions(input: CollectorInput): Promise<CollectorResult> {
   try {
     const map = await input.map();
     const source = map.files.filter((f) => f.kind === 'source');
-    const dir = prefix(input.targets[0] ?? '').replace(/[^/]*$/, '');
+    const dir = dirOf(prefix(input.targets[0] ?? ''));
     reference =
       source.filter((f) => dir && f.id.startsWith(dir)).sort((a, b) => b.rank - a.rank)[0]?.id ??
       source.sort((a, b) => b.rank - a.rank)[0]?.id ??

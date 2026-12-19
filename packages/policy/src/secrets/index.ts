@@ -6,7 +6,7 @@ const rules: [string, RegExp, number?][] = [
   ['github-token', /\b(?:gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{82})\b/g],
   ['gitlab-pat', /\bglpat-[A-Za-z0-9_-]{20,}\b/g],
   ['slack-token', /\bxox[abpr]-[A-Za-z0-9-]{20,}\b/g],
-  ['slack-webhook', /https:\/\/hooks\.slack\.com\/services\/[A-Za-z0-9]+\/[A-Za-z0-9]+\/[A-Za-z0-9]{24,}/g],
+  ['slack-webhook', /(?:https:\/\/)?\bhooks\.slack\.com\/services\/[A-Za-z0-9]+\/[A-Za-z0-9]+\/[A-Za-z0-9]{24,}/g],
   ['stripe-secret', /\b[sr]k_live_[A-Za-z0-9]{24,}\b/g],
   ['google-api-key', /\bAIza[A-Za-z0-9_-]{35}\b/g],
   ['gcp-service-account', /"private_key_id"\s*:\s*"[^"]+"[\s\S]{0,4096}?"private_key"\s*:\s*"([^"\n]+)"/g, 1],
@@ -55,7 +55,7 @@ function matches(text: string): Match[] {
     regex.lastIndex = 0;
     for (let m = regex.exec(text); m; m = regex.exec(text)) {
       const value = m[group ?? 0];
-      if (!value || /EXAMPLE|xxxx|placeholder|<[^>]*>|\$\{|process\.env/i.test(m[0])) continue;
+      if (!value || /EXAMPLE|xxxx|placeholder|<[^<>]*>|\$\{|process\.env/i.test(m[0])) continue;
       if (rule === 'generic-password-assignment' && entropy(value) < 3.5) continue;
       const start = m.index + (group ? m[0].indexOf(value) : 0);
       found.push({ start, end: start + value.length, rule });

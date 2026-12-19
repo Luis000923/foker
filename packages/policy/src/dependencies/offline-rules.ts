@@ -167,6 +167,8 @@ export function floatingSpecifiers(ctx: AuditContext): Finding[] {
     });
 }
 
+const NPM_REGISTRY = 'https://registry.npmjs.org';
+
 function registryAllowed(url: string, allowed: readonly string[]): boolean {
   let target: URL;
   try {
@@ -174,7 +176,7 @@ function registryAllowed(url: string, allowed: readonly string[]): boolean {
   } catch {
     return false;
   }
-  const expanded = allowed.includes('https://registry.npmjs.org')
+  const expanded = allowed.some((entry) => entry === NPM_REGISTRY)
     ? [...allowed, 'https://registry.yarnpkg.com']
     : allowed;
   return expanded.some((entry) => {
@@ -297,15 +299,33 @@ export function lifecycleScripts(ctx: AuditContext): Finding[] {
 
 function licenseIds(expression: string): string[][] {
   // Forma disyuntiva simple: OR de conjunciones AND.
-  return expression
-    .replace(/[()]/g, ' ')
-    .split(/\s+OR\s+/i)
-    .map((alt) =>
-      alt
-        .split(/\s+AND\s+/i)
-        .map((id) => id.trim())
-        .filter(Boolean),
-    );
+  const text = expression.replace(/[()]/g, ' ');
+  const alternatives = splitOnKeyword(text, 'OR').map((alt) => splitOnKeyword(alt, 'AND').map((id) => id.trim()));
+  return alternatives.map((alt) => alt.filter(Boolean));
+}
+
+/**
+ * Splits on a whitespace-delimited, case-insensitive keyword (`\s+KEYWORD\s+`) in linear time,
+ * keeping the whitespace inside the remaining segments untouched.
+ */
+function splitOnKeyword(text: string, keyword: string): string[] {
+  const parts: string[] = [];
+  let segmentStart = 0;
+  const words = /\S+/g;
+  for (let m = words.exec(text); m; m = words.exec(text)) {
+    const start = m.index;
+    const end = start + m[0].length;
+    // A match needs whitespace on both sides; whitespace consumed by the previous split does not count twice.
+    if (m[0].toUpperCase() !== keyword || start <= segmentStart || end >= text.length) continue;
+    // The separator's leading whitespace belongs to the match, so the previous segment ends before it.
+    parts.push(text.slice(segmentStart, start).trimEnd());
+    let next = end;
+    while (next < text.length && /\s/.test(text[next] as string)) next++;
+    segmentStart = next;
+    words.lastIndex = next;
+  }
+  parts.push(text.slice(segmentStart));
+  return parts;
 }
 
 const licenseMatch = (id: string, list: readonly string[]) =>
@@ -313,7 +333,7 @@ const licenseMatch = (id: string, list: readonly string[]) =>
     (entry) =>
       entry === id ||
       (entry.endsWith('*') && id.startsWith(entry.slice(0, -1))) ||
-      id.split(/\s+WITH\s+/i)[0] === entry,
+      splitOnKeyword(id, 'WITH')[0] === entry,
   );
 
 /** FKR-DEP-005: licencias SPDX. */

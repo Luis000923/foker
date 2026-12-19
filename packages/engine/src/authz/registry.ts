@@ -325,8 +325,13 @@ export async function replayRegistry(doc: RegistryDoc, options: VerifyOptions = 
  * escritura del registro ocurren bajo `registry.lock` (común a todos los worktrees). Orden global:
  * `registry.lock` → lock de tarea; `withLock` rechaza la adquisición inversa y la reentrada.
  */
-export function withRegistryLock<T>(commonDir: string, body: () => Promise<T>): Promise<T> {
+export function withRegistryLock<T>(
+  commonDir: string,
+  body: () => Promise<T>,
+  options: { waitMs?: number } = {},
+): Promise<T> {
   return withLock(join(authzDir(commonDir), 'registry.lock'), body, {
+    ...options,
     order: 'registry',
     busy: 'Registro de autorización ocupado',
   });

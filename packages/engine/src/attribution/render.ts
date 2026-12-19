@@ -75,9 +75,24 @@ export function nodeMetadata(settings: AttributionSettings): Record<string, unkn
 
 /** Referencia a Foker fuera de la sección administrada (otro badge, enlace o mención). */
 export function hasUnmanagedReference(text: string): boolean {
-  return /github\.com\/Luis000923\/Foker\b|\b(?:Built with|Powered by) Foker\b|img\.shields\.io\/badge\/[^)\s]*Foker/i.test(
-    text,
-  );
+  return /github\.com\/Luis000923\/Foker\b|\b(?:Built with|Powered by) Foker\b/i.test(text) || hasFokerBadgeUrl(text);
+}
+
+const BADGE_PREFIX = 'img.shields.io/badge/';
+
+/** Linear scan for a shields.io badge URL whose path segment (up to `)` or whitespace) mentions Foker. */
+function hasFokerBadgeUrl(text: string): boolean {
+  const lower = text.toLowerCase();
+  let at = lower.indexOf(BADGE_PREFIX);
+  while (at !== -1) {
+    const from = at + BADGE_PREFIX.length;
+    let end = from;
+    while (end < lower.length && lower[end] !== ')' && !/\s/.test(lower[end] as string)) end++;
+    if (lower.slice(from, end).includes('foker')) return true;
+    // A prefix nested inside this segment can only yield a sub-segment, so resume after it.
+    at = lower.indexOf(BADGE_PREFIX, end);
+  }
+  return false;
 }
 
 // ---------------------------------------------------------------------------------------------

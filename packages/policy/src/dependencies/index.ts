@@ -2,7 +2,8 @@
  * Subsistema `dependency-security` (FKR-DEP-001..012). Independiente de `static-security` (FKR-SEC-*):
  * audita manifiestos y lockfiles de forma estática; nunca instala ni ejecuta código de terceros.
  */
-import { lstat, readdir, readFile, realpath } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { type FileHandle, open, readdir, realpath } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import {
   DEPENDENCY_SEVERITY_RANK,
@@ -19,6 +20,7 @@ import {
 } from '@foker/schemas';
 import { policyError } from '../policy.js';
 import { diffPackages } from './diff.js';
+import { assertOpenedPathIsRegular, classifyFailedOpen, readHandleBounded } from './fs-bounded.js';
 import { type AuditContext, OFFLINE_RULES } from './offline-rules.js';
 import { type FetchLike, IntelCache, onlineIntel } from './online-intel.js';
 import {
@@ -41,7 +43,31 @@ import { asMap, parseYaml, type YamlValue } from './yaml-lite.js';
 export { changedDeclarations, diffPackages } from './diff.js';
 export * from './offline-rules.js';
 export { type FetchLike, IntelCache, OSV_BATCH_URL, onlineIntel, osvSeverity, sanitize } from './online-intel.js';
-export * from './parsers.js';
+export {
+  classifySource,
+  DEPENDENCY_FIELDS,
+  type DependencyField,
+  DependencyParseError,
+  type EcosystemAdapter,
+  LIFECYCLE_SCRIPTS,
+  LOCKFILES,
+  type Lockfile,
+  type LockfileKind,
+  type LockPackage,
+  licenseOf,
+  type Manifest,
+  type ManifestDependency,
+  npmAdapter,
+  type OverrideEntry,
+  type PackageSource,
+  parseLockfile,
+  parseManifest,
+  parseNpmLock,
+  parseNpmrc,
+  parsePnpmLock,
+  parseYarnLock,
+  splitNameVersion,
+} from './parsers.js';
 export { generateSbom, purl } from './sbom.js';
 export { isRange, satisfies } from './semver.js';
 export { closestKnown, levenshtein, POPULAR_PACKAGES } from './typos.js';
@@ -80,14 +106,30 @@ async function readInside(root: string, path: string, max: number): Promise<stri
   const rel = relative(root, absolute);
   if (rel.startsWith('..') || isAbsolute(rel)) return null;
   try {
-    const stat = await lstat(absolute);
-    if (!stat.isFile() || stat.size > max) return null;
-    const real = await realpath(absolute);
-    const realRel = relative(await realpath(root), real);
-    if (realRel.startsWith('..') || isAbsolute(realRel)) return null;
-    return await readFile(absolute, 'utf8');
+    // Checks and read share one descriptor, so the file cannot be swapped in between.
+    let handle: FileHandle;
+    try {
+      handle = await open(absolute, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+    } catch (error) {
+      // Missing, dangling link and directory all read as "no usable file" here.
+      if ((await classifyFailedOpen(error, absolute)) !== 'other') return null;
+      throw error;
+    }
+    try {
+      const stat = await handle.stat();
+      if (!stat.isFile() || stat.size > max) return null;
+      // Platforms without O_NOFOLLOW (Windows) follow links on open: detect them after the fact.
+      if (!(await assertOpenedPathIsRegular(handle, absolute))) return null;
+      const real = await realpath(absolute);
+      const realRel = relative(await realpath(root), real);
+      if (realRel.startsWith('..') || isAbsolute(realRel)) return null;
+      return (await readHandleBounded(handle, max))?.toString('utf8') ?? null;
+    } finally {
+      await handle.close();
+    }
   } catch (error) {
-    if (['ENOENT', 'ENOTDIR', 'EACCES', 'ELOOP'].includes((error as NodeJS.ErrnoException).code ?? '')) return null;
+    if (['ENOENT', 'ENOTDIR', 'EACCES', 'ELOOP', 'EISDIR'].includes((error as NodeJS.ErrnoException).code ?? ''))
+      return null;
     throw error;
   }
 }

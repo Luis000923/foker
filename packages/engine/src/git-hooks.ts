@@ -1,8 +1,10 @@
 import { execFile } from 'node:child_process';
-import { chmod, lstat, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { chmod, type FileHandle, mkdir, open, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { FokerError } from '@foker/core';
+import { assertOpenedPathIsRegular, classifyFailedOpen, readHandleBounded } from './fs-bounded.js';
 
 const exec = promisify(execFile);
 
@@ -127,15 +129,36 @@ function blockRange(lines: string[]): [number, number] | null {
 async function inspect(location: HooksLocation, hook: SanitizerHook): Promise<Inspected> {
   const path = join(location.dir, hook);
   const base = { hook, path, current: false, manager: location.manager, content: null, mode: null };
-  const info = await lstat(path).catch((error: NodeJS.ErrnoException) => {
-    if (error.code === 'ENOENT') return undefined;
+  let handle: FileHandle;
+  try {
+    // One descriptor for check and read: nothing can swap the path between them.
+    handle = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    const failed = await classifyFailedOpen(error, path);
+    if (failed === 'missing') return { ...base, state: 'missing' };
+    if (failed === 'symlink') return { ...base, state: 'unsupported', reason: 'es un enlace simbólico' };
+    if (failed === 'directory') return { ...base, state: 'unsupported', reason: 'no es un archivo' };
+    if (code === 'ENOENT') return { ...base, state: 'missing' };
+    if (code === 'ELOOP') return { ...base, state: 'unsupported', reason: 'es un enlace simbólico' };
+    if (code === 'EISDIR') return { ...base, state: 'unsupported', reason: 'no es un archivo' };
     throw error;
-  });
-  if (!info) return { ...base, state: 'missing' };
-  if (info.isSymbolicLink()) return { ...base, state: 'unsupported', reason: 'es un enlace simbólico' };
-  if (!info.isFile()) return { ...base, state: 'unsupported', reason: 'no es un archivo' };
-  if (info.size > 512 * 1024) return { ...base, state: 'unsupported', reason: 'mayor de 512 KiB' };
-  const buffer = await readFile(path);
+  }
+  let info: Awaited<ReturnType<FileHandle['stat']>>;
+  let buffer: Buffer;
+  try {
+    info = await handle.stat();
+    // Platforms without O_NOFOLLOW (Windows) follow links on open: detect them after the fact.
+    if (!(await assertOpenedPathIsRegular(handle, path)))
+      return { ...base, state: 'unsupported', reason: 'es un enlace simbólico' };
+    if (!info.isFile()) return { ...base, state: 'unsupported', reason: 'no es un archivo' };
+    if (info.size > 512 * 1024) return { ...base, state: 'unsupported', reason: 'mayor de 512 KiB' };
+    const bounded = await readHandleBounded(handle, 512 * 1024);
+    if (!bounded) return { ...base, state: 'unsupported', reason: 'mayor de 512 KiB' };
+    buffer = bounded;
+  } finally {
+    await handle.close();
+  }
   if (buffer.includes(0)) return { ...base, state: 'unsupported', reason: 'es binario' };
   const content = buffer.toString('utf8');
   const manager = MANAGER_MARKERS.find(([, re]) => re.test(content))?.[0] ?? location.manager;
