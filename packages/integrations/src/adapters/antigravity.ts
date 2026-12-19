@@ -10,11 +10,11 @@ export const antigravity: HostAdapter = {
   detect: (exists) => exists('.agents/rules') || exists('.agents/mcp_config.json'),
   plan(input) {
     const desired: Desired[] = [
-      { kind: 'block', path: 'AGENTS.md', body: agentsBlock() },
+      { kind: 'block', path: 'AGENTS.md', body: agentsBlock(input.language) },
       {
         kind: 'file',
         path: '.agents/rules/foker.md',
-        content: `---\ntrigger: always_on\n---\n\n${GENERATED_NOTE}\n\n${agentsBlock()}`,
+        content: `---\ntrigger: always_on\n---\n\n${GENERATED_NOTE}\n\n${agentsBlock(input.language)}`,
       },
       {
         kind: 'json',

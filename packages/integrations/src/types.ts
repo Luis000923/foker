@@ -4,6 +4,10 @@ import type { Json } from './json.js';
 export const HOST_IDS = ['claude-code', 'opencode', 'antigravity', 'codex'] as const;
 export type HostId = (typeof HOST_IDS)[number];
 
+/** Idiomas de comunicación con el usuario (`integrations.language`). */
+export const LANGUAGES = ['es', 'en'] as const;
+export type Language = (typeof LANGUAGES)[number];
+
 /** Archivo de una skill, relativo a su directorio (`SKILL.md`, `references/x.md`…). */
 export interface SkillFile {
   path: string;
@@ -48,6 +52,11 @@ export interface SyncInput {
    * Sin entrada, el adaptador no escribe `model` y el subagente hereda el de la sesión.
    */
   models?: Partial<Record<HostId, Record<string, string>>>;
+  /**
+   * Idioma de comunicación con el usuario. Sin valor no se genera nada relativo al idioma
+   * (proyectos anteriores conservan su salida byte a byte).
+   */
+  language?: Language;
 }
 
 /** Lo que un adaptador quiere que exista en el proyecto. */

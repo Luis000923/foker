@@ -23,6 +23,7 @@
 | [Developer Commands](dev-commands/README.md) | `foker dev <comando>` y `/foker <comando>` |
 | [Git Commit Sanitizer](git-sanitizer.md) y [Attribution](attribution.md) | Hooks de commit y badge «Built with Foker» |
 | [Integraciones](integrations/README.md) | Matriz por anfitrión |
+| [Idioma del proyecto](language.md) | `foker init --language`, selector y `foker language es\|en` |
 
 ## Funcionamiento interno
 

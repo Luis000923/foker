@@ -6,6 +6,14 @@ mayor sea 0, una versión menor puede romper compatibilidad.
 
 El detalle de cada versión, con evidencias y límites, está en [docs/versions/](docs/versions/README.md).
 
+## [Sin publicar]
+
+### Añadido
+
+- Idioma del proyecto (`es`/`en`): `foker init --language`, selector bilingüe en la primera ejecución
+  interactiva y `foker language` para cambiarlo. `foker sync` lo lleva a `.claude/settings.json`
+  (`language`) y a `AGENTS.md`. Sin elección, la salida no cambia ([docs/language.md](docs/language.md)).
+
 ## [0.1.5] - 2026-12-14
 
 Publicada en npm con las etiquetas `latest` y `beta`. Salta 0.1.4: reúne todo lo integrado desde 0.1.3.
