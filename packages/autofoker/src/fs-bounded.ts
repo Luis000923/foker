@@ -49,19 +49,27 @@ export async function classifyFailedOpen(
 /**
  * Post-open check for platforms without `O_NOFOLLOW` (Windows), where `open()` has already followed a link.
  * Returns `true` when `path` is still the regular file behind `handle`; `false` when it is now a link, points
- * at a different file (same `ino` and `dev` required) or cannot be inspected (fail closed). On platforms
+ * at a different file (identity: `ino`/`dev`, or size and timestamps on Windows) or cannot be inspected (fail closed). On platforms
  * with `O_NOFOLLOW` it returns `true` at once and issues no syscall: `open()` already refused links.
  */
 export async function assertOpenedPathIsRegular(
   handle: FileHandle,
   path: string,
   hasNoFollow: boolean = constants.O_NOFOLLOW !== undefined,
+  platform: NodeJS.Platform = process.platform,
 ): Promise<boolean> {
   if (hasNoFollow) return true;
   try {
     if ((await lstat(path)).isSymbolicLink()) return false;
     const [onPath, opened] = await Promise.all([lstat(path, { bigint: true }), handle.stat({ bigint: true })]);
-    // An inode of 0 means the platform reports no stable identity: the link check above is all there is.
+    // On Windows (ReFS, Dev Drive) the file id from lstat and from the open handle may differ, so identity is
+    // checked by size and creation/modification times in nanoseconds, as the code did before this hardening.
+    // Elsewhere the inode and device must match; an inode of 0 reports no stable identity, so only the link
+    // check above applies.
+    if (platform === 'win32')
+      return (
+        opened.size === onPath.size && opened.mtimeNs === onPath.mtimeNs && opened.birthtimeNs === onPath.birthtimeNs
+      );
     if (onPath.ino === 0n || opened.ino === 0n) return true;
     return onPath.ino === opened.ino && onPath.dev === opened.dev;
   } catch {

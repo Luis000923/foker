@@ -84,7 +84,7 @@ describe('parseYarnField', () => {
 });
 
 describe('secret and security rule hardening', () => {
-  it('still detects slack webhooks, with and without scheme', () => {
+  it('still detects slack webhooks', () => {
     const path = `T${'A'.repeat(8)}/B${'B'.repeat(8)}/${'c'.repeat(24)}`;
     expect(scanText(`url=https://hooks.slack.com/services/${path}`).map((f) => f.rule)).toContain(
       'secret/slack-webhook',

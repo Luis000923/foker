@@ -85,6 +85,26 @@ describe.skipIf(process.platform === 'win32')(
       }
     });
 
+    it('win32 identity (size and timestamps): accepts an unchanged regular file', async () => {
+      const { path, handle } = await opened('win-same.txt');
+      try {
+        expect(await assertOpenedPathIsRegular(handle, path, false, 'win32')).toBe(true);
+      } finally {
+        await handle.close();
+      }
+    });
+
+    it('win32 identity (size and timestamps): rejects a path swapped for a file of another size', async () => {
+      const { path, handle } = await opened('win-swap.txt');
+      try {
+        await writeFile(join(dir, 'win-other.txt'), 'a different, longer content');
+        await rename(join(dir, 'win-other.txt'), path);
+        expect(await assertOpenedPathIsRegular(handle, path, false, 'win32')).toBe(false);
+      } finally {
+        await handle.close();
+      }
+    });
+
     it('rejects a path replaced by a different regular file', async () => {
       const { path, handle } = await opened('swap.txt');
       try {

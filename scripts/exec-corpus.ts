@@ -13,7 +13,7 @@
  * Uso: node scripts/exec-corpus.ts [--only nombre]
  */
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir, userInfo } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -52,18 +52,27 @@ function sanitize(text: string): string {
   if (user.length > 2) s = s.replaceAll(user, '<user>');
   return s;
 }
-// The shell script is constant: the command and its arguments travel as argv, never as shell text.
+// No shell: stdout and stderr share one file descriptor, so their interleaving is preserved.
+let captureCounter = 0;
 function sh(argv: string[], cwd: string, env: Record<string, string> = {}, timeoutKill?: number): Run {
-  const full = timeoutKill ? ['timeout', '-s', 'KILL', String(timeoutKill), ...argv] : argv;
-  const r = spawnSync('bash', ['-c', 'exec "$@" 2>&1', 'bash', ...full], {
-    cwd,
-    env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0', CI: 'true', ...env },
-    encoding: 'utf8',
-    maxBuffer: 512 * 1024 * 1024,
-  });
-  // `timeout -s KILL` devuelve 137 (128+9): el agente vería al hijo muerto por SIGKILL.
-  const killed = timeoutKill && r.status === 137;
-  return { text: r.stdout ?? '', exit_code: killed ? null : r.status, signal: killed ? 'SIGKILL' : (r.signal ?? null) };
+  const [file, ...args] = argv as [string, ...string[]];
+  const capture = join(tmp, `capture-${captureCounter++}.log`);
+  const fd = openSync(capture, 'w');
+  let r: ReturnType<typeof spawnSync>;
+  try {
+    r = spawnSync(file, args, {
+      cwd,
+      env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0', CI: 'true', ...env },
+      stdio: ['ignore', fd, fd],
+      ...(timeoutKill ? { timeout: timeoutKill * 1000, killSignal: 'SIGKILL' as const } : {}),
+    });
+  } finally {
+    closeSync(fd);
+  }
+  const text = readFileSync(capture, 'utf8');
+  // A timeout kills the child with SIGKILL: the agent would see the child dead by SIGKILL.
+  const killed = Boolean(timeoutKill) && r.signal === 'SIGKILL';
+  return { text, exit_code: killed ? null : r.status, signal: killed ? 'SIGKILL' : (r.signal ?? null) };
 }
 function machine(argv: string[], cwd: string, env: Record<string, string> = {}): string {
   const [file, ...args] = argv as [string, ...string[]];
