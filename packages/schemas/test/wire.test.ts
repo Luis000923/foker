@@ -18,6 +18,8 @@ test('tools/list compacto: mismas herramientas, entrada intacta salvo metadatos'
   }
   // Presupuesto del catálogo: se carga en cada turno del agente (antes ~25k tokens).
   assert.ok(tok(wire) < 9000, `tools/list = ${tok(wire)} tokens`);
+  // Issue #24: margen mínimo del 10 % sobre el presupuesto para absorber herramientas futuras.
+  assert.ok(tok(wire) <= 8100, `tools/list = ${tok(wire)} tokens (margen < 10 %)`);
 });
 
 test('wireSchema solo relaja: oneOf → anyOf, sin not/if, profundidad acotada', () => {
@@ -39,6 +41,12 @@ test('wireSchema solo relaja: oneOf → anyOf, sin not/if, profundidad acotada',
   // "abcd" cumple las dos ramas: oneOf lo rechazaría, anyOf no.
   assert.ok(validate({ a: 'abcd', b: { c: { d: 'no-es-entero' } } }), JSON.stringify(validate.errors));
   assert.ok(!validate({ b: {} }), 'required se conserva');
+  // pattern y additionalProperties:false solo restringen: la versión publicada acepta su superconjunto.
+  const closed = wireSchema(
+    { type: 'object', additionalProperties: false, properties: { id: { type: 'string', pattern: '^x$' } } },
+    3,
+  );
+  assert.ok(ajv().compile(closed)({ id: 'y', extra: 1 }));
   assert.deepEqual((wire['properties'] as Record<string, unknown>)['b'], {
     type: 'object',
     properties: { c: { type: 'object' } },

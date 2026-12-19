@@ -145,6 +145,8 @@ const WIRE_DROPPED = new Set([
   'minItems',
   'maxItems',
   'format',
+  // Issue #24: también son cotas solo restrictivas en la salida (el agente lee la forma, no la valida).
+  'pattern',
 ]);
 /** Palabras clave que, relajadas, restringirían más (`not`, condicionales): se eliminan. */
 const WIRE_UNSAFE = new Set(['not', 'if', 'then', 'else', 'contains', 'dependentSchemas', 'unevaluatedProperties']);
@@ -180,6 +182,8 @@ export function wireSchema(schema: JsonSchema, depth: number): JsonSchema {
         out[key] = Object.fromEntries(
           Object.entries(value as JsonSchema).map(([name, sub]) => [name, walk(sub, level + 1)]),
         );
+      } else if (key === 'additionalProperties' && value === false) {
+        // Cerrar el objeto solo restringe: la salida publicada lo omite (el servidor valida el esquema completo).
       } else if (key === 'items' || key === 'additionalProperties') {
         out[key] = typeof value === 'boolean' ? value : walk(value, level + 1);
       } else if (WIRE_LISTS.has(key)) {

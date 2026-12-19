@@ -1,9 +1,9 @@
 /**
  * Issue #24 (ADR-051) · CLI del motor de resolución, de las preautorizaciones y del entorno seguro.
  */
-import { readFile } from 'node:fs/promises';
+import { readFile, realpath } from 'node:fs/promises';
 import { userInfo } from 'node:os';
-import { isAbsolute, relative, resolve } from 'node:path';
+import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { FokerError } from '@foker/core';
 import {
   type Diagnosis,
@@ -164,21 +164,28 @@ const revokeGrantCommand: Command = {
   },
 };
 
-/** Solo archivos dentro de la raíz del proyecto (sin `..` ni rutas absolutas). */
-function inside(root: string, file: string): string {
-  const path = resolve(root, file);
-  const rel = relative(resolve(root), path);
-  if (!rel || rel.startsWith('..') || isAbsolute(rel))
-    throw new FokerError('FKR-INP-001', `--file/--example deben estar dentro del proyecto: ${file}`);
-  return path;
-}
-
-async function readOptional(path: string): Promise<string | null> {
+/**
+ * Lee un archivo de entorno solo si su ruta real (enlaces simbólicos resueltos) queda dentro de la raíz real
+ * del proyecto. Ausente → null. Un enlace que apunta fuera se rechaza sin leerlo.
+ */
+async function readInside(root: string, file: string): Promise<string | null> {
+  const outside = () => new FokerError('FKR-INP-001', `--file/--example deben estar dentro del proyecto: ${file}`);
+  const lexical = resolve(root, file);
+  const lexRel = relative(resolve(root), lexical);
+  if (!lexRel || lexRel === '..' || lexRel.startsWith(`..${sep}`) || isAbsolute(lexRel)) throw outside();
+  let real: string;
   try {
-    return await readFile(path, 'utf8');
+    real = await realpath(lexical);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
-    throw new FokerError('FKR-INP-001', `No se puede leer ${path}`);
+    throw new FokerError('FKR-INP-001', `No se puede leer ${file}`);
+  }
+  const realRel = relative(await realpath(root), real);
+  if (!realRel || realRel === '..' || realRel.startsWith(`..${sep}`) || isAbsolute(realRel)) throw outside();
+  try {
+    return await readFile(real, 'utf8');
+  } catch {
+    throw new FokerError('FKR-INP-001', `No se puede leer ${file}`);
   }
 }
 
@@ -192,8 +199,8 @@ const envCommand: Command = {
   ],
   maxArgs: 0,
   async run(ctx) {
-    const env = await readOptional(inside(ctx.cwd, String(ctx.flags['file'] || '.env')));
-    const example = await readOptional(inside(ctx.cwd, String(ctx.flags['example'] || '.env.example')));
+    const env = await readInside(ctx.cwd, String(ctx.flags['file'] || '.env'));
+    const example = await readInside(ctx.cwd, String(ctx.flags['example'] || '.env.example'));
     if (env === null && example === null)
       throw new FokerError('FKR-INP-001', 'No hay archivo de entorno ni de ejemplo que describir');
     const entries = describeEnv({ env, example });

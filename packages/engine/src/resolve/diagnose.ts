@@ -126,7 +126,7 @@ function approvalBlockers(task: TaskRecord, valid: ApprovalGrant[], approvalPath
           human('deletion_outside_scope', 'Borrado fuera del alcance: solo una persona puede aprobarlo', file),
         );
       } else if (finding.rule === 'policy/approval-required') {
-        if (!file || /antes de begin/i.test(finding.message)) {
+        if (!file || /(antes de|previo a) begin/i.test(finding.message)) {
           blockers.push(
             human(
               'pre_begin_change',

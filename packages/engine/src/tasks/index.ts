@@ -43,7 +43,7 @@ import { verifyCommit } from '../integrity/verify-commit.js';
 import { BaselineTamperedError, captureBaseline, diffSinceBaseline } from './baseline.js';
 import { assertTransition, nextAction } from './fsm.js';
 import { type JournalRecovery, recoverTaskJournal, TXN_SUFFIX, writeTaskTransaction } from './journal.js';
-import { atomicJson, withLock } from './storage.js';
+import { atomicJson, faultPoint, withLock } from './storage.js';
 import { taskId } from './ulid.js';
 
 export { BASELINE_DIRTY_SAMPLE, BaselineTamperedError, diffSinceBaseline, projectBaseline } from './baseline.js';
@@ -706,9 +706,12 @@ export class TaskStore {
    */
   async autoApprove(
     id: string,
-    decide: (
-      task: TaskRecord,
-    ) => Promise<{ actor: `grant:${string}`; reason: string; commit: () => Promise<boolean> } | null>,
+    decide: (task: TaskRecord) => Promise<{
+      actor: `grant:${string}`;
+      reason: string;
+      commit: () => Promise<boolean>;
+      finalize?: (task: TaskRecord) => Promise<void>;
+    } | null>,
   ): Promise<{ task: TaskRecord; applied: boolean }> {
     const mode = await resolveAuthz(this.root, this.authzOptions());
     if (mode.mode === 'enforced')
@@ -748,6 +751,9 @@ export class TaskStore {
         false,
         { assurance: 'L0' },
       );
+      faultPoint('resolve.after-approve');
+      // Cierre del diario write-ahead dentro del mismo lock: ningún recuperador concurrente lo duplica.
+      if (decision.finalize) await decision.finalize(task);
       applied = true;
     });
     if (invalidated) throw invalidated;
