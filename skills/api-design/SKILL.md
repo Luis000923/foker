@@ -1,6 +1,6 @@
 ---
 name: api-design
-description: "Diseña contratos de API consistentes: recursos, verbos, validación, errores y autorización."
+description: "Designs consistent API contracts: resources, verbs, validation, errors and authorization."
 license: MIT
 metadata:
   foker-skill-version: "1.0.0"
@@ -10,23 +10,23 @@ metadata:
 
 # api-design
 
-## Objetivo
-API predecible y segura.
+## Goal
+Predictable, secure API.
 
-## Entradas
-Entidades y rutas.
+## Inputs
+Entities and routes.
 
-## Salidas
-Contrato de endpoints.
+## Outputs
+Endpoint contract.
 
-## Procedimiento
-1. Nombra recursos en plural y usa verbos HTTP correctos.
-2. Define esquema de entrada y salida por endpoint.
-3. Define errores con código y mensaje estable, sin filtrar internos.
-4. Indica la regla de autorización de cada endpoint.
+## Procedure
+1. Name resources in plural and use correct HTTP verbs.
+2. Define input and output schema per endpoint.
+3. Define errors with a stable code and message, without leaking internals.
+4. State the authorization rule of each endpoint.
 
-## Validación
-Cada endpoint tiene validación y autorización declaradas.
+## Validation
+Every endpoint declares validation and authorization.
 
-## Errores comunes
-- Devolver trazas de error al cliente.
+## Common mistakes
+- Returning error traces to the client.

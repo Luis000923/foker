@@ -1,6 +1,6 @@
 ---
 name: task-decomposition
-description: "Divide una funcionalidad en tareas pequeñas con alcance, agente, pruebas y dependencias."
+description: Splits a feature into small tasks with scope, agent, tests and dependencies.
 license: MIT
 metadata:
   foker-skill-version: "1.0.0"
@@ -10,24 +10,24 @@ metadata:
 
 # task-decomposition
 
-## Objetivo
-Tareas que caben en una tarea Foker con alcance acotado.
+## Goal
+Tasks that fit one Foker task with bounded scope.
 
-## Entradas
-Requisito o funcionalidad.
+## Inputs
+Requirement or feature.
 
-## Salidas
-Elementos de backlog.
+## Outputs
+Backlog items.
 
-## Procedimiento
-1. Separa datos, API, interfaz y pruebas.
-2. Da a cada tarea un alcance de pocos globs sin solapes innecesarios.
-3. Asigna el agente por responsabilidad, no por comodidad.
-4. Define pruebas binarias por tarea.
+## Procedure
+1. Separate data, API, interface and tests.
+2. Give each task a scope of a few globs without needless overlap.
+3. Assign the agent by responsibility, not convenience.
+4. Define binary tests per task.
 
-## Validación
-Cada tarea tiene alcance, agente, dependencias y prueba.
+## Validation
+Every task has scope, agent, dependencies and a test.
 
-## Errores comunes
-- Tareas «hacer todo el módulo».
-- Alcances `**/*`.
+## Common mistakes
+- "Do the whole module" tasks.
+- `**/*` scopes.

@@ -55,6 +55,7 @@ Copia de `spec/adr/`. Una decisión nueva o modificada exige un ADR nuevo con n�
 | [ADR-049](ADR-049-cli-task-begin-compacto.md) | `task begin` compacto también en la CLI | Aceptada |
 | [ADR-050](ADR-050-ftie7-linealizacion-y-raiz-de-confianza.md) | FTIE-7: linealización L2, autorización híbrida del commit y raíz de confianza externa | Aceptada |
 | [ADR-051](ADR-051-resolucion-determinista-de-bloqueos.md) | Resolución determinista de bloqueos, preautorizaciones y entorno seguro | Propuesta |
+| [ADR-052](ADR-052-agpl-and-english-first.md) | AGPL-3.0-or-later, generated-output permission and English-First | Aceptada |
 | [ADR-053](ADR-053-instalador-zero-config.md) | Instalador zero-config `@foker/install` | Propuesta |
 | [ADR-054](ADR-054-proyectos-existentes-tareas-y-continuidad.md) | Proyectos existentes, listas de tareas y continuidad entre proveedores | Propuesta |
 | [ADR-055](ADR-055-token-budget.md) | Token Budget: presupuestos jerárquicos, reservas y consumo normalizado | Propuesta |

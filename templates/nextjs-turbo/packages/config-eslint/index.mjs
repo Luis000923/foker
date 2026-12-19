@@ -15,7 +15,7 @@ export default [
     },
   },
   {
-    // También cubre código CommonJS y require().
+    // Also covers CommonJS code and require().
     files: ['**/*.{js,mjs,cjs,ts,tsx}'],
     rules: {
       'no-restricted-imports': ['error', { paths: ['child_process', 'node:child_process'] }],

@@ -1,6 +1,6 @@
 ---
 name: backend-development
-description: "Implementa lógica de negocio y endpoints con validación en servidor, autorización y manejo de errores."
+description: Implements business logic and endpoints with server-side validation, authorization and error handling.
 license: MIT
 metadata:
   foker-skill-version: "1.0.0"
@@ -10,24 +10,24 @@ metadata:
 
 # backend-development
 
-## Objetivo
-Backend correcto y seguro.
+## Goal
+Correct, secure backend.
 
-## Entradas
-Brief y contrato de API.
+## Inputs
+Brief and API contract.
 
-## Salidas
-Handlers, servicios y tests.
+## Outputs
+Handlers, services and tests.
 
-## Procedimiento
-1. Valida la entrada con esquema antes de usarla.
-2. Comprueba la autorización del recurso, no solo la sesión.
-3. Maneja errores sin filtrar detalles internos.
-4. Escribe tests de caso feliz, error y acceso denegado.
+## Procedure
+1. Validate input with a schema before using it.
+2. Check authorization on the resource, not just the session.
+3. Handle errors without leaking internal details.
+4. Write tests for the happy path, error and access denied.
 
-## Validación
-Typecheck, lint y tests en verde.
+## Validation
+Typecheck, lint and tests pass.
 
-## Errores comunes
-- Confiar en datos del cliente.
-- Registrar secretos o datos personales.
+## Common mistakes
+- Trusting client data.
+- Logging secrets or personal data.

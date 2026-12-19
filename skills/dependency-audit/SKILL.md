@@ -1,6 +1,6 @@
 ---
 name: dependency-audit
-description: "Audita dependencias: vulnerabilidades, licencias, typosquatting y actualizaciones con changelog."
+description: "Audits dependencies: vulnerabilities, licenses, typosquatting and updates with changelog."
 license: MIT
 metadata:
   foker-skill-version: "1.0.0"
@@ -10,23 +10,23 @@ metadata:
 
 # dependency-audit
 
-## Objetivo
-Dependencias seguras y justificadas.
+## Goal
+Secure, justified dependencies.
 
-## Entradas
-Manifiestos y lockfile.
+## Inputs
+Manifests and lockfile.
 
-## Salidas
-Informe y propuestas de cambio.
+## Outputs
+Report and change proposals.
 
-## Procedimiento
-1. Ejecuta `foker check-deps` y `foker autofoker --audit`.
-2. Para cada actualización revisa changelog, cambios incompatibles y CVEs.
-3. Propón una actualización por tarea; nunca en bloque.
-4. Las dependencias nuevas requieren aprobación humana.
+## Procedure
+1. Run `foker check-deps` and `foker autofoker --audit`.
+2. For each update, review the changelog, breaking changes and CVEs.
+3. Propose one update per task; never in bulk.
+4. New dependencies require human approval.
 
-## Validación
-`foker check-deps` sin hallazgos bloqueantes.
+## Validation
+`foker check-deps` has no blocking findings.
 
-## Errores comunes
-- Actualizar todo a la última versión sin pruebas.
+## Common mistakes
+- Updating everything to the latest version without tests.

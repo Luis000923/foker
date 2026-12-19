@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Derivado, con cambios, de JuliusBrussee/caveman (engine/compressors/toolschema.go,
 // Apache-2.0, Copyright 2026 Julius Brussee). Reescrito en TypeScript con otra estructura;
 // ver NOTICE y docs/adr/ADR-040-compresor-catalogo-herramientas.md. Cambios: sin recuperación

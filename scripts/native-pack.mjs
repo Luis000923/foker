@@ -81,6 +81,24 @@ export function run(command, args, cwd) {
   }
 }
 
+/** Legal notices shipped in every published package (AGPL-3.0-or-later, NOTICE, additional permission). */
+export const LEGAL_FILES = ['LICENSE', 'NOTICE', 'LICENSE-EXCEPTION.md'];
+
+/**
+ * Copies the repository legal notices into a staged package directory.
+ * @param {string} dir
+ */
+export function copyLegal(dir) {
+  for (const file of LEGAL_FILES) copyFileSync(join(root, file), join(dir, file));
+  // npm only adds LICENSE on its own: NOTICE and the permission must be listed in `files`.
+  const manifest = join(dir, 'package.json');
+  const pkg = JSON.parse(readFileSync(manifest, 'utf8'));
+  if (Array.isArray(pkg.files)) {
+    pkg.files = [...new Set([...pkg.files, ...LEGAL_FILES])];
+    writeFileSync(manifest, `${JSON.stringify(pkg, null, 2)}\n`);
+  }
+}
+
 /** Crea el paquete de plataforma con el addon ya compilado.
  * @param {string} coreDir
  * @param {string} platform
@@ -94,8 +112,8 @@ export function prepareNative(coreDir, platform, binariesDir = coreDir) {
   const platformDir = join(coreDir, 'npm', platform);
   mkdirSync(platformDir, { recursive: true });
   copyFileSync(binary, join(platformDir, binaryFile));
-  copyFileSync(join(root, 'LICENSE'), join(platformDir, 'LICENSE'));
   writeNativePackage(platformDir, pkg, platform, binaryFile);
+  copyLegal(platformDir);
   return platformDir;
 }
 
@@ -188,9 +206,9 @@ export function packRelease(binariesDir, out) {
     for (const file of ['package.json', ...source.files])
       cpSync(join(corePkgDir, file), join(stage, file), { recursive: true });
     const staged = JSON.parse(readFileSync(join(stage, 'package.json'), 'utf8'));
-    copyFileSync(join(root, 'LICENSE'), join(stage, 'LICENSE'));
     staged.optionalDependencies = nativeOptionalDependencies(staged.version);
     writeFileSync(join(stage, 'package.json'), `${JSON.stringify(staged, null, 2)}\n`);
+    copyLegal(stage);
     mkdirSync(out, { recursive: true });
     const tarballs = Object.values(PLATFORMS).map((platform) => pack(prepareNative(stage, platform, binariesDir), out));
     tarballs.push(pack(stage, out));

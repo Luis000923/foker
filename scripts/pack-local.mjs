@@ -3,7 +3,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PLATFORMS, pack, prepareNative, root } from './native-pack.mjs';
+import { copyLegal, PLATFORMS, pack, prepareNative, root } from './native-pack.mjs';
 
 // Todos los paquetes publicables: @foker/cli depende de autofoker y devcmd, y sin ellos no se instala.
 const packages = [
@@ -78,6 +78,7 @@ export function packLocal(out = join(root, 'dist-local'), { scope = '' } = {}) {
         cpSync(join(source, file), join(stage, file), { recursive: true });
       }
       writeFileSync(join(stage, 'package.json'), `${JSON.stringify(pkg, null, 2)}\n`);
+      copyLegal(stage);
     }
     // Solo los manifiestos raíz pertenecen a los paquetes publicados.
     // Los manifiestos anidados (incluidas las plantillas) conservan sus bytes originales.

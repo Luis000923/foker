@@ -1,6 +1,6 @@
 ---
 name: release-management
-description: "Prepara la entrega del MVP: instrucciones de ejecución, notas de versión y comprobaciones finales."
+description: "Prepares the MVP handoff: run instructions, release notes and final checks."
 license: MIT
 metadata:
   foker-skill-version: "1.0.0"
@@ -10,24 +10,24 @@ metadata:
 
 # release-management
 
-## Objetivo
-MVP ejecutable por otra persona.
+## Goal
+MVP runnable by someone else.
 
-## Entradas
-Estado de Autofoker y auditoría final.
+## Inputs
+Autofoker state and final audit.
 
-## Salidas
-`docs/RUNBOOK.md` y `CHANGELOG.md`.
+## Outputs
+`docs/RUNBOOK.md` and `CHANGELOG.md`.
 
-## Procedimiento
-1. Documenta instalar, configurar variables (sin valores), ejecutar y probar.
-2. Resume cambios por funcionalidad.
-3. Ejecuta `foker autofoker --audit` y anota el resultado.
-4. No publiques en producción: requiere a la persona.
+## Procedure
+1. Document install, configure variables (no values), run and test.
+2. Summarize changes by feature.
+3. Run `foker autofoker --audit` and record the result.
+4. Do not publish to production: it requires the human.
 
-## Validación
-Una persona nueva arranca el MVP siguiendo el RUNBOOK.
+## Validation
+A new person starts the MVP by following the RUNBOOK.
 
-## Errores comunes
-- Incluir secretos o URLs internas.
-- Publicar sin autorización.
+## Common mistakes
+- Including secrets or internal URLs.
+- Publishing without authorization.

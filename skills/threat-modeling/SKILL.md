@@ -1,6 +1,6 @@
 ---
 name: threat-modeling
-description: "Modela amenazas (STRIDE) sobre activos, actores y flujos; prioriza controles."
+description: Models threats (STRIDE) over assets, actors and flows; prioritizes controls.
 license: MIT
 metadata:
   foker-skill-version: "1.0.0"
@@ -10,23 +10,23 @@ metadata:
 
 # threat-modeling
 
-## Objetivo
-Conocer superficies de ataque y controles.
+## Goal
+Know attack surfaces and controls.
 
-## Entradas
-Arquitectura, roles, datos e integraciones.
+## Inputs
+Architecture, roles, data and integrations.
 
-## Salidas
+## Outputs
 `docs/security/threat-model.md`.
 
-## Procedimiento
-1. Lista activos, actores y fronteras de confianza.
-2. Aplica STRIDE por flujo de datos.
-3. Asigna a cada amenaza un control y su verificación (ASVS, CWE).
-4. Prioriza por impacto y probabilidad.
+## Procedure
+1. List assets, actors and trust boundaries.
+2. Apply STRIDE per data flow.
+3. Assign each threat a control and its verification (ASVS, CWE).
+4. Prioritize by impact and likelihood.
 
-## Validación
-Cada amenaza alta tiene control y prueba.
+## Validation
+Every high threat has a control and a test.
 
-## Errores comunes
-- Amenazas genéricas sin flujo concreto.
+## Common mistakes
+- Generic threats without a concrete flow.

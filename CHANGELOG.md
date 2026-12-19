@@ -80,6 +80,14 @@ El detalle de cada versión, con evidencias y límites, está en [docs/versions/
 
 ### Cambiado
 
+- **License: AGPL-3.0-or-later** ([ADR-052](docs/adr/ADR-052-agpl-and-english-first.md)). Applies to releases
+  after 0.1.5; it is not retroactive: 0.1.5 and earlier keep Apache-2.0. New `NOTICE`, additional permission for
+  generated output (`LICENSE-EXCEPTION.md`) and legal files in every published package.
+  `packages/engine/src/compressor/toolschema.ts` stays Apache-2.0.
+- Agent instructions, roles, skills, MCP tool descriptions and template code are written in English. Command
+  names, APIs, identifiers, frontmatter keys and tool contracts are unchanged.
+- English-First Code Policy and `INTERNAL_LANGUAGE`/`RESPONSE_LANGUAGE` separation (CONTRIBUTING.md, AGENTS.md
+  and the managed `AGENTS.md` block written into user projects).
 - Arranque del CLI: los comandos se registran desde un manifiesto generado y cada uno carga su módulo solo al
   ejecutarse; `--version` y `--help` ya no cargan el motor. `@foker/schemas` usa validadores Ajv precompilados
   (standalone, mismas opciones y errores; `generate:check` detecta los desactualizados) y carga Ajv solo para

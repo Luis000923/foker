@@ -1,14 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://foker.dev/schemas/mcp-tools/v1.json",
-  "title": "Herramientas MCP de Foker",
-  "description": "Definición de las 8 herramientas del servidor MCP (FOKER-SPEC §10.3), en orden alfabético. inputSchema y outputSchema se publican autocontenidos tras resolver sus $ref.",
+  "title": "Foker MCP tools",
+  "description": "Definition of the 8 MCP server tools (FOKER-SPEC §10.3), in alphabetical order. inputSchema and outputSchema are published self-contained after resolving their $ref.",
   "foker_mcp_api": 1,
   "tools": [
     {
       "name": "foker_check",
-      "title": "Ejecutar checks",
-      "description": "Feedback intermedio opcional: ejecuta checks del perfil sin cambiar tareas. Requiere trust; submit ya ejecuta checks.",
+      "title": "Run checks",
+      "description": "Optional intermediate feedback: runs profile checks without changing tasks. Requires trust; submit already runs checks.",
       "inputSchema": {
         "title": "FokerCheckInput",
         "type": "object",
@@ -77,19 +77,19 @@
     },
     {
       "name": "foker_check_deps",
-      "title": "Auditar dependencias de terceros",
-      "description": "Solo lectura, offline: audita dependencias de terceros (FKR-DEP: lockfile, rangos, integridad, registro, scripts, licencias, typosquatting). Úsalo antes de submit si cambiaste dependencias.",
+      "title": "Audit third-party dependencies",
+      "description": "Read-only, offline: audits third-party dependencies (FKR-DEP: lockfile, ranges, integrity, registry, scripts, licenses, typosquatting). Use before submit if you changed dependencies.",
       "inputSchema": {
         "title": "FokerCheckDepsInput",
         "type": "object",
         "additionalProperties": false,
         "properties": {
           "diff_base": {
-            "description": "Ref de git: audita solo el delta frente a él.",
+            "description": "Git ref: audits only the delta against it.",
             "type": "string",
             "pattern": "^(?!-)(?!.*\\.\\.)[A-Za-z0-9._/@^~{}-]{1,200}$"
           },
-          "strict": { "description": "Bloquea desde severidad medium.", "type": "boolean", "default": false },
+          "strict": { "description": "Blocks from medium severity.", "type": "boolean", "default": false },
           "max_findings": { "type": "integer", "minimum": 1, "maximum": 200, "default": 50 }
         }
       },
@@ -142,8 +142,8 @@
     },
     {
       "name": "foker_context",
-      "title": "Contexto para una tarea",
-      "description": "Pack de reglas, skill, dependencias y código objetivo. Usa anclas conocidas; explain=true añade razones. No releas objetivos salvo aviso de omisión. Con task_id, lo ya entregado llega como unchanged; full=true lo reenvía.",
+      "title": "Task context",
+      "description": "Pack of rules, skill, dependencies and target code. Use known anchors; explain=true adds reasons. Do not reread targets unless told something was omitted. With task_id, already delivered content arrives as unchanged; full=true resends it.",
       "inputSchema": {
         "title": "FokerContextInput",
         "type": "object",
@@ -183,7 +183,7 @@
             "default": false
           },
           "full": {
-            "description": "Con task_id, reenvía también lo ya entregado en esta conexión (desactiva el contexto diferencial).",
+            "description": "With task_id, also resends content already delivered on this connection (disables differential context).",
             "type": "boolean",
             "default": false
           }
@@ -218,8 +218,8 @@
     },
     {
       "name": "foker_impact",
-      "title": "Radio de impacto",
-      "description": "Dependientes/dependencias de archivos o símbolos, con paquetes y tests; profundidad ≤3.",
+      "title": "Impact radius",
+      "description": "Dependents/dependencies of files or symbols, with packages and tests; depth ≤3.",
       "inputSchema": {
         "title": "FokerImpactInput",
         "type": "object",
@@ -275,7 +275,7 @@
             "required": ["nodes", "packages", "tests"],
             "properties": {
               "nodes": {
-                "description": "Ordenados por distancia e id.",
+                "description": "Sorted by distance and id.",
                 "type": "array",
                 "items": {
                   "type": "object",
@@ -291,7 +291,7 @@
                       "maximum": 3
                     },
                     "via": {
-                      "description": "Tipo de arista por la que se llegó; null para el origen.",
+                      "description": "Edge type used to reach the node; null for the origin.",
                       "type": ["string", "null"]
                     },
                     "kind": {
@@ -331,8 +331,8 @@
     },
     {
       "name": "foker_search",
-      "title": "Buscar archivos y símbolos",
-      "description": "Busca archivos/símbolos por nombre o ruta (BM25). Opcional si el pack no basta.",
+      "title": "Search files and symbols",
+      "description": "Searches files/symbols by name or path (BM25). Optional if the pack is not enough.",
       "inputSchema": {
         "title": "FokerSearchInput",
         "type": "object",
@@ -413,8 +413,8 @@
     },
     {
       "name": "foker_status",
-      "title": "Estado de Foker",
-      "description": "Estado: versiones, mapa/frescura, perfiles, trust y tareas activas.",
+      "title": "Foker status",
+      "description": "Status: versions, map/freshness, profiles, trust and active tasks.",
       "inputSchema": {
         "title": "FokerStatusInput",
         "type": "object",
@@ -447,11 +447,11 @@
                 "minimum": 1
               },
               "protocol": {
-                "description": "Revisión MCP negociada.",
+                "description": "Negotiated MCP revision.",
                 "type": "string"
               },
               "root_name": {
-                "description": "Nombre del directorio raíz (nunca la ruta absoluta).",
+                "description": "Root directory name (never the absolute path).",
                 "type": "string"
               },
               "map": {
@@ -538,8 +538,8 @@
     },
     {
       "name": "foker_task_begin",
-      "title": "Empezar tarea",
-      "description": "Crea tarea y pack con context. Omite scope para derivarlo; un alcance inexistente se rechaza sin tarea. client_token deduplica; conserva task_id si falla el pack final.",
+      "title": "Begin task",
+      "description": "Creates a task and pack with context. Omit scope to derive it; a nonexistent scope is rejected without a task. client_token deduplicates; keep task_id if the final pack fails.",
       "inputSchema": {
         "title": "FokerTaskBeginInput",
         "type": "object",
@@ -576,7 +576,7 @@
             "maxLength": 64
           },
           "context": {
-            "description": "Pack en esta llamada; true usa defaults. Opciones de transporte, no cambian la identidad de la tarea.",
+            "description": "Pack in this call; true uses defaults. Transport options; they do not change task identity.",
             "oneOf": [
               {
                 "const": true
@@ -664,7 +664,7 @@
                 "$ref": "#/$defs/mcpTaskContext"
               },
               "context_error": {
-                "description": "La tarea existe; el pack falló. Recupera contexto con task_id.",
+                "description": "The task exists; the pack failed. Recover context with task_id.",
                 "type": "object",
                 "additionalProperties": false,
                 "required": ["code", "message", "recoverable"],
@@ -681,7 +681,7 @@
                 }
               },
               "scope_derived": {
-                "description": "La llamada omitió scope; allowed_paths contiene el alcance derivado o reutilizado de la tarea.",
+                "description": "The call omitted scope; allowed_paths holds the scope derived or reused from the task.",
                 "type": "boolean"
               }
             },
@@ -704,8 +704,8 @@
     },
     {
       "name": "foker_task_get",
-      "title": "Consultar tarea",
-      "description": "Lee estado, intentos, hallazgos y siguiente acción de task_id.",
+      "title": "Get task",
+      "description": "Reads state, attempts, findings and next action of task_id.",
       "inputSchema": {
         "title": "FokerTaskGetInput",
         "type": "object",
@@ -738,8 +738,8 @@
     },
     {
       "name": "foker_task_cancel",
-      "title": "Cancelar tarea",
-      "description": "Abandona una tarea no terminal (RUNNING, BLOCKED…) y libera el hook de parada. Devuelve la tarea CANCELLED.",
+      "title": "Cancel task",
+      "description": "Abandons a non-terminal task (RUNNING, BLOCKED…) and releases the stop hook. Returns the CANCELLED task.",
       "inputSchema": {
         "title": "FokerTaskCancelInput",
         "type": "object",
@@ -798,8 +798,8 @@
     },
     {
       "name": "foker_task_submit",
-      "title": "Enviar tarea a validación",
-      "description": "Ejecuta checks y gates del intento. Solo COMPLETED termina; REJECTED: corrige y reenvía; AWAITING_APPROVAL/BLOCKED: informa al humano. Consume un intento.",
+      "title": "Submit task for validation",
+      "description": "Runs the attempt's checks and gates. Only COMPLETED finishes; REJECTED: fix and resubmit; AWAITING_APPROVAL/BLOCKED: report to the human. Consumes an attempt.",
       "inputSchema": {
         "title": "FokerTaskSubmitInput",
         "type": "object",
@@ -842,7 +842,7 @@
                 }
               },
               "evidence": {
-                "description": "Ruta relativa al root del evidence.json.",
+                "description": "Path of evidence.json relative to the root.",
                 "type": "string",
                 "pattern": "^\\.foker/runs/tsk_[0-9A-HJKMNP-TV-Z]{26}/[1-5]/evidence(\\.[0-9]+)?\\.json$"
               },
@@ -878,8 +878,8 @@
   "executionTools": [
     {
       "name": "foker_exec",
-      "title": "Check autorizado",
-      "description": "Ejecuta un check autorizado. Devuelve estado y ref.",
+      "title": "Authorized check",
+      "description": "Runs an authorized check. Returns status and ref.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -902,8 +902,8 @@
     },
     {
       "name": "foker_log",
-      "title": "Página de log",
-      "description": "Lee log redactado por ref. Continúa con next.",
+      "title": "Log page",
+      "description": "Reads redacted log by ref. Continue with next.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -934,7 +934,7 @@
   ],
   "$defs": {
     "diagnostics": {
-      "description": "Avisos no fatales, p. ej. salida truncada a 80.000 caracteres (FOKER-SPEC §10.5).",
+      "description": "Non-fatal warnings, e.g. output truncated to 80,000 characters (FOKER-SPEC §10.5).",
       "type": "array",
       "items": {
         "$ref": "../common/v1.json#/$defs/diagnostic"
@@ -956,17 +956,17 @@
           }
         },
         "snapshot_hash": {
-          "description": "Hash de los hashes de archivos en alcance al empezar.",
+          "description": "Hash of the in-scope file hashes at start.",
           "$ref": "../common/v1.json#/$defs/hash"
         },
         "dirty_files_total": {
           "type": "integer",
           "minimum": 0,
-          "description": "Total original, incluidas rutas bajo node_modules."
+          "description": "Original total, including paths under node_modules."
         },
         "dirty_files_truncated": {
           "type": "boolean",
-          "description": "La lista mostrada omite rutas del baseline original."
+          "description": "The listed paths omit some of the original baseline."
         }
       }
     },
@@ -995,7 +995,7 @@
           }
         },
         "output_tail": {
-          "description": "Salida sin ANSI; solo se devuelve para checks que no pasan.",
+          "description": "Output without ANSI; returned only for checks that do not pass.",
           "type": "string"
         }
       }
@@ -1078,7 +1078,7 @@
           "$ref": "#/$defs/diagnostics"
         },
         "unchanged_files": {
-          "description": "Entradas enviadas como referencia porque ya se entregaron idénticas en esta tarea.",
+          "description": "Entries sent by reference because identical content was already delivered in this task.",
           "type": "integer",
           "minimum": 1
         }

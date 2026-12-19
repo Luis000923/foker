@@ -1,6 +1,6 @@
 ---
 name: next-route
-description: Implementa rutas Next.js y route handlers con límites de confianza explícitos.
+description: Implements Next.js routes and route handlers with explicit trust boundaries.
 license: MIT
 metadata:
   foker-skill-version: "1.0.0"
@@ -9,13 +9,13 @@ metadata:
 
 # next-route
 
-## Procedimiento
-1. Identifica si el cambio es una página o un route handler y revisa las convenciones del proyecto.
-2. Mantén secretos y acceso a datos en el servidor; valida parámetros y cuerpo recibidos.
-3. Para route handlers con mutación usa assertSameOrigin antes de procesar entradas, conforme a §22.2; revisa el helper existente y prueba rechazo de orígenes ajenos.
-4. Comprueba autenticación y autorización antes de leer o mutar recursos; responde con estados HTTP apropiados sin filtrar datos internos.
-5. Define caché y manejo de errores conscientemente. Ejecuta typecheck, lint y test y prueba casos rechazados.
+## Procedure
+1. Identify whether the change is a page or a route handler and review project conventions.
+2. Keep secrets and data access on the server; validate received parameters and body.
+3. For mutating route handlers, use assertSameOrigin before processing input, per §22.2; review the existing helper and test rejection of foreign origins.
+4. Check authentication and authorization before reading or mutating resources; respond with appropriate HTTP statuses without leaking internal data.
+5. Define caching and error handling deliberately. Run typecheck, lint and test, and test rejected cases.
 
-## Errores comunes
-- Exponer secretos en componentes cliente.
-- Omitir assertSameOrigin o autorización en mutaciones.
+## Common mistakes
+- Exposing secrets in client components.
+- Omitting assertSameOrigin or authorization in mutations.

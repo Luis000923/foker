@@ -1,14 +1,14 @@
 schema_version: 1
 name: secure-form
 version: 1.0.0
-purpose: Construye formularios con zod en cliente y servidor y salida segura.
+purpose: Builds forms with zod on client and server and safe output.
 triggers:
   keywords: [secure-form, formulario]
 constraints:
-  - Respetar el alcance y las rutas protegidas
-  - No ejecutar scripts de skills ni ampliar permisos
+  - Respect the scope and protected paths
+  - Do not run skill scripts or widen permissions
 tools: [foker_task_begin, foker_context, foker_check, foker_task_submit]
-workflow_ref: SKILL.md#procedimiento
+workflow_ref: SKILL.md#procedure
 validation:
   checks: [typecheck, lint, test]
 outputs:

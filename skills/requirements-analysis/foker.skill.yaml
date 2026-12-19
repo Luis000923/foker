@@ -1,14 +1,14 @@
 schema_version: 1
 name: requirements-analysis
 version: 1.0.0
-purpose: 'Convierte necesidades en requisitos claros, historias de usuario y criterios de aceptación verificables, detectando ambigüedades.'
+purpose: Turns needs into clear requirements, user stories and verifiable acceptance criteria, detecting ambiguities.
 triggers:
   keywords: [requirements-analysis]
 constraints:
-  - Respetar el alcance y las rutas protegidas
-  - No ejecutar scripts de skills ni ampliar permisos
+  - Respect the scope and protected paths
+  - Do not run skill scripts or widen permissions
 tools: [foker_task_begin, foker_context, foker_search, foker_check, foker_task_submit]
-workflow_ref: SKILL.md#procedimiento
+workflow_ref: SKILL.md#procedure
 validation:
   checks: []
 outputs:

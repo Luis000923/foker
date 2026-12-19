@@ -1,6 +1,6 @@
-# Reglas del proyecto
+# Project rules
 
-- TypeScript estricto y componentes tipados.
-- Prueba cada cambio de comportamiento.
-- Antes de procesar mutaciones usa assertSameOrigin y revisa autorización.
-- No introduzcas secretos ni dependencias sin justificar.
+- Strict TypeScript and typed components.
+- Test every behavior change.
+- Before processing mutations, use assertSameOrigin and check authorization.
+- Do not introduce secrets or unjustified dependencies.

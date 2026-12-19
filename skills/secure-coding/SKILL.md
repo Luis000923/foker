@@ -1,6 +1,6 @@
 ---
 name: secure-coding
-description: "Aplica codificación segura: validación, codificación de salida, autorización y manejo de errores (OWASP ASVS)."
+description: "Applies secure coding: validation, output encoding, authorization and error handling (OWASP ASVS)."
 license: MIT
 metadata:
   foker-skill-version: "1.0.0"
@@ -10,24 +10,24 @@ metadata:
 
 # secure-coding
 
-## Objetivo
-Código sin vulnerabilidades comunes.
+## Goal
+Code free of common vulnerabilities.
 
-## Entradas
-Código del alcance.
+## Inputs
+Code in scope.
 
-## Salidas
-Correcciones y tests.
+## Outputs
+Fixes and tests.
 
-## Procedimiento
-1. Valida y normaliza toda entrada en servidor.
-2. Usa consultas parametrizadas y codificación de salida.
-3. Comprueba autorización por recurso.
-4. Ejecuta `foker validate --profile security`.
+## Procedure
+1. Validate and normalize all input on the server.
+2. Use parameterized queries and output encoding.
+3. Check authorization per resource.
+4. Run `foker validate --profile security`.
 
-## Validación
-Perfil security en verde.
+## Validation
+Security profile passes.
 
-## Errores comunes
-- Construir SQL con concatenación.
-- Mensajes de error con detalles internos.
+## Common mistakes
+- Building SQL by concatenation.
+- Error messages with internal details.

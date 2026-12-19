@@ -1,6 +1,6 @@
 ---
 name: code-refactoring
-description: "Refactoriza sin cambiar comportamiento, apoyándose en tests existentes."
+description: Refactors without changing behavior, relying on existing tests.
 license: MIT
 metadata:
   foker-skill-version: "1.0.0"
@@ -10,22 +10,22 @@ metadata:
 
 # code-refactoring
 
-## Objetivo
-Código más simple con el mismo comportamiento.
+## Goal
+Simpler code with the same behavior.
 
-## Entradas
-Código y tests.
+## Inputs
+Code and tests.
 
-## Salidas
-Cambios estructurales.
+## Outputs
+Structural changes.
 
-## Procedimiento
-1. Asegura tests que cubran el comportamiento antes de tocar.
-2. Haz pasos pequeños; ejecuta `foker_check` tras cada uno.
-3. No mezcles refactor con funcionalidad nueva.
+## Procedure
+1. Ensure tests cover the behavior before touching it.
+2. Take small steps; run `foker_check` after each.
+3. Do not mix refactoring with new functionality.
 
-## Validación
-Los mismos tests pasan antes y después.
+## Validation
+The same tests pass before and after.
 
-## Errores comunes
-- Cambiar API pública sin necesidad.
+## Common mistakes
+- Changing public API unnecessarily.

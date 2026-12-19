@@ -1,6 +1,6 @@
 ---
 name: dev-commands
-description: "Usa foker dev para ejecutar comandos especializados (analyze, debug, security, review…) con el agente, modelo y contexto mínimos."
+description: "Uses foker dev to run specialized commands (analyze, debug, security, review…) with the minimum agent, model and context."
 license: MIT
 metadata:
   foker-skill-version: "1.0.0"
@@ -10,25 +10,25 @@ metadata:
 
 # dev-commands
 
-## Objetivo
-Ejecutar un comando de desarrollo con el brief de Foker.
+## Goal
+Run a development command with the Foker brief.
 
-## Entradas
-Nombre del comando, objetivo, rutas y modo (analyze, assist, execute).
+## Inputs
+Command name, goal, paths and mode (analyze, assist, execute).
 
-## Salidas
-Informe con el formato del comando y run_id cerrado.
+## Outputs
+Report in the command format and a closed run_id.
 
-## Procedimiento
-1. Lista comandos con `npx foker dev commands` y ayuda con `npx foker dev help <comando>`.
-2. Ejecuta `npx foker dev <comando> [objetivo] [rutas] --json`.
-3. Sigue el brief: agente, skills, hechos, pasos, formato y criterios de finalización.
-4. Si el estado es needs_authorization o blocked, para y avisa a la persona.
-5. Cierra con `npx foker dev finish <run_id> --result success|failed|partial`.
+## Procedure
+1. List commands with `npx foker dev commands` and help with `npx foker dev help <command>`.
+2. Run `npx foker dev <command> [goal] [paths] --json`.
+3. Follow the brief: agent, skills, facts, steps, format and completion criteria.
+4. If the status is needs_authorization or blocked, stop and tell the human.
+5. Close with `npx foker dev finish <run_id> --result success|failed|partial`.
 
-## Validación
-El informe cumple los criterios done del brief.
+## Validation
+The report meets the brief's done criteria.
 
-## Errores comunes
-- Ampliar el modo o el alcance sin pedirlo.
-- Marcar como hecho un execute sin COMPLETED.
+## Common mistakes
+- Widening the mode or scope without being asked.
+- Marking an execute as done without COMPLETED.

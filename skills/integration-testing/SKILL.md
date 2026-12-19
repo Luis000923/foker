@@ -1,6 +1,6 @@
 ---
 name: integration-testing
-description: "Escribe pruebas de integración entre módulos reales (API, datos, auth) con fixtures deterministas."
+description: Writes integration tests between real modules (API, data, auth) with deterministic fixtures.
 license: MIT
 metadata:
   foker-skill-version: "1.0.0"
@@ -10,22 +10,22 @@ metadata:
 
 # integration-testing
 
-## Objetivo
-Detectar fallos entre módulos.
+## Goal
+Detect failures between modules.
 
-## Entradas
-Criterios AC-* y contrato de API.
+## Inputs
+AC-* criteria and API contract.
 
-## Salidas
-Tests de integración.
+## Outputs
+Integration tests.
 
-## Procedimiento
-1. Elige flujos que cruzan módulos.
-2. Usa datos de prueba deterministas y aislados.
-3. Comprueba éxito, error y acceso denegado.
+## Procedure
+1. Choose flows that cross modules.
+2. Use deterministic, isolated test data.
+3. Check success, error and access denied.
 
-## Validación
-Tests en verde y deterministas.
+## Validation
+Tests pass and are deterministic.
 
-## Errores comunes
-- Depender de red externa.
+## Common mistakes
+- Depending on an external network.

@@ -1,6 +1,6 @@
 ---
 name: requirements-analysis
-description: "Convierte necesidades en requisitos claros, historias de usuario y criterios de aceptación verificables, detectando ambigüedades."
+description: Turns needs into clear requirements, user stories and verifiable acceptance criteria, detecting ambiguities.
 license: MIT
 metadata:
   foker-skill-version: "1.0.0"
@@ -10,25 +10,25 @@ metadata:
 
 # requirements-analysis
 
-## Objetivo
-Requisitos sin ambigüedad y verificables.
+## Goal
+Unambiguous, verifiable requirements.
 
-## Entradas
-Secciones identity, problem, audience, functional y mvp de PROJECT.md.
+## Inputs
+Sections identity, problem, audience, functional and mvp of PROJECT.md.
 
-## Salidas
-PROJECT.md actualizado e historias en `foker/project/stories/`.
+## Outputs
+Updated PROJECT.md and stories in `foker/project/stories/`.
 
-## Procedimiento
-1. Lista cada requisito como «actor + acción + resultado».
-2. Marca ambigüedades: términos vagos, cantidades sin número, roles sin permisos.
-3. Resuelve con defaults razonables y anótalos como supuestos.
-4. Escribe una historia por funcionalidad del MVP con 2–4 criterios binarios.
-5. Mueve lo no esencial a «Funcionalidades futuras».
+## Procedure
+1. List each requirement as "actor + action + result".
+2. Flag ambiguities: vague terms, quantities without a number, roles without permissions.
+3. Resolve with reasonable defaults and record them as assumptions.
+4. Write one story per MVP feature with 2–4 binary criteria.
+5. Move non-essential items to "Future features".
 
-## Validación
-Cada criterio se puede comprobar con un test o un comando.
+## Validation
+Every criterion can be checked with a test or a command.
 
-## Errores comunes
-- Criterios subjetivos («rápido», «bonito»).
-- Duplicar información entre secciones.
+## Common mistakes
+- Subjective criteria ("fast", "pretty").
+- Duplicating information between sections.

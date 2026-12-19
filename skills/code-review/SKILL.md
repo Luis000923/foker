@@ -1,6 +1,6 @@
 ---
 name: code-review
-description: "Revisa un diff contra requisitos, reglas del proyecto y riesgos; produce comentarios accionables sin aprobar cambios."
+description: Reviews a diff against requirements, project rules and risks; produces actionable comments without approving changes.
 license: MIT
 metadata:
   foker-skill-version: "1.0.0"
@@ -10,24 +10,25 @@ metadata:
 
 # code-review
 
-## Objetivo
-Detectar defectos antes de los gates.
+## Goal
+Catch defects before the gates.
 
-## Entradas
-`task_id` y diff.
+## Inputs
+`task_id` and diff.
 
-## Salidas
-Comentarios por archivo y línea.
+## Outputs
+Comments per file and line.
 
-## Procedimiento
-1. Lee la tarea con `foker_task_get` y su alcance.
-2. Revisa corrección, manejo de errores, seguridad y pruebas.
-3. Cita archivo:línea y propone la corrección.
-4. No apruebes: los gates de Foker deciden.
+## Procedure
+1. Read the task with `foker_task_get` and its scope.
+2. Review correctness, error handling, security and tests.
+3. Cite file:line and propose the fix.
+4. Do not approve: Foker gates decide.
+5. New identifiers, comments and tests follow the English-First Code Policy: English by default; do not mass-translate legacy code. Exceptions: localized UI text, user-requested content, proper nouns, external APIs, legacy contracts, legal texts.
 
-## Validación
-Cada comentario es verificable.
+## Validation
+Every comment is verifiable.
 
-## Errores comunes
-- Opiniones de estilo sin impacto.
-- Aprobar tus propios cambios.
+## Common mistakes
+- Style opinions with no impact.
+- Approving your own changes.

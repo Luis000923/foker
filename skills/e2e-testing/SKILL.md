@@ -1,6 +1,6 @@
 ---
 name: e2e-testing
-description: "Escribe pruebas E2E de los flujos críticos del usuario con selectores accesibles."
+description: Writes E2E tests of critical user flows with accessible selectors.
 license: MIT
 metadata:
   foker-skill-version: "1.0.0"
@@ -10,22 +10,22 @@ metadata:
 
 # e2e-testing
 
-## Objetivo
-Verificar flujos completos.
+## Goal
+Verify complete flows.
 
-## Entradas
-Rutas y criterios de aceptación.
+## Inputs
+Routes and acceptance criteria.
 
-## Salidas
-Specs E2E.
+## Outputs
+E2E specs.
 
-## Procedimiento
-1. Cubre los flujos del MVP de principio a fin.
-2. Selecciona por rol y nombre accesible.
-3. Evita esperas fijas; espera estados.
+## Procedure
+1. Cover the MVP flows end to end.
+2. Select by role and accessible name.
+3. Avoid fixed waits; wait for states.
 
-## Validación
-Specs en verde.
+## Validation
+Specs pass.
 
-## Errores comunes
-- Selectores frágiles por clase CSS.
+## Common mistakes
+- Fragile selectors based on CSS classes.

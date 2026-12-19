@@ -1,15 +1,163 @@
 Foker
-Copyright (c) 2026 Luis (@Luis000923) — https://github.com/Luis000923/Foker.git
+Copyright (c) 2026 Luis Ernesto Galdámez Vides and Foker contributors.
+Copyright (c) 2026 Luis Ernesto Galdámez Vides y colaboradores de Foker.
+https://github.com/Luis000923/Foker
 
-Este producto incluye ideas, formatos y criterios de diseño derivados de los
-proyectos de código abierto listados abajo. Foker los reimplementa de forma
-independiente sobre su propia arquitectura; no redistribuye su código fuente salvo
-que un archivo lo indique expresamente con su licencia original.
+SPDX-License-Identifier: AGPL-3.0-or-later
+
+==============================================================================
+ENGLISH
+==============================================================================
+
+LICENSE
+
+Foker is free software: you can redistribute it and/or modify it under the
+terms of the GNU Affero General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option) any
+later version. The full text is in LICENSE.
+
+Foker is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR
+A PARTICULAR PURPOSE. See the GNU Affero General Public License for details.
+
+Versions published before this change (0.1.5 and earlier) were released
+under Apache-2.0. The rights granted for those versions remain in effect;
+this change is not retroactive.
+
+FRAMEWORK
+
+AGPL-3.0-or-later covers Foker's own code: the CLI, the engine, the MCP
+server, services, internal packages, framework infrastructure, distributed
+automations, and every other component Foker owns that is covered by the
+license, except where a file states a different license.
+
+GENERATED OUTPUT
+
+Merely using Foker does not place the independent products you build with it
+under the AGPL. This includes web applications, independent SaaS, commercial
+and private products, your original code, REQUIREMENTS.md, tokens.css,
+generated documentation, generated configuration and other independent
+artifacts. You may distribute your own works under the licenses you choose,
+including commercial and proprietary licenses, subject to the rights of third
+parties and of any components you incorporate.
+
+Some output copies protected material from Foker into your project
+(templates, skills, roles, agent instructions, host configuration). That
+material is covered by the specific additional permission in
+LICENSE-EXCEPTION.md, which applies only to the components it lists. This
+NOTICE explains the intent; it is not itself a license exception and does not
+change the terms of any license.
+
+NETWORK SERVICES (AGPL section 13)
+
+If you modify Foker and users interact with your modified version remotely
+through a computer network, you must offer those users the Corresponding
+Source of your modified version. This applies to services built on a
+modification of the framework (for example, a hosted fork of the Foker CLI,
+engine or MCP server). It does not apply to an independent application that
+you merely build, check or maintain using Foker: that application is not a
+modified version of Foker.
+
+TRADEMARK
+
+Forks may be redistributed under the AGPL. A fork may not present itself as
+an official distribution of Foker, nor claim official endorsement, without
+express permission. This is a notice about names and endorsement under
+AGPL section 7(e); it restricts no right that the AGPL grants over the code.
+
+FUTURE COMPONENTS
+
+Components and templates designed to be copied into user projects may in the
+future be published separately under MIT where the necessary rights exist.
+No component is relicensed automatically by this notice.
+
+The skills in skills/*/SKILL.md declare "license: MIT" in their own
+frontmatter and are distributed under MIT.
+
+==============================================================================
+ESPAÑOL
+==============================================================================
+
+LICENCIA
+
+Foker es software libre: puede redistribuirlo o modificarlo según los
+términos de la GNU Affero General Public License publicada por la Free
+Software Foundation, versión 3 o (a su elección) cualquier versión posterior.
+El texto completo está en LICENSE. El texto oficial en inglés es el único
+jurídicamente vinculante; esta sección es informativa.
+
+Foker se distribuye con la esperanza de que sea útil, pero SIN NINGUNA
+GARANTÍA, ni siquiera la garantía implícita de COMERCIABILIDAD o IDONEIDAD
+PARA UN PROPÓSITO PARTICULAR. Consulte la GNU Affero General Public License.
+
+Las versiones publicadas antes de este cambio (0.1.5 y anteriores) se
+distribuyeron bajo Apache-2.0. Los derechos concedidos para esas versiones
+siguen vigentes; el cambio no es retroactivo.
+
+FRAMEWORK
+
+AGPL-3.0-or-later cubre el código propio de Foker: la CLI, el motor, el
+servidor MCP, los servicios, los paquetes internos, la infraestructura del
+framework, las automatizaciones distribuidas y cualquier otro componente
+propio cubierto por la licencia, salvo los archivos que indiquen otra.
+
+SALIDAS GENERADAS
+
+El mero uso de Foker no somete a la AGPL los productos independientes que
+cree con él: aplicaciones web, SaaS independientes, productos comerciales y
+privados, su código original, REQUIREMENTS.md, tokens.css, documentación y
+configuraciones generadas y otros artefactos independientes. Puede
+distribuir sus propias obras bajo las licencias que elija, incluidas
+licencias comerciales y propietarias, sujeto a los derechos de terceros y de
+los componentes que incorpore.
+
+Parte de la salida copia material protegido de Foker en su proyecto
+(plantillas, skills, roles, instrucciones de agentes, configuración de
+anfitriones). Ese material queda cubierto por el permiso adicional específico
+de LICENSE-EXCEPTION.md, que solo se aplica a los componentes que enumera.
+Este NOTICE explica la intención; no es por sí mismo una excepción de
+licencia ni modifica los términos de ninguna licencia.
+
+SERVICIOS DE RED (sección 13 de la AGPL)
+
+Si modifica Foker y los usuarios interactúan con su versión modificada de
+forma remota a través de una red, debe ofrecerles el Código Fuente
+Correspondiente de esa versión. Se aplica a servicios basados en una
+modificación del framework (por ejemplo, un fork alojado de la CLI, el motor
+o el servidor MCP de Foker). No se aplica a una aplicación independiente que
+solo construye, comprueba o mantiene con Foker: esa aplicación no es una
+versión modificada de Foker.
+
+MARCA
+
+Los forks pueden redistribuirse conforme a la AGPL. Un fork no puede
+presentarse como distribución oficial de Foker ni atribuirse respaldo
+oficial sin autorización expresa. Es un aviso sobre nombres y respaldo
+(sección 7(e) de la AGPL); no restringe ningún derecho que la AGPL concede
+sobre el código.
+
+COMPONENTES FUTUROS
+
+Los componentes y plantillas diseñados para copiarse en proyectos de usuario
+podrán publicarse por separado bajo MIT cuando existan los derechos
+necesarios. Este aviso no relicencia ningún componente.
+
+Las skills de skills/*/SKILL.md declaran «license: MIT» en su propio
+frontmatter y se distribuyen bajo MIT.
+
+==============================================================================
+THIRD-PARTY NOTICES / AVISOS DE TERCEROS
+==============================================================================
 
 This product includes ideas, formats and design criteria derived from the open
 source projects listed below. Foker reimplements them independently on its own
 architecture and does not redistribute their source code unless a file states so
 explicitly with its original license.
+
+Este producto incluye ideas, formatos y criterios de diseño derivados de los
+proyectos de código abierto listados abajo. Foker los reimplementa de forma
+independiente sobre su propia arquitectura; no redistribuye su código fuente salvo
+que un archivo lo indique expresamente con su licencia original.
 
 ------------------------------------------------------------------------------
 vercel-labs/skills — Vercel Labs Team & Contributors — MIT License
@@ -26,6 +174,8 @@ Código derivado / Derived code: `packages/engine/src/compressor/toolschema.ts` 
 obra derivada, con cambios, de `engine/compressors/toolschema.go` (commit d262ab3,
 Apache-2.0; Copyright 2026 Julius Brussee). Reescrita en TypeScript; se cambió la
 lista de marcadores, se quitó la recuperación CCR y el JSON se reserializa.
+Ese archivo sigue bajo Apache-2.0 / That file remains under Apache-2.0
+(SPDX-License-Identifier: Apache-2.0), combined with the AGPL-3.0-or-later work.
 Texto de la licencia / License text: LICENSES/Apache-2.0.txt.
 Marca: «Caveman» es marca de Julius Brussee; Foker no usa su nombre ni su logotipo
 como marca propia (TRADEMARKS.md upstream).

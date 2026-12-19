@@ -11,7 +11,7 @@
   <a href="CHANGELOG.md"><img alt="Versión" src="https://img.shields.io/github/package-json/v/Luis000923/Foker?filename=packages%2Fcli%2Fpackage.json&label=versi%C3%B3n&color=blue"></a>
   <a href="https://www.npmjs.com/package/@foker/cli"><img alt="npm" src="https://img.shields.io/npm/v/@foker/cli?label=npm&color=blue"></a>
   <a href="https://github.com/Luis000923/Foker/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/Luis000923/Foker/ci.yml?branch=main&label=CI"></a>
-  <a href="LICENSE"><img alt="Licencia" src="https://img.shields.io/badge/licencia-Apache--2.0-blue"></a>
+  <a href="LICENSE"><img alt="Licencia" src="https://img.shields.io/badge/licencia-AGPL--3.0--or--later-blue"></a>
   <img alt="Estado" src="https://img.shields.io/badge/estado-beta-orange">
 </p>
 
@@ -130,4 +130,20 @@ Metodología y resultados completos: [benchmarks](docs/benchmarks/README.md).
 
 - [Contribuir](CONTRIBUTING.md) y [desarrollo](docs/development.md).
 - [Reportar un error](https://github.com/Luis000923/Foker/issues) o [una vulnerabilidad](SECURITY.md).
-- Licencia [Apache-2.0](LICENSE). Créditos en [COLLABORATORS.md](COLLABORATORS.md) y [NOTICE](NOTICE).
+- Créditos en [COLLABORATORS.md](COLLABORATORS.md) y [NOTICE](NOTICE).
+
+## License / Licencia
+
+**English.** Foker is distributed under [AGPL-3.0-or-later](LICENSE). If you modify Foker and distribute it,
+or let users interact with a modified version over a network, you must offer its source code under the same
+license (AGPL section 13). Applications you build *with* Foker are your own work: you can license them as you
+choose, including commercially; files Foker copies into your project are covered by the additional
+permission in [LICENSE-EXCEPTION.md](LICENSE-EXCEPTION.md). Details and third-party notices: [NOTICE](NOTICE).
+Versions up to 0.1.5 were released under Apache-2.0 and keep that license.
+
+**Español.** Foker se distribuye bajo [AGPL-3.0-or-later](LICENSE). Si modifica Foker y lo distribuye, o
+permite que usuarios interactúen por red con una versión modificada, debe ofrecer su código fuente bajo la
+misma licencia (sección 13 de la AGPL). Las aplicaciones que cree *con* Foker son obra suya: puede
+licenciarlas como quiera, también comercialmente; los archivos que Foker copia en su proyecto están cubiertos
+por el permiso adicional de [LICENSE-EXCEPTION.md](LICENSE-EXCEPTION.md). Detalles y avisos de terceros:
+[NOTICE](NOTICE). Las versiones hasta 0.1.5 se publicaron bajo Apache-2.0 y conservan esa licencia.

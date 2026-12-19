@@ -1,14 +1,14 @@
 schema_version: 1
 name: git-workflow
 version: 1.0.0
-purpose: 'Prepara commits, ramas y pull requests siguiendo las convenciones del repositorio.'
+purpose: Prepares commits, branches and pull requests following repository conventions.
 triggers:
   keywords: [git-workflow]
 constraints:
-  - Respetar el alcance y las rutas protegidas
-  - No ejecutar scripts de skills ni ampliar permisos
+  - Respect the scope and protected paths
+  - Do not run skill scripts or widen permissions
 tools: [foker_context, foker_search]
-workflow_ref: SKILL.md#procedimiento
+workflow_ref: SKILL.md#procedure
 validation:
   checks: []
 outputs:

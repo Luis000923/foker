@@ -40,7 +40,7 @@ export function hookBlock(hook: SanitizerHook): string {
   const args = hook === 'commit-msg' ? '"$1"' : '"$1" "${2:-}" "${3:-}"';
   return [
     HOOK_BLOCK_START,
-    '# Git Commit Sanitizer de Foker (ADR-045). Gestionado por `foker git-sanitizer install|uninstall`.',
+    '# Foker Git Commit Sanitizer (ADR-045). Managed by `foker git-sanitizer install|uninstall`.',
     // biome-ignore lint/suspicious/noTemplateCurlyInString: expansión de parámetros de sh, no de JS.
     'if [ -z "${FOKER_SANITIZER_SKIP:-}" ]; then',
     '  _foker_root=$(git rev-parse --show-toplevel 2>/dev/null) || _foker_root=.',

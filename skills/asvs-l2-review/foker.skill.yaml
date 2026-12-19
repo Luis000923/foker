@@ -1,14 +1,14 @@
 schema_version: 1
 name: asvs-l2-review
 version: 1.0.0
-purpose: Revisa un cambio contra las reglas defensivas de OWASP ASVS Nivel 2.
+purpose: Reviews a change against OWASP ASVS Level 2 defensive rules (ORM, webhooks, tenant, headers) before handoff.
 triggers:
   keywords: [asvs, seguridad, security, webhook, tenant]
 constraints:
-  - Respetar el alcance y las rutas protegidas
-  - No ejecutar scripts de skills ni ampliar permisos
+  - Respect the scope and protected paths
+  - Do not run skill scripts or widen permissions
 tools: [foker_task_begin, foker_context, foker_check, foker_task_submit]
-workflow_ref: SKILL.md#procedimiento
+workflow_ref: SKILL.md#procedure
 validation:
   checks: [typecheck, lint, test]
 outputs:

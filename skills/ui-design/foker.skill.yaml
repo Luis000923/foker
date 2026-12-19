@@ -1,14 +1,14 @@
 schema_version: 1
 name: ui-design
 version: 1.0.0
-purpose: 'Diseña pantallas y layouts del prototipo con jerarquía clara usando solo Design Tokens.'
+purpose: Designs prototype screens and layouts with clear hierarchy using only Design Tokens.
 triggers:
   keywords: [ui-design]
 constraints:
-  - Respetar el alcance y las rutas protegidas
-  - No ejecutar scripts de skills ni ampliar permisos
+  - Respect the scope and protected paths
+  - Do not run skill scripts or widen permissions
 tools: [foker_task_begin, foker_context, foker_search, foker_check, foker_task_submit]
-workflow_ref: SKILL.md#procedimiento
+workflow_ref: SKILL.md#procedure
 validation:
   checks: []
 outputs:

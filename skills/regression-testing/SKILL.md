@@ -1,6 +1,6 @@
 ---
 name: regression-testing
-description: "Fija con pruebas los defectos corregidos y los comportamientos de riesgo."
+description: Pins fixed defects and risky behaviors with tests.
 license: MIT
 metadata:
   foker-skill-version: "1.0.0"
@@ -10,22 +10,22 @@ metadata:
 
 # regression-testing
 
-## Objetivo
-Que un defecto no vuelva.
+## Goal
+Keep a defect from returning.
 
-## Entradas
-Hallazgo o fallo corregido.
+## Inputs
+Fixed finding or failure.
 
-## Salidas
-Test de regresión.
+## Outputs
+Regression test.
 
-## Procedimiento
-1. Reproduce el defecto con un test que falle antes de la corrección.
-2. Comprueba que pasa con la corrección.
-3. Nómbralo con el id del hallazgo (Fxx).
+## Procedure
+1. Reproduce the defect with a test that fails before the fix.
+2. Check that it passes with the fix.
+3. Name it with the finding id (Fxx).
 
-## Validación
-El test falla sin la corrección y pasa con ella.
+## Validation
+The test fails without the fix and passes with it.
 
-## Errores comunes
-- Tests que no fallan antes del arreglo.
+## Common mistakes
+- Tests that do not fail before the fix.

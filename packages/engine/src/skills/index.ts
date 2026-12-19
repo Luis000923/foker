@@ -16,16 +16,16 @@ export const headingSlug = (heading: string) =>
     .replace(/\s/g, '-');
 export function skillTemplate(name: string) {
   return {
-    markdown: `---\nname: ${name}\ndescription: Procedimiento para ${name}.\n---\n\n# ${name}\n\n## Procedimiento\n1. Solicita contexto y limita los cambios al alcance autorizado.\n2. Ejecuta los checks y corrige los hallazgos antes de entregar.\n\n## Errores comunes\n- Ampliar el alcance sin autorización.\n`,
+    markdown: `---\nname: ${name}\ndescription: Procedure for ${name}.\n---\n\n# ${name}\n\n## Procedure\n1. Request context and keep changes within the authorized scope.\n2. Run the checks and fix findings before delivering.\n\n## Common mistakes\n- Widening the scope without authorization.\n`,
     manifest: {
       schema_version: 1,
       name,
       version: '1.0.0',
-      purpose: `Procedimiento para ${name}`,
+      purpose: `Procedure for ${name}`,
       triggers: { keywords: [name] },
       constraints: ['Respetar el alcance autorizado'],
       tools: ['foker_context', 'foker_check', 'foker_task_submit'],
-      workflow_ref: 'SKILL.md#procedimiento',
+      workflow_ref: 'SKILL.md#procedure',
       validation: { checks: ['typecheck', 'lint', 'test'] },
       outputs: [{ kind: 'modified_files', within_scope: true }],
       permissions: { network: false },

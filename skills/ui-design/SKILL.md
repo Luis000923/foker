@@ -1,6 +1,6 @@
 ---
 name: ui-design
-description: "Diseña pantallas y layouts del prototipo con jerarquía clara usando solo Design Tokens."
+description: Designs prototype screens and layouts with clear hierarchy using only Design Tokens.
 license: MIT
 metadata:
   foker-skill-version: "1.0.0"
@@ -10,24 +10,24 @@ metadata:
 
 # ui-design
 
-## Objetivo
-Pantallas claras y coherentes.
+## Goal
+Clear, consistent screens.
 
-## Entradas
-Rutas, tokens y DESIGN.md.
+## Inputs
+Routes, tokens and DESIGN.md.
 
-## Salidas
-Páginas de `foker/project/design/prototype/`.
+## Outputs
+Pages in `foker/project/design/prototype/`.
 
-## Procedimiento
-1. Define la jerarquía de cada pantalla: un `<h1>`, acciones principales visibles.
-2. Usa solo variables de `tokens.css`.
-3. Mantén componentes repetidos idénticos entre páginas.
-4. Ejecuta `foker autofoker approve-design --gate`.
+## Procedure
+1. Define each screen's hierarchy: one `<h1>`, main actions visible.
+2. Use only `tokens.css` variables.
+3. Keep repeated components identical across pages.
+4. Run `foker autofoker approve-design --gate`.
 
-## Validación
-El gate de diseño pasa.
+## Validation
+The design gate passes.
 
-## Errores comunes
-- Colores literales.
-- Scripts o recursos externos en el prototipo.
+## Common mistakes
+- Literal colors.
+- Scripts or external resources in the prototype.

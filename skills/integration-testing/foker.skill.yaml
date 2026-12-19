@@ -1,14 +1,14 @@
 schema_version: 1
 name: integration-testing
 version: 1.0.0
-purpose: 'Escribe pruebas de integración entre módulos reales (API, datos, auth) con fixtures deterministas.'
+purpose: Writes integration tests between real modules (API, data, auth) with deterministic fixtures.
 triggers:
   keywords: [integration-testing]
 constraints:
-  - Respetar el alcance y las rutas protegidas
-  - No ejecutar scripts de skills ni ampliar permisos
+  - Respect the scope and protected paths
+  - Do not run skill scripts or widen permissions
 tools: [foker_task_begin, foker_context, foker_search, foker_check, foker_task_submit]
-workflow_ref: SKILL.md#procedimiento
+workflow_ref: SKILL.md#procedure
 validation:
   checks: [typecheck, lint, test]
 outputs:

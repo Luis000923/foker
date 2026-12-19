@@ -1,6 +1,6 @@
 ---
 name: ux-research
-description: "Analiza usuarios, necesidades y referencias para guiar decisiones de diseño y alcance."
+description: Analyzes users, needs and references to guide design and scope decisions.
 license: MIT
 metadata:
   foker-skill-version: "1.0.0"
@@ -10,22 +10,22 @@ metadata:
 
 # ux-research
 
-## Objetivo
-Decisiones de diseño basadas en necesidades reales.
+## Goal
+Design decisions based on real needs.
 
-## Entradas
-Sección audience de PROJECT.md y referencias.
+## Inputs
+Audience section of PROJECT.md and references.
 
-## Salidas
-Hallazgos y supuestos documentados.
+## Outputs
+Documented findings and assumptions.
 
-## Procedimiento
-1. Resume perfiles, tareas principales y contexto de uso.
-2. Extrae patrones de las referencias sin copiar marcas.
-3. Anota supuestos a validar con usuarios.
+## Procedure
+1. Summarize profiles, main tasks and context of use.
+2. Extract patterns from references without copying brands.
+3. Note assumptions to validate with users.
 
-## Validación
-Cada decisión de diseño cita una necesidad.
+## Validation
+Every design decision cites a need.
 
-## Errores comunes
-- Copiar la identidad de un producto existente.
+## Common mistakes
+- Copying the identity of an existing product.

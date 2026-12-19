@@ -1,6 +1,6 @@
 ---
 name: database-design
-description: "Diseña esquemas, relaciones, migraciones reversibles e índices con integridad."
+description: Designs schemas, relations, reversible migrations and indexes with integrity.
 license: MIT
 metadata:
   foker-skill-version: "1.0.0"
@@ -10,24 +10,24 @@ metadata:
 
 # database-design
 
-## Objetivo
-Datos íntegros y consultas eficientes.
+## Goal
+Intact data and efficient queries.
 
-## Entradas
-Modelo de datos preliminar.
+## Inputs
+Preliminary data model.
 
-## Salidas
-Tipos, esquemas y migraciones con tests.
+## Outputs
+Types, schemas and migrations with tests.
 
-## Procedimiento
-1. Define claves, relaciones y restricciones NOT NULL/UNIQUE.
-2. Escribe migraciones reversibles.
-3. Añade índices solo para consultas conocidas.
-4. Prueba la validación de cada entidad.
+## Procedure
+1. Define keys, relations and NOT NULL/UNIQUE constraints.
+2. Write reversible migrations.
+3. Add indexes only for known queries.
+4. Test validation of each entity.
 
-## Validación
-Tests del modelo en verde.
+## Validation
+Model tests pass.
 
-## Errores comunes
-- Borrados irreversibles sin aprobación.
-- Índices especulativos.
+## Common mistakes
+- Irreversible deletions without approval.
+- Speculative indexes.

@@ -1,6 +1,6 @@
 ---
 name: write-tests
-description: Añade tests Vitest que demuestran regresiones mediante fail-to-pass.
+description: Adds Vitest tests that prove regressions through fail-to-pass.
 license: MIT
 metadata:
   foker-skill-version: "1.0.0"
@@ -9,13 +9,14 @@ metadata:
 
 # write-tests
 
-## Procedimiento
-1. Lee el comportamiento esperado y las pruebas existentes; identifica un caso observable.
-2. Escribe un test Vitest que reproduzca el fallo y ejecútalo antes del cambio: debe fallar por la causa esperada (fail-to-pass).
-3. Implementa la corrección mínima y comprueba que el mismo test pasa.
-4. Cubre bordes y errores relevantes; aísla reloj, red y aleatoriedad con fixtures deterministas y restaura mocks.
-5. Ejecuta typecheck, lint y test; registra el fallo inicial y el resultado final.
+## Procedure
+1. Read the expected behavior and existing tests; identify an observable case.
+2. Write a Vitest test that reproduces the failure and run it before the change: it must fail for the expected cause (fail-to-pass).
+3. Implement the minimal fix and check that the same test passes.
+4. Cover relevant edges and errors; isolate clock, network and randomness with deterministic fixtures and restore mocks.
+5. Run typecheck, lint and test; record the initial failure and the final result.
+6. New identifiers, comments and tests follow the English-First Code Policy: English by default; do not mass-translate legacy code. Exceptions: localized UI text, user-requested content, proper nouns, external APIs, legacy contracts, legal texts.
 
-## Errores comunes
-- Tests que copian la implementación o no fallan antes del arreglo.
-- Depender del orden de ejecución o de recursos externos.
+## Common mistakes
+- Tests that copy the implementation or do not fail before the fix.
+- Depending on execution order or external resources.
