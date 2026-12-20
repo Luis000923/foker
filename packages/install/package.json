@@ -1,0 +1,56 @@
+{
+  "name": "@foker/install",
+  "version": "0.1.5",
+  "description": "Zero-config installer for Foker: one devDependency prepares the project and the AI agent hosts it detects.",
+  "keywords": [
+    "foker",
+    "ai-agents",
+    "installer",
+    "zero-config",
+    "claude-code",
+    "codex",
+    "opencode",
+    "mcp"
+  ],
+  "license": "Apache-2.0",
+  "author": "Luis (@Luis000923)",
+  "homepage": "https://foker.pdsx.org/",
+  "bugs": {
+    "url": "https://github.com/Luis000923/Foker/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Luis000923/Foker.git",
+    "directory": "packages/install"
+  },
+  "publishConfig": {
+    "access": "public",
+    "tag": "beta"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "@foker/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22.14.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@foker/cli": "workspace:*",
+    "@foker/engine": "workspace:*",
+    "@foker/integrations": "workspace:*",
+    "yaml": "2.9.1"
+  },
+  "bin": {
+    "foker-install": "./dist/bin.js"
+  }
+}

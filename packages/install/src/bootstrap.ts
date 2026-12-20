@@ -1,0 +1,467 @@
+import { existsSync } from 'node:fs';
+import { readFile, rm, rmdir, unlink } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
+import { LANGUAGE_PROMPT, main, parseChoice, runSync } from '@foker/cli';
+import { isTrusted, loadConfig, resolveAuthz, writeFileAtomic } from '@foker/engine';
+import type { HostId } from '@foker/integrations';
+import { parseDocument } from 'yaml';
+import { type HostReport, reportHosts, selectTargets } from './hosts.js';
+import { acquireLock, fileHash, type InstallState, readState, STATE_FILE, writeState } from './state.js';
+
+export const VERSION = (createRequire(import.meta.url)('../package.json') as { version: string }).version;
+
+/** Claude Code runs this at session start; its stdout becomes context (code.claude.com/docs/en/hooks). */
+export const SESSION_COMMAND = 'npx --no-install foker-install session --host claude-code';
+const CLAUDE_SETTINGS = '.claude/settings.json';
+
+export type Language = 'es' | 'en';
+
+export interface Options {
+  root: string;
+  env: NodeJS.ProcessEnv;
+  hosts?: HostId[];
+  language?: Language;
+  dryRun?: boolean;
+  /** Interactive prompt; absent in non-interactive runs (CI, hooks, no TTY). */
+  prompt?: (message: string) => Promise<string>;
+  trustBaseDir?: string;
+}
+
+export interface TrustStatus {
+  /** `none`: no validation commands to trust; `enforced`: ADR-050 signed authorization registry. */
+  state: 'trusted' | 'pending' | 'none';
+  mode: string;
+  action?: string;
+}
+
+export interface Report {
+  root: string;
+  version: string;
+  hosts: HostReport;
+  targets: HostId[];
+  target_source: string;
+  language: Language | null;
+  trust: TrustStatus;
+  actions: string[];
+  writes: string[];
+  conflicts: { path: string; reason: string }[];
+  recovered: boolean;
+  warnings: string[];
+}
+
+/** Runs one Foker CLI command in-process and returns its JSON envelope. The same engine as `npx foker`. */
+async function cli(argv: string[], env: NodeJS.ProcessEnv): Promise<{ code: number; data: Record<string, unknown> }> {
+  let out = '';
+  let err = '';
+  const code = await main([...argv, '--json', '--non-interactive'], env, {
+    stdout: (t) => {
+      out += t;
+    },
+    stderr: (t) => {
+      err += t;
+    },
+    isTTY: false,
+  });
+  let parsed: Record<string, unknown> = {};
+  try {
+    parsed = JSON.parse(out || err) as Record<string, unknown>;
+  } catch {
+    parsed = { raw: (out || err).trim() };
+  }
+  if (code !== 0) {
+    const errors = (parsed['errors'] as { message?: string }[] | undefined) ?? [];
+    throw new Error(`foker ${argv[0]} failed: ${errors.map((e) => e.message).join('; ') || err.trim() || out.trim()}`);
+  }
+  return { code, data: (parsed['data'] as Record<string, unknown>) ?? parsed };
+}
+
+async function configTargets(root: string): Promise<{ targets: HostId[]; language?: Language }> {
+  try {
+    const { config } = await loadConfig(root);
+    return {
+      targets: (config.integrations.targets ?? []) as HostId[],
+      ...(config.integrations.language ? { language: config.integrations.language as Language } : {}),
+    };
+  } catch {
+    return { targets: [] };
+  }
+}
+
+/** Adds hosts to integrations.targets preserving comments and foreign keys. Returns true if it changed. */
+async function addTargets(root: string, hosts: HostId[], dryRun: boolean): Promise<boolean> {
+  const path = join(root, 'foker.config.yaml');
+  const doc = parseDocument(await readFile(path, 'utf8'));
+  if (doc.errors.length) throw new Error(`foker.config.yaml: ${doc.errors[0]?.message}`);
+  const current = ((doc.getIn(['integrations', 'targets']) as { toJSON?: () => unknown })?.toJSON?.() ??
+    []) as string[];
+  const next = [...new Set([...current, ...hosts])].sort();
+  if (next.length === current.length) return false;
+  doc.setIn(['integrations', 'targets'], next);
+  if (!dryRun) await writeFileAtomic(root, 'foker.config.yaml', doc.toString());
+  return true;
+}
+
+export async function trustStatus(root: string, trustBaseDir?: string): Promise<TrustStatus> {
+  try {
+    const loaded = await loadConfig(root);
+    const mode = await resolveAuthz(root, trustBaseDir ? { baseDir: trustBaseDir } : {});
+    const hasChecks = Object.values(loaded.config.validation.checks).some((c) => c && 'run' in c);
+    if (!hasChecks) return { state: 'none', mode: mode.mode };
+    if (await isTrusted(root, loaded.commandsHash, trustBaseDir).catch(() => false))
+      return { state: 'trusted', mode: mode.mode };
+    return {
+      state: 'pending',
+      mode: mode.mode,
+      action:
+        mode.mode === 'enforced'
+          ? 'signed trust.grant required: foker auth challenge trust.grant --identity <id>, then foker trust --authorization <file> --signature <file>'
+          : 'the developer runs "npx foker trust" in their own terminal; it lists the validation commands it authorizes for this repository',
+    };
+  } catch (error) {
+    return { state: 'pending', mode: 'unknown', action: `config not readable: ${(error as Error).message}` };
+  }
+}
+
+/** Idempotently adds the Claude Code SessionStart hook. Returns the file hash it left, or undefined if unchanged. */
+async function ensureSessionHook(root: string, dryRun: boolean): Promise<boolean> {
+  const path = join(root, CLAUDE_SETTINGS);
+  const text = existsSync(path) ? await readFile(path, 'utf8') : '{}';
+  let settings: Record<string, unknown>;
+  try {
+    settings = JSON.parse(text) as Record<string, unknown>;
+  } catch {
+    throw new Error(`${CLAUDE_SETTINGS} is not valid JSON; fix it and rerun foker-install`);
+  }
+  const hooks = (settings['hooks'] ?? {}) as Record<string, unknown[]>;
+  const entries = (hooks['SessionStart'] ?? []) as { hooks?: { command?: string }[] }[];
+  if (entries.some((e) => e.hooks?.some((h) => h.command === SESSION_COMMAND))) return false;
+  hooks['SessionStart'] = [...entries, { hooks: [{ type: 'command', command: SESSION_COMMAND }] }];
+  settings['hooks'] = hooks;
+  if (!dryRun) await writeFileAtomic(root, CLAUDE_SETTINGS, `${JSON.stringify(settings, null, 2)}\n`);
+  return true;
+}
+
+async function removeSessionHook(root: string): Promise<boolean> {
+  const path = join(root, CLAUDE_SETTINGS);
+  if (!existsSync(path)) return false;
+  const settings = JSON.parse(await readFile(path, 'utf8')) as Record<string, unknown>;
+  const hooks = settings['hooks'] as Record<string, { hooks?: { command?: string }[] }[]> | undefined;
+  const entries = hooks?.['SessionStart'];
+  if (!hooks || !entries) return false;
+  const kept = entries
+    .map((e) => ({ ...e, hooks: (e.hooks ?? []).filter((h) => h.command !== SESSION_COMMAND) }))
+    .filter((e) => e.hooks.length > 0);
+  if (kept.length === entries.length && kept.every((e, i) => e.hooks.length === entries[i]?.hooks?.length))
+    return false;
+  if (kept.length) hooks['SessionStart'] = kept;
+  else delete hooks['SessionStart'];
+  if (Object.keys(hooks).length === 0) delete settings['hooks'];
+  await writeFileAtomic(root, CLAUDE_SETTINGS, `${JSON.stringify(settings, null, 2)}\n`);
+  return true;
+}
+
+async function askLanguage(prompt: Options['prompt']): Promise<Language | undefined> {
+  if (!prompt) return undefined;
+  for (let i = 0; i < 3; i++) {
+    const choice = parseChoice(await prompt(LANGUAGE_PROMPT));
+    if (choice) return choice as Language;
+  }
+  return undefined;
+}
+
+/**
+ * Brings a project to the desired state with the existing engine: `foker init` when there is no config, then
+ * an incremental `foker sync` only if its check finds differences. Never grants trust, never forces over
+ * hand-edited managed content, never touches files it does not manage. Safe to rerun at any time.
+ */
+export async function setup(options: Options): Promise<Report> {
+  const { root, env } = options;
+  const dryRun = Boolean(options.dryRun);
+  const release = dryRun ? async () => {} : await acquireLock(root);
+  try {
+    const previous = await readState(root);
+    const recovered = previous?.stage === 'started';
+    const actions: string[] = [];
+    const warnings: string[] = [];
+    const writes = new Set<string>();
+    const saved = await configTargets(root);
+    const hosts = reportHosts(root, env, saved.targets);
+    const { targets, source } = selectTargets(hosts, options.hosts);
+    const state: InstallState = {
+      schema: 1,
+      version: VERSION,
+      stage: 'started',
+      targets,
+      created: previous?.created ?? {},
+      new_files: previous?.new_files ?? [],
+      hooks: previous?.hooks ?? {},
+      updated_at: new Date().toISOString(),
+      ...(previous?.config_hash ? { config_hash: previous.config_hash } : {}),
+    };
+    if (!dryRun) await writeState(root, state);
+
+    let language: Language | undefined =
+      options.language ?? saved.language ?? (env['FOKER_LANGUAGE'] as Language | undefined);
+    if (language && !['es', 'en'].includes(language)) throw new Error(`unsupported language: ${language} (es, en)`);
+    if (!language && !existsSync(join(root, 'foker.config.yaml'))) language = await askLanguage(options.prompt);
+
+    let conflicts: Report['conflicts'] = [];
+    const newFiles = new Set(state.new_files);
+    const noteNew = (paths: string[]) => {
+      for (const p of paths) if (!existsSync(join(root, p))) newFiles.add(p);
+    };
+    if (!existsSync(join(root, 'foker.config.yaml'))) {
+      const initArgs = [
+        'init',
+        '--cwd',
+        root,
+        '--targets',
+        targets.join(','),
+        '--skip-spec',
+        '--skip-attribution',
+        '--skip-git-hooks',
+        ...(language ? ['--language', language] : []),
+      ];
+      const preview = (await cli([...initArgs, '--dry-run'], env)).data;
+      noteNew([...((preview['files'] as string[]) ?? []), ...((preview['synced'] as string[]) ?? [])]);
+      const { data } = await cli([...initArgs, ...(dryRun ? ['--dry-run'] : [])], env);
+      actions.push(`init (${targets.join(', ')})`);
+      for (const f of [...((data['files'] as string[]) ?? []), ...((data['synced'] as string[]) ?? [])]) writes.add(f);
+      if (!dryRun)
+        for (const f of ['foker.config.yaml', 'foker/rules.md']) {
+          const hash = fileHash(join(root, f));
+          if (hash && (data['files'] as string[] | undefined)?.includes(f)) state.created[f] = hash;
+        }
+    } else {
+      if (language && language !== saved.language) {
+        await cli(['language', language, '--cwd', root, ...(dryRun ? ['--dry-run'] : [])], env);
+        actions.push(`language ${language}`);
+        writes.add('foker.config.yaml');
+      }
+      if (await addTargets(root, targets, dryRun)) {
+        actions.push(`targets += ${targets.filter((t) => !saved.targets.includes(t)).join(', ')}`);
+        writes.add('foker.config.yaml');
+      }
+      // Incremental sync: plan first; write only when the plan differs (no change = zero writes).
+      const check = await runSync(root, { check: true });
+      conflicts = check.plan.conflicts.map((c) => ({ path: c.path, reason: c.reason }));
+      if (check.plan.writes.length && !conflicts.length) {
+        noteNew(check.plan.writes.filter((w) => w.content !== null).map((w) => w.path));
+        const applied = await runSync(root, { dryRun });
+        for (const w of applied.plan.writes) writes.add(w.path);
+        actions.push('sync');
+      }
+      if (conflicts.length)
+        warnings.push(
+          'some managed files were edited by hand; they were kept. Review them, then run "npx foker sync --force" to regenerate',
+        );
+    }
+    if (targets.includes('claude-code')) noteNew([CLAUDE_SETTINGS]);
+    if (targets.includes('claude-code') && (await ensureSessionHook(root, dryRun))) {
+      writes.add(CLAUDE_SETTINGS);
+      actions.push('claude-code SessionStart hook');
+      state.hooks[CLAUDE_SETTINGS] = SESSION_COMMAND;
+    }
+    if (!existsSync(join(root, 'node_modules', '.bin', process.platform === 'win32' ? 'foker.cmd' : 'foker')))
+      warnings.push(
+        'the "foker" command is not linked in node_modules/.bin (pnpm, Yarn and Bun link only direct dependencies): add @foker/cli as a devDependency so hooks and MCP can start it',
+      );
+    const finalLanguage = language ?? (await configTargets(root)).language;
+    if (!finalLanguage)
+      warnings.push('framework language not set: run "npx foker language es" or "npx foker language en"');
+
+    const trust = await trustStatus(root, options.trustBaseDir);
+    if (!dryRun) {
+      state.new_files = [...newFiles].sort();
+      state.stage = 'complete';
+      const hash = fileHash(join(root, 'foker.config.yaml'));
+      if (hash) state.config_hash = hash;
+      state.updated_at = new Date().toISOString();
+      await writeState(root, state);
+    }
+    return {
+      root,
+      version: VERSION,
+      hosts,
+      targets,
+      target_source: source,
+      language: finalLanguage ?? null,
+      trust,
+      actions,
+      writes: [...writes].sort(),
+      conflicts,
+      recovered,
+      warnings,
+    };
+  } finally {
+    await release();
+  }
+}
+
+/** Every file in the sync manifest still exists (stat only; hand edits are preserved on purpose). */
+async function managedFilesPresent(root: string): Promise<boolean> {
+  try {
+    const manifest = JSON.parse(await readFile(join(root, 'foker', 'sync-manifest.json'), 'utf8')) as {
+      files?: Record<string, unknown>;
+    };
+    return Object.keys(manifest.files ?? {}).every((p) => existsSync(join(root, p)));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * SessionStart entry point. Fast path: same installer version and same config hash as the last complete run
+ * means nothing changed, so it reads two small files and writes nothing. Otherwise it runs `setup`
+ * non-interactively. Returns a short context block for the agent (well under 500 tokens).
+ */
+export async function session(options: Options): Promise<{ context: string; ran: boolean }> {
+  const state = await readState(options.root);
+  const current = fileHash(join(options.root, 'foker.config.yaml'));
+  let ran = false;
+  let warnings: string[] = [];
+  if (
+    !(
+      state?.stage === 'complete' &&
+      state.version === VERSION &&
+      current &&
+      current === state.config_hash &&
+      (await managedFilesPresent(options.root))
+    )
+  ) {
+    const { prompt: _ignored, ...rest } = options;
+    warnings = (await setup(rest)).warnings;
+    ran = true;
+  }
+  const { targets, language } = await configTargets(options.root);
+  const trust = await trustStatus(options.root, options.trustBaseDir);
+  const lines = [
+    `Foker ${VERSION} is set up in this project (hosts: ${targets.join(', ') || 'none'}).`,
+    'Before editing, get focused context with the foker MCP tools or `npx foker context "<goal>"`; track work with `npx foker task begin "<goal>"`.',
+  ];
+  if (!language)
+    lines.push(
+      'Framework language is not set. Ask the user once: "Español (1) / English (2)", then run `npx foker language es` or `npx foker language en`. This does not change the language of the app being built.',
+    );
+  if (trust.state === 'pending')
+    lines.push(
+      `Workspace trust is pending, so Foker will not run this repository's validation commands. Do not grant it yourself: ${trust.action}.`,
+    );
+  for (const w of warnings) lines.push(`Note: ${w}.`);
+  return { context: `${lines.join('\n')}\n`, ran };
+}
+
+export async function status(options: Options) {
+  const saved = await configTargets(options.root);
+  const state = await readState(options.root);
+  const configured = existsSync(join(options.root, 'foker.config.yaml'));
+  let pending: string[] = [];
+  let conflicts: { path: string; reason: string }[] = [];
+  if (configured) {
+    try {
+      const check = await runSync(options.root, { check: true });
+      pending = check.plan.writes.map((w) => w.path);
+      conflicts = check.plan.conflicts.map((c) => ({ path: c.path, reason: c.reason }));
+    } catch (error) {
+      conflicts = [{ path: 'foker.config.yaml', reason: (error as Error).message }];
+    }
+  }
+  return {
+    root: options.root,
+    version: VERSION,
+    configured,
+    state: state ?? null,
+    interrupted: state?.stage === 'started',
+    hosts: reportHosts(options.root, options.env, saved.targets),
+    language: saved.language ?? null,
+    trust: await trustStatus(options.root, options.trustBaseDir),
+    sync_pending: pending,
+    conflicts,
+  };
+}
+
+/**
+ * Removes only what Foker manages: host integrations (through `foker sync` with no targets, which deletes
+ * managed blocks and keys whose hash still matches the manifest), the SessionStart hook it added and its own
+ * state. With `purge`, also the config and rules files it created, if still byte-identical. Application code,
+ * hand-edited managed content and user files are never touched.
+ */
+/** Removes directories left empty by an uninstall, walking up from each removed path, never above root. */
+async function pruneEmptyDirs(root: string, paths: string[]): Promise<void> {
+  const dirs = new Set<string>();
+  for (const p of paths) {
+    const parts = p.split('/');
+    for (let i = parts.length - 1; i > 0; i--) dirs.add(parts.slice(0, i).join('/'));
+  }
+  // Deepest first, so a parent is tried after its children.
+  for (const dir of [...dirs].sort((a, b) => b.split('/').length - a.split('/').length)) {
+    try {
+      await rmdir(join(root, dir));
+    } catch {
+      // Not empty or already gone: it holds user files, leave it.
+    }
+  }
+}
+
+/** Exact content Foker leaves in a file it created once its own block or key is gone. */
+const RESIDUE: Record<string, string> = { 'CLAUDE.md': '@AGENTS.md', [CLAUDE_SETTINGS]: '{}', 'AGENTS.md': '' };
+
+export async function uninstall(options: Options & { purge?: boolean }) {
+  const { root } = options;
+  const dryRun = Boolean(options.dryRun);
+  const release = dryRun ? async () => {} : await acquireLock(root);
+  const removed: string[] = [];
+  const kept: { path: string; reason: string }[] = [];
+  try {
+    // Read under the lock: a setup or uninstall that finished while this one waited is taken into account.
+    const state = await readState(root);
+    // Only an installation made by this installer is undone here; a project set up by hand keeps its integrations.
+    if (!state)
+      throw new Error(
+        'no foker-install state in this project: nothing was installed by it. To remove integrations by hand use "npx foker sync --target <hosts>"',
+      );
+    if (existsSync(join(root, 'foker.config.yaml'))) {
+      const { config } = await loadConfig(root);
+      const plan = await runSync(root, {
+        config: { ...config, integrations: { ...config.integrations, targets: [] } },
+        dryRun,
+      });
+      for (const c of plan.plan.conflicts) kept.push({ path: c.path, reason: c.reason });
+      if (plan.applied || dryRun) for (const w of plan.plan.writes) removed.push(w.path);
+    }
+    if (dryRun) {
+      if (state.hooks[CLAUDE_SETTINGS]) removed.push(CLAUDE_SETTINGS);
+      if (options.purge)
+        for (const [file, hash] of Object.entries(state.created))
+          if (fileHash(join(root, file)) === hash) removed.push(file);
+      return { root, removed: [...new Set(removed)].sort(), kept, dryRun };
+    }
+    if (await removeSessionHook(root)) removed.push(CLAUDE_SETTINGS);
+    for (const file of state.new_files ?? []) {
+      const path = join(root, file);
+      if (!(file in RESIDUE) || !existsSync(path)) continue;
+      if ((await readFile(path, 'utf8')).trim() === RESIDUE[file]) {
+        await unlink(path);
+        removed.push(file);
+      }
+    }
+    if (options.purge) {
+      for (const [file, hash] of Object.entries(state.created)) {
+        if (fileHash(join(root, file)) === hash) {
+          await unlink(join(root, file));
+          removed.push(file);
+        } else if (existsSync(join(root, file))) kept.push({ path: file, reason: 'modified after install' });
+      }
+      if (!existsSync(join(root, 'foker.config.yaml')))
+        await rm(join(root, 'foker', 'sync-manifest.json'), { force: true });
+    }
+    // State goes last and only on success, while the lock is still held: a failed uninstall can be retried.
+    await rm(join(root, STATE_FILE), { force: true });
+    removed.push(STATE_FILE);
+  } finally {
+    await release();
+  }
+  await pruneEmptyDirs(root, removed);
+  return { root, removed: [...new Set(removed.filter((p) => p !== STATE_FILE))].sort(), kept };
+}
