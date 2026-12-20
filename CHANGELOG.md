@@ -17,6 +17,9 @@ El detalle de cada versión, con evidencias y límites, está en [docs/versions/
   recuperación tras interrupciones (`recoverResolutions`).
 - `foker env describe`: vista seudonimizada del entorno (`__FOKER_SECRET_<NOMBRE>__`); rechaza enlaces
   simbólicos que salen del proyecto.
+- Idioma del proyecto (`es`/`en`): `foker init --language`, selector bilingüe en la primera ejecución
+  interactiva y `foker language` para cambiarlo. `foker sync` lo lleva a `.claude/settings.json`
+  (`language`) y a `AGENTS.md`. Sin elección, la salida no cambia ([docs/language.md](docs/language.md)).
 
 ### Cambiado
 

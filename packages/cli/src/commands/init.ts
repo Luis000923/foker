@@ -26,6 +26,7 @@ import {
 import { parse, stringify } from 'yaml';
 import { type Command, flag } from '../types.js';
 import { lifecycleAttribution } from './attribution.js';
+import { readSavedLanguage, resolveLanguage } from './language.js';
 import { collectSpec, specFlags, specTarget, writeSpec } from './spec.js';
 import { runSync } from './sync.js';
 
@@ -211,6 +212,11 @@ export const initCommand: Command = {
       `Anfitriones separados por comas (${HOST_IDS.join(', ')}); por defecto los detectados o todos`,
     ),
     flag('force', 'boolean', 'Sobrescribe archivos de la plantilla o config/reglas; conserva archivos ajenos'),
+    flag(
+      'language',
+      'string',
+      'Idioma de comunicación de los agentes (es, en). Sin él: el guardado, el selector en TTY o ninguno',
+    ),
     ...specFlags,
     flag('skip-spec', 'boolean', 'No ejecuta el asistente de requisitos (REQUIREMENTS.md)'),
     flag('skip-git-hooks', 'boolean', 'No instala los hooks del Git Commit Sanitizer'),
@@ -259,6 +265,15 @@ export const initCommand: Command = {
         : [...HOST_IDS];
     const unknown = targets.filter((t) => !(HOST_IDS as readonly string[]).includes(t));
     if (unknown.length) throw new FokerError('FKR-INP-001', `Anfitrión desconocido: ${unknown.join(', ')}`);
+    // Idioma antes de cualquier otra pregunta o escritura: un valor inválido o Ctrl+C no deja nada a medias.
+    // Con --force se conserva el guardado en el foker.config.yaml anterior.
+    const saved: Awaited<ReturnType<typeof readSavedLanguage>> = existsSync(configPath)
+      ? await readSavedLanguage(configPath)
+      : {};
+    const { language, source: languageSource } = await resolveLanguage(ctx, {
+      explicit: String(ctx.flags['language'] ?? ''),
+      saved: saved.language,
+    });
 
     const templateFiles = template ? await prepareTemplate(root, name, force, spec) : [];
     const templateConfig = templateFiles.find((file) => file.path === 'foker.config.yaml');
@@ -274,7 +289,7 @@ export const initCommand: Command = {
             },
           }
         : {}),
-      integrations: { targets: [...new Set(targets)].sort() },
+      integrations: { targets: [...new Set(targets)].sort(), ...(language ? { language } : {}) },
     };
     const result = validate<FokerConfig>('foker-config', config);
     if (!result.ok) throw new FokerError('FKR-CFG-001', formatIssues(result.issues));
@@ -342,6 +357,8 @@ export const initCommand: Command = {
       .filter((file) => file.overwrite)
       .map((file) => ({ code: 'FKR-INP-001', message: `Se sobrescribe ${file.path}` }));
     warnings.push(...(requirements?.warnings ?? []));
+    if (saved.problem)
+      warnings.push({ code: 'FKR-CFG-001', message: saved.problem, hint: 'foker language es | foker language en' });
     const skills = skillNames.length ? await installSkills(root, skillNames, { dryRun }) : undefined;
     for (const name of skills?.missing ?? [])
       warnings.push({ code: 'FKR-SKL-001', message: `Skill resuelta pero inexistente: ${name}` });
@@ -388,11 +405,13 @@ export const initCommand: Command = {
     const human = `${dryRun ? `Se crearían o modificarían ${all.length} archivos` : `Foker inicializado (${all.length} archivos)`}:\n${summarizeFiles(
       all,
       Boolean(ctx.flags['verbose']),
-    )}\n${gitHooks ? `Git Commit Sanitizer: ${gitHooks.changes.map((c) => `${c.hook} ${c.action}`).join(', ')}\n` : ''}${attribution?.human ?? ''}${dryRun ? '' : '\nSiguiente:\n  1. revisa foker.config.yaml\n  2. foker trust   (en un terminal: confía en este workspace)\n  3. foker map     (indexa el proyecto para los agentes)\n'}`;
+    )}\n${gitHooks ? `Git Commit Sanitizer: ${gitHooks.changes.map((c) => `${c.hook} ${c.action}`).join(', ')}\n` : ''}${attribution?.human ?? ''}${dryRun ? '' : language === 'en' ? '\nNext:\n  1. review foker.config.yaml\n  2. foker trust   (in a terminal: trust this workspace)\n  3. foker map     (index the project for agents)\n' : '\nSiguiente:\n  1. revisa foker.config.yaml\n  2. foker trust   (en un terminal: confía en este workspace)\n  3. foker map     (indexa el proyecto para los agentes)\n'}`;
     return {
       data: {
         root,
         targets: [...new Set(targets)].sort(),
+        language: language ?? null,
+        language_source: languageSource,
         files,
         synced,
         applied,

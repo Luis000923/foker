@@ -5,7 +5,14 @@ export { antigravity, RULE_MAX_BYTES } from './adapters/antigravity.js';
 export { claudeCode, claudeDenyRules } from './adapters/claude-code.js';
 export { codex } from './adapters/codex.js';
 export { opencode } from './adapters/opencode.js';
-export { agentsBlock, devCommandFile, executionInstruction, MCP_ARGS } from './content.js';
+export {
+  agentsBlock,
+  CLAUDE_LANGUAGE,
+  devCommandFile,
+  executionInstruction,
+  LANGUAGE_INSTRUCTION,
+  MCP_ARGS,
+} from './content.js';
 export * from './execution.js';
 export { formatJson } from './json.js';
 export { findBlock, removeBlock, upsertBlock } from './markdown.js';
@@ -27,6 +34,8 @@ export {
   HOST_IDS,
   type HostAdapter,
   type HostId,
+  LANGUAGES,
+  type Language,
   MODEL_TIERS,
   type ModelTier,
   type Role,

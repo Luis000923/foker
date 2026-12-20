@@ -7,7 +7,7 @@ export const codex: HostAdapter = {
   detect: (exists) => exists('.codex'),
   plan(input) {
     const sections = ['[mcp_servers.foker]', 'command = "npx"', `args = ${JSON.stringify([...MCP_ARGS, '.'])}`];
-    const desired: Desired[] = [{ kind: 'block', path: 'AGENTS.md', body: agentsBlock() }];
+    const desired: Desired[] = [{ kind: 'block', path: 'AGENTS.md', body: agentsBlock(input.language) }];
     for (const role of input.roles) {
       sections.push(
         '',

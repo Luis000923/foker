@@ -9,6 +9,7 @@ import { doctorCommand } from './commands/doctor.js';
 import { execCommand, logCommand } from './commands/exec.js';
 import { gitSanitizerCommand } from './commands/git-sanitizer.js';
 import { initCommand } from './commands/init.js';
+import { languageCommand } from './commands/language.js';
 import { mapCommand } from './commands/map.js';
 import { mcpCommand } from './commands/mcp.js';
 import { pendingCommands } from './commands/pending.js';
@@ -45,6 +46,7 @@ export const commands = [
   checkSecurityCommand,
   checkDepsCommand,
   syncCommand,
+  languageCommand,
   policyCheckCommand,
   doctorCommand,
   execCommand,

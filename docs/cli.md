@@ -43,6 +43,7 @@ Inicializa Foker en un repositorio (o crea uno desde plantilla) y ejecuta sync
 | --from-spec | string | "" | Lee nombre, descripción y plantilla del frontmatter de foker.md |
 | --targets | string | "" | Anfitriones separados por comas (claude-code, opencode, antigravity, codex); por defecto los detectados o todos |
 | --force | boolean | false | Sobrescribe archivos de la plantilla o config/reglas; conserva archivos ajenos |
+| --language | string | "" | Idioma de comunicación de los agentes (es, en). Sin él: el guardado, el selector en TTY o ninguno |
 | --answers | string | "" | Respuestas del asistente de requisitos (JSON o YAML); evita preguntas |
 | --skip-spec | boolean | false | No ejecuta el asistente de requisitos (REQUIREMENTS.md) |
 | --skip-git-hooks | boolean | false | No instala los hooks del Git Commit Sanitizer |
@@ -518,6 +519,14 @@ Genera o actualiza la configuración de los agentes anfitriones
 | --target | string | "" | Anfitriones separados por comas (claude-code, opencode, antigravity, codex) |
 | --check | boolean | false | Sale con 1 si los archivos difieren de lo que generaría; no escribe |
 | --force | boolean | false | Sobrescribe contenido gestionado editado a mano |
+
+## foker language
+
+Muestra o cambia el idioma (es/en) en que los agentes se comunican con el usuario del proyecto y ejecuta sync
+
+| Flag | Tipo | Default | Descripción |
+|---|---|---|---|
+| --select | boolean | false | Abre el selector interactivo (requiere TTY) |
 
 ## foker policy check
 

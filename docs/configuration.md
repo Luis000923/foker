@@ -159,6 +159,7 @@ Los defaults de objetos resumen la configuración efectiva sin archivo. `<nombre
 | integrations | object | {"targets":[]} | Opcional. |
 | integrations.targets | array | [] | Anfitriones para generar integraciones mediante sync. Opcional. |
 | integrations.targets[] | "claude-code" / "opencode" / "antigravity" / "codex" | Sin default | Opcional. Valores: ["claude-code","opencode","antigravity","codex"]. |
+| integrations.language | "es" / "en" | Sin default | Idioma en que los agentes se comunican con el usuario de este proyecto (es o en). Sin valor, sync no fija idioma y cada anfitrión conserva su comportamiento. Se cambia con foker language. Opcional. Valores: ["es","en"]. |
 
 ## commit_sanitizer
 

@@ -208,14 +208,17 @@ describe('foker init + asistente', () => {
     const other = join(base, 'other');
     await mkdir(other);
     const { io: tty, asked } = io({ tty: true });
-    expect(await main(['init', '--skip-spec', '--cwd', other, '--targets', 'codex'], {}, tty)).toBe(0);
+    expect(await main(['init', '--skip-spec', '--language', 'es', '--cwd', other, '--targets', 'codex'], {}, tty)).toBe(
+      0,
+    );
     expect(asked).toEqual([]);
   });
 
   it('Ctrl+C durante la entrevista de init no deja archivos', async () => {
     const repo = join(base, 'repo');
     await mkdir(repo);
-    const { io: value } = io({ tty: true, answers: ['Idea', null] });
+    // '1' responde al selector de idioma; la cancelación llega durante la entrevista.
+    const { io: value } = io({ tty: true, answers: ['1', 'Idea', null] });
     expect(await main(['init', '--cwd', repo, '--targets', 'codex'], {}, value)).toBe(2);
     expect(await readdir(repo)).toEqual([]);
   });

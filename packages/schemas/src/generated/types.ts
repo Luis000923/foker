@@ -902,6 +902,10 @@ disabled?: Name[]
 }
 integrations?: {
 targets?: ("claude-code" | "opencode" | "antigravity" | "codex")[]
+/**
+ * Idioma en que los agentes se comunican con el usuario de este proyecto (es o en). Sin valor, sync no fija idioma y cada anfitrión conserva su comportamiento. Se cambia con foker language.
+ */
+language?: ("es" | "en")
 }
 /**
  * Git Commit Sanitizer (ADR-045): limpia menciones internas de agentes (@claude, @codex…) de los mensajes de commit mediante los hooks prepare-commit-msg y commit-msg.

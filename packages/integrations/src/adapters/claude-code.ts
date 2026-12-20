@@ -1,4 +1,13 @@
-import { agentsBlock, claudeBlock, devCommandFile, MCP_ARGS, roleBody, skillFiles, yamlString } from '../content.js';
+import {
+  agentsBlock,
+  CLAUDE_LANGUAGE,
+  claudeBlock,
+  devCommandFile,
+  MCP_ARGS,
+  roleBody,
+  skillFiles,
+  yamlString,
+} from '../content.js';
 import type { Desired, HostAdapter, Role, SyncInput } from '../types.js';
 
 const HOOK = 'npx --no-install foker policy check --hook claude-code';
@@ -37,7 +46,7 @@ export const claudeCode: HostAdapter = {
   detect: (exists) => exists('CLAUDE.md') || exists('.claude') || exists('.mcp.json'),
   plan(input) {
     const desired: Desired[] = [
-      { kind: 'block', path: 'AGENTS.md', body: agentsBlock() },
+      { kind: 'block', path: 'AGENTS.md', body: agentsBlock(input.language) },
       { kind: 'block', path: 'CLAUDE.md', body: claudeBlock(), header: '@AGENTS.md' },
       {
         kind: 'json',
@@ -52,7 +61,8 @@ export const claudeCode: HostAdapter = {
       {
         kind: 'json',
         path: '.claude/settings.json',
-        set: [],
+        // `language` de Claude Code: la configuración de proyecto prevalece sobre la de usuario.
+        set: input.language ? [{ pointer: ['language'], value: CLAUDE_LANGUAGE[input.language] }] : [],
         arrays: [
           { pointer: ['permissions', 'deny'], values: claudeDenyRules(input) },
           {

@@ -23,7 +23,7 @@ export const opencode: HostAdapter = {
   detect: (exists) => exists('opencode.json') || exists('.opencode'),
   plan(input) {
     const desired: Desired[] = [
-      { kind: 'block', path: 'AGENTS.md', body: agentsBlock() },
+      { kind: 'block', path: 'AGENTS.md', body: agentsBlock(input.language) },
       {
         kind: 'json',
         path: 'opencode.json',

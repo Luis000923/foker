@@ -68,6 +68,7 @@ export async function runSync(
       models,
       protectedPaths: config.policy.protected_paths ?? [],
       secretGlobs: config.policy.secret_globs ?? [],
+      ...(config.integrations.language ? { language: config.integrations.language } : {}),
     },
     {
       read: (path) => {
