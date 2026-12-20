@@ -1230,6 +1230,7 @@ Formato: `FKR-<ÁREA>-<NNN>`. Áreas: `CFG` configuración, `INP` entrada, `MAP`
 | `FKR-SKL-001` | Skill inexistente | Sí | `foker_search`/listar | 2 | isError |
 | `FKR-SKL-002` | Skill inválida | No | Humano corrige | 3 | isError |
 | `FKR-SYN-001` | Conflicto: archivo de integración modificado manualmente dentro del bloque gestionado | No | `sync --force` o revisión | 1 | — |
+| `FKR-SYN-002` | Otra sincronización está en curso o no se pudo revertir una sincronización fallida | Sí | Reintentar; si persiste, revisar .foker/sync-tx | 1 | — |
 | `FKR-INT-001` | Error interno | No | Reportar bug | 10 | protocol error |
 | `FKR-INT-002` | Versión del addon nativo no coincide | No | Reinstalar | 10 | protocol error |
 | `FKR-INT-003` | Addon nativo no disponible para la plataforma | No | Ver plataformas soportadas | 10 | protocol error |

@@ -1,9 +1,16 @@
 import { readFileSync } from 'node:fs';
-import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { readdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { loadModels, roleModels } from '@foker/autofoker';
 import { FokerError, listSkills, loadConfig, normalizePath } from '@foker/engine';
 import { HOST_IDS, type HostId, loadRoles, planSync, type SkillInput } from '@foker/integrations';
+import {
+  applySyncTransaction,
+  assertRecoveredCleanly,
+  recordBaseline,
+  recoverSyncTransaction,
+  type TxHooks,
+} from '../sync-transaction.js';
 import { type Command, flag } from '../types.js';
 
 /** Archivos de una skill (sin ocultos), con rutas POSIX relativas a su directorio. */
@@ -45,8 +52,12 @@ export async function runSync(
     force?: boolean;
     configPath?: string;
     config?: Awaited<ReturnType<typeof loadConfig>>['config'];
+    /** Test seam: fault injection for the transactional apply. */
+    txHooks?: TxHooks;
   },
 ) {
+  // Revert an interrupted previous sync before planning, so the plan is computed from a consistent tree.
+  if (!options.check && !options.dryRun) assertRecoveredCleanly(await recoverSyncTransaction(root, options.txHooks));
   const config =
     options.config ?? (await loadConfig(root, options.configPath ? { configPath: options.configPath } : {})).config;
   const targets = parseTargets(options.targets, config.integrations.targets ?? []);
@@ -60,6 +71,13 @@ export async function runSync(
   const models = Object.fromEntries(
     (['claude-code', 'codex', 'opencode'] as const).map((host) => [host, roleModels(catalog, roles, host)]),
   );
+  const recorded = recordBaseline(root, (path) => {
+    try {
+      return readFileSync(join(root, normalizePath(root, path)));
+    } catch {
+      return undefined;
+    }
+  });
   const plan = planSync(
     {
       targets,
@@ -70,28 +88,11 @@ export async function runSync(
       secretGlobs: config.policy.secret_globs ?? [],
       ...(config.integrations.language ? { language: config.integrations.language } : {}),
     },
-    {
-      read: (path) => {
-        try {
-          return readFileSync(join(root, normalizePath(root, path)));
-        } catch {
-          return undefined;
-        }
-      },
-    },
+    { read: recorded.read },
     { force: options.force ?? false },
   );
   const apply = !options.check && !options.dryRun && plan.conflicts.length === 0;
-  if (apply) {
-    for (const write of plan.writes) {
-      const path = join(root, normalizePath(root, write.path));
-      if (write.content === null) await rm(path, { force: true });
-      else {
-        await mkdir(dirname(path), { recursive: true });
-        await writeFile(path, write.content, 'utf8');
-      }
-    }
-  }
+  if (apply) await applySyncTransaction(root, plan.writes, recorded.baseline, options.txHooks);
   return { targets, plan, applied: apply };
 }
 
