@@ -87,6 +87,8 @@ describe('runStatus consults the ledger read-only', () => {
     const status = await runStatus(env.root);
     expect(status.claimed).toEqual([]);
     expect(status.released_by_ledger).toEqual([{ id: 'U01', task_id: env.taskId, task_state: 'CANCELLED' }]);
+    expect(status.counts['claimed']).toBeUndefined();
+    expect(status.counts['released']).toBe(1);
     expect([hash(env.root, PATHS.state), hash(env.root, PATHS.events)]).toEqual(before);
   }, 60_000);
 });

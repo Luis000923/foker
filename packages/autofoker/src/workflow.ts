@@ -591,8 +591,10 @@ export async function runStatus(root: string) {
   const state = await new StateStore(root).load();
   const released = await ledgerTerminalClaims(root, state.items);
   const releasedIds = new Set(released.map((r) => r.id));
+  // A claim whose ledger task already ended is counted as released, never as active work.
   const counts = state.items.reduce<Record<string, number>>((acc, i) => {
-    acc[i.status] = (acc[i.status] ?? 0) + 1;
+    const key = releasedIds.has(i.id) ? 'released' : i.status;
+    acc[key] = (acc[key] ?? 0) + 1;
     return acc;
   }, {});
   const next = nextItems(state);
