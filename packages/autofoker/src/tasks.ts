@@ -568,7 +568,9 @@ export async function cancelItem(
         ...(options.clock ? { clock: options.clock } : {}),
       });
       const task = await tasks.get(item.task_id);
-      if (!['COMPLETED', 'FAILED', 'CANCELLED'].includes(task.state)) {
+      // Completed work is never discarded: it must be reconciled (done), not cancelled.
+      if (task.state === 'COMPLETED') throw new FokerError('FKR-TSK-002', msg('tasks.cancelCompletedTask', { id }));
+      if (!['FAILED', 'CANCELLED'].includes(task.state)) {
         await tasks.cancel(item.task_id);
         taskCancelled = true;
       }

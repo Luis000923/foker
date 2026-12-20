@@ -529,6 +529,9 @@ export function deriveNextAction(state: AutofokerState, host?: string | null): s
   if (next.blocked.length)
     return `Resolve blocked ${next.blocked.map((b) => b.id).join(', ')}: foker autofoker reconcile`;
   if (computePhase(state.items) === 'done') return 'Nothing left: the run is done';
+  const paused = state.items.filter((i) => i.status === 'paused').map((i) => i.id);
+  if (paused.length)
+    return `No ready item: paused ${paused.join(', ')} (foker autofoker unpause <id> to retry), or check foker autofoker --status`;
   return 'No ready item: check paused or failed items with foker autofoker --status';
 }
 
@@ -541,6 +544,9 @@ function humanNextAction(state: AutofokerState): string {
     : ready
       ? msg('human.next.claim', { id: ready.id })
       : msg('human.next.none');
+  const paused = state.items.filter((i) => i.status === 'paused').map((i) => i.id);
+  if (!claimed && !ready && paused.length)
+    return `${msg('human.next.paused', { ids: paused.join(', ') })} ${msg('human.next.tail')}`.slice(0, 500);
   return `${head} ${msg('human.next.tail')}`.slice(0, 500);
 }
 

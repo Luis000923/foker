@@ -62,6 +62,10 @@ export const MESSAGES = {
     es: '{id} está terminada: el trabajo completado no se cancela',
     en: '{id} is done: completed work is not cancelled',
   },
+  'tasks.cancelCompletedTask': {
+    es: '{id}: su tarea Foker ya está COMPLETED y el trabajo no se cancela; ejecuta `foker autofoker reconcile` (o --status)',
+    en: '{id}: its Foker task is already COMPLETED and finished work is not cancelled; run `foker autofoker reconcile` (or --status)',
+  },
   'tasks.cancelApproval': { es: '{id} es una puerta de aprobación', en: '{id} is an approval gate' },
 
   // Sessions and checkpoints.
@@ -273,6 +277,10 @@ export const MESSAGES = {
     es: 'Sin tarea lista: revisa foker autofoker --status.',
     en: 'No ready task: check foker autofoker --status.',
   },
+  'human.next.paused': {
+    es: 'Sin tarea lista; en pausa (p. ej. tarea cancelada, no se reejecuta sola): {ids}. Para retomar una: foker autofoker unpause <id>.',
+    en: 'No ready task; paused (e.g. cancelled task, never re-run automatically): {ids}. To retry one: foker autofoker unpause <id>.',
+  },
   'human.next.tail': {
     es: 'Registra decisiones con foker autofoker decide "texto". Para transferir: foker autofoker --resume --host <claude-code|codex> --takeover.',
     en: 'Record decisions with foker autofoker decide "text". To hand off: foker autofoker --resume --host <claude-code|codex> --takeover.',
@@ -334,8 +342,16 @@ export const MESSAGES = {
   'cli.decide.recorded': { es: '{id} registrada', en: '{id} recorded' },
   'cli.verify.ok': { es: 'evidencia verificada de nuevo', en: 'evidence verified again' },
   'cli.verify.mismatch': {
-    es: 'la evidencia NO coincide: investiga',
-    en: 'evidence does NOT match: investigate',
+    es: 'la evidencia NO supera la verificación de integridad: investiga',
+    en: 'evidence FAILED its integrity check: investigate',
+  },
+  'cli.verify.independent': {
+    es: 'evidencia íntegra y vigente: los cambios posteriores son independientes ({files})',
+    en: 'evidence intact and current: later changes are independent ({files})',
+  },
+  'cli.verify.revalidate': {
+    es: 'evidencia histórica íntegra ({integrity}), pero no vigente: valida de nuevo ({reasons})',
+    en: 'historical evidence intact ({integrity}) but not current: validate again ({reasons})',
   },
   'cli.continuity': { es: 'Continuidad: {status}', en: 'Continuity: {status}' },
   'req.usage': {

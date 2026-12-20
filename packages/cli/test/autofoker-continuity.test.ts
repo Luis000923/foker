@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { gatherRequirements } from '@foker/engine';
+import { gatherRequirements, TaskStore } from '@foker/engine';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { type IO, main } from '../src/main.js';
 
@@ -461,4 +461,30 @@ describe('user language (issue #19/#20 messages)', () => {
     const es = await foker('autofoker', '--resume', '--host', 'nope');
     expect((es.out as unknown as { errors?: { message: string }[] }).errors?.[0]?.message).toMatch(/--host debe ser/);
   });
+});
+
+describe('cancelled task continuity (ADF-035)', () => {
+  it('claim, foker task cancel, resume --host human: paused, no in-flight, not offered, claim refused', async () => {
+    await foker('autofoker', '--tasks', 'Build api, Build web', '--scope', 'src/**', '--host', 'claude-code');
+    const claim = await foker('autofoker', 'claim', 'U01', '--host', 'claude-code');
+    const taskId = claim.out.data['task_id'] as string;
+    await new TaskStore(root).cancel(taskId);
+    const status = await foker('autofoker', '--status');
+    expect(status.code).toBe(0);
+    const resumed = await foker('autofoker', '--resume', '--host', 'human');
+    expect(resumed.out.data['report'].in_flight).toEqual([]);
+    expect(resumed.out.data['report'].released).toEqual([
+      expect.objectContaining({ id: 'U01', task_id: taskId, task_state: 'CANCELLED', to: 'paused' }),
+    ]);
+    const handoff = readFileSync(join(root, '.foker/autofoker/handoff.md'), 'utf8');
+    expect(handoff).not.toMatch(/In flight/);
+    expect(handoff).toMatch(/unpause U01/);
+    expect(ready(resumed)).not.toContain('U01');
+    expect(resumed.out.data['next'].claimed).toEqual([]);
+    const session = resumed.out.data['session_id'] as string;
+    expect((await foker('autofoker', 'claim', 'U01', '--session', session)).code).not.toBe(0);
+    expect((await foker('autofoker', 'unpause', 'U01', '--session', session)).out.data['status']).toBe('pending');
+    const again = await foker('autofoker', 'claim', 'U01', '--host', 'claude-code', '--session', session);
+    expect(again.out.data['task_id']).not.toBe(taskId);
+  }, 90_000);
 });

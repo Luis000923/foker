@@ -569,7 +569,15 @@ async function action(ctx: Context, root: string, name: string, id: string | und
       const result = await verifyStaleItem(root, need(), ctx.trustBaseDir ? { trustBaseDir: ctx.trustBaseDir } : {});
       return ok(
         result,
-        `${id}: ${result.matches ? msg('cli.verify.ok') : msg('cli.verify.mismatch')}\n`,
+        `${id}: ${
+          result.currency === 'current'
+            ? msg('cli.verify.ok')
+            : result.currency === 'current_independent'
+              ? msg('cli.verify.independent', { files: result.changes.independent.slice(0, 5).join(', ') })
+              : result.currency === 'invalid'
+                ? msg('cli.verify.mismatch')
+                : msg('cli.verify.revalidate', { integrity: result.integrity, reasons: result.reasons.join(', ') })
+        }\n`,
         result.matches ? 0 : 1,
         await checkpointAfter(ctx, root, 'validation'),
       );

@@ -397,7 +397,7 @@ export interface ReconcileResult {
 
 /**
  * Sincroniza el backlog con el ledger (reanudación tras interrupción). COMPLETED con evidencia →
- * done; FAILED → reintento con nivel escalado o blocked; CANCELLED → pending. Idempotente.
+ * done; FAILED → reintento con nivel escalado o blocked; CANCELLED → paused (intención de la persona; `unpause` para reintentar). Idempotente.
  */
 export async function reconcile(
   root: string,
@@ -471,10 +471,16 @@ export async function reconcile(
           await store.event('item.failed', { id: item.id });
         }
       } else if (task.state === 'CANCELLED') {
+        // A cancelled task is user intent: park the item (paused), never re-run it automatically. The task id
+        // survives in the event log; the person decides with `unpause`.
+        const cancelledTask = item.task_id;
         item.attempts += 1;
-        item.status = 'pending';
+        item.paused_from = 'pending';
+        item.status = 'paused';
         item.task_id = null;
-        await store.event('item.reopened', { id: item.id, reason: 'CANCELLED' });
+        item.blocked_reason = null;
+        item.next_action = `foker autofoker unpause ${item.id}`;
+        await store.event('item.released', { id: item.id, reason: 'CANCELLED', task_id: cancelledTask, to: 'paused' });
       } else if (task.state === 'AWAITING_APPROVAL' || task.state === 'BLOCKED') {
         item.status = 'blocked';
         const base =
@@ -556,9 +562,35 @@ export async function cooldownModel(
   });
 }
 
+const LEDGER_TERMINAL = new Set(['COMPLETED', 'FAILED', 'CANCELLED']);
+
+/**
+ * Claimed items whose ledger task already ended (read-only). `foker task cancel` does not take the session
+ * lock, so state.json can lag behind the ledger until the next reconcile.
+ */
+export async function ledgerTerminalClaims(
+  root: string,
+  items: AutofokerItem[],
+): Promise<{ id: string; task_id: string | null; task_state: string }[]> {
+  const ledger = new TaskStore(root);
+  const out: { id: string; task_id: string | null; task_state: string }[] = [];
+  for (const item of items) {
+    if (item.status !== 'claimed' || !item.task_id) continue;
+    try {
+      const taskState = (await ledger.get(item.task_id)).state;
+      if (LEDGER_TERMINAL.has(taskState)) out.push({ id: item.id, task_id: item.task_id, task_state: taskState });
+    } catch {
+      // Unreadable ledger entry: stay conservative and keep it claimed.
+    }
+  }
+  return out;
+}
+
 /** Resumen de estado para `--status`. */
 export async function runStatus(root: string) {
   const state = await new StateStore(root).load();
+  const released = await ledgerTerminalClaims(root, state.items);
+  const releasedIds = new Set(released.map((r) => r.id));
   const counts = state.items.reduce<Record<string, number>>((acc, i) => {
     acc[i.status] = (acc[i.status] ?? 0) + 1;
     return acc;
@@ -574,7 +606,8 @@ export async function runStatus(root: string) {
     held: next.held,
     awaiting_approval: next.awaiting_approval,
     blocked: next.blocked,
-    claimed: next.claimed,
+    claimed: next.claimed.filter((id) => !releasedIds.has(id)),
+    released_by_ledger: released,
     failed: state.items.filter((i) => i.status === 'failed').map((i) => i.id),
   };
 }

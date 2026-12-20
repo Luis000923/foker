@@ -889,4 +889,4 @@ export class TaskStore {
 
 export { assertChecksExist, assertProfileExists, validateProfile } from './gates.js';
 export { type RecoveryReport, recoverRepository } from './recover.js';
-export { submitTask, verifyTask } from './transaction.js';
+export { currentEvidenceInputs, submitTask, verifyTask } from './transaction.js';
