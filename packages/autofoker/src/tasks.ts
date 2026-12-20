@@ -76,7 +76,7 @@ export function parseTaskText(text: string): TaskInput[] {
     .map((l) =>
       l
         .trim()
-        .replace(/^(?:[-*•]|\d+[.)])[ \t]+/, '')
+        .replace(/^(?:[-*•]|\d+[.)])\s+/, '')
         .trim(),
     )
     .filter(Boolean);

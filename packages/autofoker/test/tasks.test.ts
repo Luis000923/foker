@@ -47,6 +47,10 @@ describe('parseTaskText / parseTaskFile', () => {
     expect(items.map((i) => i.title)).toEqual(['auth', 'dashboard', 'tests']);
   });
 
+  it('removes list markers followed by any whitespace, including a non-breaking space', () => {
+    expect(parseTaskText('-\u00a0auth\n2)\tdashboard').map((i) => i.title)).toEqual(['auth', 'dashboard']);
+  });
+
   it('carries the leading verb over bare noun phrases', () => {
     expect(parseTaskText('Crear autenticación, dashboard y pruebas').map((t) => t.title)).toEqual([
       'Crear autenticación',
