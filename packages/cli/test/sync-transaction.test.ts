@@ -6,6 +6,7 @@ import {
   lstat,
   mkdir,
   mkdtemp,
+  open,
   readdir,
   readFile,
   readlink,
@@ -57,10 +58,16 @@ async function snapshot(root: string, prefix = ''): Promise<Record<string, strin
       out[`${rel}/`] = 'dir';
       Object.assign(out, await snapshot(root, rel));
     } else {
-      const mode = (await stat(abs)).mode & 0o777;
-      out[rel] = `${createHash('sha256')
-        .update(await readFile(abs))
-        .digest('hex')}:${posix ? mode.toString(8) : ''}`;
+      // One descriptor for both the mode and the bytes: no stat-then-read race on the path.
+      const handle = await open(abs, 'r');
+      try {
+        const mode = (await handle.stat()).mode & 0o777;
+        out[rel] = `${createHash('sha256')
+          .update(await handle.readFile())
+          .digest('hex')}:${posix ? mode.toString(8) : ''}`;
+      } finally {
+        await handle.close();
+      }
     }
   }
   return out;
