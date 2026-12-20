@@ -140,7 +140,7 @@ describe('Codex review fixes', () => {
     write('api/x.ts', 'export const x = 1;\n');
     const first = await resumeRun(root, { host: 'codex' });
     expect(first.report.stale_evidence.map((s) => s.id)).toEqual(['U01']);
-    const second = await resumeRun(root, { host: 'claude-code' });
+    const second = await resumeRun(root, { host: 'claude-code', takeover: true });
     expect(second.report.stale_evidence.map((s) => s.id)).toEqual(['U01']);
     expect(second.handoff?.text).not.toContain('U01 verified');
     expect((await new StateStore(root).load()).items[0]?.status).toBe('done');

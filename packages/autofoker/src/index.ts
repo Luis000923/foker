@@ -8,6 +8,7 @@ export * from './design.js';
 export * from './lifecycle.js';
 export * from './planner.js';
 export * from './project.js';
+export * from './protect.js';
 export * from './recognize.js';
 export * from './router.js';
 export * from './store.js';

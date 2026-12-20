@@ -75,7 +75,8 @@ describe('validateContinuity', () => {
 
   it('S15 branch change needs a decision, exit-style: nothing is written; --accept-changes resumes', async () => {
     const { root } = await run();
-    const before = { files: ckFiles(root), state: read(root, PATHS.state), session: read(root, PATHS.session) };
+    const session = () => (existsSync(join(root, PATHS.session)) ? read(root, PATHS.session) : null);
+    const before = { files: ckFiles(root), state: read(root, PATHS.state), session: session() };
     git(root, 'checkout', '-q', '-b', 'feature/x');
     const result = await resumeRun(root, { host: 'codex' });
     expect(result.resumed).toBe(false);
@@ -84,7 +85,7 @@ describe('validateContinuity', () => {
     expect(result.handoff).toBeNull();
     expect(ckFiles(root)).toEqual(before.files);
     expect(read(root, PATHS.state)).toBe(before.state);
-    expect(read(root, PATHS.session)).toBe(before.session);
+    expect(session()).toBe(before.session);
     expect(existsSync(join(root, PATHS.handoff))).toBe(false);
     const accepted = await resumeRun(root, { host: 'codex', acceptChanges: true });
     expect(accepted.resumed).toBe(true);
@@ -266,7 +267,7 @@ describe('cross-provider handoff', () => {
     await resumeRun(root, { host: 'codex' });
     rmSync(join(root, PATHS.events), { force: true });
     rmSync(join(root, PATHS.handoff), { force: true });
-    const result = await resumeRun(root, { host: 'claude-code' });
+    const result = await resumeRun(root, { host: 'claude-code', takeover: true });
     expect(result.resumed).toBe(true);
     expect(result.handoff?.text).toContain('Ship the MVP');
     expect(result.handoff?.text).toContain('U01');

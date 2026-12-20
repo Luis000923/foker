@@ -5,6 +5,7 @@ import { atomicJson, FokerError, normalizePath, withLock } from '@foker/engine';
 import { type AutofokerModels, type AutofokerState, validate } from '@foker/schemas';
 import { parse } from 'yaml';
 import { assertOpenedPathIsRegular, classifyFailedOpen, readHandleBounded } from './fs-bounded.js';
+import { protectDeep, protectState } from './protect.js';
 
 /** Rutas de Autofoker (ADR-043 §4). Las de `foker/` son del proyecto; las de `.foker/` son estado local. */
 export const PATHS = {
@@ -157,7 +158,8 @@ export class StateStore {
     return checked<AutofokerState>('autofoker-state', data, PATHS.state);
   }
   async save(state: AutofokerState): Promise<void> {
-    checked('autofoker-state', state, PATHS.state);
+    // Every state write is protected here, so text set by any module (or an older run) never persists raw.
+    checked('autofoker-state', protectState(state), PATHS.state);
     await atomicJson(this.abs(PATHS.state), state);
   }
   /** Lee, modifica y guarda bajo lock: dos orquestadores no pisan el estado. */
@@ -187,7 +189,7 @@ export class StateStore {
   async append(path: string, record: Record<string, unknown>): Promise<void> {
     const target = this.abs(path);
     await mkdir(dirname(target), { recursive: true });
-    await appendFile(target, `${JSON.stringify(record)}\n`);
+    await appendFile(target, `${JSON.stringify(protectDeep(record))}\n`);
   }
   async readLog<T>(path: string): Promise<T[]> {
     const text = await readInside(this.root, path, 64 * 1024 * 1024);

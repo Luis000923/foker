@@ -30,6 +30,7 @@ import {
   parseTaskText,
   pauseItem,
   planProject,
+  protectDeep,
   prototypeFiles,
   readCheckpoints,
   readInside,
@@ -37,6 +38,7 @@ import {
   reconcile,
   recordDecision,
   recordUsage,
+  redact,
   resumeRun,
   route,
   runStatus,
@@ -44,11 +46,12 @@ import {
   spentSoFar,
   unpauseItem,
   verifyStaleItem,
+  withSessionWriter,
   writeCheckpoint,
 } from '@foker/autofoker';
 import { ATTRIBUTION_PROJECT_FILE, FokerError, redactSecrets } from '@foker/engine';
 import type { AutofokerItem } from '@foker/schemas';
-import { type Command, type Context, flag, type Message } from '../types.js';
+import { type Command, type Context, flag, type Message, type Result } from '../types.js';
 import { lifecycleAttribution } from './attribution.js';
 import { interview, readAnswersFile, specTarget, writeSpec } from './spec.js';
 
@@ -570,11 +573,40 @@ export const autofokerCommand: Command = {
     flag('analyze', 'boolean', 'Read-only recognition of the existing project (languages, frameworks, tests, git)'),
     flag('accept-changes', 'boolean', '--resume: continue although branch or history changed since the checkpoint'),
     flag('takeover', 'boolean', '--resume: take over a run whose previous session still looks active'),
+    flag('session', 'string', 'Your session id from --resume (or FOKER_SESSION): only the owning session may write'),
     flag('note', 'string', 'pause/checkpoint: short note'),
     flag('refs', 'string', 'decide: file or task references, comma-separated'),
     flag('supersedes', 'string', 'decide: id of the decision it replaces'),
   ],
   async run(ctx) {
+    const [verb] = ctx.args;
+    // Commands that only read run unfenced; every other one writes under the session lease (ADR-054).
+    const readOnly =
+      verb !== undefined
+        ? (READ_ACTIONS as readonly string[]).includes(verb)
+        : Boolean(ctx.flags['resume'] || ctx.flags['status'] || ctx.flags['cost'] === true || ctx.flags['analyze']);
+    // Export boundary: data, human text, warnings and error messages leave the command redacted (ADR-054 rev. 2).
+    try {
+      const result = readOnly
+        ? await runAutofoker(ctx)
+        : await withSessionWriter(resolve(ctx.cwd), { sessionId: sessionOf(ctx) }, () => runAutofoker(ctx));
+      return protectDeep(result);
+    } catch (error) {
+      if (error instanceof FokerError) throw new FokerError(error.code, redact(error.message));
+      throw error;
+    }
+  },
+};
+
+/** The caller's session id: --session, else FOKER_SESSION (for a terminal that exported it). */
+function sessionOf(ctx: Context): string | null {
+  return text(ctx, 'session') || process.env['FOKER_SESSION'] || null;
+}
+
+const READ_ACTIONS = ['next', 'brief', 'route', 'bench', 'checkpoints', 'continuity'] as const;
+
+async function runAutofoker(ctx: Context): Promise<Result> {
+  {
     const root = resolve(ctx.cwd);
     const [verb, id] = ctx.args;
     const chosen = MODES.filter((m) => m !== 'cost' && ctx.flags[m] === true);
@@ -628,6 +660,7 @@ export const autofokerCommand: Command = {
         actor: `cli:${userInfo().username}`,
         acceptChanges: Boolean(ctx.flags['accept-changes']),
         takeover: Boolean(ctx.flags['takeover']),
+        sessionId: sessionOf(ctx),
         ...(ctx.trustBaseDir ? { trustBaseDir: ctx.trustBaseDir } : {}),
       });
       const state = await store.load();
@@ -746,5 +779,5 @@ export const autofokerCommand: Command = {
       exitCode: 0,
       human: formatNext(next),
     };
-  },
-};
+  }
+}

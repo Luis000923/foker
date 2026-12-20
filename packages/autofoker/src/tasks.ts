@@ -2,7 +2,10 @@ import { FokerError, TaskStore } from '@foker/engine';
 import type { AutofokerItem, AutofokerState } from '@foker/schemas';
 import { parse } from 'yaml';
 import { topoOrder } from './planner.js';
+import { sanitizeText } from './protect.js';
 import { StateStore } from './store.js';
+
+export { sanitizeText };
 
 /**
  * User task lists for `foker autofoker --tasks` (issue #19, ADR-054). Pure parsing and validation plus
@@ -26,14 +29,6 @@ export interface TaskInput {
 
 export const MAX_TASK_INPUT_BYTES = 16 * 1024;
 export const MAX_TASKS_PER_CALL = 50;
-
-// biome-ignore lint/suspicious/noControlCharactersInRegex: control and bidi characters are removed on purpose.
-const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g;
-
-/** Removes control and bidi characters, collapses spaces and caps the length. */
-export function sanitizeText(value: string, max: number): string {
-  return value.replace(CONTROL, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
-}
 
 /** Key used to detect duplicates: case, accents, punctuation and filler words do not matter. */
 export function taskKey(title: string): string {

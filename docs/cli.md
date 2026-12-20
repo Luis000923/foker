@@ -105,6 +105,7 @@ Autofoker: de la idea al MVP con agentes especializados. Sin acción: descubre y
 | --analyze | boolean | false | Read-only recognition of the existing project (languages, frameworks, tests, git) |
 | --accept-changes | boolean | false | --resume: continue although branch or history changed since the checkpoint |
 | --takeover | boolean | false | --resume: take over a run whose previous session still looks active |
+| --session | string | "" | Your session id from --resume (or FOKER_SESSION): only the owning session may write |
 | --note | string | "" | pause/checkpoint: short note |
 | --refs | string | "" | decide: file or task references, comma-separated |
 | --supersedes | string | "" | decide: id of the decision it replaces |

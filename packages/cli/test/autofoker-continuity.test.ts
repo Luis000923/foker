@@ -3,9 +3,8 @@
  * Real git repos in temp dirs, no network, no model calls; secrets are synthetic.
  */
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { hostname, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { gatherRequirements } from '@foker/engine';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -188,8 +187,6 @@ describe('task actions', () => {
 });
 
 describe('--resume', () => {
-  const machine = () => createHash('sha256').update(`machine:${hostname()}`).digest('hex').slice(0, 16);
-
   it('S22 demo: claim as claude-code, resume as codex continues the same task', async () => {
     await foker('autofoker', '--tasks', 'Build api', '--scope', 'api/**', '--host', 'claude-code');
     const claim = await foker('autofoker', 'claim', 'U01', '--host', 'claude-code');
@@ -224,12 +221,8 @@ describe('--resume', () => {
 
   it('S21 another live session needs --takeover', async () => {
     await foker('autofoker', '--tasks', 'Build api', '--scope', 'api/**', '--host', 'claude-code');
-    const path = join(root, '.foker/autofoker/session.json');
-    const session = JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>;
-    writeFileSync(
-      path,
-      JSON.stringify({ ...session, machine: `${machine()}-other`, heartbeat_at: new Date().toISOString() }),
-    );
+    const first = await foker('autofoker', '--resume', '--host', 'claude-code');
+    expect(first.code).toBe(0);
     const denied = await foker('autofoker', '--resume', '--host', 'codex');
     expect(denied.code).toBe(6);
     expect(denied.out.data['report'].decisions_needed.join(' ')).toMatch(/--takeover/);
@@ -294,5 +287,17 @@ describe('requirements init', () => {
     expect((await foker('requirements', 'init', '--lang', 'fr')).code).not.toBe(0);
     expect((await foker('requirements', 'init', '--file', '../evil.md')).code).not.toBe(0);
     expect((await foker('requirements', 'bogus')).code).not.toBe(0);
+  });
+});
+
+describe('export boundary (ADR-054 rev. 2)', () => {
+  it('JSON output, human text and error messages carry no recognised secret', async () => {
+    const key = ['sk-', 'proj-', 'Zq7Xw2Lm9Pk4Rt8Vb3Nc6Hd1Jf5Gs0Ya'].join('');
+    const added = await foker('autofoker', '--tasks', `Rotate ${key} in the api`, '--scope', 'api/**');
+    expect(added.code).toBe(0);
+    expect(added.raw).not.toContain(key);
+    const failed = await foker('autofoker', key);
+    expect(failed.code).not.toBe(0);
+    expect(failed.raw).not.toContain(key);
   });
 });

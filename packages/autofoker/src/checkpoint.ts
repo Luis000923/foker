@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { constants } from 'node:fs';
+import { constants, existsSync } from 'node:fs';
 import { mkdir, open, readdir, realpath, unlink } from 'node:fs/promises';
 import { hostname } from 'node:os';
 import { basename, join } from 'node:path';
@@ -7,8 +7,8 @@ import { atomicJson, FokerError, gitDirtyFiles, gitRead, taskId, withLock } from
 import type { AutofokerCheckpoint, AutofokerCheckpointReason, AutofokerState } from '@foker/schemas';
 import { validate } from '@foker/schemas';
 import { readHandleBounded } from './fs-bounded.js';
+import { minimizeActor, sanitizeText } from './protect.js';
 import { loadModels, PATHS, readInside, StateStore } from './store.js';
-import { sanitizeText } from './tasks.js';
 import { computePhase, nextItems } from './workflow.js';
 
 /**
@@ -20,11 +20,11 @@ import { computePhase, nextItems } from './workflow.js';
 
 export const DEFAULT_RETAIN = 20;
 /**
- * A session whose heartbeat is older than this is stale: another host may take over without --takeover.
- * CLI calls are short-lived and sandboxed hosts run in their own pid namespace, so a pid cannot prove that a
- * session is alive; only a recent heartbeat (some command in the last two minutes) counts as concurrent use.
+ * A session lease whose heartbeat is older than this is stale: it was abandoned and another session may open the
+ * run without --takeover. Every guarded write by the owner renews the heartbeat. A pid cannot prove liveness (CLI
+ * calls are short-lived and sandboxed hosts use their own pid namespace), so only the heartbeat counts.
  */
-export const SESSION_TTL_MS = 2 * 60 * 1000;
+export const SESSION_TTL_MS = 10 * 60 * 1000;
 const MAX_CHECKPOINT_BYTES = 256 * 1024;
 const MAX_DIRTY = 500;
 const MAX_HASHED_BYTES = 8 * 1024 * 1024;
@@ -137,6 +137,7 @@ export async function repoSnapshot(root: string): Promise<RepoSnapshot> {
 
 export interface SessionRecord {
   schema_version: 1;
+  /** Unique per agent session: two instances of one host, user and machine get different ids. */
   session_id: string;
   host: string | null;
   actor: string | null;
@@ -144,9 +145,18 @@ export interface SessionRecord {
   machine: string;
   started_at: string;
   heartbeat_at: string;
+  /** Ownership generation: +1 on every new owner. Absent in records written before ADR-054 rev. 2 (= 0). */
+  epoch?: number;
+  /** Worktree (sha256 of its real path) the lease was opened in. */
+  worktree?: string;
 }
 
 const machineId = () => sha256(`machine:${hostname()}`).slice(0, 16);
+const SESSION_ID = /^ses_[0-9A-HJKMNP-TV-Z]{26}$/;
+
+export function isSessionId(value: unknown): value is string {
+  return typeof value === 'string' && SESSION_ID.test(value);
+}
 
 function parseSession(text: string | undefined): SessionRecord | null {
   if (!text) return null;
@@ -154,11 +164,11 @@ function parseSession(text: string | undefined): SessionRecord | null {
     const s = JSON.parse(text) as SessionRecord;
     const ok =
       s?.schema_version === 1 &&
-      typeof s.session_id === 'string' &&
-      /^ses_[0-9A-HJKMNP-TV-Z]{26}$/.test(s.session_id) &&
+      isSessionId(s.session_id) &&
       Number.isInteger(s.pid) &&
       typeof s.machine === 'string' &&
-      !Number.isNaN(Date.parse(s.heartbeat_at));
+      !Number.isNaN(Date.parse(s.heartbeat_at)) &&
+      (s.epoch === undefined || (Number.isInteger(s.epoch) && s.epoch >= 0));
     return ok ? s : null;
   } catch {
     return null;
@@ -169,61 +179,108 @@ export async function readSession(root: string): Promise<SessionRecord | null> {
   return parseSession(await readInside(root, PATHS.session, 16 * 1024).catch(() => undefined));
 }
 
-/** True when another live session holds the run: same machine with a live pid, or a fresh heartbeat. */
-export function sessionIsLive(session: SessionRecord, now: number, self = process.pid): boolean {
-  const fresh = now - Date.parse(session.heartbeat_at) < SESSION_TTL_MS;
-  // The calling process itself is never "another" session; any other fresh heartbeat is concurrent use.
-  if (session.machine === machineId() && session.pid === self) return false;
-  return fresh;
+/** True while the lease heartbeat is fresh. Ownership is decided by session id, never by pid or host name. */
+export function sessionIsLive(session: SessionRecord, now: number): boolean {
+  return now - Date.parse(session.heartbeat_at) < SESSION_TTL_MS;
 }
 
 export interface SessionOptions {
   host?: string | null;
   actor?: string | null;
+  /** The caller's own session id (from a previous --resume), if it has one. */
+  sessionId?: string | null;
   /** Explicit handover: the person chose to continue here although another session looks alive. */
   takeover?: boolean;
   clock?: () => number;
 }
 
+const describe = (s: SessionRecord) => `${s.host ?? 'unknown host'} ${s.session_id}, heartbeat ${s.heartbeat_at}`;
+
+function activeError(lease: SessionRecord): FokerError {
+  return new FokerError(
+    'FKR-TSK-002',
+    `Another session (${describe(lease)}) owns this run. Pass --session with your own id if it is yours; otherwise wait, or resume with --takeover once it has stopped.`,
+  );
+}
+
+function lostError(sessionId: string, lease: SessionRecord | null): FokerError {
+  return new FokerError(
+    'FKR-TSK-002',
+    lease
+      ? `Session ${sessionId} no longer owns this run: ${describe(lease)} took over. Stop writing; resume to continue.`
+      : `Session ${sessionId} is not open on this run: resume with foker autofoker --resume`,
+  );
+}
+
 /**
- * Opens (or refreshes) the session that will write checkpoints. CLI calls are short-lived processes, so the
- * session is identified by host + actor, not by pid: the same host keeps its session id; a different host
- * starts a new one. A different live session blocks unless `takeover` is set. It never touches the ledger
- * locks of other processes.
+ * Opens a new session lease (or rejoins the caller's own). Must run under the session lock. A live lease of
+ * another session blocks unless `takeover`; the old owner then fails every guarded write (its id no longer
+ * matches), so two writers never act at once. It never touches the ledger locks of other processes.
  */
+export async function openSessionLocked(root: string, options: SessionOptions, now: number) {
+  const iso = new Date(now).toISOString();
+  const previous = await readSession(root);
+  const live = Boolean(previous && sessionIsLive(previous, now));
+  if (options.sessionId && previous?.session_id === options.sessionId) {
+    const session: SessionRecord = { ...previous, pid: process.pid, heartbeat_at: iso };
+    await atomicJson(join(root, PATHS.session), session);
+    return { session, previous, takeover: false };
+  }
+  if (previous && live && !options.takeover) throw activeError(previous);
+  const session: SessionRecord = {
+    schema_version: 1,
+    session_id: newId('ses', now),
+    host: options.host ?? null,
+    actor: minimizeActor(options.actor),
+    pid: process.pid,
+    machine: machineId(),
+    started_at: iso,
+    heartbeat_at: iso,
+    epoch: (previous?.epoch ?? 0) + 1,
+    worktree: sha256(await realpath(root)),
+  };
+  await atomicJson(join(root, PATHS.session), session);
+  return { session, previous, takeover: live };
+}
+
 export async function openSession(
   root: string,
   options: SessionOptions = {},
 ): Promise<{ session: SessionRecord; previous: SessionRecord | null; takeover: boolean }> {
-  const now = options.clock?.() ?? Date.now();
-  const iso = new Date(now).toISOString();
   await mkdir(join(root, '.foker/autofoker'), { recursive: true });
-  // Check and write under one lock: two processes cannot both pass the check and both open a session.
+  return withLock(join(root, PATHS.sessionLock), () =>
+    openSessionLocked(root, options, options.clock?.() ?? Date.now()),
+  );
+}
+
+/** Runs `body` holding the session lock (for resume, which opens the lease and writes in one critical section). */
+export async function withSessionLock<T>(root: string, body: () => Promise<T>): Promise<T> {
+  await mkdir(join(root, '.foker/autofoker'), { recursive: true });
+  return withLock(join(root, PATHS.sessionLock), body);
+}
+
+/**
+ * Write fence for every Autofoker command that changes the run. Under the session lock (so a takeover cannot
+ * interleave): the owner (matching id) renews its lease and writes; a caller whose id is not the owner has lost
+ * ownership and is refused; a caller without id may write only while no live lease exists (single-agent use,
+ * runs from before sessions).
+ */
+export async function withSessionWriter<T>(
+  root: string,
+  options: { sessionId?: string | null; clock?: () => number },
+  body: () => Promise<T>,
+): Promise<T> {
+  if (options.sessionId && !isSessionId(options.sessionId))
+    throw new FokerError('FKR-INP-001', `Invalid session id: ${String(options.sessionId).slice(0, 40)}`);
+  if (!existsSync(join(root, '.foker/autofoker'))) return body();
   return withLock(join(root, PATHS.sessionLock), async () => {
-    const previous = await readSession(root);
-    const host = options.host ?? null;
-    const actor = options.actor ?? null;
-    const same = previous && previous.host === host && previous.actor === actor && previous.machine === machineId();
-    if (previous && !same && sessionIsLive(previous, now) && !options.takeover)
-      throw new FokerError(
-        'FKR-TSK-002',
-        `Another session (${previous.host ?? 'unknown host'}, heartbeat ${previous.heartbeat_at}) is active on this run. Wait, or resume with --takeover once it has stopped.`,
-      );
-    const session: SessionRecord = same
-      ? { ...previous, pid: process.pid, heartbeat_at: iso }
-      : {
-          schema_version: 1,
-          session_id: newId('ses', now),
-          host,
-          actor,
-          pid: process.pid,
-          machine: machineId(),
-          started_at: iso,
-          heartbeat_at: iso,
-        };
-    await mkdir(join(root, '.foker/autofoker'), { recursive: true });
-    await atomicJson(join(root, PATHS.session), session);
-    return { session, previous, takeover: Boolean(previous && !same) };
+    const now = options.clock?.() ?? Date.now();
+    const lease = await readSession(root);
+    if (options.sessionId) {
+      if (!lease || lease.session_id !== options.sessionId) throw lostError(options.sessionId, lease);
+      await atomicJson(join(root, PATHS.session), { ...lease, heartbeat_at: new Date(now).toISOString() });
+    } else if (lease && sessionIsLive(lease, now)) throw activeError(lease);
+    return body();
   });
 }
 
@@ -365,7 +422,10 @@ export async function recordDecision(
       id: `DEC-${String(n).padStart(3, '0')}`,
       at: store.now(),
       text,
-      refs: (input.refs ?? []).map((r) => r.slice(0, 300)).slice(0, 10),
+      refs: (input.refs ?? [])
+        .map((r) => sanitizeText(r, 300))
+        .filter(Boolean)
+        .slice(0, 10),
       supersedes: input.supersedes ?? null,
     };
     await store.append(PATHS.decisions, decision as unknown as Record<string, unknown>);
@@ -435,12 +495,14 @@ export async function writeCheckpoint(
       loadModels(root).catch(() => null),
     ]);
     const latest = valid[0] ?? null;
-    const session = await openSession(root, {
-      host: options.host ?? latest?.session.host ?? null,
-      actor: options.actor ?? null,
-      ...(options.takeover ? { takeover: true } : {}),
-      ...(options.clock ? { clock: options.clock } : {}),
-    });
+    // Records the current lease; it does not open one: writers are fenced by withSessionWriter / resume.
+    // Without a lease (single-agent runs, runs from before sessions) the checkpoint gets a one-off session id.
+    const lease = await readSession(root);
+    const session = {
+      session_id: lease?.session_id ?? newId('ses', now),
+      host: options.host ?? lease?.host ?? latest?.session.host ?? null,
+      actor: minimizeActor(options.actor ?? lease?.actor),
+    };
     const body: Omit<AutofokerCheckpoint, 'integrity'> = {
       schema_version: 1,
       id: newId('ckp', now),
@@ -449,7 +511,7 @@ export async function writeCheckpoint(
       reason,
       prev: latest?.integrity ?? null,
       project,
-      session: { id: session.session.session_id, host: session.session.host, actor: session.session.actor },
+      session: { id: session.session_id, host: session.host, actor: session.actor },
       repo,
       state: {
         hash: sha256(stateText),
@@ -463,7 +525,7 @@ export async function writeCheckpoint(
         })),
       },
       objective: state.objective ?? null,
-      next_action: deriveNextAction(state, session.session.host),
+      next_action: deriveNextAction(state, session.host),
       decisions: activeDecisions(decisions).map((d) => d.id),
       note: options.note ? sanitizeText(options.note, 500) : null,
     };

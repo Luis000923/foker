@@ -25,6 +25,7 @@ import {
   StateStore,
   sessionIsLive,
   verifyCheckpoint,
+  withSessionWriter,
   writeCheckpoint,
 } from '../src/index.js';
 import { project } from './helpers.js';
@@ -233,25 +234,41 @@ describe('sessions', () => {
     expect(stale.session.host).toBe('opencode');
   });
 
-  it('S21 a live process of the same machine blocks too, and the same host keeps its session id', async () => {
+  it('S21 sessions are told apart by id: same host, user and machine still blocks; the owner rejoins', async () => {
     const { root } = await run();
     plantSession(root, { pid: process.ppid });
     await expect(openSession(root, { host: 'codex' })).rejects.toThrow(/Another session/);
-    // Same host: refreshes instead of blocking (CLI calls are short-lived processes).
-    const same = await openSession(root, { host: 'claude-code' });
+    // A second instance of the same host on the same machine is another session.
+    await expect(openSession(root, { host: 'claude-code' })).rejects.toThrow(/Another session/);
+    const same = await openSession(root, { host: 'claude-code', sessionId: SESSION_ID });
     expect(same.session.session_id).toBe(SESSION_ID);
     expect(same.takeover).toBe(false);
+    const taken = await openSession(root, { host: 'claude-code', takeover: true });
+    expect(taken.session.session_id).not.toBe(SESSION_ID);
+    expect(taken.session.epoch).toBe(1);
+    expect(taken.takeover).toBe(true);
   });
 
-  it('writeCheckpoint from a blocked host fails and writes nothing; takeover writes', async () => {
+  it('write fence: only the owner writes; a session that lost ownership is refused; stale leases free the run', async () => {
     const { root } = await run();
-    await writeCheckpoint(root, 'manual', { host: 'claude-code' });
-    plantSession(root, { machine: 'other-machine' });
     const before = files(root);
-    await expect(writeCheckpoint(root, 'manual', { host: 'codex' })).rejects.toThrow(/Another session/);
-    expect(files(root)).toEqual(before);
-    const ok = await writeCheckpoint(root, 'manual', { host: 'codex', takeover: true });
-    expect(ok.checkpoint.session.host).toBe('codex');
+    plantSession(root, { machine: 'other-machine' });
+    // writeCheckpoint records the lease, it never opens one.
+    const { checkpoint } = await writeCheckpoint(root, 'manual', { host: 'claude-code' });
+    expect(checkpoint.session.id).toBe(SESSION_ID);
+    const write = (sessionId: string | null) => withSessionWriter(root, { sessionId }, async () => 'written');
+    await expect(write(null)).rejects.toThrow(/Another session/);
+    await expect(write(SESSION_ID)).resolves.toBe('written');
+    const taken = await openSession(root, { host: 'codex', takeover: true });
+    await expect(write(SESSION_ID)).rejects.toThrow(/no longer owns/);
+    await expect(write(taken.session.session_id)).resolves.toBe('written');
+    await expect(write('not-a-session')).rejects.toThrow(/Invalid session id/);
+    plantSession(root, {
+      session_id: taken.session.session_id,
+      heartbeat_at: new Date(Date.now() - 11 * 60_000).toISOString(),
+    });
+    await expect(write(null)).resolves.toBe('written');
+    expect(files(root).length).toBeGreaterThan(before.length);
   });
 });
 
