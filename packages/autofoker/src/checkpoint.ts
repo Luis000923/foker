@@ -188,18 +188,30 @@ function conversationRef(name: string, value: string): string {
 
 /** Hash of the current host conversation id, or null when the host exposes none or is ambiguous. */
 export function hostSessionRef(env: NodeJS.ProcessEnv = process.env): string | null {
+  const source = hostSessionSource(env);
+  return source ? conversationRef(source.name, source.value) : null;
+}
+
+function hostSessionSource(env: NodeJS.ProcessEnv): { name: string; value: string } | null {
   const explicit = env['FOKER_HOST_SESSION'];
-  if (usable(explicit)) return conversationRef('FOKER_HOST_SESSION', explicit);
+  if (usable(explicit)) return { name: 'FOKER_HOST_SESSION', value: explicit };
   const found = HOST_SESSION_ENV.slice(1).filter((name) => usable(env[name]));
   if (found.length !== 1) return null;
   const name = found[0] as string;
-  return conversationRef(name, env[name] as string);
+  return { name, value: env[name] as string };
+}
+
+/** Reference written by pre-release builds of this feature (bare SHA-256); accepted on rejoin, then replaced. */
+function legacyHostSessionRef(env: NodeJS.ProcessEnv): string | null {
+  const source = hostSessionSource(env);
+  return source ? sha256(`${source.name}:${source.value}`).slice(0, 32) : null;
 }
 
 /** True when the lease was opened by the same host conversation as the current process. */
 export function ownsByHostSession(lease: SessionRecord | null, env: NodeJS.ProcessEnv = process.env): boolean {
-  const ref = hostSessionRef(env);
-  return Boolean(lease?.host_session && ref && lease.host_session === ref);
+  const stored = lease?.host_session;
+  if (!stored) return false;
+  return stored === hostSessionRef(env) || stored === legacyHostSessionRef(env);
 }
 
 const machineId = () => sha256(`machine:${hostname()}`).slice(0, 16);
@@ -276,7 +288,14 @@ export async function openSessionLocked(root: string, options: SessionOptions, n
     ((options.sessionId && previous.session_id === options.sessionId) ||
       (!options.sessionId && ownsByHostSession(previous)))
   ) {
-    const session: SessionRecord = { ...previous, pid: process.pid, heartbeat_at: iso };
+    const ref = hostSessionRef();
+    const session: SessionRecord = {
+      ...previous,
+      pid: process.pid,
+      heartbeat_at: iso,
+      // A rejoining conversation refreshes its reference (replaces a pre-release format).
+      ...(ref && ownsByHostSession(previous) ? { host_session: ref } : {}),
+    };
     await atomicJson(join(root, PATHS.session), session);
     return { session, previous, takeover: false };
   }
