@@ -11,6 +11,7 @@ export * from './project.js';
 export * from './protect.js';
 export * from './recognize.js';
 export * from './router.js';
+export * from './scopes.js';
 export * from './store.js';
 export * from './tasks.js';
 export * from './usage.js';

@@ -109,4 +109,11 @@ describe.skipIf(!existsSync(BIN))('session leases across independent processes',
     const files = readdirSync(join(root, '.foker/autofoker/checkpoints'));
     expect(new Set(files.map((f) => f.slice(0, 6))).size).toBe(files.length);
   });
+  it('a writing mode is fenced even when combined with a read-only one (--status --tasks)', async () => {
+    const owner = sessionOf(await foker('autofoker', '--resume', '--host', 'codex'));
+    expect(owner).toBeTruthy();
+    const sneaky = await foker('autofoker', '--status', '--tasks', 'Sneak a task');
+    expect(sneaky.code).not.toBe(0);
+    expect(JSON.stringify(sneaky.json)).toMatch(/Another session/);
+  });
 });

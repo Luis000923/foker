@@ -45,6 +45,18 @@ limit or an interruption stops the first, without exporting conversations.
    read-only roles `foker-reader` and `foker-explorer` (economy). Models stay configured by the person;
    a missing model falls back to inheritance, never to an unauthorized provider.
 
+8. **Revision 2 (CORE-019-020.1).**
+   - *Data protection*: one boundary (`protect.ts`) redacts and minimises every free-text field before it
+     is persisted (state, decisions, events, checkpoints, handoff) or exported (CLI output and errors).
+   - *Session leases*: ownership is a unique session id with an epoch, not a host name or pid. Writing
+     commands run under `session.lock` and only the owner writes; `--takeover` fences the previous owner.
+   - *Read-only `.git`*: candidate capture writes objects to a temporary store outside the repository when
+     the repository store is read-only (Codex CLI sandbox). Identity is unchanged; the verified commit and
+     snapshot isolation still require a writable `.git` and stay pending until then.
+   - *Parallel scopes*: narrowed only where the Project Map proves independence; otherwise sequential.
+   - *Handoff*: values that can be rebuilt locally (checkpoint ids and times, repeated task ids, empty
+     sections) are left out.
+
 ## Alternatives
 
 1. *A new `.foker/state/` tree with copies of tasks and decisions*: duplicates the ledger and creates two
@@ -59,6 +71,8 @@ limit or an interruption stops the first, without exporting conversations.
 - (+) Any host that runs a shell can resume: the state belongs to the project, not to the provider.
 - (+) Done means verified across providers; in-flight work is continued, not restarted.
 - (−) Recognition is manifest-based; Python and PHP stay *detected* until the map indexes them.
-- (−) Task scopes default to detected source modules; broad scopes serialize writers until the person
-  narrows them.
+- (−) Without a Project Map, or when the map cannot prove independence, task scopes stay broad and
+  writers are serialized.
+- (−) Secret redaction is pattern-based: unknown formats are not recognised.
+- (−) Agents must pass `--session` after `--resume`; without it a live lease refuses their writes.
 - (−) Token counts are estimates (`estimateTokens`), not provider billing.

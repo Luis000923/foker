@@ -1,6 +1,6 @@
 // Resume benchmark for ADR-054 (issues #19/#20). Deterministic and local: no model, no network, no paid API.
 //
-// Usage: node scripts/bench-resume.ts [--runs 10] [--json]   (requires `pnpm build`)
+// Usage: node scripts/bench-resume.ts [--runs 30] [--json]   (requires `pnpm build`)
 //
 // Compares the context an agent had to read to resume before ADR-054 (status + next + brief + project
 // documents) with the handoff pack of `foker autofoker --resume`. Tokens use Foker's estimator
@@ -15,7 +15,7 @@ import { parseArgs } from 'node:util';
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const bin = join(repo, 'packages/cli/dist/bin.js');
-const { values } = parseArgs({ options: { runs: { type: 'string', default: '10' }, json: { type: 'boolean' } } });
+const { values } = parseArgs({ options: { runs: { type: 'string', default: '30' }, json: { type: 'boolean' } } });
 const runs = Math.max(1, Number(values.runs));
 const tokens = (text: string) => Math.ceil((Buffer.byteLength(text, 'utf8') * 5) / 16);
 
@@ -63,7 +63,9 @@ const read = (root: string, path: string) => {
   }
 };
 
-const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] ?? 0;
+const quantile = (xs: number[], q: number) =>
+  [...xs].sort((a, b) => a - b)[Math.min(xs.length - 1, Math.ceil(q * xs.length) - 1)] ?? 0;
+const median = (xs: number[]) => quantile(xs, 0.5);
 
 interface Sample {
   scenario: string;
@@ -73,6 +75,8 @@ interface Sample {
   handoff_tokens_native: number;
   reduction: number;
   resume_ms_median: number;
+  resume_ms_p95: number;
+  handoff_tokens_p95: number;
   checkpoint_bytes: number;
   checkpoints_written: number;
   duplicate_items: number;
@@ -94,6 +98,7 @@ function measure(scenario: string, root: string, claimId: string): Sample {
   const times: number[] = [];
   let handoff = '';
   let native = 0;
+  const sizes: number[] = [];
   for (let i = 0; i < runs; i++) {
     // Hosts alternate within seconds: the handover is explicit (--takeover), as a person would do it.
     const r = foker(root, 'autofoker', '--resume', '--host', i % 2 ? 'claude-code' : 'codex', '--takeover', '--json');
@@ -101,6 +106,7 @@ function measure(scenario: string, root: string, claimId: string): Sample {
     const data = JSON.parse(r.stdout).data as { handoff: { text: string; tokens: number } };
     handoff = data.handoff.text;
     native = data.handoff.tokens;
+    sizes.push(tokens(handoff));
     times.push(r.ms);
   }
   const dir = join(root, '.foker/autofoker/checkpoints');
@@ -109,7 +115,7 @@ function measure(scenario: string, root: string, claimId: string): Sample {
   const state = JSON.parse(read(root, '.foker/autofoker/state.json')) as { items: { title: string; status: string }[] };
   const titles = state.items.filter((i) => i.status !== 'cancelled').map((i) => i.title.toLowerCase());
   const b = tokens(baseline);
-  const h = tokens(handoff);
+  const h = median(sizes);
   return {
     scenario,
     items: state.items.length,
@@ -118,6 +124,8 @@ function measure(scenario: string, root: string, claimId: string): Sample {
     handoff_tokens_native: native,
     reduction: Number((1 - h / b).toFixed(3)),
     resume_ms_median: Math.round(median(times)),
+    resume_ms_p95: Math.round(quantile(times, 0.95)),
+    handoff_tokens_p95: quantile(sizes, 0.95),
     checkpoint_bytes: Math.round(bytes.reduce((s, x) => s + x, 0) / Math.max(1, bytes.length)),
     checkpoints_written: files.length - before,
     duplicate_items: titles.length - new Set(titles).size,
@@ -165,6 +173,6 @@ else {
   console.log(`estimator bytes*5/16 · ${runs} resumes per scenario`);
   for (const s of samples)
     console.log(
-      `${s.scenario.padEnd(16)} items ${String(s.items).padStart(3)} · baseline ${s.baseline_tokens} → handoff ${s.handoff_tokens} tok (−${(s.reduction * 100).toFixed(1)} %) · resume ${s.resume_ms_median} ms · checkpoint ${s.checkpoint_bytes} B · +${s.checkpoints_written} checkpoints · duplicates ${s.duplicate_items}`,
+      `${s.scenario.padEnd(16)} items ${String(s.items).padStart(3)} · baseline ${s.baseline_tokens} → handoff ${s.handoff_tokens} tok (−${(s.reduction * 100).toFixed(1)} %) · resume ${s.resume_ms_median} ms (p95 ${s.resume_ms_p95}) · handoff p95 ${s.handoff_tokens_p95} · checkpoint ${s.checkpoint_bytes} B · +${s.checkpoints_written} checkpoints · duplicates ${s.duplicate_items}`,
     );
 }

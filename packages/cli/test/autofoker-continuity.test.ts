@@ -301,3 +301,24 @@ describe('export boundary (ADR-054 rev. 2)', () => {
     expect(failed.raw).not.toContain(key);
   });
 });
+
+describe('parallel scopes (ADR-054 rev. 2)', () => {
+  it('independent mapped modules run in parallel; dependent ones stay sequential', async () => {
+    write('packages/alpha/work.ts', 'export const a = 1;\n');
+    write('packages/bravo/work.ts', 'export const b = 1;\n');
+    write('packages/charlie/work.ts', "import { a } from '../alpha/work.js';\nexport const c = a;\n");
+    git('add', '-A');
+    git('commit', '-qm', 'modules');
+    expect((await foker('map')).code).toBe(0);
+    const independent = await foker('autofoker', '--tasks', 'Improve alpha; improve bravo', '--scope', 'packages/**');
+    expect(independent.code).toBe(0);
+    expect(independent.out.data['scopes'].map((s: { scope: string[] }) => s.scope)).toEqual([
+      ['packages/alpha/**'],
+      ['packages/bravo/**'],
+    ]);
+    expect(ready(independent)).toEqual(['U01', 'U02']);
+    const dependent = await foker('autofoker', '--tasks', 'Improve charlie', '--scope', 'packages/**');
+    expect(dependent.out.data['scopes'][0].basis).toBe('default');
+    expect(dependent.out.data['scopes'][0].scope).toEqual(['packages/**']);
+  });
+});

@@ -30,6 +30,7 @@ import {
   parseTaskText,
   pauseItem,
   planProject,
+  proposeScopes,
   protectDeep,
   prototypeFiles,
   readCheckpoints,
@@ -581,10 +582,22 @@ export const autofokerCommand: Command = {
   async run(ctx) {
     const [verb] = ctx.args;
     // Commands that only read run unfenced; every other one writes under the session lease (ADR-054).
+    // Same precedence as the dispatch below: any writing mode in the call makes the whole call a writer.
+    const writes = ['tasks', 'tasks-file', 'plan', 'full', 'design', 'audit', 'fix', 'answers', 'force'].some((f) =>
+      Boolean(ctx.flags[f]),
+    );
+    const stateExists = existsSync(join(resolve(ctx.cwd), PATHS.state));
     const readOnly =
       verb !== undefined
         ? (READ_ACTIONS as readonly string[]).includes(verb)
-        : Boolean(ctx.flags['resume'] || ctx.flags['status'] || ctx.flags['cost'] === true || ctx.flags['analyze']);
+        : !writes &&
+          Boolean(
+            // --resume holds its own session lock; without a run it falls through to planning (a write).
+            (ctx.flags['resume'] && stateExists) ||
+              ctx.flags['status'] ||
+              ctx.flags['cost'] === true ||
+              ctx.flags['analyze'],
+          );
     // Export boundary: data, human text, warnings and error messages leave the command redacted (ADR-054 rev. 2).
     try {
       const result = readOnly
@@ -632,8 +645,21 @@ async function runAutofoker(ctx: Context): Promise<Result> {
         ? parseTaskFile(await readFile(resolve(ctx.cwd, file), 'utf8'))
         : parseTaskText(text(ctx, 'tasks'));
       const recognition = await recognizeProject(root).catch(() => null);
-      const result = await addTasks(root, inputs, {
-        defaultScope: defaultScope(ctx, recognition),
+      const authorized = defaultScope(ctx, recognition);
+      // Narrower scopes only where the Project Map proves independence; never wider than `authorized`.
+      const open = (await store.exists())
+        ? (await store.load()).items.filter((i) => i.status !== 'done' && i.status !== 'cancelled')
+        : [];
+      const scopes = await proposeScopes(root, inputs, {
+        authorized,
+        occupied: open.flatMap((i) => i.scope),
+      }).catch(() => []);
+      const scoped = inputs.map((input, i) => {
+        const proposal = scopes[i];
+        return !input.scope && proposal?.parallel_safe ? { ...input, scope: proposal.scope } : input;
+      });
+      const result = await addTasks(root, scoped, {
+        defaultScope: authorized,
         ...(text(ctx, 'objective') ? { objective: text(ctx, 'objective') } : {}),
         ...(host(ctx) ? { provider: host(ctx) as string } : {}),
       });
@@ -641,7 +667,11 @@ async function runAutofoker(ctx: Context): Promise<Result> {
       const state = await store.load();
       const next = nextItems(state, await executionLimit(ctx, root));
       return {
-        data: { ...result, next: { ...next, ready: next.ready.map(publicItem) } },
+        data: {
+          ...result,
+          scopes: scopes.map((s) => ({ title: s.title, scope: s.scope, basis: s.basis, reason: s.reason })),
+          next: { ...next, ready: next.ready.map(publicItem) },
+        },
         warnings: [
           ...result.skipped.map((s) => ({
             code: 'FKR-INP-001',

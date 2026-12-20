@@ -44,13 +44,19 @@ export function sanitizeText(value: string, max: number): string {
   return redact(value.replace(CONTROL, ' ').replace(/\s+/g, ' ').trim()).slice(0, max);
 }
 
-/** Redacts every string inside a JSON-like value (outputs, log records). Keys and non-strings are kept. */
+const SECRET_KEY = new RegExp(`^(?:[\\w-]*?)(?:${KEY_NAMES})$`, 'i');
+
+/**
+ * Redacts every string inside a JSON-like value (outputs, log records). A string under a key that names a
+ * secret (`token`, `api_key`, `clientSecret`…) is redacted whatever it looks like. Non-strings are kept.
+ */
 export function protectDeep<T>(value: T): T {
   if (typeof value === 'string') return redact(value) as T;
   if (Array.isArray(value)) return value.map(protectDeep) as T;
   if (value && typeof value === 'object') {
     const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(value as Record<string, unknown>)) out[k] = protectDeep(v);
+    for (const [k, v] of Object.entries(value as Record<string, unknown>))
+      out[k] = typeof v === 'string' && SECRET_KEY.test(k) ? '[REDACTED]' : protectDeep(v);
     return out as T;
   }
   return value;

@@ -23,6 +23,10 @@ El detalle de cada versión, con evidencias y límites, está en [docs/versions/
   ciclos, pausa y cancelación), checkpoints automáticos `autofoker-checkpoint/v1`, `--resume --host <anfitrión>` con
   validación de continuidad y handoff mínimo, `foker requirements init` (REQUIREMENTS.md opcional; acepta
   REQUERIMIENTOS.md), `execution.mode` single/multi y roles públicos `foker-reader` y `foker-explorer`.
+  Estabilización: protección central de datos persistidos y exportados (redacción y minimización), leases de
+  sesión por id con `--session` y exclusión de escritores (`--takeover` deja fuera a la sesión anterior),
+  `task submit` bajo `.git` de solo lectura (sandbox de Codex) con almacén temporal de objetos, alcances
+  paralelos solo cuando el Project Map demuestra independencia y handoff compacto.
 - Issue #24 · Resolución determinista de bloqueos ([ADR-051](docs/adr/ADR-051-resolucion-determinista-de-bloqueos.md)):
   `foker task diagnose` y `foker task resolve`, preautorizaciones humanas acotadas (`foker approvals grant|list|revoke`),
   diario `.foker/resolutions/`, integración en `autofoker` y herramienta MCP `foker_task_resolve`

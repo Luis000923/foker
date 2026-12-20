@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { constants, existsSync } from 'node:fs';
+import { constants } from 'node:fs';
 import { mkdir, open, readdir, realpath, unlink } from 'node:fs/promises';
 import { hostname } from 'node:os';
 import { basename, join } from 'node:path';
@@ -27,6 +27,7 @@ export const DEFAULT_RETAIN = 20;
 export const SESSION_TTL_MS = 10 * 60 * 1000;
 const MAX_CHECKPOINT_BYTES = 256 * 1024;
 const MAX_DIRTY = 500;
+const MAX_DECISION_REFS = 200;
 const MAX_HASHED_BYTES = 8 * 1024 * 1024;
 const SENSITIVE = /^(\.env.*|.*\.(pem|key|p12|pfx)|id_rsa.*|id_ed25519.*|credentials.*|\.npmrc|\.pypirc|\.netrc)$/i;
 
@@ -272,7 +273,8 @@ export async function withSessionWriter<T>(
 ): Promise<T> {
   if (options.sessionId && !isSessionId(options.sessionId))
     throw new FokerError('FKR-INP-001', `Invalid session id: ${String(options.sessionId).slice(0, 40)}`);
-  if (!existsSync(join(root, '.foker/autofoker'))) return body();
+  // Always under the lock, also for the first write of a run: a concurrent resume cannot open a lease meanwhile.
+  await mkdir(join(root, '.foker/autofoker'), { recursive: true });
   return withLock(join(root, PATHS.sessionLock), async () => {
     const now = options.clock?.() ?? Date.now();
     const lease = await readSession(root);
@@ -526,7 +528,10 @@ export async function writeCheckpoint(
       },
       objective: state.objective ?? null,
       next_action: deriveNextAction(state, session.host),
-      decisions: activeDecisions(decisions).map((d) => d.id),
+      // The schema caps references at 200: the newest active ones; older ones stay in decisions.jsonl.
+      decisions: activeDecisions(decisions)
+        .slice(-MAX_DECISION_REFS)
+        .map((d) => d.id),
       note: options.note ? sanitizeText(options.note, 500) : null,
     };
     if (latest && !ALWAYS_WRITE.has(reason) && position(latest) === position(body))

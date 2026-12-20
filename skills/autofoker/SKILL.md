@@ -35,7 +35,7 @@ PROJECT.md, ARCHITECTURE.md, PLAN.md, BACKLOG.md, prototipo y tareas COMPLETED e
 - Existing project: run `foker autofoker --analyze --json` before planning. It is read-only. Do not ask what it already answers.
 - `/autofoker --tasks "<list>"`: run `foker autofoker --tasks "<list>" --host <host> --json`. Foker splits, deduplicates, orders and checks cycles. Use `--tasks-file tasks.yaml` for ids, deps, scope and acceptance. Then follow step 5.
 - No answers and no tasks: `--plan` returns `needs_answers` with grouped `questions`. Ask only those, in one message. `REQUIREMENTS.md` is optional (`foker requirements init`).
-- `/autofoker --resume`: run `foker autofoker --resume --host <host>`. Read only the handoff it prints and do its `Next action`. Exit 6 means a decision: show `decisions_needed` to the person and wait.
+- `/autofoker --resume`: run `foker autofoker --resume --host <host>`. Read only the handoff it prints and do its `Next action`. Add the `--session <id>` it gives to every later `foker autofoker` command; a refusal saying the session lost ownership means another session took over: stop writing. Exit 6 means a decision (for example `--takeover`): show `decisions_needed` to the person and wait.
 - Never restart an item listed as in flight. Never re-run a done item; for stale evidence run `foker task verify <task_id>`.
 - Before you stop for a usage limit or a break: `foker autofoker pause --note "<why>"`. Checkpoints are also automatic.
 - Record a technical decision with `foker autofoker decide "<text>"`. Pause, unpause or cancel one item with `pause|unpause|cancel <id>`.

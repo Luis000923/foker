@@ -2,20 +2,25 @@
 
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AutofokerCheckpoint } from '@foker/schemas';
 import { describe, expect, it } from 'vitest';
 import {
   addTasks,
+  buildHandoff,
   canonicalJson,
   openSession,
   PATHS,
+  proposeScopes,
+  protectDeep,
   readCheckpoints,
+  recordDecision,
   resumeRun,
   StateStore,
   validateContinuity,
+  withSessionWriter,
   writeCheckpoint,
 } from '../src/index.js';
 import { project } from './helpers.js';
@@ -173,5 +178,65 @@ describe('Codex review fixes', () => {
     const accepted = await resumeRun(root, { host: 'codex', acceptChanges: true });
     expect(accepted.resumed).toBe(true);
     expect(accepted.report.stale_evidence.map((s) => s.id)).toEqual(['U01']);
+  });
+  it('R10 the first write of a run takes the session lock too (no lease can open meanwhile)', async () => {
+    const { root } = await project();
+    rmSync(join(root, '.foker'), { recursive: true, force: true });
+    const order: string[] = [];
+    const write = withSessionWriter(root, {}, async () => {
+      order.push('write:start');
+      await new Promise((r) => setTimeout(r, 150));
+      order.push('write:end');
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    const open = openSession(root, { host: 'codex' }).then(() => order.push('lease'));
+    await Promise.all([write, open]);
+    expect(order).toEqual(['write:start', 'write:end', 'lease']);
+  });
+
+  it('R11 an open item on the same module is not independent work', async () => {
+    const { root, write } = await project();
+    write('packages/alpha/work.ts', 'export const a = 1;\n');
+    write('packages/bravo/work.ts', 'export const b = 1;\n');
+    const { openEngine } = await import('@foker/engine');
+    const engine = await openEngine(root);
+    await engine.refresh({ full: true });
+    await engine.save();
+    const free = await proposeScopes(root, [{ title: 'alpha' }], { authorized: ['packages/**'] });
+    expect(free[0]?.parallel_safe).toBe(true);
+    const busy = await proposeScopes(root, [{ title: 'alpha' }], {
+      authorized: ['packages/**'],
+      occupied: ['packages/alpha/**'],
+    });
+    expect(busy[0]).toMatchObject({ parallel_safe: false, scope: ['packages/**'] });
+  });
+
+  it('R12 values under secret-named keys are redacted whatever they look like', () => {
+    const out = protectDeep({ token: 'abcdefghijklmnop', nested: { clientSecret: 'plainvalue123' }, tokens: 12 });
+    expect(JSON.stringify(out)).not.toMatch(/abcdefghijklmnop|plainvalue123/);
+    expect(out.tokens).toBe(12);
+  });
+
+  it('R13 the handoff header cannot carry a secret through the host name', async () => {
+    const { root } = await project();
+    await addTasks(root, [{ title: 'Build api', scope: ['api/**'] }], { defaultScope: ['src/**'] });
+    const key = ['sk-', 'proj-', 'Zq7Xw2Lm9Pk4Rt8Vb3Nc6Hd1Jf5Gs0Ya'].join('');
+    const { report, state } = await validateContinuity(root);
+    const handoff = await buildHandoff(root, {
+      state: state as NonNullable<typeof state>,
+      report,
+      host: `codex ${key}`,
+      nextAction: 'next',
+    });
+    expect(handoff.text).not.toContain(key);
+  });
+  it('R14 more than 200 active decisions never block checkpoints (newest 200 referenced)', async () => {
+    const { root } = await project();
+    await addTasks(root, [{ title: 'Build api', scope: ['api/**'] }], { defaultScope: ['src/**'] });
+    for (let i = 1; i <= 205; i++) await recordDecision(root, { text: `decision ${i}` });
+    const { checkpoint } = await writeCheckpoint(root, 'manual', { host: 'claude-code' });
+    expect(checkpoint.decisions).toHaveLength(200);
+    expect(checkpoint.decisions?.at(-1)).toBe('DEC-205');
+    expect((await resumeRun(root, { host: 'codex', takeover: true })).resumed).toBe(true);
   });
 });
