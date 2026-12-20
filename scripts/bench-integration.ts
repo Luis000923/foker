@@ -43,7 +43,7 @@ await writeFile(
 await writeFile(join(root, 'foker.config.yaml'), JSON.stringify({ version: 1, validation: { checks } }));
 const { commandsHash } = await loadConfig(root);
 await new TrustStore(trust).approve(root, commandsHash, 'fixture');
-const usageHook = `import{writeFileSync}from'node:fs';process.on('exit',()=>writeFileSync(${JSON.stringify(cpuFile)},JSON.stringify(process.resourceUsage())))`;
+const usageHook = `import{writeFileSync}from'node:fs';process.on('exit',()=>writeFileSync(process.env.FOKER_BENCH_USAGE_FILE,JSON.stringify(process.resourceUsage())))`;
 const start = performance.now();
 const connect = () =>
   stdioClient(
@@ -59,7 +59,7 @@ const connect = () =>
       ...fixtures.flatMap((f) => ['--expose-check', f.name]),
     ],
     root,
-    { ...process.env, XDG_CONFIG_HOME: trust, APPDATA: trust },
+    { ...process.env, XDG_CONFIG_HOME: trust, APPDATA: trust, FOKER_BENCH_USAGE_FILE: cpuFile },
   );
 const client = await connect();
 const repo = await loadConfig(join(here, '..'));

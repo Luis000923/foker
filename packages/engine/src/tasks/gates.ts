@@ -384,7 +384,9 @@ export async function evaluate(
     }
     const skill = await skillFor(root, task, options);
     const approvedPaths = new Set(
-      task.approvals.some((a) => a.action === 'approve')
+      // Una aprobación automática (grant:) no se arrastra a intentos posteriores: caduca y se revoca con su
+      // preautorización, así que cada intento vuelve a pasar por el motor (ADR-051).
+      task.approvals.some((a) => a.action === 'approve' && !a.actor.startsWith('grant:'))
         ? task.last_gates.flatMap((gate) =>
             gate.findings
               .filter(

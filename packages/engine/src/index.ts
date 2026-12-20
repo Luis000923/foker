@@ -9,10 +9,13 @@ export {
   buildSpawnCommand,
   checkDependencies,
   DEFAULT_SANITIZER_AGENTS,
+  describeEnv,
+  type EnvEntry,
   findAgentMentions,
   isBlocking as isDependencyBlocking,
   isTrusted,
   redactSecrets,
+  renderSafeEnv,
   resolveSanitizerSettings,
   runCheck,
   type SanitizeResult,
@@ -43,6 +46,7 @@ export * from './git-hooks.js';
 export * from './integrity/index.js';
 export * from './requirements/index.js';
 export { gatherRequirements, REQUIREMENTS_FILES, selectRequirements, splitSections } from './requirements.js';
+export * from './resolve/index.js';
 export {
   assertUnprotectedScope,
   deriveScopePaths,

@@ -221,7 +221,7 @@ async function registry(options: IntelOptions, packages: LockPackage[]): Promise
     const key = `npm:${p.name}@${p.version}${withTime ? ':t' : ''}`;
     const cached = options.cache.get(key) as RegistryInfo | undefined;
     if (cached) return cached;
-    const encoded = p.name.replace('/', '%2f');
+    const encoded = p.name.replaceAll('/', '%2f');
     let version: Record<string, unknown>;
     let published: string | undefined;
     if (withTime) {

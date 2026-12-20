@@ -4,10 +4,12 @@ import {
   copyFileSync,
   cpSync,
   existsSync,
+  fstatSync,
   mkdirSync,
   mkdtempSync,
   openSync,
   readFileSync,
+  readSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -59,10 +61,18 @@ export function run(command, args, cwd) {
   // Un archivo evita depender de pipes bloqueados por algunos entornos aislados.
   const capture = mkdtempSync(join(tmpdir(), 'foker-command-'));
   const output = join(capture, 'stdout');
-  const fd = openSync(output, 'w');
+  // 'w+': the same descriptor is read back, so the path is never reopened after creation.
+  const fd = openSync(output, 'w+');
   try {
     execFileSync(command, args, { cwd, stdio: ['ignore', fd, 'inherit'], shell: isWindows });
-    return readFileSync(output, 'utf8');
+    const buffer = Buffer.alloc(fstatSync(fd).size);
+    let offset = 0;
+    while (offset < buffer.length) {
+      const read = readSync(fd, buffer, offset, buffer.length - offset, offset);
+      if (read === 0) break;
+      offset += read;
+    }
+    return buffer.toString('utf8', 0, offset);
   } finally {
     closeSync(fd);
     rmSync(capture, { recursive: true, force: true });

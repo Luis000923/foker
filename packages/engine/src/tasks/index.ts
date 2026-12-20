@@ -43,7 +43,7 @@ import { verifyCommit } from '../integrity/verify-commit.js';
 import { BaselineTamperedError, captureBaseline, diffSinceBaseline } from './baseline.js';
 import { assertTransition, nextAction } from './fsm.js';
 import { type JournalRecovery, recoverTaskJournal, TXN_SUFFIX, writeTaskTransaction } from './journal.js';
-import { atomicJson, withLock } from './storage.js';
+import { atomicJson, faultPoint, withLock } from './storage.js';
 import { taskId } from './ulid.js';
 
 export { BASELINE_DIRTY_SAMPLE, BaselineTamperedError, diffSinceBaseline, projectBaseline } from './baseline.js';
@@ -72,6 +72,8 @@ export interface TaskStoreOptions {
   random?: (size: number) => Uint8Array;
   actor?: string;
   maxActive?: number;
+  /** Max wait (ms) for registry.lock before FKR-VAL-003. Default 10s; lowered by tests to bound the timeout path. */
+  registryLockWaitMs?: number;
 }
 /** Persistencia y FSM; el ejecutor de gates entrega evidencia a finishValidation. */
 export class TaskStore {
@@ -452,12 +454,16 @@ export class TaskStore {
     // de la tarea anidado (orden registry → task). Una revocación confirmada antes de tomar registry.lock
     // impide el consumo; una posterior no lo afecta. Legacy y L1 no toman registry.lock.
     if (signed && mode.mode === 'enforced')
-      return withRegistryLock(mode.commonDir, async () => {
-        const fresh = await refreshAuthz(this.root, mode, authzOptions);
-        if (fresh.mode !== 'enforced')
-          throw new AuthorizationError('registry_missing', 'El registro desapareció antes de consumir');
-        return this.applyHuman(id, action, actor, operation, fresh, authzOptions, reason, scope, options, signed);
-      });
+      return withRegistryLock(
+        mode.commonDir,
+        async () => {
+          const fresh = await refreshAuthz(this.root, mode, authzOptions);
+          if (fresh.mode !== 'enforced')
+            throw new AuthorizationError('registry_missing', 'El registro desapareció antes de consumir');
+          return this.applyHuman(id, action, actor, operation, fresh, authzOptions, reason, scope, options, signed);
+        },
+        this.options.registryLockWaitMs === undefined ? {} : { waitMs: this.options.registryLockWaitMs },
+      );
     return this.applyHuman(id, action, actor, operation, mode, authzOptions, reason, scope, options, signed);
   }
   private async applyHuman(
@@ -697,6 +703,67 @@ export class TaskStore {
       outcome = { action: 'completed', commit: r.commit };
     });
     return outcome;
+  }
+  /**
+   * Issue #24 (ADR-051) · Aprobación aplicada por el motor de resolución en nombre de una preautorización
+   * humana previa. Solo fuera de `enforced` (allí task.approve exige un desafío firmado de este candidato).
+   * `decide` se evalúa bajo el lock de la tarea, con el registro fresco: si devuelve null no cambia nada.
+   * La Approval Integrity Gate se aplica igual que a una aprobación humana.
+   */
+  async autoApprove(
+    id: string,
+    decide: (task: TaskRecord) => Promise<{
+      actor: `grant:${string}`;
+      reason: string;
+      commit: () => Promise<boolean>;
+      finalize?: (task: TaskRecord) => Promise<void>;
+    } | null>,
+  ): Promise<{ task: TaskRecord; applied: boolean }> {
+    const mode = await resolveAuthz(this.root, this.authzOptions());
+    if (mode.mode === 'enforced')
+      throw new AuthorizationError(
+        'signature_required',
+        'Con registro de autorización activo, task.approve exige un desafío firmado: no hay resolución automática',
+      );
+    let invalidated: AuthorizationError | null = null;
+    let applied = false;
+    const task = await this.mutate(id, async (task) => {
+      if (task.state !== 'AWAITING_APPROVAL')
+        throw new FokerError('FKR-TSK-002', `Resolución automática no permitida en ${task.state}`);
+      const decision = await decide(task);
+      if (!decision) return;
+      if (!/^grant:grt_[a-z0-9]{20}$/.test(decision.actor))
+        throw new FokerError('FKR-INP-001', 'La resolución automática exige actor grant:<id>');
+      try {
+        await checkCandidateIntegrity(this.root, task, await this.events(id), {
+          profile: mode.profile,
+          ...(this.options.configPath ? { configPath: this.options.configPath } : {}),
+        });
+      } catch (error) {
+        if (!(error instanceof AuthorizationError) || !INVALIDATING.has(error.reason)) throw error;
+        invalidated = error;
+        await this.move(task, 'RUNNING', 'foker', `approval_invalidated: ${error.reason}`);
+        return;
+      }
+      // Los usos de la preautorización se consumen solo cuando la integridad ya está comprobada.
+      if (!(await decision.commit())) return;
+      task.approvals.push({ action: 'approve', actor: decision.actor, at: this.now(), reason: decision.reason });
+      await this.move(
+        task,
+        task.commit_required ? 'APPROVED' : 'COMPLETED',
+        decision.actor,
+        decision.reason,
+        undefined,
+        false,
+        { assurance: 'L0' },
+      );
+      faultPoint('resolve.after-approve');
+      // Cierre del diario write-ahead dentro del mismo lock: ningún recuperador concurrente lo duplica.
+      if (decision.finalize) await decision.finalize(task);
+      applied = true;
+    });
+    if (invalidated) throw invalidated;
+    return { task, applied };
   }
   approve(id: string, actor: string, reason?: string, options?: HumanOptions) {
     return this.human(id, 'approve', actor, reason, undefined, options);

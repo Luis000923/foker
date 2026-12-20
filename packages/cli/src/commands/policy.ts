@@ -54,6 +54,65 @@ export function evaluateCommand(command: string, protectedPaths: string[]): Deci
   return { allowed: true };
 }
 
+/** Programas que vuelcan o copian contenido: leer con ellos un archivo de secretos lo expone al agente. */
+const READERS =
+  /^(cat|less|more|head|tail|bat|find|git|grep|egrep|fgrep|rg|ag|awk|sed|cut|sort|uniq|strings|xxd|od|hexdump|base64|nl|tac|source|\.|env|export|set|printenv|python3?|node|ruby|perl|cp|scp|rsync|curl|tar|zip|diff|cmp|code|vi|vim|nano|open|xargs|tr|jq|yq|wc)$/;
+
+/**
+ * Normalización léxica (sin E/S): un argumento casa si casa cualquiera de sus sufijos de ruta, de modo que
+ * `../.env`, `/abs/proj/.env` o `sub/.env.local` se reconocen aunque estén fuera del proyecto o no existan.
+ */
+function secretPathIn(arg: string, secretGlobs: string[]): string | null {
+  const parts = arg
+    .replaceAll('\\', '/')
+    // `git show HEAD:.env`, `scp host:.env`: lo que sigue a «:» también es ruta.
+    .replaceAll(':', '/')
+    .split('/')
+    .filter((p) => p && p !== '.' && p !== '..');
+  for (let i = 0; i < parts.length; i++) {
+    const candidate = parts.slice(i).join('/');
+    // Plantillas versionadas (`.env.example`…) documentan variables sin valores: se leen libremente.
+    if (/\.(example|sample|template)$/.test(candidate)) continue;
+    if (matchGlobs(candidate, secretGlobs)) return candidate;
+  }
+  return null;
+}
+
+/**
+ * Issue #24 (ADR-051): `permissions.deny Read(...)` no cubre `cat .env` por Bash. Un segmento cuyo programa
+ * lee o copia contenido y que nombra un archivo de `secret_globs` se deniega. `foker env describe` es la vía
+ * prevista para conocer el entorno. Es una heurística (C1), no un sandbox: no ve rutas construidas en tiempo
+ * de ejecución.
+ */
+export function evaluateSecretRead(_root: string, command: string, secretGlobs: string[]): Decision {
+  for (const segment of command.split(/&&|\|\||;|\||\n|\$\(|`/)) {
+    const tokens = segment.match(/"[^"]*"|'[^']*'|[^\s<>()]+/g) ?? [];
+    const words = tokens.map((t) => t.replace(/^['"]|['"]$/g, ''));
+    const program = words.find((w) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(w) && w !== 'sudo') ?? '';
+    const name = program.split('/').pop() ?? '';
+    // Redirección de entrada (`< .env`) también lee.
+    const redirected = /<\s*\S/.test(segment);
+    if (!READERS.test(name) && !redirected && !/^(sh|bash|zsh|dash|ksh|eval)$/.test(name)) continue;
+    // `sh -c "…"`, `bash -c`, `eval "…"`: el texto interior es otro comando y se analiza igual.
+    if (/^(sh|bash|zsh|dash|ksh|eval)$/.test(name)) {
+      for (const word of words.slice(1)) {
+        const inner = evaluateSecretRead(_root, word, secretGlobs);
+        if (!inner.allowed) return inner;
+      }
+    }
+    for (const word of words) {
+      if (!word || word.startsWith('-')) continue;
+      const hit = secretPathIn(word.replace(/^[A-Za-z_][A-Za-z0-9_]*=/, ''), secretGlobs);
+      if (hit)
+        return {
+          allowed: false,
+          reason: `El comando lee ${hit}, archivo de secretos (secret_globs). Usa «foker env describe» para conocer las variables sin sus valores.`,
+        };
+    }
+  }
+  return { allowed: true };
+}
+
 interface HookInput {
   hook_event_name?: string;
   tool_name?: string;
@@ -86,8 +145,10 @@ export const policyCheckCommand: Command = {
     }
     // El anfitrión informa su directorio actual, que puede ser un subdirectorio del proyecto.
     const root = ctx.flags['cwd'] ? ctx.cwd : input.cwd ? findProjectRoot(input.cwd) : ctx.cwd;
-    const { config } = await loadConfig(root);
+    const loaded = await loadConfig(root);
+    const { config } = loaded;
     const protectedPaths = config.policy.protected_paths ?? [];
+    const secretGlobs = loaded.policy.secret_globs;
 
     if (hook && (ctx.flags['event'] === 'stop' || input.hook_event_name === 'Stop')) {
       if (input.stop_hook_active) return { data: { allowed: true }, warnings: [], human: '', exitCode: 0 };
@@ -107,6 +168,7 @@ export const policyCheckCommand: Command = {
     let decision: Decision = { allowed: true };
     if (path) decision = evaluatePath(root, path, protectedPaths);
     if (decision.allowed && command) decision = evaluateCommand(command, protectedPaths);
+    if (decision.allowed && command) decision = evaluateSecretRead(root, command, secretGlobs);
 
     if (hook) {
       const human = decision.allowed

@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
-import { link, lstat, mkdir, open, realpath, rename, unlink, writeFile } from 'node:fs/promises';
+import { type FileHandle, link, lstat, mkdir, open, realpath, rename, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { FokerError } from '@foker/engine';
 import { type ExecutionHost, executionConfig, executionPaths, type Registration } from '@foker/integrations';
+import { assertOpenedPathIsRegular, classifyFailedOpen, readHandleBounded } from '../fs-bounded.js';
 
 const missing = (e: unknown) => (e as NodeJS.ErrnoException).code === 'ENOENT';
 const conflict = () => new FokerError('FKR-SYN-001', 'Configuración ajena o modificada; no se sobrescribe.');
@@ -18,35 +19,44 @@ async function directory(path: string, create: boolean) {
   if (info && (!info.isDirectory() || (await realpath(path)) !== path)) throw conflict();
 }
 
-async function read(path: string): Promise<string | null> {
+async function inspect(path: string): Promise<{ text: string; mode: number } | null> {
   await directory(dirname(path), false);
-  // bigint: en Windows los identificadores de archivo superan 2^53 y pierden precisión como number.
-  const info = await lstat(path, { bigint: true }).catch((e: unknown) => {
-    if (!missing(e)) throw e;
-  });
-  if (!info) return null;
-  if (!info.isFile() || info.nlink !== 1n || info.size > 65536n) throw conflict();
-  const fd = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+  let fd: FileHandle;
   try {
+    fd = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+  } catch (e) {
+    const failed = await classifyFailedOpen(e, path);
+    if (failed === 'missing') return null;
+    if (failed === 'symlink' || failed === 'directory') throw conflict();
+    if (missing(e)) return null;
+    const code = (e as NodeJS.ErrnoException).code;
+    if (code === 'ELOOP' || code === 'EISDIR') throw conflict();
+    throw e;
+  }
+  try {
+    // Every check runs on the open descriptor, so the path cannot be swapped between check and read.
     const opened = await fd.stat({ bigint: true });
-    // En Windows (ReFS, Dev Drive) el id de archivo de lstat y el del handle abierto pueden no coincidir:
-    // allí la identidad se comprueba por tamaño y fechas de creación y modificación en nanosegundos.
-    const same =
-      process.platform === 'win32'
-        ? opened.size === info.size && opened.mtimeNs === info.mtimeNs && opened.birthtimeNs === info.birthtimeNs
-        : opened.ino === info.ino && opened.dev === info.dev;
-    if (!same || opened.nlink !== 1n) throw conflict();
-    return await fd.readFile('utf8');
+    if (!opened.isFile() || opened.nlink !== 1n || opened.size > 65536n) throw conflict();
+    // Platforms without O_NOFOLLOW (Windows) follow links on open: detect them after the fact.
+    if (!(await assertOpenedPathIsRegular(fd, path))) throw conflict();
+    const bytes = await readHandleBounded(fd, 65536);
+    if (!bytes) throw conflict();
+    return { text: bytes.toString('utf8'), mode: Number(opened.mode) & 0o777 };
   } finally {
     await fd.close();
   }
 }
 
+async function read(path: string): Promise<string | null> {
+  return (await inspect(path))?.text ?? null;
+}
+
 async function replace(path: string, before: string | null, after: string | null) {
   if (before === after) return;
   await directory(dirname(path), true);
-  if ((await read(path)) !== before) throw conflict();
-  const mode = before === null ? 0o600 : (await lstat(path)).mode & 0o777;
+  const existing = await inspect(path);
+  if ((existing?.text ?? null) !== before) throw conflict();
+  const mode = existing === null ? 0o600 : existing.mode;
   if (process.platform !== 'win32' && !(mode & 0o200)) throw conflict();
   if (after === null) {
     await unlink(path);

@@ -5,6 +5,7 @@ import { hostname, tmpdir } from 'node:os';
 import { dirname, join, sep } from 'node:path';
 import { FokerError } from '@foker/core';
 import { registerIsolatedGitRoot, unregisterIsolatedGitRoot } from '../git.js';
+import { probePath } from './baseline-gate.js';
 import { compareBytes, sha256 } from './canonical.js';
 import { gitRaw, readLinkGit, splitZ } from './git-io.js';
 import { blobOid, type RepoInfo, repoInfo } from './snapshot.js';
@@ -216,26 +217,26 @@ export async function verifySnapshot(env: SnapshotEnvironment): Promise<Snapshot
   const format = env.info.objectFormat;
   for (const [path, entry] of env.entries) {
     const target = join(env.dir, path);
-    const st = await lstat(target).catch(() => null);
-    if (!st) {
+    const probe = await probePath(target, entry.mode !== '160000' && entry.mode !== '120000');
+    if (probe.kind === 'missing') {
       drift.missing.push(path);
       continue;
     }
     if (entry.mode === '160000') {
-      if (!st.isDirectory()) drift.type_changed.push(path);
+      if (probe.kind !== 'directory') drift.type_changed.push(path);
       continue;
     }
     if (entry.mode === '120000') {
-      if (!st.isSymbolicLink()) drift.type_changed.push(path);
+      if (probe.kind !== 'symlink') drift.type_changed.push(path);
       else if (blobOid(await readLinkGit(target), format) !== entry.oid) drift.modified.push(path);
       continue;
     }
-    if (!st.isFile()) {
+    if (probe.kind !== 'file') {
       drift.type_changed.push(path);
       continue;
     }
-    if (((st.mode & 0o100) !== 0) !== (entry.mode === '100755')) drift.modified.push(path);
-    else if (blobOid(await readFile(target), format) !== entry.oid) drift.modified.push(path);
+    if (((probe.mode & 0o100) !== 0) !== (entry.mode === '100755')) drift.modified.push(path);
+    else if (blobOid(probe.data ?? Buffer.alloc(0), format) !== entry.oid) drift.modified.push(path);
   }
   const known = new Set(env.entries.keys());
   async function walk(rel: string) {

@@ -254,7 +254,7 @@ const md = [
   '|---|---|---|---:|---:|---:|',
   ...cases.map(
     (c) =>
-      `| \`${c.commit}\` | ${c.query.replace(/\|/g, '\\|')} | ${c.gold_ts}/${c.gold_rust}/${c.gold_new} | ${c.error ?? f2(c.recall)} | ${n0(c.pack_tokens)} | ${n0(c.gold_full_tokens)} |`,
+      `| \`${c.commit}\` | ${c.query.replaceAll('\\', '\\\\').replaceAll('|', '\\|')} | ${c.gold_ts}/${c.gold_rust}/${c.gold_new} | ${c.error ?? f2(c.recall)} | ${n0(c.pack_tokens)} | ${n0(c.gold_full_tokens)} |`,
   ),
   '',
 ].join('\n');

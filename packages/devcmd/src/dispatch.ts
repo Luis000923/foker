@@ -160,10 +160,22 @@ export function splitArgs(args: string[], command: DevCommand): { objective: str
   return { objective, targets };
 }
 
-const FRONTEND =
-  /(^|\/)(components?|ui|app\/.*page|pages(?!\/api)|styles?|views?|hooks)\/|\.(tsx|jsx|css|scss|vue|svelte)$/;
-const DATABASE = /(^|\/)(prisma|migrations?|db|database|models?|schema|drizzle)(\/|\.)|\.sql$/;
+const FRONTEND_DIR = /(?:^|\/)(?:components?|ui|pages(?!\/api)|styles?|views?|hooks)\//;
+const FRONTEND_FILE = /\.(?:tsx|jsx|css|scss|vue|svelte)$/;
+const DATABASE = /(?:(?:^|\/)(?:prisma|migrations?|db|database|models?|schema|drizzle)(?:\/|\.)|\.sql$)/;
 const BACKEND = /(^|\/)(api|server|routes?|services?|controllers?|handlers?|middleware|lib\/server)(\/|\.)/;
+
+/** True for `app/<anything>page/` paths, scanned linearly (no nested backtracking). */
+function hasAppPageDir(path: string): boolean {
+  let from = path.indexOf('app/');
+  while (from !== -1) {
+    if (from === 0 || path[from - 1] === '/') return path.indexOf('page/', from + 4) !== -1;
+    from = path.indexOf('app/', from + 1);
+  }
+  return false;
+}
+
+const isFrontend = (path: string) => FRONTEND_DIR.test(path) || hasAppPageDir(path) || FRONTEND_FILE.test(path);
 
 /** Rol según los objetivos (ADR-044 §3): base de datos > backend > frontend; mezcla → rol por defecto. */
 export function agentFor(command: DevCommand, targets: string[]): string {
@@ -171,7 +183,7 @@ export function agentFor(command: DevCommand, targets: string[]): string {
   if (!map || !targets.length) return command.agent;
   const kinds = new Set(
     targets.map((t) =>
-      DATABASE.test(t) ? 'database' : BACKEND.test(t) ? 'backend' : FRONTEND.test(t) ? 'frontend' : 'other',
+      DATABASE.test(t) ? 'database' : BACKEND.test(t) ? 'backend' : isFrontend(t) ? 'frontend' : 'other',
     ),
   );
   if (kinds.size !== 1) return command.agent;
@@ -196,7 +208,8 @@ function scopeOf(targets: string[]): string[] {
   return [
     ...new Set(
       targets.map((t) => {
-        const path = t.replace(/#.*$/, '').replace(/^\.\//, '');
+        const hash = t.indexOf('#');
+        const path = (hash === -1 ? t : t.slice(0, hash)).replace(/^\.\//, '');
         return path.includes('*') || /\.[a-z0-9]{1,6}$/i.test(path) ? path : `${path.replace(/\/$/, '')}/**`;
       }),
     ),

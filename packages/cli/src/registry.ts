@@ -14,6 +14,7 @@ import { mapCommand } from './commands/map.js';
 import { mcpCommand } from './commands/mcp.js';
 import { pendingCommands } from './commands/pending.js';
 import { policyCheckCommand } from './commands/policy.js';
+import { resolveCommands } from './commands/resolve.js';
 import { checkSecurityCommand } from './commands/security.js';
 import { skillCommands, skillInstallCommand } from './commands/skills.js';
 import { snapshotCommand } from './commands/snapshot.js';
@@ -37,6 +38,7 @@ export const commands = [
     .map((c) => (c.name === 'trust' ? trustCommand : c)),
   validateCommand,
   ...taskCommands,
+  ...resolveCommands,
   commitVerifyCommand,
   recoverCommand,
   ...skillCommands,
