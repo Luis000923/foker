@@ -26,7 +26,9 @@ El detalle de cada versión, con evidencias y límites, está en [docs/versions/
   Estabilización: protección central de datos persistidos y exportados (redacción y minimización), leases de
   sesión por id con `--session` y exclusión de escritores (`--takeover` deja fuera a la sesión anterior),
   `task submit` bajo `.git` de solo lectura (sandbox de Codex) con almacén temporal de objetos, alcances
-  paralelos solo cuando el Project Map demuestra independencia y handoff compacto.
+  paralelos solo cuando el Project Map demuestra independencia y handoff compacto. La sesión se reconoce
+  sin `--session` cuando el anfitrión expone el id de la conversación (Claude Code, Codex), `foker autofoker protect` migra con
+  copia de seguridad los registros antiguos sin redactar y los mensajes nuevos siguen el idioma elegido.
 - Issue #24 · Resolución determinista de bloqueos ([ADR-051](docs/adr/ADR-051-resolucion-determinista-de-bloqueos.md)):
   `foker task diagnose` y `foker task resolve`, preautorizaciones humanas acotadas (`foker approvals grant|list|revoke`),
   diario `.foker/resolutions/`, integración en `autofoker` y herramienta MCP `foker_task_resolve`

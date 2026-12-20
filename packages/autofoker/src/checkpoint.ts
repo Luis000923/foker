@@ -7,6 +7,7 @@ import { atomicJson, FokerError, gitDirtyFiles, gitRead, taskId, withLock } from
 import type { AutofokerCheckpoint, AutofokerCheckpointReason, AutofokerState } from '@foker/schemas';
 import { validate } from '@foker/schemas';
 import { readHandleBounded } from './fs-bounded.js';
+import { msg } from './messages.js';
 import { minimizeActor, sanitizeText } from './protect.js';
 import { loadModels, PATHS, readInside, StateStore } from './store.js';
 import { computePhase, nextItems } from './workflow.js';
@@ -150,6 +151,39 @@ export interface SessionRecord {
   epoch?: number;
   /** Worktree (sha256 of its real path) the lease was opened in. */
   worktree?: string;
+  /**
+   * Hash of the conversation id the host exposes to its shell commands (see HOST_SESSION_ENV), when it
+   * exposes one: later commands of the same conversation are recognised as the owner without --session.
+   */
+  host_session?: string;
+}
+
+/**
+ * Conversation ids that hosts expose to the shell commands of one agent conversation. Only hashes are stored.
+ * FOKER_HOST_SESSION is an explicit opt-in for any host or wrapper and wins. CLAUDE_CODE_SESSION_ID (Claude
+ * Code) and CODEX_THREAD_ID (Codex CLI) were observed; child processes inherit them, so a host started from
+ * another host's shell sees both and is ambiguous: then nothing is recognised and --session is required.
+ * This is cooperative identity (like the session id itself), not authentication.
+ */
+export const HOST_SESSION_ENV = ['FOKER_HOST_SESSION', 'CLAUDE_CODE_SESSION_ID', 'CODEX_THREAD_ID'] as const;
+
+const usable = (value: string | undefined): value is string =>
+  Boolean(value && value.length >= 8 && value.length <= 200);
+
+/** Hash of the current host conversation id, or null when the host exposes none or is ambiguous. */
+export function hostSessionRef(env: NodeJS.ProcessEnv = process.env): string | null {
+  const explicit = env['FOKER_HOST_SESSION'];
+  if (usable(explicit)) return sha256(`FOKER_HOST_SESSION:${explicit}`).slice(0, 32);
+  const found = HOST_SESSION_ENV.slice(1).filter((name) => usable(env[name]));
+  if (found.length !== 1) return null;
+  const name = found[0] as string;
+  return sha256(`${name}:${env[name]}`).slice(0, 32);
+}
+
+/** True when the lease was opened by the same host conversation as the current process. */
+export function ownsByHostSession(lease: SessionRecord | null, env: NodeJS.ProcessEnv = process.env): boolean {
+  const ref = hostSessionRef(env);
+  return Boolean(lease?.host_session && ref && lease.host_session === ref);
 }
 
 const machineId = () => sha256(`machine:${hostname()}`).slice(0, 16);
@@ -195,21 +229,19 @@ export interface SessionOptions {
   clock?: () => number;
 }
 
-const describe = (s: SessionRecord) => `${s.host ?? 'unknown host'} ${s.session_id}, heartbeat ${s.heartbeat_at}`;
+const describe = (s: SessionRecord) =>
+  msg('session.describe', { host: s.host ?? msg('host.unknown'), session: s.session_id, heartbeat: s.heartbeat_at });
 
 function activeError(lease: SessionRecord): FokerError {
-  return new FokerError(
-    'FKR-TSK-002',
-    `Another session (${describe(lease)}) owns this run. Pass --session with your own id if it is yours; otherwise wait, or resume with --takeover once it has stopped.`,
-  );
+  return new FokerError('FKR-TSK-002', msg('session.active', { who: describe(lease) }));
 }
 
 function lostError(sessionId: string, lease: SessionRecord | null): FokerError {
   return new FokerError(
     'FKR-TSK-002',
     lease
-      ? `Session ${sessionId} no longer owns this run: ${describe(lease)} took over. Stop writing; resume to continue.`
-      : `Session ${sessionId} is not open on this run: resume with foker autofoker --resume`,
+      ? msg('session.lost', { session: sessionId, who: describe(lease) })
+      : msg('session.notOpen', { session: sessionId }),
   );
 }
 
@@ -222,7 +254,12 @@ export async function openSessionLocked(root: string, options: SessionOptions, n
   const iso = new Date(now).toISOString();
   const previous = await readSession(root);
   const live = Boolean(previous && sessionIsLive(previous, now));
-  if (options.sessionId && previous?.session_id === options.sessionId) {
+  // Rejoin: the caller names its own lease, or is the same host conversation that opened it.
+  if (
+    previous &&
+    ((options.sessionId && previous.session_id === options.sessionId) ||
+      (!options.sessionId && ownsByHostSession(previous)))
+  ) {
     const session: SessionRecord = { ...previous, pid: process.pid, heartbeat_at: iso };
     await atomicJson(join(root, PATHS.session), session);
     return { session, previous, takeover: false };
@@ -239,6 +276,7 @@ export async function openSessionLocked(root: string, options: SessionOptions, n
     heartbeat_at: iso,
     epoch: (previous?.epoch ?? 0) + 1,
     worktree: sha256(await realpath(root)),
+    ...(hostSessionRef() ? { host_session: hostSessionRef() as string } : {}),
   };
   await atomicJson(join(root, PATHS.session), session);
   return { session, previous, takeover: live };
@@ -272,14 +310,15 @@ export async function withSessionWriter<T>(
   body: () => Promise<T>,
 ): Promise<T> {
   if (options.sessionId && !isSessionId(options.sessionId))
-    throw new FokerError('FKR-INP-001', `Invalid session id: ${String(options.sessionId).slice(0, 40)}`);
+    throw new FokerError('FKR-INP-001', msg('session.invalidId', { value: String(options.sessionId).slice(0, 40) }));
   // Always under the lock, also for the first write of a run: a concurrent resume cannot open a lease meanwhile.
   await mkdir(join(root, '.foker/autofoker'), { recursive: true });
   return withLock(join(root, PATHS.sessionLock), async () => {
     const now = options.clock?.() ?? Date.now();
     const lease = await readSession(root);
-    if (options.sessionId) {
-      if (!lease || lease.session_id !== options.sessionId) throw lostError(options.sessionId, lease);
+    const sessionId = options.sessionId || (ownsByHostSession(lease) ? (lease?.session_id ?? null) : null);
+    if (sessionId) {
+      if (!lease || lease.session_id !== sessionId) throw lostError(sessionId, lease);
       await atomicJson(join(root, PATHS.session), { ...lease, heartbeat_at: new Date(now).toISOString() });
     } else if (lease && sessionIsLive(lease, now)) throw activeError(lease);
     return body();
@@ -413,12 +452,12 @@ export async function recordDecision(
   options: { clock?: () => number } = {},
 ): Promise<Decision> {
   const text = sanitizeText(input.text, 500);
-  if (!text) throw new FokerError('FKR-INP-001', 'decide: empty text');
+  if (!text) throw new FokerError('FKR-INP-001', msg('decision.emptyText'));
   const store = new StateStore(root, options.clock);
   return withLock(join(root, PATHS.checkpointLock), async () => {
     const all = await readDecisions(root);
     if (input.supersedes && !all.some((d) => d.id === input.supersedes))
-      throw new FokerError('FKR-INP-001', `Unknown decision: ${input.supersedes}`);
+      throw new FokerError('FKR-INP-001', msg('decision.unknown', { id: input.supersedes }));
     const n = Math.max(0, ...all.map((d) => Number(d.id.slice(4)))) + 1;
     const decision: Decision = {
       id: `DEC-${String(n).padStart(3, '0')}`,
@@ -484,7 +523,7 @@ export async function writeCheckpoint(
   options: CheckpointOptions = {},
 ): Promise<{ written: boolean; checkpoint: AutofokerCheckpoint; pruned: string[] }> {
   const store = new StateStore(root, options.clock);
-  if (!(await store.exists())) throw new FokerError('FKR-INP-001', 'No Autofoker run to checkpoint');
+  if (!(await store.exists())) throw new FokerError('FKR-INP-001', msg('checkpoint.noRun'));
   return withLock(join(root, PATHS.checkpointLock), async () => {
     const now = options.clock?.() ?? Date.now();
     const stateText = (await readInside(root, PATHS.state)) ?? '';
@@ -538,7 +577,7 @@ export async function writeCheckpoint(
       return { written: false, checkpoint: latest, pruned: [] };
     const checkpoint: AutofokerCheckpoint = { ...body, integrity: sha256(canonicalJson(body)) };
     const problem = verifyCheckpoint(checkpoint);
-    if (problem) throw new FokerError('FKR-INT-002', `Checkpoint rejected before write: ${problem}`);
+    if (problem) throw new FokerError('FKR-INT-002', msg('checkpoint.rejected', { problem }));
     const dir = join(root, PATHS.checkpoints);
     await mkdir(dir, { recursive: true });
     await atomicJson(join(dir, `${String(checkpoint.seq).padStart(6, '0')}-${checkpoint.id}.json`), checkpoint);

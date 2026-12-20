@@ -52,7 +52,7 @@ beforeEach(() => {
   write('package.json', JSON.stringify({ name: 'demo-app', private: true }));
   write(
     'foker.config.yaml',
-    'version: 1\nvalidation:\n  profiles:\n    default: {checks: [security]}\n  checks:\n    security: {builtin: static-security}\n',
+    'version: 1\nintegrations:\n  language: en\nvalidation:\n  profiles:\n    default: {checks: [security]}\n  checks:\n    security: {builtin: static-security}\n',
   );
   write('.gitignore', '.foker/\n');
   git('init', '-q');
@@ -125,6 +125,7 @@ describe('--tasks', () => {
     const fresh = mkdtempSync(join(tmpdir(), 'foker-cli-cycle-'));
     try {
       execFileSync('git', ['init', '-q'], { cwd: fresh });
+      writeFileSync(join(fresh, 'foker.config.yaml'), 'version: 1\nintegrations:\n  language: en\n');
       writeFileSync(join(fresh, 'cycle.yaml'), '- {title: Alpha, deps: [Beta]}\n- {title: Beta, deps: [Alpha]}\n');
       const chunks: string[] = [];
       const io: IO = { stdout: (t) => chunks.push(t), stderr: () => {}, isTTY: false };
@@ -320,5 +321,34 @@ describe('parallel scopes (ADR-054 rev. 2)', () => {
     const dependent = await foker('autofoker', '--tasks', 'Improve charlie', '--scope', 'packages/**');
     expect(dependent.out.data['scopes'][0].basis).toBe('default');
     expect(dependent.out.data['scopes'][0].scope).toEqual(['packages/**']);
+  });
+});
+
+describe('user language (issue #19/#20 messages)', () => {
+  const useLanguage = (language: 'en' | 'es' | null) =>
+    write(
+      'foker.config.yaml',
+      `version: 1\n${language ? `integrations:\n  language: ${language}\n` : ''}validation:\n  profiles:\n    default: {checks: [security]}\n  checks:\n    security: {builtin: static-security}\n`,
+    );
+  const probe = async () => {
+    const dup = await foker('autofoker', '--tasks', 'Build login; Build login', '--scope', 'src/**');
+    const bad = await foker('autofoker', '--tasks', 'Another task', '--scope', 'src/**', '--session', 'not a session');
+    const error = (bad.out as unknown as { errors?: { code: string; message: string }[] }).errors?.[0];
+    return { warnings: (dup.out.warnings ?? []).map((w) => w.message).join(' | '), error, code: bad.code };
+  };
+
+  it('follows integrations.language: English, Spanish by default, identical codes and ids', async () => {
+    useLanguage('en');
+    const en = await probe();
+    rmSync(join(root, '.foker/autofoker'), { recursive: true, force: true });
+    useLanguage(null);
+    const es = await probe();
+    expect(en.warnings).toMatch(/Duplicate skipped/);
+    expect(en.error?.message).toMatch(/Invalid session id: not a session/);
+    expect(es.warnings).toMatch(/Duplicada omitida/);
+    expect(es.error?.message).toMatch(/Id de sesión no válido: not a session/);
+    expect(es.error?.code).toBe('FKR-INP-001');
+    expect(es.error?.code).toBe(en.error?.code);
+    expect(es.code).toBe(en.code);
   });
 });

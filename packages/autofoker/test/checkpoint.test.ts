@@ -9,7 +9,7 @@ import { existsSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSyn
 import { hostname } from 'node:os';
 import { join } from 'node:path';
 import { validate } from '@foker/schemas';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import {
   activeDecisions,
   addTasks,
@@ -28,6 +28,11 @@ import {
   withSessionWriter,
   writeCheckpoint,
 } from '../src/index.js';
+import { setMessageLanguage } from '../src/messages.js';
+
+// Assertions read the English catalog; the CLI default is Spanish.
+beforeEach(() => setMessageLanguage('en'));
+
 import { project } from './helpers.js';
 
 const git = (root: string, ...args: string[]) =>

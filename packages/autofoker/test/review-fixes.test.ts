@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AutofokerCheckpoint } from '@foker/schemas';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import {
   addTasks,
   buildHandoff,
@@ -23,6 +23,11 @@ import {
   withSessionWriter,
   writeCheckpoint,
 } from '../src/index.js';
+import { setMessageLanguage } from '../src/messages.js';
+
+// Assertions read the English catalog; the CLI default is Spanish.
+beforeEach(() => setMessageLanguage('en'));
+
 import { project } from './helpers.js';
 
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');

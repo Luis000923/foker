@@ -85,6 +85,16 @@ validation and the next action — about 1500 estimated tokens in total, more on
 grows with every new owner, the host, a hashed actor, the worktree and a heartbeat. The handoff tells the
 agent to add `--session <id>` (or `FOKER_SESSION`) to every autofoker command.
 
+Agents do not have to carry the id by hand when their host identifies the conversation. Claude Code
+exposes `CLAUDE_CODE_SESSION_ID` and Codex CLI exposes `CODEX_THREAD_ID` to shell commands; any host or
+wrapper can set `FOKER_HOST_SESSION`, which wins. The lease stores a hash of that id, and later commands of
+the same conversation are recognised as the owner without `--session`. Another conversation, even of the
+same host, user and machine, has another id and stays fenced. Child processes inherit these variables, so a
+host started from another host's shell (Codex launched from Claude Code, for example) sees both ids: that
+is ambiguous, nothing is recognised and `--session` is required. This identity is cooperative, like the
+session id itself (readable in `session.json` and printed in the handoff): it prevents accidental
+concurrent writers, it is not authentication against a process that copies the id on purpose.
+
 - Every writing command runs under `session.lock` and checks the lease first (`withSessionWriter`): the
   owner renews its heartbeat and writes; a session whose id is not the owner has lost ownership and is
   refused (`FKR-TSK-002`); a command without id may write only while no live lease exists (single-agent
@@ -107,8 +117,12 @@ output of `foker autofoker`. It removes control characters, redacts secrets befo
 replaces the OS user in actors by a stable hash. It reuses the secret catalog of `@foker/engine` (#24)
 and adds provider keys with an `sk-` prefix, URL credentials, secret assignments (`password=`,
 `"apiKey": …`), bearer tokens and JWTs. States written before this protection are redacted on their next
-save; decision lines already in `decisions.jsonl` stay until the file is rotated, but are redacted when
-exported. Pattern matching is a safety net, not a guarantee: a secret in an unknown format, split across
+save. Older local logs (`decisions.jsonl`, `events.jsonl`, usage and router logs, the session actor,
+`handoff.md`) are migrated only on request: `foker autofoker protect` reports what still holds unredacted
+text without printing it (`--resume` warns when there is any), and `protect --apply` keeps the exact
+original files in `.foker/backups/autofoker-protect-<time>/` (mode 0600) before rewriting them atomically,
+so nothing is lost and you delete the backup once checked. Checkpoints are evidence protected by a hash
+chain and are never rewritten; the report counts the ones that hold unredacted text. Pattern matching is a safety net, not a guarantee: a secret in an unknown format, split across
 fields or encoded is not recognised. Keep secrets out of task text; Foker never reads `.env` content into
 state (dirty `.env`-like files are recorded without hash).
 

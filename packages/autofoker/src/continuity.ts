@@ -7,6 +7,7 @@ import {
   deriveNextAction,
   latestCheckpoint,
   openSessionLocked,
+  ownsByHostSession,
   projectIdentity,
   readCheckpoints,
   readDecisions,
@@ -16,6 +17,7 @@ import {
   withSessionLock,
   writeCheckpoint,
 } from './checkpoint.js';
+import { msg } from './messages.js';
 import { redact } from './protect.js';
 import { PATHS, readInside, StateStore } from './store.js';
 import { computePhase, reconcile } from './workflow.js';
@@ -100,61 +102,68 @@ export async function validateContinuity(
   };
   const check = (name: string, ok: boolean, detail: string) => report.checks.push({ name, ok, detail });
   if (corrupt.length)
-    check('checkpoint_integrity', valid.length > 0, `${corrupt.length} checkpoint(s) ignored: ${corrupt[0]?.reason}`);
+    check(
+      'checkpoint_integrity',
+      valid.length > 0,
+      msg('continuity.corrupt', { count: corrupt.length, reason: corrupt[0]?.reason ?? '' }),
+    );
   if (!state) {
     report.status = 'no_checkpoint';
-    check('state', false, 'No Autofoker run in this project');
+    check('state', false, msg('continuity.noRun'));
     return { report, checkpoint, state };
   }
   if (!checkpoint) {
     report.status = 'no_checkpoint';
-    check('checkpoint', false, 'No valid checkpoint: resuming from state.json and the ledger only');
+    check('checkpoint', false, msg('continuity.noCheckpoint'));
   }
   let incomplete = false;
   const [identity, repo] = await Promise.all([projectIdentity(root, { create: false }), repoSnapshot(root)]);
   if (checkpoint) {
     if (identity?.id !== checkpoint.project.id) {
       report.status = 'incompatible';
-      check('project_identity', false, 'The checkpoint belongs to another repository');
-      report.decisions_needed.push(
-        'This state was created in another project. Remove .foker/autofoker here or resume in the original repository.',
-      );
+      check('project_identity', false, msg('continuity.otherRepo'));
+      report.decisions_needed.push(msg('continuity.otherRepoDecision'));
       return { report, checkpoint, state };
     }
-    check('project_identity', true, identity?.git ? 'Same git history' : 'Same local project id');
+    check('project_identity', true, identity?.git ? msg('continuity.sameGit') : msg('continuity.sameProjectId'));
     const need = (text: string) => {
       if (!options.acceptChanges) report.decisions_needed.push(text);
     };
     if (checkpoint.repo.branch !== repo.branch) {
-      check('branch', false, `${checkpoint.repo.branch ?? '(detached)'} → ${repo.branch ?? '(detached)'}`);
-      need(
-        `Branch changed from ${checkpoint.repo.branch ?? '(detached)'} to ${repo.branch ?? '(detached)'}. Switch back, or resume with --accept-changes to continue on this branch.`,
+      check(
+        'branch',
+        false,
+        `${checkpoint.repo.branch ?? msg('continuity.detached')} → ${repo.branch ?? msg('continuity.detached')}`,
       );
-    } else check('branch', true, repo.branch ?? '(detached)');
+      need(
+        msg('continuity.branchChanged', {
+          from: checkpoint.repo.branch ?? msg('continuity.detached'),
+          to: repo.branch ?? msg('continuity.detached'),
+        }),
+      );
+    } else check('branch', true, repo.branch ?? msg('continuity.detached'));
     const committed = await changedSince(root, checkpoint.repo.head, repo.head);
     if (committed === null) {
-      check(
-        'head',
-        false,
-        `${short(checkpoint.repo.head)} is not an ancestor of ${short(repo.head)} (reset, rebase or other history)`,
-      );
-      need(
-        'HEAD no longer contains the checkpoint commit. Confirm with --accept-changes that the current history is the one to continue.',
-      );
+      check('head', false, msg('continuity.notAncestor', { from: short(checkpoint.repo.head), to: short(repo.head) }));
+      need(msg('continuity.headDecision'));
     } else {
       check(
         'head',
         true,
         checkpoint.repo.head === repo.head
           ? short(repo.head)
-          : `${short(checkpoint.repo.head)} → ${short(repo.head)} (${committed.length} files committed)`,
+          : msg('continuity.headMoved', {
+              from: short(checkpoint.repo.head),
+              to: short(repo.head),
+              count: committed.length,
+            }),
       );
       report.changed_files.push(...committed);
     }
     check(
       'worktree',
       checkpoint.repo.worktree === repo.worktree,
-      checkpoint.repo.worktree === repo.worktree ? 'Same worktree' : 'Different worktree of the same repository',
+      checkpoint.repo.worktree === repo.worktree ? msg('continuity.sameWorktree') : msg('continuity.otherWorktree'),
     );
     // Uncommitted work: the person's changes are kept; only report what moved.
     const before = new Map(checkpoint.repo.dirty.map((d) => [d.path, d.hash]));
@@ -167,20 +176,19 @@ export async function validateContinuity(
     const cleared = [...before.keys()].filter((p) => !after.has(p) && !(committed ?? []).includes(p));
     report.changed_files.push(...modified, ...added, ...cleared);
     if (checkpoint.repo.dirty_truncated || repo.dirty_truncated) {
-      check(
-        'uncommitted_complete',
-        false,
-        'More than 500 uncommitted files: changes since the checkpoint are not fully known',
-      );
-      need(
-        'Too many uncommitted files to compare. Commit or stash, or resume with --accept-changes to re-verify done work.',
-      );
+      check('uncommitted_complete', false, msg('continuity.dirtyTruncated'));
+      need(msg('continuity.dirtyDecision'));
       incomplete = true;
     }
     check(
       'uncommitted',
       modified.length + added.length + cleared.length === 0,
-      `${repo.dirty.length} uncommitted file(s); since checkpoint: ${modified.length} modified, ${added.length} new, ${cleared.length} reverted or deleted`,
+      msg('continuity.uncommitted', {
+        total: repo.dirty.length,
+        modified: modified.length,
+        added: added.length,
+        cleared: cleared.length,
+      }),
     );
     const stateHash = canonicalJson(checkpoint.state.items);
     const current = canonicalJson(
@@ -189,9 +197,7 @@ export async function validateContinuity(
     check(
       'state',
       stateHash === current,
-      stateHash === current
-        ? 'Backlog matches the checkpoint'
-        : 'Backlog changed after the checkpoint (the ledger is authoritative)',
+      stateHash === current ? msg('continuity.backlogSame') : msg('continuity.backlogChanged'),
     );
   }
   report.changed_files = [...new Set(report.changed_files)].sort();
@@ -208,36 +214,44 @@ export async function validateContinuity(
     'evidence',
     report.stale_evidence.length === 0,
     report.stale_evidence.length
-      ? `${report.stale_evidence.length} done item(s) need re-verification`
-      : 'No completed evidence affected',
+      ? msg('continuity.evidenceStale', { count: report.stale_evidence.length })
+      : msg('continuity.evidenceFresh'),
   );
   report.in_flight = state.items.filter((i) => i.status === 'claimed').map((i) => ({ id: i.id, task_id: i.task_id }));
   // Session: a live lease of another session (any host, also the same one) keeps the run until it stops or the
   // person chooses to take over. The caller's own lease (same session id) is a rejoin.
   const session = await readSession(root);
-  if (session && session.session_id !== options.sessionId && sessionIsLive(session, now)) {
+  const own =
+    session && (session.session_id === options.sessionId || (!options.sessionId && ownsByHostSession(session)));
+  if (session && !own && sessionIsLive(session, now)) {
     check(
       'session',
       Boolean(options.takeover),
-      `Session ${session.session_id} of ${session.host ?? 'unknown host'} looks active (heartbeat ${session.heartbeat_at})`,
+      msg('continuity.sessionActive', {
+        session: session.session_id,
+        host: session.host ?? msg('host.unknown'),
+        heartbeat: session.heartbeat_at,
+      }),
     );
     if (!options.takeover)
       report.decisions_needed.push(
-        `Another session (${session.host ?? 'unknown'} ${session.session_id}) looks active. Stop it, then resume with --takeover.`,
+        msg('continuity.sessionDecision', { host: session.host ?? msg('host.unknown'), session: session.session_id }),
       );
   } else
-    check('session', true, session ? `Previous session: ${session.host ?? 'unknown host'}` : 'No previous session');
+    check(
+      'session',
+      true,
+      session
+        ? msg('continuity.sessionPrevious', { host: session.host ?? msg('host.unknown') })
+        : msg('continuity.sessionNone'),
+    );
   // Trust and approvals are read, never granted: the checkpoint has no say in them.
   try {
     const loaded = await loadConfig(root);
     report.trusted = await isTrusted(root, loaded.commandsHash, options.trustBaseDir);
-    check(
-      'trust',
-      true,
-      report.trusted ? 'Project commands trusted' : 'Commands not trusted: validation will ask for `foker trust`',
-    );
+    check('trust', true, report.trusted ? msg('continuity.trusted') : msg('continuity.untrusted'));
   } catch {
-    check('trust', true, 'No foker.config.yaml: default policy');
+    check('trust', true, msg('continuity.noConfig'));
   }
   if (report.status === 'ok' && report.decisions_needed.length) report.status = 'needs_decision';
   return { report, checkpoint, state };
@@ -270,13 +284,13 @@ function tokens(text: string): number {
 }
 
 /** Adds lines while they fit; the first `keep` lines always stay (essential data beats the budget). */
-function fit(lines: string[], budget: number, keep = 1): string {
+function fit(lines: string[], budget: number, keep = 1, more: string = PATHS.state): string {
   const out: string[] = [];
   let used = 0;
   for (const [i, line] of lines.entries()) {
     const t = tokens(`${line}\n`);
     if (i >= keep && used + t > budget) {
-      out.push(`- … ${lines.length - i} more (see ${PATHS.state})`);
+      out.push(`- … ${lines.length - i} more (see ${more})`);
       break;
     }
     out.push(line);
@@ -388,7 +402,7 @@ export async function buildHandoff(
     {
       name: 'decisions',
       budget: HANDOFF_BUDGETS.decisions,
-      text: fit(decisionLines, HANDOFF_BUDGETS.decisions, 2),
+      text: fit(decisionLines, HANDOFF_BUDGETS.decisions, 2, PATHS.decisions),
       tokens: 0,
     },
     // The next action and constraints are essential: they are kept even past the budget.
@@ -446,8 +460,7 @@ export interface ResumeResult {
 export async function resumeRun(root: string, options: ResumeOptions = {}): Promise<ResumeResult> {
   const started = performance.now();
   const store = new StateStore(root, options.clock);
-  if (!(await store.exists()))
-    throw new FokerError('FKR-INP-001', 'No Autofoker run to resume: start one with foker autofoker --tasks or --plan');
+  if (!(await store.exists())) throw new FokerError('FKR-INP-001', msg('resume.noRun'));
   const validated = await validateContinuity(root, options);
   const { report } = validated;
   const elapsed = () => Math.round(performance.now() - started);
@@ -550,9 +563,8 @@ export async function verifyStaleItem(
 ) {
   const store = new StateStore(root, options.clock);
   const item = (await store.load()).items.find((i) => i.id === id);
-  if (!item) throw new FokerError('FKR-INP-001', `Unknown item: ${id}`);
-  if (item.status !== 'done' || !item.task_id)
-    throw new FokerError('FKR-TSK-002', `${id} is not a done item with a task`);
+  if (!item) throw new FokerError('FKR-INP-001', msg('tasks.unknownItem', { id }));
+  if (item.status !== 'done' || !item.task_id) throw new FokerError('FKR-TSK-002', msg('resume.notDoneItem', { id }));
   const record = await verifyTask(
     root,
     item.task_id,

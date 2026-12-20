@@ -1,6 +1,7 @@
 import { FokerError, TaskStore } from '@foker/engine';
 import type { AutofokerItem, AutofokerState } from '@foker/schemas';
 import { parse } from 'yaml';
+import { msg } from './messages.js';
 import { topoOrder } from './planner.js';
 import { sanitizeText } from './protect.js';
 import { StateStore } from './store.js';
@@ -69,7 +70,7 @@ const FILLER = new Set([
  */
 export function parseTaskText(text: string): TaskInput[] {
   if (Buffer.byteLength(text, 'utf8') > MAX_TASK_INPUT_BYTES)
-    throw new FokerError('FKR-INP-001', `--tasks exceeds ${MAX_TASK_INPUT_BYTES} bytes`);
+    throw new FokerError('FKR-INP-001', msg('tasks.inputTooLarge', { max: MAX_TASK_INPUT_BYTES }));
   const lines = text
     .split(/\r?\n/)
     .map((l) => l.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, '').trim())
@@ -95,31 +96,32 @@ export function parseTaskText(text: string): TaskInput[] {
 /** Structured task list (YAML or JSON): an array of tasks or `{ tasks: [...] }`. */
 export function parseTaskFile(text: string): TaskInput[] {
   if (Buffer.byteLength(text, 'utf8') > MAX_TASK_INPUT_BYTES * 8)
-    throw new FokerError('FKR-INP-001', 'Task file is too large');
+    throw new FokerError('FKR-INP-001', msg('tasks.fileTooLarge'));
   let data: unknown;
   try {
     data = parse(text, { maxAliasCount: 0, customTags: [] });
   } catch (error) {
-    throw new FokerError('FKR-INP-001', `Task file: ${(error as Error).message}`);
+    throw new FokerError('FKR-INP-001', msg('tasks.fileError', { detail: (error as Error).message }));
   }
   const list = Array.isArray(data) ? data : (data as { tasks?: unknown } | null)?.tasks;
-  if (!Array.isArray(list)) throw new FokerError('FKR-INP-001', 'Task file: expected a list of tasks');
+  if (!Array.isArray(list)) throw new FokerError('FKR-INP-001', msg('tasks.fileNotList'));
   return list.map((raw, i) => {
     if (typeof raw === 'string') return { title: raw };
-    if (!raw || typeof raw !== 'object') throw new FokerError('FKR-INP-001', `Task ${i + 1}: expected an object`);
+    if (!raw || typeof raw !== 'object') throw new FokerError('FKR-INP-001', msg('tasks.entryNotObject', { n: i + 1 }));
     const r = raw as Record<string, unknown>;
     const strings = (key: string): string[] | undefined => {
       const v = r[key];
       if (v === undefined) return undefined;
       if (!Array.isArray(v) || v.some((x) => typeof x !== 'string'))
-        throw new FokerError('FKR-INP-001', `Task ${i + 1}: ${key} must be a list of strings`);
+        throw new FokerError('FKR-INP-001', msg('tasks.fieldNotStrings', { n: i + 1, key }));
       return v as string[];
     };
-    if (typeof r['title'] !== 'string') throw new FokerError('FKR-INP-001', `Task ${i + 1}: title is required`);
+    if (typeof r['title'] !== 'string') throw new FokerError('FKR-INP-001', msg('tasks.titleRequired', { n: i + 1 }));
     const out: TaskInput = { title: r['title'] };
     if (typeof r['description'] === 'string') out.description = r['description'];
     if (r['priority'] !== undefined) {
-      if (!Number.isInteger(r['priority'])) throw new FokerError('FKR-INP-001', `Task ${i + 1}: priority 0-9`);
+      if (!Number.isInteger(r['priority']))
+        throw new FokerError('FKR-INP-001', msg('tasks.priorityRange', { n: i + 1 }));
       out.priority = r['priority'] as number;
     }
     for (const key of ['deps', 'scope', 'acceptance', 'files'] as const) {
@@ -188,10 +190,11 @@ function cleanList(values: string[] | undefined, max: number, field: string, pat
   for (const raw of values ?? []) {
     const value = sanitizeText(raw, 300);
     if (!value) continue;
-    if (pattern && !pattern.test(value)) throw new FokerError('FKR-INP-001', `Invalid ${field}: ${value.slice(0, 80)}`);
+    if (pattern && !pattern.test(value))
+      throw new FokerError('FKR-INP-001', msg('tasks.invalidField', { field, value: value.slice(0, 80) }));
     if (!out.includes(value)) out.push(value);
   }
-  if (out.length > max) throw new FokerError('FKR-INP-001', `Too many ${field} (max ${max})`);
+  if (out.length > max) throw new FokerError('FKR-INP-001', msg('tasks.tooMany', { field, max }));
   return out;
 }
 
@@ -217,9 +220,9 @@ export function emptyState(now: string, objective?: string): AutofokerState {
  * skips duplicates of open or finished items. Creates the state when there is no run yet.
  */
 export async function addTasks(root: string, inputs: TaskInput[], options: AddTasksOptions): Promise<AddTasksResult> {
-  if (inputs.length === 0) throw new FokerError('FKR-INP-001', '--tasks: no tasks found');
+  if (inputs.length === 0) throw new FokerError('FKR-INP-001', msg('tasks.none'));
   if (inputs.length > MAX_TASKS_PER_CALL)
-    throw new FokerError('FKR-INP-001', `--tasks: at most ${MAX_TASKS_PER_CALL} tasks per call`);
+    throw new FokerError('FKR-INP-001', msg('tasks.tooManyPerCall', { max: MAX_TASKS_PER_CALL }));
   const store = new StateStore(root, options.clock);
   if (!(await store.exists())) {
     // Validate against an empty run first: a rejected list leaves no state behind, and nothing is deleted.
@@ -255,18 +258,20 @@ function applyTasks(state: AutofokerState, inputs: TaskInput[], options: AddTask
       result.skipped.push({ title, reason: 'duplicate', duplicate_of: dup });
       continue;
     }
-    if (next > 999) throw new FokerError('FKR-INP-001', 'Backlog full: at most 999 user tasks');
+    if (next > 999) throw new FokerError('FKR-INP-001', msg('tasks.backlogFull'));
     const id = `U${String(next++).padStart(2, '0')}`;
     keys.set(key, id);
     const guess = classifyTitle(title);
     const kind = input.kind && KINDS.has(input.kind) ? input.kind : guess.kind;
-    if (input.kind && !KINDS.has(input.kind)) throw new FokerError('FKR-INP-001', `${id}: invalid kind ${input.kind}`);
+    if (input.kind && !KINDS.has(input.kind))
+      throw new FokerError('FKR-INP-001', msg('tasks.invalidKind', { id, kind: input.kind }));
     const agent = input.agent ?? guess.agent;
-    if (!/^foker-[a-z0-9-]+$/.test(agent)) throw new FokerError('FKR-INP-001', `${id}: invalid agent ${agent}`);
+    if (!/^foker-[a-z0-9-]+$/.test(agent))
+      throw new FokerError('FKR-INP-001', msg('tasks.invalidAgent', { id, agent }));
     if (input.priority !== undefined && (input.priority < 0 || input.priority > 9))
-      throw new FokerError('FKR-INP-001', `${id}: priority must be 0-9`);
+      throw new FokerError('FKR-INP-001', msg('tasks.priorityMustBe', { id }));
     const scope = cleanList(input.scope?.length ? input.scope : options.defaultScope, 32, 'scope', SCOPE_GLOB);
-    if (!scope.length) throw new FokerError('FKR-INP-001', `${id}: no scope; pass --scope`);
+    if (!scope.length) throw new FokerError('FKR-INP-001', msg('tasks.noScope', { id }));
     const description = input.description ? sanitizeText(input.description, 2000) : '';
     const item: AutofokerItem = {
       id,
@@ -302,8 +307,9 @@ function applyTasks(state: AutofokerState, inputs: TaskInput[], options: AddTask
     for (const raw of f.rawDeps) {
       const ref = sanitizeText(raw, 200);
       const id = known.has(ref.toUpperCase()) ? ref.toUpperCase() : byKey.get(taskKey(ref));
-      if (!id) throw new FokerError('FKR-INP-001', `${f.item.id}: unknown dependency "${ref.slice(0, 80)}"`);
-      if (id === f.item.id) throw new FokerError('FKR-INP-001', `${f.item.id} depends on itself`);
+      if (!id)
+        throw new FokerError('FKR-INP-001', msg('tasks.unknownDependency', { id: f.item.id, ref: ref.slice(0, 80) }));
+      if (id === f.item.id) throw new FokerError('FKR-INP-001', msg('tasks.selfDependency', { id: f.item.id }));
       if (!f.item.deps.includes(id)) f.item.deps.push(id);
     }
   }
@@ -322,7 +328,7 @@ function applyTasks(state: AutofokerState, inputs: TaskInput[], options: AddTask
   try {
     result.order = topoOrder(all).filter((id) => fresh.some((f) => f.item.id === id));
   } catch (error) {
-    throw new FokerError('FKR-INP-001', `Dependency cycle: ${(error as Error).message}`);
+    throw new FokerError('FKR-INP-001', msg('tasks.cycle', { detail: (error as Error).message }));
   }
   state.items = all;
   for (const f of fresh) {
@@ -342,12 +348,12 @@ export async function pauseItem(root: string, id: string, options: { clock?: () 
   const store = new StateStore(root, options.clock);
   return store.update(async (state) => {
     const item = state.items.find((i) => i.id === id);
-    if (!item) throw new FokerError('FKR-INP-001', `Unknown item: ${id}`);
+    if (!item) throw new FokerError('FKR-INP-001', msg('tasks.unknownItem', { id }));
     if (item.status === 'paused') return { id, status: item.status, changed: false };
     if (item.status !== 'pending' && item.status !== 'blocked' && item.status !== 'failed')
       throw new FokerError(
         'FKR-TSK-002',
-        `${id} is ${item.status}: ${item.status === 'claimed' ? 'submit or cancel its task first' : 'nothing to pause'}`,
+        msg(item.status === 'claimed' ? 'tasks.pauseClaimed' : 'tasks.pauseNothing', { id, status: item.status }),
       );
     item.paused_from = item.status;
     item.status = 'paused';
@@ -361,7 +367,7 @@ export async function unpauseItem(root: string, id: string, options: { clock?: (
   const store = new StateStore(root, options.clock);
   return store.update(async (state) => {
     const item = state.items.find((i) => i.id === id);
-    if (!item) throw new FokerError('FKR-INP-001', `Unknown item: ${id}`);
+    if (!item) throw new FokerError('FKR-INP-001', msg('tasks.unknownItem', { id }));
     if (item.status !== 'paused') return { id, status: item.status, changed: false };
     item.status = item.paused_from ?? 'pending';
     item.paused_from = null;
@@ -380,9 +386,9 @@ export async function cancelItem(
   const store = new StateStore(root, options.clock);
   return store.update(async (state) => {
     const item = state.items.find((i) => i.id === id);
-    if (!item) throw new FokerError('FKR-INP-001', `Unknown item: ${id}`);
-    if (item.status === 'done') throw new FokerError('FKR-TSK-002', `${id} is done: completed work is not cancelled`);
-    if (item.kind === 'approval') throw new FokerError('FKR-INP-001', `${id} is an approval gate`);
+    if (!item) throw new FokerError('FKR-INP-001', msg('tasks.unknownItem', { id }));
+    if (item.status === 'done') throw new FokerError('FKR-TSK-002', msg('tasks.cancelDone', { id }));
+    if (item.kind === 'approval') throw new FokerError('FKR-INP-001', msg('tasks.cancelApproval', { id }));
     let taskCancelled = false;
     if (item.task_id) {
       const tasks = new TaskStore(root, {

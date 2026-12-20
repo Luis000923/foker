@@ -4,7 +4,7 @@
  * Real git repos in temp dirs, no network, no model calls.
  */
 import { execFile, execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -21,11 +21,26 @@ let root: string;
 let config: string;
 
 function foker(...argv: string[]): Promise<Run> {
+  return fokerIn({}, ...argv);
+}
+
+function fokerIn(extra: NodeJS.ProcessEnv, ...argv: string[]): Promise<Run> {
   return new Promise((done) => {
     execFile(
       process.execPath,
       [BIN, ...argv, '--json', '--cwd', root],
-      { env: { ...process.env, XDG_CONFIG_HOME: config, FOKER_SESSION: '' }, timeout: 60_000 },
+      {
+        env: {
+          ...process.env,
+          XDG_CONFIG_HOME: config,
+          FOKER_SESSION: '',
+          CLAUDE_CODE_SESSION_ID: '',
+          CODEX_THREAD_ID: '',
+          FOKER_HOST_SESSION: '',
+          ...extra,
+        },
+        timeout: 60_000,
+      },
       (error, stdout) => {
         let json: Run['json'] = null;
         try {
@@ -50,6 +65,8 @@ beforeEach(async () => {
   write('package.json', JSON.stringify({ name: 'sessions', private: true }));
   write('.gitignore', '.foker/\n');
   write('src/index.ts', 'export const a = 1;\n');
+  // Messages are asserted in English; the default language is Spanish.
+  write('foker.config.yaml', 'version: 1\nintegrations:\n  language: en\n');
   const git = (...args: string[]) =>
     execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', ...args], { cwd: root });
   git('init', '-q');
@@ -115,5 +132,36 @@ describe.skipIf(!existsSync(BIN))('session leases across independent processes',
     const sneaky = await foker('autofoker', '--status', '--tasks', 'Sneak a task');
     expect(sneaky.code).not.toBe(0);
     expect(JSON.stringify(sneaky.json)).toMatch(/Another session/);
+  });
+  it('a host conversation recovers its own session without --session; another conversation stays fenced', async () => {
+    const mine = { CLAUDE_CODE_SESSION_ID: 'conversation-aaaaaaaa' };
+    const other = { CLAUDE_CODE_SESSION_ID: 'conversation-bbbbbbbb' };
+    const opened = await fokerIn(mine, 'autofoker', '--resume', '--host', 'claude-code');
+    expect(opened.code).toBe(0);
+    // Same conversation, no id passed: it is the owner (writes and re-resumes keep the same lease).
+    expect((await fokerIn(mine, 'autofoker', 'pause', 'U02')).code).toBe(0);
+    const again = await fokerIn(mine, 'autofoker', '--resume', '--host', 'claude-code');
+    expect(again.code).toBe(0);
+    expect(sessionOf(again)).toBe(sessionOf(opened));
+    // A different conversation of the same host on the same machine is another writer.
+    const denied = await fokerIn(other, 'autofoker', 'unpause', 'U02');
+    expect(denied.code).not.toBe(0);
+    expect(JSON.stringify(denied.json)).toMatch(/Another session/);
+    // After its takeover, the first conversation has lost ownership even without passing an id.
+    expect((await fokerIn(other, 'autofoker', '--resume', '--host', 'claude-code', '--takeover')).code).toBe(0);
+    const fenced = await fokerIn(mine, 'autofoker', 'unpause', 'U02');
+    expect(fenced.code).not.toBe(0);
+    // protect without --apply only reads: allowed while another session owns the run; --apply is fenced.
+    expect((await fokerIn(mine, 'autofoker', 'protect')).code).toBe(0);
+    expect((await fokerIn(mine, 'autofoker', 'protect', '--apply')).code).not.toBe(0);
+    // A stray positional is reported as an unknown action, not as another session owning the run.
+    const stray = await fokerIn(mine, 'autofoker', '--resume', '--host', 'codex', '--takeover', '.');
+    expect(stray.code).not.toBe(0);
+    expect(JSON.stringify(stray.json)).toMatch(/Unknown action: \./);
+    // A host started from another host's shell inherits its id and is ambiguous: not recognised as owner.
+    const nested = await fokerIn({ ...other, CODEX_THREAD_ID: 'thread-cccccccc' }, 'autofoker', 'unpause', 'U02');
+    expect(nested.code).not.toBe(0);
+    // The session lease stores only a hash of the conversation id.
+    expect(readFileSync(join(root, '.foker/autofoker/session.json'), 'utf8')).not.toMatch(/conversation-/);
   });
 });

@@ -2,7 +2,7 @@
  * Issue #19 (ADR-054) · user task lists: parsing, validation, dependencies, parallelism and lifecycle.
  * Real git repos in temp dirs; synthetic data only.
  */
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import {
   addTasks,
   cancelItem,
@@ -17,6 +17,11 @@ import {
   taskKey,
   unpauseItem,
 } from '../src/index.js';
+import { setMessageLanguage } from '../src/messages.js';
+
+// Assertions read the English catalog; the CLI default is Spanish.
+beforeEach(() => setMessageLanguage('en'));
+
 import { planned, project } from './helpers.js';
 
 const load = (root: string) => new StateStore(root).load();

@@ -6,6 +6,8 @@ export * from './checkpoint.js';
 export * from './continuity.js';
 export * from './design.js';
 export * from './lifecycle.js';
+export * from './messages.js';
+export * from './migrate.js';
 export * from './planner.js';
 export * from './project.js';
 export * from './protect.js';

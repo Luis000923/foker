@@ -2,6 +2,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join, posix } from 'node:path';
 import { openEngine } from '@foker/engine';
 import type { ProjectMap } from '@foker/schemas';
+import { msg } from './messages.js';
 
 export interface ScopeProposal {
   title: string;
@@ -111,7 +112,7 @@ export async function proposeScopes(
         basis: 'explicit',
         modules: found,
         parallel_safe: false,
-        reason: 'Explicit scope retained.',
+        reason: msg('scope.explicit'),
       };
     const module = found[0];
     let safe = Boolean(map && found.length === 1 && module);
@@ -151,7 +152,7 @@ export async function proposeScopes(
           basis: 'module-match',
           modules: found,
           parallel_safe: true,
-          reason: 'Independent mapped module.',
+          reason: msg('scope.independent'),
         }
       : {
           title: task.title,
@@ -159,7 +160,7 @@ export async function proposeScopes(
           basis: 'default',
           modules: found,
           parallel_safe: false,
-          reason: 'Independence could not be established.',
+          reason: msg('scope.notIndependent'),
         };
   });
 }

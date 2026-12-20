@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { GrantStore, isTrusted, loadConfig, submitTask, TaskStore } from '@foker/engine';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import {
   addTasks,
   buildHandoff,
@@ -21,6 +21,11 @@ import {
   validateContinuity,
   writeCheckpoint,
 } from '../src/index.js';
+import { setMessageLanguage } from '../src/messages.js';
+
+// Assertions read the English catalog; the CLI default is Spanish.
+beforeEach(() => setMessageLanguage('en'));
+
 import { commitAll, planned, project } from './helpers.js';
 
 type Env = Awaited<ReturnType<typeof project>>;

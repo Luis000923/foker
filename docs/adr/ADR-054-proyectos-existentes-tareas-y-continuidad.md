@@ -56,6 +56,18 @@ limit or an interruption stops the first, without exporting conversations.
    - *Parallel scopes*: narrowed only where the Project Map proves independence; otherwise sequential.
    - *Handoff*: values that can be rebuilt locally (checkpoint ids and times, repeated task ids, empty
      sections) are left out.
+9. **Revision 3 (CORE-019-020.2).**
+   - *Host conversation*: when the host exposes a conversation id to shell commands
+     (`CLAUDE_CODE_SESSION_ID` in Claude Code, `CODEX_THREAD_ID` in Codex CLI, or `FOKER_HOST_SESSION`,
+     which wins), the lease stores its hash and later commands of that conversation own the lease without
+     `--session`. Other conversations stay fenced. Both host ids present (a host started from another
+     host's shell) is ambiguous and recognises nothing. Identity is cooperative, not authentication: it
+     prevents accidental concurrent writers; `--session` remains the portable mechanism.
+   - *Older logs*: `foker autofoker protect` reports unredacted text left by earlier versions without
+     printing it; `--apply` keeps byte-exact originals in `.foker/backups/` and rewrites the logs
+     atomically. Checkpoints are evidence and are never rewritten.
+   - *Language*: new user-facing messages follow `integrations.language` (default Spanish); error codes,
+     identifiers and the agent handoff stay unchanged.
 
 ## Alternatives
 

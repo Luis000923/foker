@@ -23,6 +23,7 @@ import {
   loadModels,
   loadProject,
   type Mode,
+  msg,
   nextItems,
   PATHS,
   type ProjectRecognition,
@@ -32,6 +33,7 @@ import {
   planProject,
   proposeScopes,
   protectDeep,
+  protectHistory,
   prototypeFiles,
   readCheckpoints,
   readInside,
@@ -44,6 +46,7 @@ import {
   route,
   runStatus,
   StateStore,
+  scanUnprotected,
   spentSoFar,
   unpauseItem,
   verifyStaleItem,
@@ -55,9 +58,11 @@ import type { AutofokerItem } from '@foker/schemas';
 import { type Command, type Context, flag, type Message, type Result } from '../types.js';
 import { lifecycleAttribution } from './attribution.js';
 import { interview, readAnswersFile, specTarget, writeSpec } from './spec.js';
+import { applyUiLanguage } from './ui-language.js';
 
 const MODES = ['full', 'plan', 'design', 'resume', 'audit', 'fix', 'status', 'cost'] as const;
 const ACTIONS = [
+  'protect',
   'next',
   'claim',
   'brief',
@@ -137,7 +142,7 @@ async function checkpointAfter(
     actor: `cli:${userInfo().username}`,
     ...(note ? { note } : {}),
   });
-  return result.error ? [{ code: 'FKR-INP-001', message: `Checkpoint not written: ${result.error}` }] : [];
+  return result.error ? [{ code: 'FKR-INP-001', message: msg('cli.checkpointFailed', { error: result.error }) }] : [];
 }
 
 /** Grouped questions for what the project does not already answer (issue #19: ask only what is missing). */
@@ -462,7 +467,7 @@ async function action(ctx: Context, root: string, name: string, id: string | und
         });
         return ok(
           { paused: true, checkpoint: written.checkpoint.id, next_action: written.checkpoint.next_action },
-          `Run paused at checkpoint ${written.checkpoint.id}. Resume from any host: foker autofoker --resume --host <host>\n`,
+          `${msg('cli.pause.run', { id: written.checkpoint.id })}\n`,
         );
       }
       const result = await pauseItem(root, id);
@@ -476,10 +481,12 @@ async function action(ctx: Context, root: string, name: string, id: string | und
       // Checkpoint before the operation: a cancellation has an effect on the ledger.
       const before = await checkpointAfter(ctx, root, 'before.operation', `cancel ${need()}`);
       const result = await cancelItem(root, need(), { actor: `cli:${userInfo().username}` });
-      return ok(result, `${id}: cancelled${result.task_cancelled ? ' (task cancelled)' : ''}\n`, 0, [
-        ...before,
-        ...(await checkpointAfter(ctx, root, 'state.changed')),
-      ]);
+      return ok(
+        result,
+        `${msg('cli.cancel.done', { id: id ?? '', task: result.task_cancelled ? msg('cli.cancel.task') : '' })}\n`,
+        0,
+        [...before, ...(await checkpointAfter(ctx, root, 'state.changed'))],
+      );
     }
     case 'checkpoint': {
       const written = await writeCheckpoint(root, 'manual', {
@@ -489,7 +496,7 @@ async function action(ctx: Context, root: string, name: string, id: string | und
       });
       return ok(
         { written: written.written, checkpoint: written.checkpoint, pruned: written.pruned },
-        `Checkpoint ${written.checkpoint.id} (#${written.checkpoint.seq}). Next: ${written.checkpoint.next_action}\n`,
+        `${msg('cli.checkpoint.written', { id: written.checkpoint.id, seq: written.checkpoint.seq, next: written.checkpoint.next_action ?? '—' })}\n`,
       );
     }
     case 'checkpoints': {
@@ -504,7 +511,7 @@ async function action(ctx: Context, root: string, name: string, id: string | und
       }));
       return ok(
         { checkpoints: rows, ignored: corrupt },
-        `${rows.map((r) => `#${r.seq} ${r.id} ${r.reason} ${r.created_at} ${r.host ?? '—'}`).join('\n') || 'No checkpoints'}\n${corrupt.length ? `Ignored: ${corrupt.map((c) => `${c.file} (${c.reason})`).join('; ')}\n` : ''}`,
+        `${rows.map((r) => `#${r.seq} ${r.id} ${r.reason} ${r.created_at} ${r.host ?? '—'}`).join('\n') || msg('cli.checkpoints.none')}\n${corrupt.length ? `${msg('cli.checkpoints.ignored', { list: corrupt.map((c) => `${c.file} (${c.reason})`).join('; ') })}\n` : ''}`,
       );
     }
     case 'decide': {
@@ -513,22 +520,36 @@ async function action(ctx: Context, root: string, name: string, id: string | und
         refs: csv(text(ctx, 'refs')),
         ...(text(ctx, 'supersedes') ? { supersedes: text(ctx, 'supersedes') } : {}),
       });
-      return ok(decision, `${decision.id} recorded\n`, 0, await checkpointAfter(ctx, root, 'state.changed'));
+      return ok(
+        decision,
+        `${msg('cli.decide.recorded', { id: decision.id })}\n`,
+        0,
+        await checkpointAfter(ctx, root, 'state.changed'),
+      );
     }
     case 'verify': {
       const result = await verifyStaleItem(root, need(), ctx.trustBaseDir ? { trustBaseDir: ctx.trustBaseDir } : {});
       return ok(
         result,
-        `${id}: ${result.matches ? 'evidence verified again' : 'evidence does NOT match: investigate'}\n`,
+        `${id}: ${result.matches ? msg('cli.verify.ok') : msg('cli.verify.mismatch')}\n`,
         result.matches ? 0 : 1,
         await checkpointAfter(ctx, root, 'validation'),
+      );
+    }
+    case 'protect': {
+      // Dry run by default; --apply keeps the originals in a backup and never rewrites checkpoints.
+      const result = await protectHistory(root, { apply: Boolean(ctx.flags['apply']) });
+      const changed = result.files.filter((f) => f.records_changed > 0);
+      return ok(
+        result,
+        `${result.dry_run ? msg('cli.protect.dry') : msg('cli.protect.done')}: ${changed.map((f) => `${f.path} (${f.records_changed})`).join(', ') || msg('cli.protect.nothing')}${result.backup_dir ? `\n${msg('cli.protect.backup', { dir: result.backup_dir })}` : ''}${result.checkpoints_affected ? `\n${msg('cli.protect.checkpoints', { count: result.checkpoints_affected })}` : ''}${result.dry_run && changed.length ? `\n${msg('cli.protect.hint')}` : ''}${result.scan.skipped.length ? `\n${msg('protect.skipped', { paths: result.scan.skipped.join(', ') })}` : ''}\n`,
       );
     }
     case 'continuity': {
       const status = await continuityStatus(root, { host: host(ctx) ?? null });
       return ok(
         status,
-        `Continuity: ${status.report.status}\n${status.report.checks.map((c) => `  ${c.ok ? '✓' : '✗'} ${c.name}: ${c.detail}`).join('\n')}\n`,
+        `${msg('cli.continuity', { status: status.report.status })}\n${status.report.checks.map((c) => `  ${c.ok ? '✓' : '✗'} ${c.name}: ${c.detail}`).join('\n')}\n`,
         status.report.status === 'ok' ? 0 : 6,
       );
     }
@@ -578,9 +599,12 @@ export const autofokerCommand: Command = {
     flag('note', 'string', 'pause/checkpoint: short note'),
     flag('refs', 'string', 'decide: file or task references, comma-separated'),
     flag('supersedes', 'string', 'decide: id of the decision it replaces'),
+    flag('apply', 'boolean', 'protect: rewrite unredacted local logs (originals kept in .foker/backups/)'),
   ],
   async run(ctx) {
     const [verb] = ctx.args;
+    // Before the fence: its refusals are user-facing too.
+    await applyUiLanguage(resolve(ctx.cwd));
     // Commands that only read run unfenced; every other one writes under the session lease (ADR-054).
     // Same precedence as the dispatch below: any writing mode in the call makes the whole call a writer.
     const writes = ['tasks', 'tasks-file', 'plan', 'full', 'design', 'audit', 'fix', 'answers', 'force'].some((f) =>
@@ -589,7 +613,11 @@ export const autofokerCommand: Command = {
     const stateExists = existsSync(join(resolve(ctx.cwd), PATHS.state));
     const readOnly =
       verb !== undefined
-        ? (READ_ACTIONS as readonly string[]).includes(verb)
+        ? // An unknown action (a stray positional such as a trailing '.') writes nothing: it reaches the
+          // input error of the dispatch instead of being fenced as a writer.
+          (READ_ACTIONS as readonly string[]).includes(verb) ||
+          !(ACTIONS as readonly string[]).includes(verb) ||
+          (verb === 'protect' && !ctx.flags['apply']) // a dry run only reads
         : !writes &&
           Boolean(
             // --resume holds its own session lock; without a run it falls through to planning (a write).
@@ -621,11 +649,12 @@ const READ_ACTIONS = ['next', 'brief', 'route', 'bench', 'checkpoints', 'continu
 async function runAutofoker(ctx: Context): Promise<Result> {
   {
     const root = resolve(ctx.cwd);
+    await applyUiLanguage(root);
     const [verb, id] = ctx.args;
     const chosen = MODES.filter((m) => m !== 'cost' && ctx.flags[m] === true);
     if (verb !== undefined) {
       if (!(ACTIONS as readonly string[]).includes(verb))
-        throw new FokerError('FKR-INP-001', `Acción desconocida: ${verb} (válidas: ${ACTIONS.join(', ')})`);
+        throw new FokerError('FKR-INP-001', msg('cli.unknownAction', { action: verb, valid: ACTIONS.join(', ') }));
       return action(ctx, root, verb, id);
     }
     const store = new StateStore(root);
@@ -636,7 +665,15 @@ async function runAutofoker(ctx: Context): Promise<Result> {
         data: recognition,
         warnings: recognition.limitations.map((message) => ({ code: 'FKR-INP-001', message })),
         exitCode: 0,
-        human: `${recognition.cached ? '(cached) ' : ''}Languages: ${recognition.languages.map((l) => `${l.name} ${l.files}`).join(', ') || '—'}\nTechnologies: ${support}\nTests: ${recognition.tests.map((x) => x.framework).join(', ') || '—'} · Workspaces: ${recognition.workspaces.map((w) => `${w.tool}(${w.members.length})`).join(', ') || '—'}\nGit: ${recognition.git.branch ?? '—'} · ${recognition.git.dirty} uncommitted\n`,
+        human: msg('cli.analyze', {
+          cached: recognition.cached ? msg('cli.cached') : '',
+          languages: recognition.languages.map((l) => `${l.name} ${l.files}`).join(', ') || '—',
+          technologies: support,
+          tests: recognition.tests.map((x) => x.framework).join(', ') || '—',
+          workspaces: recognition.workspaces.map((w) => `${w.tool}(${w.members.length})`).join(', ') || '—',
+          branch: recognition.git.branch ?? '—',
+          dirty: recognition.git.dirty,
+        }),
       };
     }
     if (text(ctx, 'tasks') || text(ctx, 'tasks-file')) {
@@ -676,12 +713,14 @@ async function runAutofoker(ctx: Context): Promise<Result> {
           ...result.skipped.map((s) => ({
             code: 'FKR-INP-001',
             message:
-              s.reason === 'duplicate' ? `Duplicate skipped: "${s.title}" (= ${s.duplicate_of})` : 'Empty task skipped',
+              s.reason === 'duplicate'
+                ? msg('cli.tasks.duplicate', { title: s.title, of: s.duplicate_of ?? '' })
+                : msg('cli.tasks.empty'),
           })),
           ...warnings,
         ],
         exitCode: 0,
-        human: `${result.added.map((a) => `  ${a.id} [${a.agent}] ${a.title}${a.deps.length ? ` ← ${a.deps.join(', ')}` : ''}`).join('\n') || '  no new tasks'}\nOrder: ${result.order.join(' → ') || '—'}\n${formatNext(next)}`,
+        human: `${result.added.map((a) => `  ${a.id} [${a.agent}] ${a.title}${a.deps.length ? ` ← ${a.deps.join(', ')}` : ''}`).join('\n') || `  ${msg('cli.tasks.noneAdded')}`}\n${msg('cli.tasks.order', { order: result.order.join(' → ') || '—' })}\n${formatNext(next)}`,
       };
     }
     if (ctx.flags['resume'] && (await store.exists())) {
@@ -704,14 +743,28 @@ async function runAutofoker(ctx: Context): Promise<Result> {
           reconciled: result.reconciled,
           next: { ...next, ready: next.ready.map(publicItem) },
         },
-        warnings: result.report.ignored_checkpoints.map((c) => ({
-          code: 'FKR-INP-001',
-          message: `Checkpoint ignored: ${c.file} (${c.reason})`,
-        })),
+        warnings: [
+          ...result.report.ignored_checkpoints.map((c) => ({
+            code: 'FKR-INP-001',
+            message: msg('cli.resume.ignored', { file: c.file, reason: c.reason }),
+          })),
+          // Logs from before data protection: reported, never rewritten without the person's --apply.
+          ...((await scanUnprotected(root).then(
+            (s) => s.needs_protection || s.skipped.length > 0,
+            () => false,
+          ))
+            ? [
+                {
+                  code: 'FKR-INP-001',
+                  message: msg('cli.resume.unprotectedLogs'),
+                },
+              ]
+            : []),
+        ],
         exitCode: result.resumed ? 0 : 6,
         human: result.resumed
-          ? `${result.handoff?.text ?? ''}\n(${result.handoff?.tokens ?? 0} tokens est., ${result.elapsed_ms} ms; saved to ${PATHS.handoff})\n`
-          : `Resume needs a decision (${result.report.status}). Checkpoint ${result.checkpoint ?? '—'} kept.\n${failed.map((c) => `  ✗ ${c.name}: ${c.detail}`).join('\n')}\n${result.report.decisions_needed.map((d) => `  → ${d}`).join('\n')}\n`,
+          ? `${result.handoff?.text ?? ''}\n${msg('cli.resume.saved', { tokens: result.handoff?.tokens ?? 0, ms: result.elapsed_ms, path: PATHS.handoff })}\n`
+          : `${msg('cli.resume.needsDecision', { status: result.report.status, checkpoint: result.checkpoint ?? '—' })}\n${failed.map((c) => `  ✗ ${c.name}: ${c.detail}`).join('\n')}\n${result.report.decisions_needed.map((d) => `  → ${d}`).join('\n')}\n`,
       };
     }
     if (ctx.flags['status']) {

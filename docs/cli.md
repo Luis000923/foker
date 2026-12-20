@@ -109,6 +109,7 @@ Autofoker: de la idea al MVP con agentes especializados. Sin acción: descubre y
 | --note | string | "" | pause/checkpoint: short note |
 | --refs | string | "" | decide: file or task references, comma-separated |
 | --supersedes | string | "" | decide: id of the decision it replaces |
+| --apply | boolean | false | protect: rewrite unredacted local logs (originals kept in .foker/backups/) |
 
 ## foker dev
 

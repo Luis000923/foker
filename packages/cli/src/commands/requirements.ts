@@ -1,7 +1,9 @@
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { msg } from '@foker/autofoker';
 import { FokerError, writeFileAtomic } from '@foker/engine';
 import { type Command, flag } from '../types.js';
+import { applyUiLanguage } from './ui-language.js';
 
 /**
  * `foker requirements init` (issue #19, ADR-054). Requirements are optional: Autofoker also starts from natural
@@ -71,35 +73,36 @@ export const requirementsCommand: Command = {
   ],
   async run(ctx) {
     const [verb] = ctx.args;
-    if (verb !== 'init') throw new FokerError('FKR-INP-001', 'Usage: foker requirements init [--lang en|es]');
     const root = resolve(ctx.cwd);
+    await applyUiLanguage(root);
+    if (verb !== 'init') throw new FokerError('FKR-INP-001', msg('req.usage'));
     // String flags default to '' (see flag()), so `??` would never reach the fallback.
     const lang = String(ctx.flags['lang'] || 'en');
-    if (lang !== 'en' && lang !== 'es') throw new FokerError('FKR-INP-001', '--lang must be en|es');
+    if (lang !== 'en' && lang !== 'es') throw new FokerError('FKR-INP-001', msg('req.badLang'));
     const file = String(ctx.flags['file'] || (lang === 'es' ? 'REQUERIMIENTOS.md' : 'REQUIREMENTS.md'));
     if (!(REQUIREMENTS_NAMES as readonly string[]).includes(file))
-      throw new FokerError('FKR-INP-001', `--file must be ${REQUIREMENTS_NAMES.join(' or ')}`);
+      throw new FokerError('FKR-INP-001', msg('req.badFile', { names: REQUIREMENTS_NAMES.join(' or ') }));
     const existing = REQUIREMENTS_NAMES.filter((name) => existsSync(join(root, name)));
     if (existing.length && !ctx.flags['force'])
       return {
         data: { written: false, existing },
-        warnings: [{ code: 'FKR-INP-001', message: `${existing.join(', ')} already exists; use --force to overwrite` }],
+        warnings: [{ code: 'FKR-INP-001', message: msg('req.exists', { files: existing.join(', ') }) }],
         exitCode: 0,
-        human: `${existing.join(', ')} already exists: nothing written.\n`,
+        human: `${msg('req.existsHuman', { files: existing.join(', ') })}\n`,
       };
     if (ctx.flags['dry-run'])
       return {
         data: { written: false, dryRun: true, file },
         warnings: [],
         exitCode: 0,
-        human: `Would write ${file}.\n`,
+        human: `${msg('req.would', { file })}\n`,
       };
     await writeFileAtomic(root, file, TEMPLATES[lang]);
     return {
       data: { written: true, file },
       warnings: [],
       exitCode: 0,
-      human: `${file} written. It is optional: foker autofoker --tasks "..." works without it.\n`,
+      human: `${msg('req.written', { file })}\n`,
     };
   },
 };
