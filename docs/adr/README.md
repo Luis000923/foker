@@ -56,3 +56,4 @@ Copia de `spec/adr/`. Una decisión nueva o modificada exige un ADR nuevo con n�
 | [ADR-050](ADR-050-ftie7-linealizacion-y-raiz-de-confianza.md) | FTIE-7: linealización L2, autorización híbrida del commit y raíz de confianza externa | Aceptada |
 | [ADR-051](ADR-051-resolucion-determinista-de-bloqueos.md) | Resolución determinista de bloqueos, preautorizaciones y entorno seguro | Propuesta |
 | [ADR-053](ADR-053-instalador-zero-config.md) | Instalador zero-config `@foker/install` | Propuesta |
+| [ADR-054](ADR-054-proyectos-existentes-tareas-y-continuidad.md) | Proyectos existentes, listas de tareas y continuidad entre proveedores | Propuesta |

@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { constants, type Stats } from 'node:fs';
-import { lstat, open, readdir, readFile, realpath, unlink } from 'node:fs/promises';
+import { lstat, mkdtemp, open, readdir, readFile, realpath, rm, unlink } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { FokerError, matchGlobs } from '@foker/core';
 import type { CandidateInputs, CandidateManifest, ManifestEntry, ManifestIssue } from '@foker/schemas';
@@ -46,6 +47,13 @@ export interface CandidateSnapshot {
     objects_written: number;
     attempts: number;
     orphans_removed: number;
+    /**
+     * Where new blobs and trees were written. `overlay`: the repository object store is read-only (for example
+     * a host sandbox protects `.git`), so they went to a temporary store outside the repository that reads the
+     * repository objects as alternates and is removed afterwards. The tree id is the same either way; Git
+     * operations that need the objects (verified commit, snapshot isolation) must run where `.git` is writable.
+     */
+    object_store: 'repository' | 'overlay';
     ms: { list: number; hash: number; tree: number; verify: number; total: number };
   };
 }
@@ -132,6 +140,20 @@ export async function removeOrphanIndexes(gitDir: string): Promise<number> {
     removed++;
   }
   return removed;
+}
+
+/** True when a new file can be created in `dir` (the real test: sandboxes may not be reflected by access()). */
+async function canCreateIn(dir: string): Promise<boolean> {
+  const probe = join(dir, `.foker-probe-${process.pid}-${randomBytes(6).toString('hex')}`);
+  try {
+    await (await open(probe, 'wx', 0o600)).close();
+    await unlink(probe).catch(() => {});
+    return true;
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === 'EACCES' || code === 'EPERM' || code === 'EROFS') return false;
+    throw error;
+  }
 }
 
 async function fileDigest(path: string): Promise<string | null> {
@@ -229,8 +251,17 @@ async function readRegular(path: string): Promise<{ bytes: Buffer; stat: Stats }
   throw new ConcurrentChange(path);
 }
 
-async function captureOnce(info: RepoInfo, options: CaptureOptions, stats: CandidateSnapshot['stats']) {
+async function captureOnce(
+  info: RepoInfo,
+  options: CaptureOptions,
+  stats: CandidateSnapshot['stats'],
+  overlay: string | null,
+) {
   const t0 = performance.now();
+  // Writes go to the overlay store when the repository store is read-only; reads still see repository objects.
+  const store: NodeJS.ProcessEnv = overlay
+    ? { GIT_OBJECT_DIRECTORY: overlay, GIT_ALTERNATE_OBJECT_DIRECTORIES: join(info.commonDir, 'objects') }
+    : {};
   const before = await gitState(info);
   const root = info.toplevel;
   const staged = new Map<string, { mode: string; oid: string }>();
@@ -395,11 +426,11 @@ async function captureOnce(info: RepoInfo, options: CaptureOptions, stats: Candi
     const chunk = toWrite.slice(i, i + 200).filter((b) => b.type === 'file');
     if (!chunk.length) continue;
     // Si un archivo desaparece entre el hashing y la escritura, Git falla: es un cambio concurrente.
-    const run = await gitRaw(root, ['hash-object', '-w', '--no-filters', '--', ...chunk.map((b) => b.path)]).catch(
-      () => {
-        throw new ConcurrentChange(chunk[0]?.path ?? '');
-      },
-    );
+    const run = await gitRaw(root, ['hash-object', '-w', '--no-filters', '--', ...chunk.map((b) => b.path)], {
+      env: store,
+    }).catch(() => {
+      throw new ConcurrentChange(chunk[0]?.path ?? '');
+    });
     const written = run.stdout.toString('utf8').trim().split('\n');
     chunk.forEach((b, j) => {
       if (written[j] !== b.oid) throw new ConcurrentChange(b.path);
@@ -410,16 +441,21 @@ async function captureOnce(info: RepoInfo, options: CaptureOptions, stats: Candi
     const bytes = await readLinkGit(join(root, link.path)).catch(() => {
       throw new ConcurrentChange(link.path);
     });
-    const oid = (await gitRaw(root, ['hash-object', '-w', '--no-filters', '--stdin'], { input: bytes })).stdout
+    const oid = (
+      await gitRaw(root, ['hash-object', '-w', '--no-filters', '--stdin'], { input: bytes, env: store })
+    ).stdout
       .toString('utf8')
       .trim();
     if (oid !== link.oid) throw new ConcurrentChange(link.path);
     stats.objects_written++;
   }
-  const tempIndex = join(info.gitDir, `${TEMP_PREFIX}${process.pid}-${randomBytes(6).toString('hex')}.index`);
+  const tempIndex = join(
+    overlay ?? info.gitDir,
+    `${TEMP_PREFIX}${process.pid}-${randomBytes(6).toString('hex')}.index`,
+  );
   let tree: string;
   try {
-    const env = { GIT_INDEX_FILE: tempIndex };
+    const env = { ...store, GIT_INDEX_FILE: tempIndex };
     const lines = present.map((i) => `${i.mode} ${i.oid}\t${i.path}\0`).join('');
     await gitRaw(root, ['update-index', '-z', '--index-info'], { input: Buffer.from(lines, 'utf8'), env });
     tree = (await gitRaw(root, ['write-tree'], { env })).stdout.toString('utf8').trim();
@@ -478,18 +514,27 @@ export async function captureCandidate(root: string, options: CaptureOptions = {
     objects_written: 0,
     attempts: 0,
     orphans_removed: await removeOrphanIndexes(info.gitDir),
+    object_store: 'repository',
     ms: { list: 0, hash: 0, tree: 0, verify: 0, total: 0 },
   };
   const retries = options.retries ?? 2;
+  const writable =
+    (await canCreateIn(join(info.commonDir, 'objects'))) && (await canCreateIn(info.gitDir).catch(() => false));
+  const overlay = writable ? null : await mkdtemp(join(await realpath(tmpdir()), 'foker-objects-'));
+  if (overlay) stats.object_store = 'overlay';
   let captured: Awaited<ReturnType<typeof captureOnce>> | null = null;
-  for (let attempt = 0; attempt <= retries && !captured; attempt++) {
-    stats.attempts++;
-    stats.bytes_hashed = 0;
-    try {
-      captured = await captureOnce(info, options, stats);
-    } catch (error) {
-      if (!(error instanceof ConcurrentChange)) throw error;
+  try {
+    for (let attempt = 0; attempt <= retries && !captured; attempt++) {
+      stats.attempts++;
+      stats.bytes_hashed = 0;
+      try {
+        captured = await captureOnce(info, options, stats, overlay);
+      } catch (error) {
+        if (!(error instanceof ConcurrentChange)) throw error;
+      }
     }
+  } finally {
+    if (overlay) await rm(overlay, { recursive: true, force: true });
   }
   if (!captured)
     throw new FokerError(

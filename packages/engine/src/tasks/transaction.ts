@@ -277,6 +277,11 @@ export async function runTransaction(
         throw new FokerError('FKR-INP-001', 'Validar un árbol distinto del working tree exige modo snapshot');
       let evalRoot = root;
       const ctx: EvalContext = { out, extraEnv };
+      if (mode === 'snapshot' && pre.stats.object_store === 'overlay')
+        throw new FokerError(
+          'FKR-VAL-004',
+          'The repository object store is read-only here (host sandbox): snapshot isolation needs it. Submit again where .git is writable',
+        );
       if (mode === 'snapshot') {
         t = performance.now();
         env = await materializeSnapshot(root, tree, {

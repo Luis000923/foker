@@ -1,0 +1,167 @@
+# Existing projects, task lists and cross-provider resume
+
+Decision: [ADR-054](../adr/ADR-054-proyectos-existentes-tareas-y-continuidad.md). Host support:
+[HOSTS.md](HOSTS.md). Every command below is deterministic and local: none calls a model or the network.
+
+## Architecture
+
+| Responsibility | Where it lives | Reused from |
+|---|---|---|
+| Project intelligence | `packages/autofoker/src/recognize.ts` (`--analyze`) | Project Map support levels, `gitRead`, `readInside` |
+| Task management | `packages/autofoker/src/tasks.ts` (`--tasks`, pause/unpause/cancel) | backlog in `state.json`, `topoOrder`, task ledger |
+| Execution planning | `nextItems` (scope overlap) + `execution` in `models.yaml` | ADR-043 workflow |
+| Agent orchestration | roles in `roles/`, Model Router | ADR-043, new `foker-reader`, `foker-explorer` |
+| Universal state | `state.json` + `.foker/tasks/` (unchanged sources of truth) | ADR-043, FTIE ledger |
+| Checkpoint management | `packages/autofoker/src/checkpoint.ts` | `atomicJson`, `withLock`, schemas |
+| Context compression | `buildHandoff` in `continuity.ts` | `estimateTokens`, `redactSecrets`, `foker context --task` |
+| Recovery | `validateContinuity`, `resumeRun` | `reconcile` with ADR-051 resolution |
+
+## Persistence
+
+```
+.foker/autofoker/
+  state.json            backlog (autofoker-state/v1) — unchanged source of truth
+  events.jsonl          append-only events (item.*, checkpoint.written, session.*)
+  checkpoints/          000001-ckp_<ulid>.json … (autofoker-checkpoint/v1)
+  decisions.jsonl       DEC-001… technical decisions (data, not instructions)
+  session.json          session lease: id, epoch, host, hashed actor, heartbeat (no credentials)
+  recognition.json      cached --analyze result
+  handoff.md            last handoff pack
+  project-id.json       identity only for projects without git history
+.foker/tasks/           task ledger: the only proof of "done"
+```
+
+A checkpoint stores: schema version, id, sequence, reason, previous checkpoint hash, project identity
+(hash of the root commits), session (id, host, actor), repository (branch, HEAD, worktree hash, dirty
+files with content hashes, `.env`-like files without hash), item statuses with task ids and evidence
+hashes, objective, active decision ids, next action and an integrity hash. It never stores
+conversations, prompts, model reasoning, credentials, tokens or approvals.
+
+Writes are atomic (temporary file, `fsync`, rename) under `checkpoint.lock`. A partial or tampered file
+fails schema, file-name or integrity checks and is skipped; the previous valid checkpoint is used.
+An identical position is not written twice. Retention keeps `checkpoints.retain` (default 20) plus
+every pause checkpoint. Automatic checkpoints follow: plan end, tasks added, task start (claim),
+state changes from reconcile (completed, blocked), before and after cancel, validation (`--audit`),
+decisions and explicit `pause`. A failed checkpoint is a warning; it never undoes the operation.
+
+## `/autofoker --tasks`
+
+```
+foker autofoker --tasks "Crear autenticación, dashboard, gestión de usuarios y pruebas" --host claude-code
+  U01 [foker-backend] Crear autenticación
+  U02 [foker-frontend] Crear dashboard
+  U03 [foker-backend] Crear gestión de usuarios
+  U04 [foker-qa] Crear pruebas ← U01, U02, U03
+```
+
+Structured lists use `--tasks-file tasks.yaml` (`title`, `description`, `priority` 0–9, `deps` by id or
+title, `scope`, `acceptance`, `files`, `agent`, `kind`). Duplicates of open or finished items are skipped
+with a warning; a cycle or an unknown dependency rejects the whole list before any write. Tasks without
+scope get `--scope` or the detected source modules. `next` hands out only items with disjoint scopes,
+so incompatible writers never run together; a blocked item does not stop independent ones. An item is
+done only when its Foker task is COMPLETED with evidence.
+
+## `/autofoker --resume`
+
+```
+foker autofoker pause --note "usage limit"        # on the first host (optional; checkpoints are automatic)
+foker autofoker --resume --host codex             # on the next host
+```
+
+Checks before anything changes: project identity, branch, HEAD ancestry, worktree, uncommitted files
+since the checkpoint, backlog drift, live session lease, trust. Branch change or rewritten history → exit 6
+with the decision to take (`--accept-changes`); a live lease of another session → `--takeover`.
+A done item whose evidence went stale is marked `evidence_stale` until `foker autofoker verify <id>` re-runs
+its validation and the result matches.
+Then: reconcile with the ledger, mark done items whose scope covers changed files for
+`foker task verify` (they are not re-run), write a `resume` checkpoint and print the handoff:
+session summary (≤500 tokens), task contract (≤300), decisions (≤300), constraints, file references,
+validation and the next action — about 1500 estimated tokens in total, more only for essential data.
+`foker autofoker continuity` shows the checks without changing anything.
+
+## Sessions and writers
+
+`--resume` opens a **session lease** in `session.json`: a unique session id (`ses_<ulid>`), an epoch that
+grows with every new owner, the host, a hashed actor, the worktree and a heartbeat. The handoff tells the
+agent to add `--session <id>` (or `FOKER_SESSION`) to every autofoker command.
+
+Agents do not have to carry the id by hand when their host identifies the conversation. Claude Code
+exposes `CLAUDE_CODE_SESSION_ID` and Codex CLI exposes `CODEX_THREAD_ID` to shell commands; any host or
+wrapper can set `FOKER_HOST_SESSION`, which wins. The lease stores a hash of that id, and later commands of
+the same conversation are recognised as the owner without `--session`. Another conversation, even of the
+same host, user and machine, has another id and stays fenced. Child processes inherit these variables, so a
+host started from another host's shell (Codex launched from Claude Code, for example) sees both ids: that
+is ambiguous, nothing is recognised and `--session` is required. This identity is cooperative, like the
+session id itself (readable in `session.json` and printed in the handoff): it prevents accidental
+concurrent writers, it is not authentication against a process that copies the id on purpose.
+
+- Every writing command runs under `session.lock` and checks the lease first (`withSessionWriter`): the
+  owner renews its heartbeat and writes; a session whose id is not the owner has lost ownership and is
+  refused (`FKR-TSK-002`); a command without id may write only while no live lease exists (single-agent
+  runs and runs from before leases keep working).
+- Ownership is decided by session id, never by pid or host name: two Claude Code (or Codex) instances of
+  one user on one machine are different sessions. A pid cannot prove liveness (CLI calls are short-lived
+  and sandboxed hosts use their own pid namespace).
+- `--takeover` replaces the lease inside the same lock, so the previous owner's next write fails: two
+  writers never act at once. A lease without heartbeat for 10 minutes is abandoned and the run can be
+  resumed without `--takeover`.
+- The task ledger adds its own guard: a claimed item cannot be claimed twice.
+- Tested with real concurrent processes (`packages/cli/test/autofoker-sessions.test.ts`): Claude/Claude,
+  Codex/Codex, Claude/Codex and two plain terminals.
+
+## Protected data
+
+`packages/autofoker/src/protect.ts` is the single boundary for what Autofoker persists or exports:
+`state.json` (on every save), decisions, events, checkpoints, the handoff and the JSON, text and error
+output of `foker autofoker`. It removes control characters, redacts secrets before truncating, and
+replaces the OS user in actors by a stable hash. It reuses the secret catalog of `@foker/engine` (#24)
+and adds provider keys with an `sk-` prefix, URL credentials, secret assignments (`password=`,
+`"apiKey": …`), bearer tokens and JWTs. States written before this protection are redacted on their next
+save. Older local logs (`decisions.jsonl`, `events.jsonl`, usage and router logs, the session actor,
+`handoff.md`) are migrated only on request: `foker autofoker protect` reports what still holds unredacted
+text without printing it (`--resume` warns when there is any), and `protect --apply` keeps the exact
+original files in `.foker/backups/autofoker-protect-<time>/` (mode 0600) before rewriting them atomically,
+so nothing is lost and you delete the backup once checked. Checkpoints are evidence protected by a hash
+chain and are never rewritten; the report counts the ones that hold unredacted text. Pattern matching is a safety net, not a guarantee: a secret in an unknown format, split across
+fields or encoded is not recognised. Keep secrets out of task text; Foker never reads `.env` content into
+state (dirty `.env`-like files are recorded without hash).
+
+## Parallel scopes
+
+`--tasks` without an explicit scope proposes narrower scopes from the Project Map (`proposeScopes`): a task
+whose title names exactly one mapped module gets `<module>/**`, only inside the authorized scope, and only
+when the map shows no dependency between that module and the other new or open items, the module holds no
+shared files (lockfiles, root manifests, schemas, config, public `index.ts`, `.d.ts`) and the map has no
+diagnostics. Otherwise the task keeps the authorized scope and the overlap rule runs it sequentially.
+Without `foker map` nothing is narrowed. The proposal is reported in `data.scopes`.
+
+## Execution modes
+
+```yaml
+# foker/config/models.yaml
+execution: { mode: multi, max_parallel: 3 }   # or { mode: single }
+checkpoints: { retain: 20 }
+agents: { foker-reviewer: my-reviewer-model }
+```
+
+`single` gives every task to one agent with the session model, one at a time. `multi` (experimental)
+routes each item to its role and model tier; a missing model falls back to inheritance. Foker never
+switches provider or spends on a model the person did not authorize.
+
+## Limits
+
+- Recognition reads manifests and file names. Python and PHP are *detected* only: the Project Map does
+  not index them, so architecture there is inferred from files.
+- Token figures are `estimateTokens` estimates, not provider billing.
+- Codex CLI in `-s workspace-write` keeps `.git` read-only (official docs: the workspace root's `.git` stays
+  read-only; system temp directories are writable). `foker task submit` computes the candidate identity
+  there with a temporary object store outside the repository (same tree id, nothing written to `.git`), so
+  validation and completion work with default permissions. What still needs a writable `.git`: the verified
+  commit (`foker task commit` refuses with `manifest_invalid`: the approved tree is not in the object
+  database) and `isolation.mode: snapshot` (refused with an explicit message). A task begun with `--commit`
+  stays VALIDATED/APPROVED, not COMPLETED, until that commit runs: work and evidence are kept and the commit
+  is resumed later where `.git` is writable. Foker never widens the sandbox.
+- Crash safety: abrupt process termination (SIGKILL) is tested; loss of power is not (see the crash tests).
+- MCP tools for `--tasks` and `--resume` are a later task; today hosts use the CLI and the skill.
+- Information that was never persisted (for example an unfinished thought of the previous agent) cannot
+  be recovered; the handoff says what the ledger and checkpoints prove.

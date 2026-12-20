@@ -3,7 +3,7 @@
 Autofoker lleva una idea a un MVP con un equipo de agentes especializados. Foker no ejecuta el LLM
 (ADR-001): el anfitrión (Claude Code, Codex, OpenCode…) conduce a los subagentes y Foker aporta el
 estado, el reparto sin conflictos, el Model Router y los gates que deciden cuándo algo está hecho.
-Diseño completo: [ARCHITECTURE.md](ARCHITECTURE.md) · Decisión: [ADR-043](../adr/ADR-043-autofoker.md).
+Diseño completo: [ARCHITECTURE.md](ARCHITECTURE.md) · Decisión: [ADR-043](../adr/ADR-043-autofoker.md). Proyectos existentes, tareas y continuidad entre proveedores: [CONTINUITY.md](CONTINUITY.md) ([ADR-054](../adr/ADR-054-proyectos-existentes-tareas-y-continuidad.md)).
 
 ## Inicio rápido
 
@@ -33,7 +33,9 @@ el comando sale con código 6 y `needs_answers: true`.
 | `--plan` | Solo genera `foker/project/{PROJECT,PLAN,BACKLOG,ARCHITECTURE}.md` y el prototipo |
 | `--design` | Regenera el prototipo y muestra el gate de diseño |
 | `--full` | Autónomo: el diseño se aprueba con el gate determinista; las acciones críticas siguen parando |
-| `--resume` | Reconcilia con el ledger y muestra el siguiente trabajo |
+| `--resume` | Valida la continuidad (repositorio, sesión, ledger), reconcilia e imprime un handoff mínimo; sirve para continuar desde otro proveedor ([CONTINUITY.md](CONTINUITY.md)) |
+| `--tasks "…"` / `--tasks-file` | Añade tareas en lenguaje natural o lista estructurada: duplicados, dependencias, ciclos y orden deterministas |
+| `--analyze` | Reconocimiento de solo lectura de un proyecto existente (lenguajes, frameworks, tests, workspaces, git) |
 | `--audit` | Secretos, seguridad y dependencias → tareas `Fxx` asignadas a Security, Lifecycle o QA |
 | `--fix` | Reconcilia y prioriza las correcciones pendientes |
 | `--status` | Fase, progreso, listas, retenidas, bloqueadas |

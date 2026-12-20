@@ -58,9 +58,19 @@ Asistente de requisitos: genera REQUIREMENTS.md y Design Tokens desde una entrev
 | --answers | string | "" | Respuestas del asistente de requisitos (JSON o YAML); evita preguntas |
 | --force | boolean | false | Sobrescribe REQUIREMENTS.md y tokens existentes (con copia en .foker/backups/) |
 
+## foker requirements
+
+Optional requirements template: foker requirements init [--lang en|es] [--file REQUERIMIENTOS.md]
+
+| Flag | Tipo | Default | Descripción |
+|---|---|---|---|
+| --lang | string | "" | Template language: en|es (default en) |
+| --file | string | "" | REQUIREMENTS.md (default) or REQUERIMIENTOS.md |
+| --force | boolean | false | Overwrite an existing requirements file |
+
 ## foker autofoker
 
-Autofoker: de la idea al MVP con agentes especializados. Sin acción: descubre y planifica o reanuda. Acciones: next, claim <id>, brief <id>, route, reconcile, approve-design, model-error <modelo>, usage, bench
+Autofoker: de la idea al MVP con agentes especializados. Sin acción: descubre y planifica o reanuda. Acciones: next, claim <id>, brief <id>, route, reconcile, approve-design, model-error <modelo>, usage, bench, pause [id], unpause <id>, cancel <id>, checkpoint, checkpoints, decide <texto>, continuity, verify <id>
 
 | Flag | Tipo | Default | Descripción |
 |---|---|---|---|
@@ -88,6 +98,18 @@ Autofoker: de la idea al MVP con agentes especializados. Sin acción: descubre y
 | --output-tokens | string | "" | usage: tokens de salida informados por el anfitrión |
 | --amount | string | "" | usage: coste informado por el proveedor |
 | --currency | string | "" | usage: moneda ISO del coste |
+| --tasks | string | "" | Adds tasks from natural language: "auth, dashboard and tests" (ADR-054) |
+| --tasks-file | string | "" | Adds tasks from a YAML/JSON list (title, deps, scope, acceptance, priority) |
+| --scope | string | "" | --tasks: default scope globs, comma-separated (default: detected source modules) |
+| --objective | string | "" | --tasks: objective of the run |
+| --analyze | boolean | false | Read-only recognition of the existing project (languages, frameworks, tests, git) |
+| --accept-changes | boolean | false | --resume: continue although branch or history changed since the checkpoint |
+| --takeover | boolean | false | --resume: take over a run whose previous session still looks active |
+| --session | string | "" | Your session id from --resume (or FOKER_SESSION): only the owning session may write |
+| --note | string | "" | pause/checkpoint: short note |
+| --refs | string | "" | decide: file or task references, comma-separated |
+| --supersedes | string | "" | decide: id of the decision it replaces |
+| --apply | boolean | false | protect: rewrite unredacted local logs (originals kept in .foker/backups/) |
 
 ## foker dev
 

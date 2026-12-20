@@ -2,11 +2,19 @@
 export const PACKAGE_NAME = '@foker/autofoker';
 
 export * from './bench.js';
+export * from './checkpoint.js';
+export * from './continuity.js';
 export * from './design.js';
 export * from './lifecycle.js';
+export * from './messages.js';
+export * from './migrate.js';
 export * from './planner.js';
 export * from './project.js';
+export * from './protect.js';
+export * from './recognize.js';
 export * from './router.js';
+export * from './scopes.js';
 export * from './store.js';
+export * from './tasks.js';
 export * from './usage.js';
 export * from './workflow.js';

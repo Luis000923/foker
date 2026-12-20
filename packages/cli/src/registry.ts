@@ -14,6 +14,7 @@ import { mapCommand } from './commands/map.js';
 import { mcpCommand } from './commands/mcp.js';
 import { pendingCommands } from './commands/pending.js';
 import { policyCheckCommand } from './commands/policy.js';
+import { requirementsCommand } from './commands/requirements.js';
 import { resolveCommands } from './commands/resolve.js';
 import { checkSecurityCommand } from './commands/security.js';
 import { skillCommands, skillInstallCommand } from './commands/skills.js';
@@ -26,6 +27,7 @@ import { flag } from './types.js';
 export const commands = [
   initCommand,
   specCommand,
+  requirementsCommand,
   autofokerCommand,
   devCommand,
   gitSanitizerCommand,

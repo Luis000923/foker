@@ -5,6 +5,7 @@ import { atomicJson, FokerError, normalizePath, withLock } from '@foker/engine';
 import { type AutofokerModels, type AutofokerState, validate } from '@foker/schemas';
 import { parse } from 'yaml';
 import { assertOpenedPathIsRegular, classifyFailedOpen, readHandleBounded } from './fs-bounded.js';
+import { protectDeep, protectState } from './protect.js';
 
 /** Rutas de Autofoker (ADR-043 §4). Las de `foker/` son del proyecto; las de `.foker/` son estado local. */
 export const PATHS = {
@@ -21,6 +22,13 @@ export const PATHS = {
   usage: '.foker/autofoker/usage.jsonl',
   audits: '.foker/autofoker/audits',
   lock: '.foker/autofoker/state.lock',
+  checkpoints: '.foker/autofoker/checkpoints',
+  checkpointLock: '.foker/autofoker/checkpoint.lock',
+  session: '.foker/autofoker/session.json',
+  sessionLock: '.foker/autofoker/session.lock',
+  projectId: '.foker/autofoker/project-id.json',
+  decisions: '.foker/autofoker/decisions.jsonl',
+  handoff: '.foker/autofoker/handoff.md',
 } as const;
 
 const MAX_CONFIG_BYTES = 256 * 1024;
@@ -110,7 +118,14 @@ export type EventType =
   | 'design.approved'
   | 'model.cooldown'
   | 'audit.recorded'
-  | 'phase.changed';
+  | 'phase.changed'
+  | 'item.paused'
+  | 'item.unpaused'
+  | 'item.cancelled'
+  | 'session.started'
+  | 'session.takeover'
+  | 'checkpoint.written'
+  | 'decision.recorded';
 
 /** Estado persistente con escritura atómica, lock exclusivo y bitácora append-only. */
 export class StateStore {
@@ -143,7 +158,8 @@ export class StateStore {
     return checked<AutofokerState>('autofoker-state', data, PATHS.state);
   }
   async save(state: AutofokerState): Promise<void> {
-    checked('autofoker-state', state, PATHS.state);
+    // Every state write is protected here, so text set by any module (or an older run) never persists raw.
+    checked('autofoker-state', protectState(state), PATHS.state);
     await atomicJson(this.abs(PATHS.state), state);
   }
   /** Lee, modifica y guarda bajo lock: dos orquestadores no pisan el estado. */
@@ -159,13 +175,21 @@ export class StateStore {
   async create(state: AutofokerState): Promise<void> {
     await withLock(this.abs(PATHS.lock), () => this.save(state));
   }
+  /** Creates the state only if no other process created it first (checked under the lock). */
+  async createIfAbsent(state: AutofokerState): Promise<boolean> {
+    return withLock(this.abs(PATHS.lock), async () => {
+      if (await this.exists()) return false;
+      await this.save(state);
+      return true;
+    });
+  }
   async event(type: EventType, data: Record<string, unknown> = {}): Promise<void> {
     await this.append(PATHS.events, { at: this.now(), type, ...data });
   }
   async append(path: string, record: Record<string, unknown>): Promise<void> {
     const target = this.abs(path);
     await mkdir(dirname(target), { recursive: true });
-    await appendFile(target, `${JSON.stringify(record)}\n`);
+    await appendFile(target, `${JSON.stringify(protectDeep(record))}\n`);
   }
   async readLog<T>(path: string): Promise<T[]> {
     const text = await readInside(this.root, path, 64 * 1024 * 1024);
