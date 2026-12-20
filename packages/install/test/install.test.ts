@@ -10,6 +10,7 @@ import {
   detectPackageManager,
   isUnsafeRoot,
   nodeSupported,
+  packageName,
   parseHosts,
   planProvision,
   provision,
@@ -230,6 +231,14 @@ describe('setup / session / uninstall', () => {
 });
 
 describe('provisioning commands and rollback', () => {
+  it('derives an npm name from any directory name in linear time', () => {
+    expect(packageName('Mi Proyecto ñ')).toBe('mi-proyecto-n');
+    expect(packageName('.._-x--')).toBe('x');
+    expect(packageName('---')).toBe('app');
+    const started = Date.now();
+    packageName(`a${'-'.repeat(200_000)}!`);
+    expect(Date.now() - started).toBeLessThan(500);
+  });
   it('builds exact, script-free commands for each package manager', () => {
     const root = mkdtempSync(join(tmpdir(), 'foker pm '));
     dirs.push(root);

@@ -182,13 +182,7 @@ export async function provision(
   if (plan.add.length && !pmAvailable(plan.pm))
     throw new Error(`${plan.pm} is not available on PATH; install it or pass --pm`);
   if (plan.createdPackageJson) {
-    const name =
-      basename(root)
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .toLowerCase()
-        .replace(/[^a-z0-9._~-]+/g, '-')
-        .replace(/^[-._]+|-+$/g, '') || 'app';
+    const name = packageName(basename(root));
     await writeFile(join(root, 'package.json'), `${JSON.stringify({ name, private: true }, null, 2)}\n`);
   }
   if (!plan.add.length) return {};
@@ -245,6 +239,20 @@ export async function provision(
 }
 
 /** Entry file of the project's own @foker/install, after provisioning. */
+/** npm-valid name from a directory name. Linear: trims with index scans, not a backtracking regex. */
+export function packageName(dir: string): string {
+  const slug = dir
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9._~-]+/g, '-');
+  let start = 0;
+  let end = slug.length;
+  while (start < end && '-._'.includes(slug.charAt(start))) start++;
+  while (end > start && slug.charAt(end - 1) === '-') end--;
+  return slug.slice(start, end) || 'app';
+}
+
 export function localBin(root: string): string | undefined {
   try {
     const entry = createRequire(join(root, 'package.json')).resolve('@foker/install');
