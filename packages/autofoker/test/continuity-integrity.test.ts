@@ -127,6 +127,8 @@ describe('handoff integrity after compaction', () => {
       nextAction: 'next',
     });
     expect(handoff.text).toContain('DEC-040');
-    expect(handoff.text).toMatch(new RegExp(`… \\d+ more \\(see ${PATHS.decisions.replace(/\./g, '\\.')}\\)`));
+    expect(handoff.text).toMatch(
+      new RegExp(`… \\d+ more \\(see ${PATHS.decisions.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\)`),
+    );
   });
 });

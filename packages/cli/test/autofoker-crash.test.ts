@@ -9,6 +9,7 @@ import { type ChildProcess, execFile, execFileSync, spawn } from 'node:child_pro
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { PATHS, readCheckpoints, readDecisions } from '@foker/autofoker';
 import { validate } from '@foker/schemas';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -224,7 +225,8 @@ describe.skipIf(!existsSync(BIN))('SIGKILL during Autofoker writes, then recover
 describe.skipIf(!existsSync(BIN))('SIGKILL of a long-lived writer in the middle of its writes', () => {
   // The CLI kills above mostly land while node starts. Here one process loops over checkpoint, decision and
   // state writes for its whole life, so every kill lands while it is writing.
-  const LIB = resolve(__dirname, '../../autofoker/dist/index.js');
+  // A file:// URL: on Windows an absolute path is not a valid ESM specifier.
+  const LIB = pathToFileURL(resolve(__dirname, '../../autofoker/dist/index.js')).href;
   const LOOP = `
     const a = await import(process.argv[1]);
     const root = process.argv[2];

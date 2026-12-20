@@ -91,7 +91,8 @@ describe('protectHistory', () => {
       expect(live).not.toContain(PASS);
       const backup = join(root, out.backup_dir as string, p);
       expect(readFileSync(backup).equals(originals[p] as Buffer)).toBe(true);
-      expect(statSync(backup).mode & 0o777).toBe(0o600);
+      // POSIX permission bits; Windows has no equivalent mode (ACLs), so only the bytes are checked there.
+      if (process.platform !== 'win32') expect(statSync(backup).mode & 0o777).toBe(0o600);
     }
     expect(JSON.parse(readFileSync(join(root, PATHS.session), 'utf8')).actor).toBe(minimizeActor('cli:alice'));
     expect(readFileSync(join(root, PATHS.events), 'utf8')).toContain('{"redacted_unparsable":true}');

@@ -40,6 +40,13 @@ const codeOf = async (p: Promise<unknown>) => {
 };
 
 describe('parseTaskText / parseTaskFile', () => {
+  it('splits in linear time: long runs of whitespace do not backtrack (CodeQL polynomial regex)', () => {
+    const started = performance.now();
+    const items = parseTaskText(`auth${' '.repeat(10_000)}, dashboard${'\t '.repeat(3_000)}and tests`);
+    expect(performance.now() - started).toBeLessThan(500);
+    expect(items.map((i) => i.title)).toEqual(['auth', 'dashboard', 'tests']);
+  });
+
   it('carries the leading verb over bare noun phrases', () => {
     expect(parseTaskText('Crear autenticación, dashboard y pruebas').map((t) => t.title)).toEqual([
       'Crear autenticación',

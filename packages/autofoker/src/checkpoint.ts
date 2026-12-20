@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, scryptSync } from 'node:crypto';
 import { constants } from 'node:fs';
 import { mkdir, open, readdir, realpath, unlink } from 'node:fs/promises';
 import { hostname } from 'node:os';
@@ -170,14 +170,30 @@ export const HOST_SESSION_ENV = ['FOKER_HOST_SESSION', 'CLAUDE_CODE_SESSION_ID',
 const usable = (value: string | undefined): value is string =>
   Boolean(value && value.length >= 8 && value.length <= 200);
 
+const conversationRefs = new Map<string, string>();
+/**
+ * One-way reference to a host conversation id. A conversation id can act as a bearer value for its host, so
+ * it goes through a key-derivation function (scrypt, low cost: the ids are long random values, the cost only
+ * rules out cheap brute force of short ones) instead of a bare hash. Memoised per process.
+ */
+function conversationRef(name: string, value: string): string {
+  const key = `${name}:${value}`;
+  let ref = conversationRefs.get(key);
+  if (!ref) {
+    ref = scryptSync(value, `foker-host-session:${name}`, 16, { N: 1024, r: 8, p: 1 }).toString('hex');
+    conversationRefs.set(key, ref);
+  }
+  return ref;
+}
+
 /** Hash of the current host conversation id, or null when the host exposes none or is ambiguous. */
 export function hostSessionRef(env: NodeJS.ProcessEnv = process.env): string | null {
   const explicit = env['FOKER_HOST_SESSION'];
-  if (usable(explicit)) return sha256(`FOKER_HOST_SESSION:${explicit}`).slice(0, 32);
+  if (usable(explicit)) return conversationRef('FOKER_HOST_SESSION', explicit);
   const found = HOST_SESSION_ENV.slice(1).filter((name) => usable(env[name]));
   if (found.length !== 1) return null;
   const name = found[0] as string;
-  return sha256(`${name}:${env[name]}`).slice(0, 32);
+  return conversationRef(name, env[name] as string);
 }
 
 /** True when the lease was opened by the same host conversation as the current process. */

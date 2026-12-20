@@ -73,13 +73,21 @@ export function parseTaskText(text: string): TaskInput[] {
     throw new FokerError('FKR-INP-001', msg('tasks.inputTooLarge', { max: MAX_TASK_INPUT_BYTES }));
   const lines = text
     .split(/\r?\n/)
-    .map((l) => l.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, '').trim())
+    .map((l) =>
+      l
+        .trim()
+        .replace(/^(?:[-*•]|\d+[.)])[ \t]+/, '')
+        .trim(),
+    )
     .filter(Boolean);
   const parts: string[] = [];
   for (const line of lines) {
+    // Linear-time splitting: whitespace is collapsed first, so no pattern backtracks over runs of spaces.
     const pieces = line
-      .split(/\s*[;,]\s*/)
-      .flatMap((p, i, all) => (i === all.length - 1 ? p.split(/\s+(?:y|e|and)\s+/i) : [p]));
+      .replace(/\s+/g, ' ')
+      .split(/[;,]/)
+      .map((p) => p.trim())
+      .flatMap((p, i, all) => (i === all.length - 1 ? p.split(/ (?:y|e|and) /i) : [p]));
     parts.push(...pieces.map((p) => sanitizeText(p, 200)).filter(Boolean));
   }
   const first = parts[0]?.split(' ') ?? [];
