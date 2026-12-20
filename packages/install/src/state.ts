@@ -50,7 +50,25 @@ export async function writeState(root: string, state: InstallState): Promise<voi
   await mkdir(dirname(path), { recursive: true });
   const tmp = `${path}.${process.pid}.tmp`;
   await writeFile(tmp, `${JSON.stringify(state, null, 2)}\n`);
-  await rename(tmp, path);
+  await renameRetry(tmp, path);
+}
+
+/**
+ * rename with a bounded retry. On Windows the destination cannot be replaced while another process has it open
+ * (a concurrent reader of the lock record): EPERM/EACCES/EBUSY for a few milliseconds. Same approach as
+ * graceful-fs; any other error, or a persistent one after ~2 s, is thrown.
+ */
+async function renameRetry(from: string, to: string): Promise<void> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await rename(from, to);
+      return;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (attempt >= 40 || !(code === 'EPERM' || code === 'EACCES' || code === 'EBUSY')) throw error;
+      await new Promise((r) => setTimeout(r, 10 + attempt * 5));
+    }
+  }
 }
 
 function alive(pid: number): boolean {
@@ -128,7 +146,7 @@ export async function acquireLock(root: string, timeoutMs = 30_000): Promise<() 
       }
       const release = async () => {
         const marker = await staged(dir, JSON.stringify({ pid: process.pid, released: true }));
-        await rename(marker, path); // Atomic replace: readers see the holder record or the release marker.
+        await renameRetry(marker, path); // Atomic replace: readers see the holder record or the release marker.
       };
       if (won) {
         // A process that paused may have recreated a superseded generation: only the highest one holds.
