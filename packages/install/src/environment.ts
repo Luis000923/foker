@@ -43,14 +43,21 @@ function walkUp(start: string, test: (dir: string) => boolean): string | undefin
  * current directory if it holds a package.json. A dependency of another package never qualifies, because
  * it does not declare @foker/install in its consumer's manifest.
  */
-export function resolveProjectRoot(cwd: string): { root: string; reason: string } {
+export function resolveProjectRoot(
+  cwd: string,
+  options: { allowNew?: boolean } = {},
+): { root: string; reason: string } {
   const configured = walkUp(cwd, (dir) => existsSync(join(dir, 'foker.config.yaml')));
   const declaring = walkUp(cwd, (dir) => declaresInstaller(readJson(join(dir, 'package.json'))));
   // The nearest of both: a nested workspace that declares the installer is its own project.
   const candidates = [configured, declaring].filter((d): d is string => Boolean(d));
   const nearest = candidates.sort((a, b) => b.length - a.length)[0];
   const root = nearest ?? (existsSync(join(cwd, 'package.json')) ? resolve(cwd) : undefined);
-  if (!root) throw new Error('no project found: run inside a directory with package.json (or pass --cwd)');
+  if (!root) {
+    // A directory without package.json becomes a new project only when the caller allows it (npx @foker/install).
+    if (options.allowNew && !isUnsafeRoot(cwd)) return { root: resolve(cwd), reason: 'new project' };
+    throw new Error('no project found: run inside a directory with package.json (or pass --cwd)');
+  }
   if (isUnsafeRoot(root)) throw new Error(`refusing to configure ${root}: not a project directory`);
   const reason =
     root === configured ? 'foker.config.yaml' : root === declaring ? 'package.json declares @foker/install' : 'cwd';

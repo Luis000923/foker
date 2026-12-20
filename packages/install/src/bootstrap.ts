@@ -2,17 +2,29 @@ import { existsSync } from 'node:fs';
 import { readFile, rm, rmdir, unlink } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import { LANGUAGE_PROMPT, main, parseChoice, runSync } from '@foker/cli';
+import { main, parseChoice, runSync } from '@foker/cli';
 import { isTrusted, loadConfig, resolveAuthz, writeFileAtomic } from '@foker/engine';
 import type { HostId } from '@foker/integrations';
 import { parseDocument } from 'yaml';
+import { cachedSession, managedFilesPresent, sessionKey } from './fast.js';
 import { type HostReport, reportHosts, selectTargets } from './hosts.js';
 import { acquireLock, fileHash, type InstallState, readState, STATE_FILE, writeState } from './state.js';
 
 export const VERSION = (createRequire(import.meta.url)('../package.json') as { version: string }).version;
 
-/** Claude Code runs this at session start; its stdout becomes context (code.claude.com/docs/en/hooks). */
-export const SESSION_COMMAND = 'npx --no-install foker-install session --host claude-code';
+/**
+ * Claude Code runs this at session start; its stdout becomes context (code.claude.com/docs/en/hooks). Hooks run in
+ * the project directory, so a relative path works in bash, cmd and PowerShell alike; node runs the project's copy
+ * directly (about 25 ms, against about 160 ms through npx).
+ */
+export const SESSION_COMMAND = 'node node_modules/@foker/install/dist/bin.js session --host claude-code';
+/** Exact hook commands written by this or earlier installer versions; anything else belongs to the user. */
+const OWN_COMMANDS = new Set([
+  SESSION_COMMAND,
+  'npx --no-install foker-install session --host claude-code',
+  'node "$CLAUDE_PROJECT_DIR/node_modules/@foker/install/dist/bin.js" session --host claude-code || npx --no-install foker-install session --host claude-code',
+]);
+const ours = (command: string | undefined) => Boolean(command && OWN_COMMANDS.has(command));
 const CLAUDE_SETTINGS = '.claude/settings.json';
 
 export type Language = 'es' | 'en';
@@ -136,7 +148,11 @@ async function ensureSessionHook(root: string, dryRun: boolean): Promise<boolean
   const hooks = (settings['hooks'] ?? {}) as Record<string, unknown[]>;
   const entries = (hooks['SessionStart'] ?? []) as { hooks?: { command?: string }[] }[];
   if (entries.some((e) => e.hooks?.some((h) => h.command === SESSION_COMMAND))) return false;
-  hooks['SessionStart'] = [...entries, { hooks: [{ type: 'command', command: SESSION_COMMAND }] }];
+  // Replace an entry from an earlier installer version instead of adding a second one.
+  const others = entries
+    .map((e) => ({ ...e, hooks: (e.hooks ?? []).filter((h) => !ours(h.command)) }))
+    .filter((e) => e.hooks.length > 0);
+  hooks['SessionStart'] = [...others, { hooks: [{ type: 'command', command: SESSION_COMMAND }] }];
   settings['hooks'] = hooks;
   if (!dryRun) await writeFileAtomic(root, CLAUDE_SETTINGS, `${JSON.stringify(settings, null, 2)}\n`);
   return true;
@@ -150,7 +166,7 @@ async function removeSessionHook(root: string): Promise<boolean> {
   const entries = hooks?.['SessionStart'];
   if (!hooks || !entries) return false;
   const kept = entries
-    .map((e) => ({ ...e, hooks: (e.hooks ?? []).filter((h) => h.command !== SESSION_COMMAND) }))
+    .map((e) => ({ ...e, hooks: (e.hooks ?? []).filter((h) => !ours(h.command)) }))
     .filter((e) => e.hooks.length > 0);
   if (kept.length === entries.length && kept.every((e, i) => e.hooks.length === entries[i]?.hooks?.length))
     return false;
@@ -161,10 +177,13 @@ async function removeSessionHook(root: string): Promise<boolean> {
   return true;
 }
 
+export const LANGUAGE_QUESTION =
+  'Select your preferred language\nSelecciona tu idioma preferido\n\n1. Español\n2. English\n> ';
+
 async function askLanguage(prompt: Options['prompt']): Promise<Language | undefined> {
   if (!prompt) return undefined;
   for (let i = 0; i < 3; i++) {
-    const choice = parseChoice(await prompt(LANGUAGE_PROMPT));
+    const choice = parseChoice(await prompt(LANGUAGE_QUESTION));
     if (choice) return choice as Language;
   }
   return undefined;
@@ -204,7 +223,8 @@ export async function setup(options: Options): Promise<Report> {
     let language: Language | undefined =
       options.language ?? saved.language ?? (env['FOKER_LANGUAGE'] as Language | undefined);
     if (language && !['es', 'en'].includes(language)) throw new Error(`unsupported language: ${language} (es, en)`);
-    if (!language && !existsSync(join(root, 'foker.config.yaml'))) language = await askLanguage(options.prompt);
+    // First interactive point without a saved preference; never asked again once stored.
+    if (!language) language = await askLanguage(options.prompt);
 
     let conflicts: Report['conflicts'] = [];
     const newFiles = new Set(state.new_files);
@@ -299,48 +319,43 @@ export async function setup(options: Options): Promise<Report> {
   }
 }
 
-/** Every file in the sync manifest still exists (stat only; hand edits are preserved on purpose). */
-async function managedFilesPresent(root: string): Promise<boolean> {
-  try {
-    const manifest = JSON.parse(await readFile(join(root, 'foker', 'sync-manifest.json'), 'utf8')) as {
-      files?: Record<string, unknown>;
-    };
-    return Object.keys(manifest.files ?? {}).every((p) => existsSync(join(root, p)));
-  } catch {
-    return false;
-  }
-}
-
 /**
  * SessionStart entry point. Fast path: same installer version and same config hash as the last complete run
  * means nothing changed, so it reads two small files and writes nothing. Otherwise it runs `setup`
  * non-interactively. Returns a short context block for the agent (well under 500 tokens).
  */
 export async function session(options: Options): Promise<{ context: string; ran: boolean }> {
+  const cached = cachedSession(options.root, options.env, VERSION);
+  if (cached) return { context: cached, ran: false };
+  let warnings: string[] = [];
   const state = await readState(options.root);
   const current = fileHash(join(options.root, 'foker.config.yaml'));
   let ran = false;
-  let warnings: string[] = [];
   if (
     !(
       state?.stage === 'complete' &&
       state.version === VERSION &&
       current &&
       current === state.config_hash &&
-      (await managedFilesPresent(options.root))
+      managedFilesPresent(options.root)
     )
   ) {
     const { prompt: _ignored, ...rest } = options;
     warnings = (await setup(rest)).warnings;
     ran = true;
   }
+  // Key taken before reading config and trust: if either changes while the context is built, the keys differ and
+  // nothing is cached.
+  const keyBefore = sessionKey(options.root, options.env, VERSION);
   const { targets, language } = await configTargets(options.root);
   const trust = await trustStatus(options.root, options.trustBaseDir);
   const lines = [
     `Foker ${VERSION} is set up in this project (hosts: ${targets.join(', ') || 'none'}).`,
     'Before editing, get focused context with the foker MCP tools or `npx foker context "<goal>"`; track work with `npx foker task begin "<goal>"`.',
   ];
-  if (!language)
+  if (language)
+    lines.push(`Talk to the developer in ${language === 'es' ? 'Spanish' : 'English'} (framework language).`);
+  else
     lines.push(
       'Framework language is not set. Ask the user once: "Español (1) / English (2)", then run `npx foker language es` or `npx foker language en`. This does not change the language of the app being built.',
     );
@@ -349,7 +364,20 @@ export async function session(options: Options): Promise<{ context: string; ran:
       `Workspace trust is pending, so Foker will not run this repository's validation commands. Do not grant it yourself: ${trust.action}.`,
     );
   for (const w of warnings) lines.push(`Note: ${w}.`);
-  return { context: `${lines.join('\n')}\n`, ran };
+  const context = `${lines.join('\n')}\n`;
+  // Cache the block for the zero-write fast path; written only when something changed since the last session.
+  const key = sessionKey(options.root, options.env, VERSION);
+  const latest = await readState(options.root);
+  if (key && key === keyBefore && latest?.stage === 'complete') {
+    const release = await acquireLock(options.root);
+    try {
+      const fresh = await readState(options.root);
+      if (fresh) await writeState(options.root, { ...fresh, session: { key, context } });
+    } finally {
+      await release();
+    }
+  }
+  return { context, ran };
 }
 
 export async function status(options: Options) {

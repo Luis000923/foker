@@ -14,11 +14,14 @@ antes de abrir el agente. El issue #23 pide un solo paquete y que abrir el agent
    comandos existentes (`init`, `sync`, `language`, `doctor`) mediante `main` y `runSync`; no duplica lógica de
    init, sync, trust ni resolución.
 2. **Sin scripts de ciclo de vida.** pnpm 11 (`strictDepBuilds`) falla con scripts no aprobados, Yarn Berry y
-   Bun no los ejecutan por defecto. La preparación es explícita: `npx foker-install`. Instalar nunca escribe en
-   el proyecto.
+   Bun no los ejecutan por defecto. La preparación es explícita: `npx @foker/install` (ejecución temporal).
+   Ese comando, por orden de la persona, añade `@foker/install` y `@foker/cli` como `devDependencies` exactas
+   con el gestor del lockfile, sin scripts de ciclo de vida, con copia y restauración de `package.json` y
+   lockfile si el gestor falla, y cede el control a la copia del proyecto. Instalar el paquete por sí solo no
+   escribe archivos de Foker.
 3. Detección de anfitriones en tres niveles (instalado, configurado, activo). "Activo" solo por variables de
-   entorno que el anfitrión pone a sus comandos, leídas por presencia. Sin señales, se preparan todos los
-   anfitriones soportados: solo Claude Code tiene un hook verificado antes del primer mensaje.
+   entorno que el anfitrión pone a sus comandos, leídas por presencia. Selección: explícita; configurados ∪
+   activos; instalados en `PATH`; sin señales, todos los soportados.
 4. Claude Code recibe un hook `SessionStart` gestionado por el instalador (no por `planSync`, para no cambiar la
    salida de `foker sync` de proyectos existentes). Ruta rápida sin escrituras por versión y hash de
    configuración; contexto breve; nunca falla.
@@ -29,9 +32,9 @@ antes de abrir el agente. El issue #23 pide un solo paquete y que abrir el agent
 
 ## Consecuencias
 
-- Flujo: `npm install -D @foker/install` + `npx foker-install` + abrir el agente (un comando más que el ideal
-  del issue, por la decisión 2).
-- En pnpm/Yarn/Bun hace falta `@foker/cli` directo para que hooks y MCP encuentren `foker`.
+- Flujo: `npx @foker/install` + abrir el agente. El paso de instalación de paquetes sigue visible en la
+  salida; `node_modules` no se revierte si el gestor falla.
+- Yarn PnP no está soportado (hook y MCP necesitan `node_modules`).
 - Codex, OpenCode, Antigravity y Devin dependen de los archivos generados (`AGENTS.md`, MCP); sus hooks de
   sesión quedan pendientes de verificación.
 - `foker init` desde el instalador omite hooks de Git, atribución y asistente de requisitos.

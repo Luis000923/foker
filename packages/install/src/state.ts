@@ -21,6 +21,8 @@ export interface InstallState {
   hooks: Record<string, string>;
   /** Paths that did not exist before this installer wrote them; uninstall deletes them if only residue is left. */
   new_files?: string[];
+  /** Last SessionStart context and the key it is valid for (see fast.ts). */
+  session?: { key: string; context: string };
   updated_at: string;
 }
 

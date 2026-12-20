@@ -11,5 +11,7 @@ export {
   VERSION,
 } from './bootstrap.js';
 export { declaresInstaller, isUnsafeRoot, PACKAGE_NAME, resolveProjectRoot } from './environment.js';
+export { cachedSession } from './fast.js';
 export { ACTIVE_SIGNALS, activeHosts, type HostReport, parseHosts, reportHosts, selectTargets } from './hosts.js';
+export { detectPackageManager, nodeSupported, type PackageManager, planProvision, provision } from './provision.js';
 export { acquireLock, type InstallState, readState, STATE_FILE } from './state.js';

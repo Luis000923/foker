@@ -56,16 +56,19 @@ export function reportHosts(root: string, env: NodeJS.ProcessEnv, configTargets:
 }
 
 /**
- * Hosts to configure. Explicit choice wins. Otherwise the union of configured and active hosts. With no signal
- * at all every supported host is prepared: Codex, OpenCode and Antigravity have no verified pre-message hook, so
+ * Hosts to configure. Explicit choice wins. Otherwise the union of configured and active hosts, then the hosts
+ * whose executable is installed. With no signal at all every supported host is prepared: Codex, OpenCode and Antigravity have no verified pre-message hook, so
  * the agent the user opens next must already find its files.
  */
 export function selectTargets(
   report: HostReport,
   explicit: HostId[] = [],
-): { targets: HostId[]; source: 'explicit' | 'detected' | 'all' } {
+): { targets: HostId[]; source: 'explicit' | 'detected' | 'installed' | 'all' } {
   if (explicit.length) return { targets: explicit, source: 'explicit' };
   const detected = [...new Set([...report.configured, ...report.active])].sort();
   if (detected.length) return { targets: detected, source: 'detected' };
+  // No project or session signal: the agents installed on this machine are the best local evidence of which one
+  // the developer will open. Hosts can be added later on demand with --host.
+  if (report.installed.length) return { targets: [...report.installed].sort(), source: 'installed' };
   return { targets: [...HOST_IDS].sort(), source: 'all' };
 }

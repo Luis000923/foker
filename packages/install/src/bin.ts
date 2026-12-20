@@ -1,25 +1,33 @@
 #!/usr/bin/env node
+import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { createInterface } from 'node:readline/promises';
 import { parseArgs } from 'node:util';
-import { main } from '@foker/cli';
-import { type Language, session, setup, status, uninstall, VERSION } from './bootstrap.js';
 import { resolveProjectRoot } from './environment.js';
-import { parseHosts } from './hosts.js';
+import { cachedSession } from './fast.js';
 
-const HELP = `foker-install ${VERSION}: prepare Foker in this project with the existing engine.
+// Modules that load the Foker engine are imported lazily: the unchanged-session path needs only built-ins.
+const VERSION = (createRequire(import.meta.url)('../package.json') as { version: string }).version;
 
-Usage: npx foker-install [command] [options]
+const HELP = `foker-install ${VERSION}: set up Foker in this project with the existing engine.
+
+Usage:
+  npx @foker/install            one command: adds @foker/install and @foker/cli as devDependencies
+                                with the project's package manager, then sets up Foker
+  npx foker-install [command]   same engine, once the package is installed
 
 Commands:
   setup (default)  Initialize or update: foker init on first run, incremental foker sync afterwards
+  repair           Same as setup; completes an interrupted run
   status           Report hosts, language, trust, pending sync and interrupted runs (no writes)
   doctor           Run "foker doctor" (add --fix to repair)
-  session          Claude Code SessionStart hook: fast check, short context on stdout, never fails
+  session          SessionStart hook: fast check, short context on stdout, never fails
   uninstall        Remove Foker-managed integration files and the hook (--purge: also unmodified config)
 
 Options:
   --host <list>      Hosts to configure: claude-code, codex, opencode, antigravity (default: detected)
   --language <es|en> Framework language (also FOKER_LANGUAGE); never the language of your app
+  --pm <manager>     npm, pnpm, yarn or bun (default: from the lockfile)
   --cwd <dir>        Project directory
   --dry-run          Show what would change, write nothing
   --json             JSON output
@@ -32,6 +40,7 @@ const { values, positionals } = parseArgs({
   options: {
     host: { type: 'string' },
     language: { type: 'string' },
+    pm: { type: 'string' },
     cwd: { type: 'string' },
     'dry-run': { type: 'boolean' },
     json: { type: 'boolean' },
@@ -44,7 +53,9 @@ const { values, positionals } = parseArgs({
 });
 const command = positionals[0] ?? 'setup';
 const json = Boolean(values.json);
+const cwd = typeof values.cwd === 'string' ? values.cwd : process.cwd();
 const out = (data: unknown, human: string) => process.stdout.write(json ? `${JSON.stringify(data, null, 2)}\n` : human);
+const err = (line: string) => process.stderr.write(`${line}\n`);
 
 /** One line per top-level entry with its file count; the full list is in --json. */
 function summarize(paths: string[]): string {
@@ -57,6 +68,63 @@ function summarize(paths: string[]): string {
   return `${paths.length} files (${[...groups].map(([k, n]) => (n > 1 ? `${k} ${n}` : k)).join(', ')})`;
 }
 
+async function sessionCommand(): Promise<number> {
+  // A hook must never block the user's first message: every failure becomes one line of context.
+  try {
+    const { root } = resolveProjectRoot(cwd);
+    const cached = cachedSession(root, process.env, VERSION);
+    if (cached) {
+      process.stdout.write(cached);
+      return 0;
+    }
+    const { session } = await import('./bootstrap.js');
+    const { parseHosts } = await import('./hosts.js');
+    const { context } = await session({
+      root,
+      env: process.env,
+      ...(values.host ? { hosts: parseHosts(String(values.host)) } : {}),
+    });
+    process.stdout.write(context);
+  } catch (error) {
+    process.stdout.write(
+      `Foker setup did not finish (${(error as Error).message}). Ask the user to run "npx @foker/install" in a terminal.\n`,
+    );
+  }
+  return 0;
+}
+
+/**
+ * `npx @foker/install` from a temporary cache: add the direct devDependencies with the project's package
+ * manager, then hand over to the project's own copy so hooks and later runs use the pinned version.
+ */
+async function provisionAndHandOver(root: string): Promise<number | undefined> {
+  const { localBin, nodeSupported, planProvision, provision, runsFromProject } = await import('./provision.js');
+  if (runsFromProject(root) || process.env['FOKER_INSTALL_CHILD'] === '1') return undefined;
+  if (!nodeSupported()) throw new Error(`Node.js ${process.versions.node} is not supported: Foker needs >= 22.14`);
+  const plan = planProvision(root, process.env, typeof values.pm === 'string' ? values.pm : undefined);
+  if (values['dry-run']) {
+    if (!json)
+      err(`would run: ${plan.add.length ? `${plan.pm} ${plan.args.join(' ')}` : 'nothing (already declared)'}`);
+    return undefined;
+  }
+  if (plan.kept.length && !json) err(`kept as declared: ${plan.kept.join(', ')}`);
+  await provision(root, plan, process.env, (line) => {
+    if (!json) err(`> ${line}`);
+  });
+  const bin = localBin(root);
+  if (!bin) {
+    // Yarn Plug'n'Play and similar layouts have no node_modules entry: continue with this copy.
+    err('note: the project copy of @foker/install is not resolvable from node_modules; continuing with this one');
+    return undefined;
+  }
+  const args = process.argv.slice(2).filter((a, i, all) => a !== '--cwd' && all[i - 1] !== '--cwd');
+  const child = spawnSync(process.execPath, [bin, ...args, '--cwd', root], {
+    stdio: 'inherit',
+    env: { ...process.env, FOKER_INSTALL_CHILD: '1' },
+  });
+  return child.status ?? 1;
+}
+
 async function run(): Promise<number> {
   if (values.help) {
     process.stdout.write(HELP);
@@ -66,7 +134,7 @@ async function run(): Promise<number> {
     process.stdout.write(`${VERSION}\n`);
     return 0;
   }
-  const cwd = typeof values.cwd === 'string' ? values.cwd : process.cwd();
+  if (command === 'session') return sessionCommand();
   const interactive =
     !values['non-interactive'] &&
     !json &&
@@ -80,29 +148,19 @@ async function run(): Promise<number> {
       }
     : undefined;
   try {
-    if (command === 'session') {
-      // A hook must never block the user's first message: every failure becomes one line of context.
-      try {
-        const { root } = resolveProjectRoot(cwd);
-        const { context } = await session({
-          root,
-          env: process.env,
-          ...(values.host ? { hosts: parseHosts(String(values.host)) } : {}),
-        });
-        process.stdout.write(context);
-      } catch (error) {
-        process.stdout.write(
-          `Foker setup did not finish (${(error as Error).message}). Ask the user to run "npx foker-install" in a terminal.\n`,
-        );
-      }
-      return 0;
+    const isSetup = command === 'setup' || command === 'repair';
+    const { root } = resolveProjectRoot(cwd, { allowNew: isSetup });
+    if (isSetup) {
+      const handed = await provisionAndHandOver(root);
+      if (handed !== undefined) return handed;
     }
-    const { root } = resolveProjectRoot(cwd);
+    const { setup, status, uninstall } = await import('./bootstrap.js');
+    const { parseHosts } = await import('./hosts.js');
     const base = {
       root,
       env: process.env,
       ...(values.host ? { hosts: parseHosts(String(values.host)) } : {}),
-      ...(values.language ? { language: String(values.language) as Language } : {}),
+      ...(values.language ? { language: String(values.language) as 'es' | 'en' } : {}),
       ...(values['dry-run'] ? { dryRun: true } : {}),
       ...(prompt ? { prompt } : {}),
     };
@@ -120,7 +178,10 @@ async function run(): Promise<number> {
           ...r.conflicts.map((c) => `  kept (edited by hand): ${c.path}`),
           ...r.warnings.map((w) => `  note: ${w}`),
           '',
-          'Next: open your agent (claude, codex, opencode) in this directory.',
+          `Next: open your agent (${r.targets.map((t) => (t === 'claude-code' ? 'claude' : t)).join(', ')}) in this directory.`,
+          ...(r.target_source !== 'explicit'
+            ? ['Another agent later: npx foker-install --host <claude-code|codex|opencode|antigravity>']
+            : []),
           '',
         ];
         out(r, lines.join('\n'));
@@ -131,7 +192,8 @@ async function run(): Promise<number> {
         out(s, `${JSON.stringify(s, null, 2)}\n`);
         return s.conflicts.length || s.interrupted ? 1 : 0;
       }
-      case 'doctor':
+      case 'doctor': {
+        const { main } = await import('@foker/cli');
         return main(
           ['doctor', '--cwd', root, ...(values.fix ? ['--fix'] : []), ...(json ? ['--json'] : [])],
           process.env,
@@ -141,20 +203,21 @@ async function run(): Promise<number> {
             isTTY: false,
           },
         );
+      }
       case 'uninstall': {
         const u = await uninstall({ ...base, purge: Boolean(values.purge) });
         out(
           u,
-          `Cleaned: ${summarize(u.removed)}\n${u.kept.map((k) => `Kept: ${k.path} (${k.reason})`).join('\n')}${u.kept.length ? '\n' : ''}Then remove the package: npm uninstall @foker/install\n`,
+          `${values['dry-run'] ? 'Would clean' : 'Cleaned'}: ${summarize(u.removed)}\n${u.kept.map((k) => `Kept: ${k.path} (${k.reason})`).join('\n')}${u.kept.length ? '\n' : ''}Then remove the packages with your package manager (for example: npm uninstall @foker/install @foker/cli)\n`,
         );
         return 0;
       }
       default:
-        process.stderr.write(`unknown command: ${command}\n\n${HELP}`);
+        err(`unknown command: ${command}\n\n${HELP}`);
         return 2;
     }
   } catch (error) {
-    process.stderr.write(`foker-install: ${(error as Error).message}\n`);
+    err(`foker-install: ${(error as Error).message}`);
     return 1;
   } finally {
     rl?.close();

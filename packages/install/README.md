@@ -4,15 +4,18 @@ Zero-config installer for [Foker](https://foker.pdsx.org/). It orchestrates the 
 (`init`, `sync`, `language`, `doctor`); it does not reimplement them.
 
 ```sh
-npm install -D @foker/install
-npx foker-install
+npx @foker/install        # or: pnpm dlx / yarn dlx / bunx @foker/install
 ```
 
-Then open your agent (`claude`, `codex`, `opencode`) in the project. With pnpm, Yarn or Bun also add
-`@foker/cli` as a devDependency so hooks and the MCP server can start `foker`.
+Then open your agent (`claude`, `codex`, `opencode`) at the project root.
 
-The package has no lifecycle scripts: installing it never writes to your project. `npx foker-install` does,
-and only Foker-managed files. It never grants workspace trust.
+The command adds `@foker/install` and `@foker/cli` as exact devDependencies with the package manager of your
+lockfile, with lifecycle scripts disabled, restores `package.json` and the lockfile if the package manager
+fails, and then sets up Foker. Versions you already declared are kept. Two-step alternative:
+`npm install -D @foker/install` and `npx foker-install`.
+
+The package has no lifecycle scripts: installing it alone writes no Foker files. It never grants workspace
+trust. Yarn Plug'n'Play is not supported.
 
 Commands: `setup` (default), `repair`, `status`, `doctor [--fix]`, `session`, `uninstall [--purge]`.
 Documentation: https://github.com/Luis000923/Foker/blob/main/docs/install.md

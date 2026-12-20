@@ -5,9 +5,14 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   acquireLock,
   activeHosts,
+  cachedSession,
   declaresInstaller,
+  detectPackageManager,
   isUnsafeRoot,
+  nodeSupported,
   parseHosts,
+  planProvision,
+  provision,
   readState,
   resolveProjectRoot,
   selectTargets,
@@ -51,6 +56,30 @@ describe('host detection', () => {
     });
     expect(selectTargets({ ...none, active: ['claude-code'] }, ['opencode']).targets).toEqual(['opencode']);
     expect(() => parseHosts('devin')).toThrow(/unknown host/);
+  });
+});
+
+describe('package manager and provisioning plan', () => {
+  it('follows the lockfile, refuses mixed lockfiles and never re-adds declared packages', () => {
+    const root = project({ 'pnpm-lock.yaml': '' });
+    expect(detectPackageManager(root, {}).pm).toBe('pnpm');
+    writeFileSync(join(root, 'yarn.lock'), '');
+    expect(() => detectPackageManager(root, {})).toThrow(/several lockfiles/);
+    expect(detectPackageManager(root, {}, 'yarn').pm).toBe('yarn');
+    const fresh = project();
+    expect(detectPackageManager(fresh, { npm_config_user_agent: 'bun/1.4.2' }).pm).toBe('bun');
+    const plan = planProvision(fresh, {});
+    expect(plan.kept).toEqual(['@foker/install']);
+    expect(plan.add).toEqual(['@foker/cli']);
+    expect(plan.args).toContain('--save-exact');
+    expect(nodeSupported('22.13.9')).toBe(false);
+    expect(nodeSupported('24.0.0')).toBe(true);
+  });
+  it('without project signals prefers installed agents over all hosts', () => {
+    expect(selectTargets({ installed: ['codex'], configured: [], active: [] })).toEqual({
+      targets: ['codex'],
+      source: 'installed',
+    });
   });
 });
 
@@ -153,5 +182,89 @@ describe('setup / session / uninstall', () => {
     rmSync(join(root, '.claude/skills'), { recursive: true });
     expect((await session({ root, env: env(root) })).ran).toBe(true);
     expect(existsSync(join(root, '.claude/skills/debugging/SKILL.md'))).toBe(true);
+  });
+  it('session cache is invalidated by config, trust and deleted managed files', async () => {
+    const root = project();
+    const e = env(root);
+    await setup({ root, env: e, hosts: ['claude-code'], language: 'en' });
+    await session({ root, env: e });
+    const version = (await readState(root))?.version ?? '';
+    expect(cachedSession(root, e, version)).toContain('Foker');
+    writeFileSync(join(root, 'foker.config.yaml'), `${readFileSync(join(root, 'foker.config.yaml'), 'utf8')}# x\n`);
+    expect(cachedSession(root, e, version)).toBeUndefined();
+    await session({ root, env: e });
+    mkdirSync(join(root, '.cfg', 'foker'), { recursive: true });
+    writeFileSync(join(root, '.cfg', 'foker', 'trust.json'), '[]');
+    expect(cachedSession(root, e, version)).toBeUndefined();
+    await session({ root, env: e });
+    rmSync(join(root, 'CLAUDE.md'));
+    expect(cachedSession(root, e, version)).toBeUndefined();
+  });
+  it('migrates its own legacy hook and keeps user hooks that merely mention it', async () => {
+    const legacy = 'npx --no-install foker-install session --host claude-code';
+    const mine = 'echo run foker-install session later';
+    const root = project({
+      '.claude/settings.json': JSON.stringify({
+        hooks: {
+          SessionStart: [
+            {
+              hooks: [
+                { type: 'command', command: legacy },
+                { type: 'command', command: mine },
+              ],
+            },
+          ],
+        },
+      }),
+    });
+    await setup({ root, env: env(root), hosts: ['claude-code'], language: 'en' });
+    const commands = JSON.stringify(
+      JSON.parse(readFileSync(join(root, '.claude/settings.json'), 'utf8')).hooks.SessionStart,
+    );
+    expect(commands).not.toContain(legacy);
+    expect(commands).toContain('node node_modules/@foker/install/dist/bin.js session');
+    expect(commands).toContain(mine);
+    await uninstall({ root, env: env(root) });
+    expect(readFileSync(join(root, '.claude/settings.json'), 'utf8')).toContain(mine);
+  });
+});
+
+describe('provisioning commands and rollback', () => {
+  it('builds exact, script-free commands for each package manager', () => {
+    const root = mkdtempSync(join(tmpdir(), 'foker pm '));
+    dirs.push(root);
+    writeFileSync(join(root, 'package.json'), '{"name":"x"}');
+    expect(planProvision(root, {}, 'npm').args).toEqual(
+      expect.arrayContaining(['install', '--save-dev', '--save-exact', '--ignore-scripts']),
+    );
+    expect(planProvision(root, {}, 'pnpm').args).toEqual(
+      expect.arrayContaining(['add', '--save-dev', '--save-exact', '--ignore-scripts']),
+    );
+    expect(planProvision(root, {}, 'yarn').args).toEqual(
+      expect.arrayContaining(['add', '--dev', '--exact', '--mode=skip-build']),
+    );
+    expect(planProvision(root, {}, 'bun').args).toEqual(
+      expect.arrayContaining(['add', '--dev', '--exact', '--ignore-scripts']),
+    );
+    writeFileSync(join(root, 'pnpm-workspace.yaml'), 'packages: []\n');
+    expect(planProvision(root, {}, 'pnpm').args).toContain('--workspace-root');
+    writeFileSync(join(root, 'package.json'), JSON.stringify({ peerDependencies: { '@foker/cli': '0.1.0' } }));
+    expect(planProvision(root, {}, 'npm').kept).toContain('@foker/cli');
+  });
+  it('workspace members use the lockfile of their root', () => {
+    const root = project({ 'pnpm-lock.yaml': '', 'packages/a/package.json': '{"name":"a"}' });
+    expect(detectPackageManager(join(root, 'packages', 'a'), { npm_config_user_agent: 'npm/10' }).pm).toBe('pnpm');
+  });
+  it('restores package.json and the absence of files it did not have when the package manager fails', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'foker rollback '));
+    dirs.push(root);
+    const e = { ...process.env, FOKER_INSTALL_SOURCE: join(root, 'missing'), npm_config_offline: 'true' };
+    mkdirSync(join(root, 'missing'));
+    writeFileSync(join(root, 'missing', 'install-local.json'), '{"overrides":{}}');
+    const plan = planProvision(root, e, 'npm');
+    expect(plan.createdPackageJson).toBe(true);
+    await expect(provision(root, plan, e, () => {})).rejects.toThrow(/restored/);
+    expect(existsSync(join(root, 'package.json'))).toBe(false);
+    expect(existsSync(join(root, 'package-lock.json'))).toBe(false);
   });
 });

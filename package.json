@@ -21,6 +21,7 @@
     "clean": "node scripts/clean.mjs",
     "pack:local": "node scripts/pack-local.mjs",
     "smoke:install": "node scripts/smoke-install.mjs",
+    "smoke:zero-config": "node scripts/smoke-zero-config.mjs",
     "check:deps": "node scripts/check-deps.mjs",
     "build:native": "pnpm --filter @foker/core run build:native",
     "verify": "cargo fmt --all --check && cargo clippy --workspace --all-targets -q -- -D warnings && pnpm lint && pnpm typecheck && pnpm check:deps && pnpm --filter @foker/schemas run generate:check && pnpm build:native && pnpm test",

@@ -76,8 +76,9 @@ npx foker trust                        # una persona revisa y autoriza los coman
 npx foker map
 ```
 
-Instalador zero-config en preparación (`@foker/install`, **aún sin publicar en npm**): un solo paquete y
-`npx foker-install` sustituyen `init` y `sync`, y Claude Code recibe un hook de sesión. Detalles, compatibilidad
+Instalador zero-config en preparación (`@foker/install`, **aún sin publicar en npm**): un solo comando,
+`npx @foker/install`, instala Foker con el gestor del proyecto y sustituye `init` y `sync`; Claude Code recibe un
+hook de sesión. Detalles, compatibilidad
 real por anfitrión y desinstalación en [Instalación con @foker/install](docs/install.md).
 
 Abre el proyecto en el agente. Flujo de cada tarea:
