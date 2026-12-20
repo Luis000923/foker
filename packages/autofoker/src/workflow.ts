@@ -3,12 +3,15 @@ import { promisify } from 'node:util';
 import {
   assertUnprotectedScope,
   canonicalAnswers,
+  type Diagnosis,
+  diagnoseTask,
   FokerError,
   hashCanonicalJson,
   loadConfig,
   matchGlobs,
   protectedPathsInScope,
   renderTokensCss,
+  resolveTask,
   TaskStore,
   writeFileAtomic,
 } from '@foker/engine';
@@ -388,7 +391,10 @@ export interface ReconcileResult {
  * Sincroniza el backlog con el ledger (reanudación tras interrupción). COMPLETED con evidencia →
  * done; FAILED → reintento con nivel escalado o blocked; CANCELLED → pending. Idempotente.
  */
-export async function reconcile(root: string, options: { clock?: () => number } = {}): Promise<ReconcileResult> {
+export async function reconcile(
+  root: string,
+  options: { clock?: () => number; grantsBaseDir?: string; authzBaseDir?: string } = {},
+): Promise<ReconcileResult> {
   const store = new StateStore(root, options.clock);
   const models = await loadModels(root);
   const maxEscalations = models?.escalation?.max_escalations ?? 2;
@@ -398,8 +404,41 @@ export async function reconcile(root: string, options: { clock?: () => number } 
     const before = state.phase;
     for (const item of state.items) {
       if (!item.task_id || !['claimed', 'blocked'].includes(item.status)) continue;
-      const task = await tasks.get(item.task_id);
+      let task = await tasks.get(item.task_id);
       const from = item.status;
+      // Issue #24 (ADR-051): antes de pedir nada a la persona, el motor determinista aplica las
+      // preautorizaciones humanas vigentes. Sin ellas, conserva el bloqueo y deja la causa concreta.
+      let diagnosis: Diagnosis | null = null;
+      if (task.state === 'AWAITING_APPROVAL' || task.state === 'BLOCKED') {
+        const resolveOptions = {
+          ...(options.clock ? { now: options.clock } : {}),
+          ...(options.grantsBaseDir ? { grantsBaseDir: options.grantsBaseDir } : {}),
+          ...(options.authzBaseDir ? { authzBaseDir: options.authzBaseDir } : {}),
+        };
+        // Un fallo del motor (diario ilegible, almacén ocupado…) no debe frenar el resto del backlog: el
+        // elemento queda bloqueado con la causa genérica, como antes del motor.
+        try {
+          if (task.state === 'AWAITING_APPROVAL') {
+            const resolved = await resolveTask(root, item.task_id, resolveOptions);
+            task = resolved.task;
+            diagnosis = resolved.diagnosis;
+            if (resolved.record.outcome === 'auto_approved')
+              await store.event('item.auto_approved', {
+                id: item.id,
+                task_id: item.task_id,
+                grants: resolved.record.grants,
+              });
+          } else diagnosis = await diagnoseTask(root, item.task_id, resolveOptions);
+        } catch (error) {
+          diagnosis = null;
+          task = await tasks.get(item.task_id);
+          await store.event('item.blocked', {
+            id: item.id,
+            task_id: item.task_id,
+            resolver_error: error instanceof Error ? error.message.slice(0, 200) : 'error',
+          });
+        }
+      }
       if (task.state === 'COMPLETED') {
         const hash = await evidenceHash(root, item.task_id);
         if (!hash) {
@@ -430,8 +469,11 @@ export async function reconcile(root: string, options: { clock?: () => number } 
         await store.event('item.reopened', { id: item.id, reason: 'CANCELLED' });
       } else if (task.state === 'AWAITING_APPROVAL' || task.state === 'BLOCKED') {
         item.status = 'blocked';
-        item.blocked_reason =
+        const base =
           task.state === 'BLOCKED' ? (task.blocked_reason ?? 'BLOCKED') : 'AWAITING_APPROVAL: la persona debe aprobar';
+        item.blocked_reason = diagnosis
+          ? `${base} (${diagnosis.reason}; ${diagnosis.blockers.map((b) => `${b.kind}${b.file ? ` ${b.file}` : ''}`).join(', ')})${diagnosis.command ? ` → ${diagnosis.command}` : ''}`
+          : base;
       } else {
         item.status = 'claimed';
         item.blocked_reason = null;

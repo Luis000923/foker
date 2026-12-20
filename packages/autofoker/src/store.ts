@@ -105,6 +105,7 @@ export type EventType =
   | 'item.failed'
   | 'item.blocked'
   | 'item.reopened'
+  | 'item.auto_approved'
   | 'item.added'
   | 'design.approved'
   | 'model.cooldown'

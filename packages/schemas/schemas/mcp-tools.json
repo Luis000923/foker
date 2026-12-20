@@ -758,6 +758,31 @@
       "timeout_s": 5
     },
     {
+      "name": "foker_task_resolve",
+      "title": "Diagnosticar o resolver bloqueo",
+      "description": "Diagnostica sin IA el bloqueo de task_id (causa, riesgo, quién decide, comando). apply: aprueba solo si todo está cubierto por preautorizaciones humanas.",
+      "inputSchema": {
+        "title": "FokerTaskResolveInput",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["task_id"],
+        "properties": {
+          "task_id": {
+            "$ref": "../common/v1.json#/$defs/taskId"
+          },
+          "apply": { "type": "boolean", "default": false }
+        }
+      },
+      "outputSchema": { "title": "FokerTaskResolveOutput", "type": "object" },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "timeout_s": 30
+    },
+    {
       "name": "foker_task_submit",
       "title": "Enviar tarea a validación",
       "description": "Ejecuta checks y gates del intento. Solo COMPLETED termina; REJECTED: corrige y reenvía; AWAITING_APPROVAL/BLOCKED: informa al humano. Consume un intento.",

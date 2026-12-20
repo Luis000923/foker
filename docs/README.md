@@ -19,6 +19,7 @@
 | [Trust y checks](config-trust-exec.md) | Cómo se autorizan y ejecutan los checks |
 | [MCP](mcp.md) | Herramientas y recursos del servidor MCP |
 | [Tareas](tasks.md) y [agentes](agents.md) | Ciclo de vida, gates y roles |
+| [Resolución de bloqueos](resolution.md) | Diagnóstico, preautorizaciones y entorno seguro (`.env`) |
 | [Skills](skills.md) | Formato, validación e instalación |
 | [Developer Commands](dev-commands/README.md) | `foker dev <comando>` y `/foker <comando>` |
 | [Git Commit Sanitizer](git-sanitizer.md) y [Attribution](attribution.md) | Hooks de commit y badge «Built with Foker» |

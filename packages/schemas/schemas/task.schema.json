@@ -81,9 +81,9 @@
       ]
     },
     "actor": {
-      "description": "mcp:<clientInfo.name> | cli:<usuario> (declarativo) | id:<identidad> (autorización firmada verificada, FTIE-3) | foker (transiciones automáticas).",
+      "description": "mcp:<clientInfo.name> | cli:<usuario> (declarativo) | id:<identidad> (autorización firmada verificada, FTIE-3) | grant:<id> (preautorización humana aplicada por el motor de resolución, ADR-051) | foker (transiciones automáticas).",
       "type": "string",
-      "pattern": "^(mcp:.+|cli:.+|id:[a-z0-9][a-z0-9._-]{1,62}|foker)$"
+      "pattern": "^(mcp:.+|cli:.+|id:[a-z0-9][a-z0-9._-]{1,62}|grant:grt_[a-z0-9]{20}|foker)$"
     },
     "scope": {
       "type": "object",

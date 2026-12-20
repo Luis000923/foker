@@ -2,6 +2,7 @@
 export const PACKAGE_NAME = '@foker/policy';
 export * from './commit-sanitizer.js';
 export * from './dependencies/index.js';
+export * from './env/index.js';
 export * from './exec.js';
 export * from './policy.js';
 export * from './secrets/index.js';
