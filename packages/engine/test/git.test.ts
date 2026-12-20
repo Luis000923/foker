@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -112,4 +113,67 @@ describe('gitRead', () => {
     expect(isExpectedGitFailure({ code: null, killed: true, signal: 'SIGTERM' })).toBe(false);
     expect(isExpectedGitFailure({ code: 'ETIMEDOUT' })).toBe(false);
   });
+});
+
+describe('gitRead argument guard', () => {
+  it('refuses options that run programs or write files, and accepts read-only arguments', async () => {
+    const { assertSafeGitArgs, gitRead } = await import('../src/git.js');
+    for (const bad of [
+      '--upload-pack=touch x',
+      '--output=/tmp/x',
+      '-c',
+      '-ccore.pager=sh',
+      '--exec=sh',
+      '-Oorder',
+      '--textconv',
+      '--filters',
+      '--textc',
+      '--out=x',
+      '--upload=x',
+      '--show-signature',
+      '--unknown-option',
+      '--ext-diff',
+    ])
+      expect(() => assertSafeGitArgs(['diff', bad])).toThrow(/Unsafe git argument/);
+    expect(() => assertSafeGitArgs(['diff', '--name-only', '-z', 'a'.repeat(40), 'b'.repeat(40)])).not.toThrow();
+    expect(() => assertSafeGitArgs(['status', '--porcelain', '-z', '--untracked-files=all'])).not.toThrow();
+    expect(() => assertSafeGitArgs(['diff', '--no-color', '--text', '--name-status'])).not.toThrow();
+    // Paths after '--' are data, even when they look like options.
+    expect(() => assertSafeGitArgs(['ls-files', '-z', '--', '-config', '--output=x'])).not.toThrow();
+    // Writing or networked subcommands are refused whatever their arguments.
+    for (const sub of ['config', 'fetch', 'commit', 'push', 'gc'])
+      expect(() => assertSafeGitArgs([sub, 'user.name', 'x'])).toThrow(/Unsafe git argument/);
+    await expect(gitRead(process.cwd(), ['diff', '--output=/tmp/foker-never'])).rejects.toThrow(/Unsafe git argument/);
+  });
+  // POSIX shell used to stage the repository and as the would-be external program.
+  it.skipIf(process.platform === 'win32')(
+    'diff never runs an external diff configured in the environment',
+    async () => {
+      const { gitRead } = await import('../src/git.js');
+      const repo = await mkdtemp(join(tmpdir(), 'foker-extdiff-'));
+      try {
+        const git = (...a: string[]) =>
+          execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', ...a], { cwd: repo });
+        git('init', '-q');
+        execFileSync('sh', ['-c', 'echo a > f.txt'], { cwd: repo });
+        git('add', '-A');
+        git('commit', '-qm', 'a');
+        execFileSync('sh', ['-c', 'echo b > f.txt'], { cwd: repo });
+        const marker = join(repo, 'ran');
+        const saved = process.env['GIT_EXTERNAL_DIFF'];
+        process.env['GIT_EXTERNAL_DIFF'] = `sh -c 'touch ${marker}'`;
+        try {
+          // A patch diff is what an external diff driver would replace.
+          const out = await gitRead(repo, ['diff']);
+          expect(out).toContain('+b');
+          expect(existsSync(marker)).toBe(false);
+        } finally {
+          if (saved === undefined) delete process.env['GIT_EXTERNAL_DIFF'];
+          else process.env['GIT_EXTERNAL_DIFF'] = saved;
+        }
+      } finally {
+        await rm(repo, { recursive: true, force: true });
+      }
+    },
+  );
 });

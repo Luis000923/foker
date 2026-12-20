@@ -54,10 +54,14 @@ export interface ContinuityReport {
 
 const short = (sha: string | null) => (sha ? sha.slice(0, 12) : '—');
 
+const COMMIT_ID = /^[0-9a-f]{40,64}$/;
+
 async function changedSince(root: string, from: string | null, to: string | null): Promise<string[] | null> {
   if (from === to) return [];
   // History created or removed (no HEAD on one side) is uncertain, like a rewrite.
   if (!from || !to) return null;
+  // Commit ids only: a value read from a checkpoint never reaches git as an option.
+  if (!COMMIT_ID.test(from) || !COMMIT_ID.test(to)) return null;
   const ancestor = await gitRead(root, ['merge-base', '--is-ancestor', from, to]);
   if (ancestor === null) return null; // not an ancestor (reset, rebase, other branch) or unknown commit
   const out = await gitRead(root, ['diff', '--name-only', '-z', from, to]);
