@@ -64,7 +64,9 @@ export function run(command, args, cwd) {
   // 'w+': the same descriptor is read back, so the path is never reopened after creation.
   const fd = openSync(output, 'w+');
   try {
-    execFileSync(command, args, { cwd, stdio: ['ignore', fd, 'inherit'], shell: isWindows });
+    // With shell: true (Windows .cmd shims) cmd.exe splits on spaces: quote arguments that contain them.
+    const argv = isWindows ? args.map((a) => (/[\s&()^]/.test(a) ? `"${a}"` : a)) : args;
+    execFileSync(command, argv, { cwd, stdio: ['ignore', fd, 'inherit'], shell: isWindows });
     const buffer = Buffer.alloc(fstatSync(fd).size);
     let offset = 0;
     while (offset < buffer.length) {
