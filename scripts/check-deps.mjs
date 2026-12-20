@@ -22,6 +22,7 @@ export const TS_GRAPH = {
   '@foker/autofoker': ['@foker/engine', '@foker/integrations'],
   '@foker/devcmd': ['@foker/autofoker'],
   '@foker/cli': ['@foker/autofoker', '@foker/devcmd', '@foker/engine', '@foker/integrations', '@foker/mcp'],
+  '@foker/install': ['@foker/cli'],
 };
 
 /** @type {Record<string, string[]>} */

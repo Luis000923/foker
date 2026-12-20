@@ -6,7 +6,18 @@ import { fileURLToPath } from 'node:url';
 import { PLATFORMS, pack, prepareNative, root } from './native-pack.mjs';
 
 // Todos los paquetes publicables: @foker/cli depende de autofoker y devcmd, y sin ellos no se instala.
-const packages = ['cli', 'core', 'engine', 'integrations', 'mcp', 'policy', 'schemas', 'autofoker', 'devcmd'];
+const packages = [
+  'cli',
+  'core',
+  'engine',
+  'integrations',
+  'mcp',
+  'policy',
+  'schemas',
+  'autofoker',
+  'devcmd',
+  'install',
+];
 
 export function hostPlatform() {
   const libc =

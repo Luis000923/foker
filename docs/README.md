@@ -5,6 +5,7 @@
 | Guía | Contenido |
 |---|---|
 | [Primeros pasos](getting-started.md) | Instalación, plataformas, `init`, `trust`, `map` y primera tarea |
+| [Instalación con @foker/install](install.md) | Instalador zero-config (sin publicar): qué escribe, anfitriones, confianza, recuperación y desinstalación |
 | [Integración con IA](ai-integration.md) | Cómo usa Foker el agente anfitrión: MCP, `sync` y persistencia del contexto |
 | [Autofoker](autofoker/README.md) | De la idea al MVP con agentes especializados (`/autofoker --full`) |
 | [Plantilla nextjs-turbo](templates.md) | Proyecto nuevo con la plantilla web |

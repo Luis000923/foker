@@ -10,6 +10,14 @@ El detalle de cada versión, con evidencias y límites, está en [docs/versions/
 
 ### Añadido
 
+- Issue #23 · Paquete `@foker/install` (sin publicar; [ADR-053](docs/adr/ADR-053-instalador-zero-config.md),
+  [docs/install.md](docs/install.md)): `npx @foker/install` (o `pnpm dlx`, `yarn dlx`, `bunx`) añade
+  `@foker/install` y `@foker/cli` como devDependencies exactas con el gestor del proyecto, sin scripts de ciclo
+  de vida y con restauración de `package.json`/lockfile si falla, y orquesta `foker init`/`foker sync` existentes,
+  detecta anfitriones instalados, configurados y activos, añade un hook `SessionStart` para Claude Code con ruta
+  rápida sin escrituras, informa la confianza sin concederla, y ofrece `status`, `doctor`, `repair` y `uninstall`
+  (retira solo lo gestionado). Sin scripts de ciclo de vida. `@foker/cli` exporta `runSync`, `LANGUAGE_PROMPT`
+  y `parseChoice`.
 - Issue #24 · Resolución determinista de bloqueos ([ADR-051](docs/adr/ADR-051-resolucion-determinista-de-bloqueos.md)):
   `foker task diagnose` y `foker task resolve`, preautorizaciones humanas acotadas (`foker approvals grant|list|revoke`),
   diario `.foker/resolutions/`, integración en `autofoker` y herramienta MCP `foker_task_resolve`
