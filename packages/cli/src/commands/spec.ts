@@ -1,5 +1,5 @@
-import { existsSync } from 'node:fs';
-import { lstat, readFile } from 'node:fs/promises';
+import { constants, existsSync } from 'node:fs';
+import { open, readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import {
   AUTH_METHODS,
@@ -18,6 +18,7 @@ import {
 } from '@foker/engine';
 import type { RequirementsAnswers } from '@foker/schemas';
 import { parse } from 'yaml';
+import { assertOpenedPathIsRegular, readHandleBounded } from '../fs-bounded.js';
 import { type Command, type Context, flag, type Message } from '../types.js';
 
 const MAX_ANSWERS_BYTES = 256 * 1024;
@@ -25,16 +26,33 @@ const MAX_ANSWERS_BYTES = 256 * 1024;
 /** Lee `--answers` (JSON o YAML). Es un dato no confiable: tamaño acotado, solo archivos regulares. */
 export async function readAnswersFile(cwd: string, path: string): Promise<unknown> {
   const absolute = resolve(cwd, path);
-  const info = await lstat(absolute).catch(() => {
+  const handle = await open(
+    absolute,
+    constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0),
+  ).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'EISDIR' || error.code === 'ELOOP')
+      throw new FokerError('FKR-INP-001', `${path} no es un archivo regular`);
     throw new FokerError('FKR-INP-001', `No se puede leer ${path}`);
   });
-  if (!info.isFile()) throw new FokerError('FKR-INP-001', `${path} no es un archivo regular`);
-  if (info.size > MAX_ANSWERS_BYTES) throw new FokerError('FKR-INP-001', `${path} supera ${MAX_ANSWERS_BYTES} bytes`);
   try {
-    // YAML 1.2 es superconjunto de JSON; sin etiquetas personalizadas ni alias ilimitados.
-    return parse(await readFile(absolute, 'utf8'), { maxAliasCount: 0, customTags: [] });
-  } catch (error) {
-    throw new FokerError('FKR-INP-001', `${path}: ${(error as Error).message}`);
+    // Checks and read share one descriptor, so the file cannot change between them.
+    const info = await handle.stat();
+    if (!info.isFile()) throw new FokerError('FKR-INP-001', `${path} no es un archivo regular`);
+    // Platforms without O_NOFOLLOW (Windows) follow links on open: verify the path after opening.
+    if (!(await assertOpenedPathIsRegular(handle, absolute)))
+      throw new FokerError('FKR-INP-001', `${path} no es un archivo regular`);
+    const tooLarge = () => new FokerError('FKR-INP-001', `${path} supera ${MAX_ANSWERS_BYTES} bytes`);
+    if (info.size > MAX_ANSWERS_BYTES) throw tooLarge();
+    const bytes = await readHandleBounded(handle, MAX_ANSWERS_BYTES);
+    if (!bytes) throw tooLarge();
+    try {
+      // YAML 1.2 es superconjunto de JSON; sin etiquetas personalizadas ni alias ilimitados.
+      return parse(bytes.toString('utf8'), { maxAliasCount: 0, customTags: [] });
+    } catch (error) {
+      throw new FokerError('FKR-INP-001', `${path}: ${(error as Error).message}`);
+    }
+  } finally {
+    await handle.close();
   }
 }
 

@@ -1,8 +1,10 @@
-import { appendFile, lstat, mkdir, readFile } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { appendFile, type FileHandle, mkdir, open } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { atomicJson, FokerError, normalizePath, withLock } from '@foker/engine';
 import { type AutofokerModels, type AutofokerState, validate } from '@foker/schemas';
 import { parse } from 'yaml';
+import { assertOpenedPathIsRegular, classifyFailedOpen, readHandleBounded } from './fs-bounded.js';
 
 /** Rutas de Autofoker (ADR-043 §4). Las de `foker/` son del proyecto; las de `.foker/` son estado local. */
 export const PATHS = {
@@ -26,14 +28,33 @@ const MAX_CONFIG_BYTES = 256 * 1024;
 /** Lee un archivo regular dentro de `root`; `undefined` si no existe. Rechaza enlaces simbólicos. */
 export async function readInside(root: string, path: string, max = 4 * 1024 * 1024): Promise<string | undefined> {
   const absolute = join(root, normalizePath(root, path));
-  const info = await lstat(absolute).catch((error: NodeJS.ErrnoException) => {
-    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return undefined;
+  const unsafe = () => new FokerError('FKR-INP-001', `Ruta insegura: ${path}`);
+  let handle: FileHandle;
+  try {
+    // One descriptor for check and read: nothing can swap the path between them.
+    handle = await open(absolute, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    const failed = await classifyFailedOpen(error, absolute);
+    if (failed === 'missing') return undefined;
+    if (failed === 'symlink' || failed === 'directory') throw unsafe();
+    if (code === 'ENOENT' || code === 'ENOTDIR') return undefined;
+    if (code === 'ELOOP' || code === 'EISDIR') throw unsafe();
     throw error;
-  });
-  if (!info) return undefined;
-  if (info.isSymbolicLink() || !info.isFile()) throw new FokerError('FKR-INP-001', `Ruta insegura: ${path}`);
-  if (info.size > max) throw new FokerError('FKR-INP-001', `${path} supera ${max} bytes`);
-  return readFile(absolute, 'utf8');
+  }
+  try {
+    const info = await handle.stat();
+    if (!info.isFile()) throw unsafe();
+    // Platforms without O_NOFOLLOW (Windows) follow links on open: detect them after the fact.
+    if (!(await assertOpenedPathIsRegular(handle, absolute))) throw unsafe();
+    const tooLarge = () => new FokerError('FKR-INP-001', `${path} supera ${max} bytes`);
+    if (info.size > max) throw tooLarge();
+    const bytes = await readHandleBounded(handle, max);
+    if (!bytes) throw tooLarge();
+    return bytes.toString('utf8');
+  } finally {
+    await handle.close();
+  }
 }
 
 function checked<T>(

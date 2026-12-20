@@ -42,7 +42,8 @@ const outside = AsyncLocalStorage.snapshot();
 
 const dirs: string[] = [];
 afterEach(() => {
-  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+  // Windows releases directory entries asynchronously after the last handle closes: bounded retry on EBUSY/EPERM.
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 const temp = (prefix: string) => {
   const d = mkdtempSync(join(tmpdir(), prefix));
@@ -87,7 +88,7 @@ async function sign(challenge: AuthzChallenge, k: Key): Promise<string> {
 const CHECK = 'process.exit(0);\n';
 
 /** Repositorio con una tarea en AWAITING_APPROVAL (cambio en AGENTS.md) y, si se pide, registro enforced. */
-async function fixture(options: { enforced?: boolean; clock?: () => number } = {}) {
+async function fixture(options: { enforced?: boolean; clock?: () => number; lockWaitMs?: number } = {}) {
   const root = temp('ftie7-repo-');
   const base = temp('ftie7-base-');
   const tools = temp('ftie7-tools-');
@@ -118,7 +119,11 @@ async function fixture(options: { enforced?: boolean; clock?: () => number } = {
   git(root, 'add', '-A');
   git(root, 'commit', '-q', '-m', 'base');
   await new TrustStore(base).approve(root, (await loadConfig(root)).commandsHash, 'test');
-  const store = new TaskStore(root, { authzBaseDir: base, ...(options.clock ? { clock: options.clock } : {}) });
+  const store = new TaskStore(root, {
+    authzBaseDir: base,
+    registryLockWaitMs: options.lockWaitMs ?? 10_000,
+    ...(options.clock ? { clock: options.clock } : {}),
+  });
   const task = await store.begin({ description: 'ftie7', scope: { paths: ['**'] } });
   write('AGENTS.md', '# Reglas\n- nueva\n');
   expect((await submitTask(root, task.task_id, { trustBaseDir: base })).state).toBe('AWAITING_APPROVAL');
@@ -363,7 +368,11 @@ describe('FTIE-7.1 · linealización revocación / consumo L2', () => {
   });
 
   it('timeout acotado: registry.lock ajeno retenido → FKR-VAL-003 sin consumir ni cambiar estado', async () => {
-    const f = await fixture();
+    // Short wait: the timeout path is bounded by the option, not by the (slow on Windows) fixture. A 10s wait plus
+    // the git/ssh-keygen setup exceeded the test timeout there, vitest abandoned the body with the lock and the
+    // in-flight approve still holding handles, and afterEach's rmdir failed with EBUSY.
+    const WAIT = 1_500;
+    const f = await fixture({ lockWaitMs: WAIT });
     const auth = await f.signedApprove();
     const held = await acquireLock(join(authzDir(f.common), 'registry.lock'));
     try {
@@ -371,8 +380,8 @@ describe('FTIE-7.1 · linealización revocación / consumo L2', () => {
       const r = await outcome(f.store.approve(f.id, 'cli:test', undefined, { authorization: auth }));
       const waited = Date.now() - started;
       expect(r).toMatch(/^FKR-VAL-003:Registro de autorización ocupado/);
-      expect(waited).toBeGreaterThanOrEqual(9_000);
-      expect(waited).toBeLessThan(15_000);
+      expect(waited).toBeGreaterThanOrEqual(WAIT - 200);
+      expect(waited).toBeLessThan(WAIT + 8_000);
     } finally {
       await held.release();
     }
@@ -381,6 +390,20 @@ describe('FTIE-7.1 · linealización revocación / consumo L2', () => {
     // Liberado el lock, la misma autorización se puede usar: el timeout no la gastó.
     expect(await outcome(f.store.approve(f.id, 'cli:test', undefined, { authorization: auth }))).toBe('ok');
   }, 30_000);
+
+  it('repeated acquireLock timeouts leave no temp files or handles; the directory is removed without retries', async () => {
+    const dir = temp('ftie7-lockleak-');
+    const path = join(dir, 'x.lock');
+    const held = await acquireLock(path);
+    for (let i = 0; i < 20; i++)
+      await expect(acquireLock(path, { waitMs: 0, busy: 'ocupado' })).rejects.toThrow(/ocupado/);
+    expect(readdirSync(dir)).toEqual(['x.lock']);
+    await held.release();
+    expect(readdirSync(dir)).toEqual([]);
+    // Without retries: any leaked handle would make this fail on Windows.
+    rmSync(dir, { recursive: true });
+    expect(existsSync(dir)).toBe(false);
+  });
 
   it('refreshAuthz: cadena sin cambios reutiliza el estado verificado; una revocación obliga a releer', async () => {
     const f = await fixture();

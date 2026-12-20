@@ -1,15 +1,5 @@
 // FKR-100: distribución local de los artefactos ya compilados, sin publicar ni usar red.
-import {
-  cpSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -41,10 +31,12 @@ const TEXT_FILE = /\.(?:c?js|mjs|d\.c?ts|json|md|ya?ml|txt|css|html|tsx?)$/;
  * @param {string} scope por ejemplo `@luis000923`
  */
 export function rewriteScope(dir, scope) {
-  for (const entry of readdirSync(dir)) {
+  for (const item of readdirSync(dir, { withFileTypes: true })) {
+    const entry = item.name;
     const path = join(dir, entry);
-    if (statSync(path).isDirectory()) rewriteScope(path, scope);
-    else if (TEXT_FILE.test(entry)) {
+    // Directory entries carry their own type: no separate stat of the path before it is read.
+    if (item.isDirectory()) rewriteScope(path, scope);
+    else if (item.isFile() && TEXT_FILE.test(entry)) {
       const text = readFileSync(path, 'utf8');
       if (text.includes('@foker/')) writeFileSync(path, text.replaceAll('@foker/', `${scope}/`));
     }

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import {
@@ -469,4 +469,27 @@ test('semver: rangos de waivers', () => {
   assert.ok(satisfies('1.5.0', '>=1.0.0 <2.0.0 || 3.x'));
   assert.ok(satisfies('3.1.0', '>=1.0.0 <2.0.0 || 3.x'));
   assert.ok(!satisfies('1.0.0-beta', '>=1.0.0'));
+});
+
+test('readInside: a directory or a missing file in place of an optional file is treated as absent', async () => {
+  const root = clean();
+  mkdirSync(join(root, '.npmrc'));
+  const audit = await auditDependencies(root);
+  assert.ok(audit.lockfile, 'lockfile is still read from the regular file');
+  rmSync(join(root, 'pnpm-lock.yaml'));
+  assert.equal((await auditDependencies(root)).lockfile, null);
+});
+
+test('readInside: an oversize manifest is not read', async () => {
+  const root = clean();
+  writeFileSync(join(root, 'pnpm-lock.yaml'), `# ${'x'.repeat(1024 * 1024 + 16)}\n`);
+  assert.deepEqual((await auditDependencies(root)).lockfile?.packages ?? [], []);
+});
+
+test.skipIf(process.platform === 'win32')('readInside: a symbolic link lockfile is never followed', async () => {
+  const root = clean();
+  const outside = project({ 'real-lock.yaml': pnpmLock({ zod: '3.23.8' }) });
+  rmSync(join(root, 'pnpm-lock.yaml'));
+  symlinkSync(join(outside, 'real-lock.yaml'), join(root, 'pnpm-lock.yaml'));
+  assert.equal((await auditDependencies(root)).lockfile, null);
 });

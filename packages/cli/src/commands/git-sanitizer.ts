@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { open, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import {
   DEFAULT_SANITIZER_AGENTS,
@@ -20,6 +20,7 @@ import {
 } from '@foker/engine';
 import { type FokerConfig, formatIssues, validate } from '@foker/schemas';
 import { parseDocument } from 'yaml';
+import { readHandleBounded } from '../fs-bounded.js';
 import { type Command, flag, type Message, type Result } from '../types.js';
 
 const ACTIONS = ['install', 'uninstall', 'status', 'test', 'config', 'hook'] as const;
@@ -92,12 +93,25 @@ async function runHook(ctx: Parameters<Command['run']>[0]): Promise<Result> {
     const { settings } = await settingsFor(ctx.cwd);
     if (!settings.enabled) return ok({ hook, enabled: false, changed: false }, '');
     const path = resolve(ctx.cwd, file);
-    const info = await stat(path);
-    if (info.size > MAX_MESSAGE_BYTES) {
-      say(`mensaje de ${info.size} bytes: se deja sin limpiar`);
-      return ok({ hook, changed: false, skipped: 'size' }, '');
+    // Size check and read share one descriptor, so the message cannot change between them.
+    const handle = await open(path, 'r');
+    let size: number;
+    let buffer: Buffer;
+    try {
+      size = (await handle.stat()).size;
+      if (size > MAX_MESSAGE_BYTES) {
+        say(`mensaje de ${size} bytes: se deja sin limpiar`);
+        return ok({ hook, changed: false, skipped: 'size' }, '');
+      }
+      const bounded = await readHandleBounded(handle, MAX_MESSAGE_BYTES);
+      if (!bounded) {
+        say(`mensaje de más de ${MAX_MESSAGE_BYTES} bytes: se deja sin limpiar`);
+        return ok({ hook, changed: false, skipped: 'size' }, '');
+      }
+      buffer = bounded;
+    } finally {
+      await handle.close();
     }
-    const buffer = await readFile(path);
     const text = buffer.toString('utf8');
     if (!Buffer.from(text, 'utf8').equals(buffer)) {
       say('el mensaje no es UTF-8 (i18n.commitEncoding): se deja sin limpiar');

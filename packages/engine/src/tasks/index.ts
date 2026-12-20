@@ -72,6 +72,8 @@ export interface TaskStoreOptions {
   random?: (size: number) => Uint8Array;
   actor?: string;
   maxActive?: number;
+  /** Max wait (ms) for registry.lock before FKR-VAL-003. Default 10s; lowered by tests to bound the timeout path. */
+  registryLockWaitMs?: number;
 }
 /** Persistencia y FSM; el ejecutor de gates entrega evidencia a finishValidation. */
 export class TaskStore {
@@ -452,12 +454,16 @@ export class TaskStore {
     // de la tarea anidado (orden registry → task). Una revocación confirmada antes de tomar registry.lock
     // impide el consumo; una posterior no lo afecta. Legacy y L1 no toman registry.lock.
     if (signed && mode.mode === 'enforced')
-      return withRegistryLock(mode.commonDir, async () => {
-        const fresh = await refreshAuthz(this.root, mode, authzOptions);
-        if (fresh.mode !== 'enforced')
-          throw new AuthorizationError('registry_missing', 'El registro desapareció antes de consumir');
-        return this.applyHuman(id, action, actor, operation, fresh, authzOptions, reason, scope, options, signed);
-      });
+      return withRegistryLock(
+        mode.commonDir,
+        async () => {
+          const fresh = await refreshAuthz(this.root, mode, authzOptions);
+          if (fresh.mode !== 'enforced')
+            throw new AuthorizationError('registry_missing', 'El registro desapareció antes de consumir');
+          return this.applyHuman(id, action, actor, operation, fresh, authzOptions, reason, scope, options, signed);
+        },
+        this.options.registryLockWaitMs === undefined ? {} : { waitMs: this.options.registryLockWaitMs },
+      );
     return this.applyHuman(id, action, actor, operation, mode, authzOptions, reason, scope, options, signed);
   }
   private async applyHuman(

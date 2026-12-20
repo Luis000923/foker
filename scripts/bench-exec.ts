@@ -21,7 +21,7 @@
  * Uso: node scripts/bench-exec.ts [--rss archivo]  (con --rss mide la RSS máxima en streaming)
  */
 import { spawnSync } from 'node:child_process';
-import { createReadStream, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createReadStream, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { cpus, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -227,7 +227,9 @@ const rows = fixtures.map((f) => {
 const node = process.execPath;
 const script = fileURLToPath(import.meta.url);
 const rss = (file: string) => Number(spawnSync(node, [script, '--rss', file], { encoding: 'utf8' }).stdout.trim());
-const bigFile = join(tmpdir(), 'foker-bench-exec-big.log');
+// Private directory (0o700 via mkdtemp) so the synthetic log cannot be pre-created or read by other users.
+const bigDir = mkdtempSync(join(tmpdir(), 'foker-bench-exec-'));
+const bigFile = join(bigDir, 'big.log');
 {
   // 50 MiB sintéticos: 600 000 líneas de progreso y diagnósticos repetidos (no se versiona).
   const chunk: string[] = [];
@@ -235,14 +237,14 @@ const bigFile = join(tmpdir(), 'foker-bench-exec-big.log');
     chunk.push(
       i % 1000 === 0 ? `src/f${i % 7}.ts(${i},1): error TS2322: Type mismatch ${i}` : ` ✓ paso ${i} ${'x'.repeat(70)}`,
     );
-  writeFileSync(bigFile, `${chunk.join('\n')}\n`);
+  writeFileSync(bigFile, `${chunk.join('\n')}\n`, { mode: 0o600 });
 }
 const bigBytes = readFileSync(bigFile).length;
 const t0 = performance.now();
 const rssBase = rss('-');
 const rssBig = rss(bigFile);
 const bigMs = performance.now() - t0;
-rmSync(bigFile, { force: true });
+rmSync(bigDir, { recursive: true, force: true });
 const largest = [...rows].sort((a, b) => b.bytes.raw - a.bytes.raw)[0];
 const rssLargest = largest ? rss(join(corpus, `${largest.name}.log`)) : 0;
 

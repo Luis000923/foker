@@ -1,8 +1,10 @@
 import { randomBytes } from 'node:crypto';
-import { lstat, mkdir, open, readFile, rename, rm } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { lstat, mkdir, open, rename, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { FokerError, normalizePath } from '@foker/core';
 import { renderTokensCss } from '../design/tokens.js';
+import { assertOpenedPathIsRegular } from '../fs-bounded.js';
 import { type ResolvedRequirements, resolveRequirements } from './model.js';
 import {
   REQUIREMENTS_MARKER,
@@ -40,14 +42,25 @@ async function existing(root: string, path: string): Promise<string | undefined>
   // Plantilla en un directorio que init aún no ha creado: nada que comparar.
   if (!(await lstat(root).catch(() => undefined))) return undefined;
   const absolute = join(root, normalizePath(root, path));
-  const info = await lstat(absolute).catch((error: NodeJS.ErrnoException) => {
+  const unsafe = () => new FokerError('FKR-INP-001', `Destino inseguro o incompatible: ${path}`);
+  // Open once and inspect the descriptor: no gap between the check and the read.
+  const handle = await open(
+    absolute,
+    constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0),
+  ).catch(async (error: NodeJS.ErrnoException) => {
     if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return undefined;
+    if (error.code === 'ELOOP' || error.code === 'EISDIR') throw unsafe();
     throw error;
   });
-  if (!info) return undefined;
-  if (info.isSymbolicLink() || !info.isFile())
-    throw new FokerError('FKR-INP-001', `Destino inseguro o incompatible: ${path}`);
-  return readFile(absolute, 'utf8');
+  if (!handle) return undefined;
+  try {
+    if (!(await handle.stat()).isFile()) throw unsafe();
+    // Windows has no O_NOFOLLOW: detect links after opening.
+    if (!(await assertOpenedPathIsRegular(handle, absolute))) throw unsafe();
+    return await handle.readFile('utf8');
+  } finally {
+    await handle.close();
+  }
 }
 
 /** Respuestas validadas y canónicas: el JSON guardado reproduce el Markdown byte a byte. */
@@ -65,6 +78,15 @@ export function canonicalAnswers(answers: unknown): string {
   return `${JSON.stringify(sort(answers), null, 2)}\n`;
 }
 
+/** Strips leading and trailing dashes without backtracking regexes. */
+function trimDashes(value: string): string {
+  let start = 0;
+  let end = value.length;
+  while (start < end && value[start] === '-') start++;
+  while (end > start && value[end - 1] === '-') end--;
+  return value.slice(start, end);
+}
+
 /**
  * Calcula REQUIREMENTS.md, respuestas y Design Tokens sin escribir nada. Puro salvo lecturas para
  * detectar conflictos; seguro de llamar antes de confirmar.
@@ -75,13 +97,7 @@ export async function planRequirements(
   options: Omit<RenderOptions, 'tokensPath' | 'answersPath'> & { tokensPath?: string },
 ): Promise<RequirementsPlan> {
   const resolved = resolveRequirements(answers);
-  const build = buildDesignTokens(
-    options.name
-      .replace(/[^a-z0-9-]/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 64) || 'app',
-    resolved,
-  );
+  const build = buildDesignTokens(trimDashes(options.name.replace(/[^a-z0-9-]/g, '-')).slice(0, 64) || 'app', resolved);
   const tokensPath = options.tokensPath ?? TOKENS_FILE;
   const render: RenderOptions = { ...options, tokensPath, answersPath: ANSWERS_FILE };
   const contents: [string, string][] = [
