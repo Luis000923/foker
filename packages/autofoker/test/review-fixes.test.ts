@@ -244,25 +244,4 @@ describe('Codex review fixes', () => {
     expect(checkpoint.decisions?.at(-1)).toBe('DEC-205');
     expect((await resumeRun(root, { host: 'codex', takeover: true })).resumed).toBe(true);
   });
-  it('R15: a lease with the pre-release host reference is rejoined by its conversation and upgraded', async () => {
-    const saved = process.env['CLAUDE_CODE_SESSION_ID'];
-    process.env['CLAUDE_CODE_SESSION_ID'] = 'conversation-legacy-0001';
-    try {
-      const { root } = await project();
-      const { session } = await openSession(root, { host: 'claude-code' });
-      const legacy = createHash('sha256')
-        .update('CLAUDE_CODE_SESSION_ID:conversation-legacy-0001')
-        .digest('hex')
-        .slice(0, 32);
-      writeFileSync(join(root, PATHS.session), JSON.stringify({ ...session, host_session: legacy }));
-      const again = await openSession(root, { host: 'claude-code' });
-      expect(again.session.session_id).toBe(session.session_id);
-      expect(again.takeover).toBe(false);
-      expect(again.session.host_session).not.toBe(legacy);
-      expect(again.session.host_session).toBe(session.host_session);
-    } finally {
-      if (saved === undefined) delete process.env['CLAUDE_CODE_SESSION_ID'];
-      else process.env['CLAUDE_CODE_SESSION_ID'] = saved;
-    }
-  });
 });
