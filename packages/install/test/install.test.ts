@@ -40,7 +40,11 @@ afterEach(() => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 // No host signal and an isolated trust store, whatever the machine running the tests.
-const env = (root: string): NodeJS.ProcessEnv => ({ PATH: '', XDG_CONFIG_HOME: join(root, '.cfg') });
+const env = (root: string): NodeJS.ProcessEnv => ({
+  PATH: '',
+  XDG_CONFIG_HOME: join(root, '.cfg'),
+  APPDATA: join(root, '.cfg'),
+});
 
 describe('host detection', () => {
   it('reads only presence of documented env signals', () => {
