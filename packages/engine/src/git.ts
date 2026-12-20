@@ -58,15 +58,84 @@ function gitEnv(root: string): NodeJS.ProcessEnv | undefined {
  *   `drainGitWarnings()`. Foker funciona sin git (los gates usan instantáneas de hashes).
  * - Timeout, `maxBuffer` y el resto de fallos del entorno: se propagan como `FKR-MAP-001`.
  */
+/** Subcommands `gitRead` runs: read-only queries only (`config`, `fetch`, `commit`… are refused). */
+const READ_ONLY_SUBCOMMANDS = new Set([
+  '--version',
+  'cat-file',
+  'diff',
+  'ls-files',
+  'merge-base',
+  'rev-list',
+  'rev-parse',
+  'show',
+  'status',
+]);
+
+/**
+ * Options `gitRead` accepts (before `--`): those its callers use. Any other option is refused, so no option
+ * that runs a program (textconv, filters, signature verification, external diff…) or writes a file can be
+ * reached, abbreviated or not. Add an option here when a caller needs it, after checking it only reads.
+ */
+const ALLOWED_OPTIONS = new Set([
+  '--abbrev-ref',
+  '--batch',
+  '--directory',
+  '--exclude-per-directory',
+  '--git-dir',
+  '--ignored',
+  '--is-ancestor',
+  '--max-parents',
+  '--name-only',
+  '--name-status',
+  '--no-color',
+  '--others',
+  '--porcelain',
+  '--quiet',
+  '--show-prefix',
+  '--show-toplevel',
+  '--text',
+  '--untracked-files',
+  '--verify',
+  '-q',
+  '-U0',
+  '-z',
+]);
+
+const isAllowedOption = (arg: string) => ALLOWED_OPTIONS.has(arg.startsWith('--') ? (arg.split('=')[0] ?? arg) : arg);
+
+/**
+ * `gitRead` is public API: callers pass fixed subcommands, but a value taken from data (a commit id, a path)
+ * must never turn it into a command that writes or runs another program: read-only subcommands and allowed
+ * options only. Option checks stop at `--` (paths follow); revisions never start with '-'. Throws FKR-INP-001.
+ */
+export function assertSafeGitArgs(args: readonly string[]): void {
+  const refuse = (arg: string) => new FokerError('FKR-INP-001', `Unsafe git argument refused: ${arg.slice(0, 40)}`);
+  const [subcommand] = args;
+  if (!subcommand || !READ_ONLY_SUBCOMMANDS.has(subcommand)) throw refuse(subcommand ?? '(none)');
+  for (const arg of args.slice(1)) {
+    if (arg === '--') return;
+    if (arg.startsWith('-') && !isAllowedOption(arg)) throw refuse(arg);
+  }
+}
+
 export async function gitRead(
   root: string,
   args: string[],
   limits: GitLimits = DEFAULT_LIMITS,
 ): Promise<string | null> {
+  assertSafeGitArgs(args);
   try {
     // GIT_OPTIONAL_LOCKS=0: `git status` y similares no reescriben el índice de la persona (FTIE-2).
     const env = gitEnv(root) ?? { ...process.env, GIT_OPTIONAL_LOCKS: '0' };
-    return (await exec('git', args, { cwd: root, timeout: limits.timeoutMs, maxBuffer: limits.maxBufferBytes, env }))
+    // diff/show never run an external diff or a textconv driver configured in the repository or environment.
+    const [sub, ...rest] = args;
+    // status/diff never start a file-system monitor configured in the repository (core.fsmonitor).
+    const argv = [
+      '-c',
+      'core.fsmonitor=false',
+      ...(sub === 'diff' || sub === 'show' ? [sub, '--no-ext-diff', '--no-textconv', ...rest] : args),
+    ];
+    return (await exec('git', argv, { cwd: root, timeout: limits.timeoutMs, maxBuffer: limits.maxBufferBytes, env }))
       .stdout;
   } catch (error) {
     if (isExpectedGitFailure(error)) return null;
