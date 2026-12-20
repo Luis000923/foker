@@ -267,7 +267,9 @@ export const initCommand: Command = {
     if (unknown.length) throw new FokerError('FKR-INP-001', `Anfitrión desconocido: ${unknown.join(', ')}`);
     // Idioma antes de cualquier otra pregunta o escritura: un valor inválido o Ctrl+C no deja nada a medias.
     // Con --force se conserva el guardado en el foker.config.yaml anterior.
-    const saved: ReturnType<typeof readSavedLanguage> = existsSync(configPath) ? readSavedLanguage(configPath) : {};
+    const saved: Awaited<ReturnType<typeof readSavedLanguage>> = existsSync(configPath)
+      ? await readSavedLanguage(configPath)
+      : {};
     const { language, source: languageSource } = await resolveLanguage(ctx, {
       explicit: String(ctx.flags['language'] ?? ''),
       saved: saved.language,

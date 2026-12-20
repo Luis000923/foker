@@ -1,11 +1,17 @@
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FokerError } from '@foker/core';
 import { loadConfig } from '@foker/engine';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { LANGUAGE_PROMPT } from '../src/commands/language.js';
+import {
+  conflictFailure,
+  LANGUAGE_PROMPT,
+  MAX_CONFIG_BYTES,
+  readSavedLanguage,
+  syncOrRestore,
+} from '../src/commands/language.js';
 import { type IO, main } from '../src/main.js';
 
 /** IO simulado: `answers` alimenta prompt() en orden; `null` simula Ctrl+C. */
@@ -193,5 +199,83 @@ describe('idioma del proyecto (init, language, sync)', () => {
     const out = io();
     expect(await main(['language', 'es', '--cwd', repo], {}, out.io)).not.toBe(0);
     expect(existsSync(join(repo, 'foker.config.yaml'))).toBe(false);
+  });
+});
+
+describe('language: conflict after preview and unsafe config reads', () => {
+  const conflict = { path: '.claude/settings.json', reason: 'edited by hand' };
+  const planWith = (conflicts: unknown[]) => ({ plan: { conflicts, writes: [] }, applied: false }) as never;
+
+  it('restores the previous config and fails when the real sync reports conflicts', async () => {
+    let restored = 0;
+    const { conflicted, result } = await syncOrRestore(
+      async () => planWith([conflict]),
+      async () => {
+        restored++;
+      },
+    );
+    expect(conflicted).toBe(true);
+    expect(restored).toBe(1);
+    const failure = conflictFailure(result.plan.conflicts, 'es', 'en');
+    expect(failure.exitCode).toBe(1);
+    expect(failure.errors).toEqual([
+      { code: 'FKR-SYN-001', message: '.claude/settings.json: edited by hand', hint: expect.any(String) },
+    ]);
+  });
+
+  it('keeps the config without conflicts; fails on conflicts in any mode; restores and rethrows on a crash', async () => {
+    let restored = 0;
+    const restore = async () => {
+      restored++;
+    };
+    expect((await syncOrRestore(async () => planWith([]), restore)).conflicted).toBe(false);
+    expect(restored).toBe(0);
+    // A conflict found by the real sync is a failure even when nothing was written (dry-run): restore is a no-op there.
+    expect((await syncOrRestore(async () => planWith([conflict]), restore)).conflicted).toBe(true);
+    expect(restored).toBe(1);
+    restored = 0;
+    await expect(
+      syncOrRestore(async () => {
+        throw new Error('boom');
+      }, restore),
+    ).rejects.toThrow('boom');
+    expect(restored).toBe(1);
+  });
+
+  describe('readSavedLanguage', () => {
+    let dir: string;
+    beforeEach(async () => {
+      dir = await mkdtemp(join(tmpdir(), 'foker-lang-read-'));
+    });
+
+    it('reads a regular config', async () => {
+      const file = join(dir, 'foker.config.yaml');
+      await writeFile(file, 'integrations:\n  language: en\n');
+      expect(await readSavedLanguage(file)).toEqual({ language: 'en' });
+    });
+
+    it.skipIf(process.platform === 'win32')('reports a problem for a symlinked config', async () => {
+      const target = join(dir, 'real.yaml');
+      await writeFile(target, 'integrations:\n  language: en\n');
+      const link = join(dir, 'foker.config.yaml');
+      await symlink(target, link);
+      const saved = await readSavedLanguage(link);
+      expect(saved.language).toBeUndefined();
+      expect(saved.problem).toContain('enlace simbólico');
+    });
+
+    it('reports a problem for an oversize config', async () => {
+      const file = join(dir, 'foker.config.yaml');
+      await writeFile(file, `# ${'x'.repeat(MAX_CONFIG_BYTES)}\nintegrations:\n  language: en\n`);
+      const saved = await readSavedLanguage(file);
+      expect(saved.language).toBeUndefined();
+      expect(saved.problem).toContain('supera');
+    });
+
+    it('reports a problem for a directory', async () => {
+      const saved = await readSavedLanguage(dir);
+      expect(saved.language).toBeUndefined();
+      expect(saved.problem).toBeTruthy();
+    });
   });
 });
