@@ -130,8 +130,11 @@ export interface CreateGrantInput {
   now?: number;
 }
 
-/** Comodines que equivalen a «todo»: una preautorización tiene que nombrar lo que autoriza. */
-const BROAD = /^(\*\*?\/?)+$|^\*\*\/\*$/;
+/**
+ * Wildcards equivalent to "everything" (only `*` and `/`, starting with `*`): a grant must name what it
+ * authorizes. A single character class keeps the match linear (no nested quantifiers, CodeQL js/redos).
+ */
+const BROAD = /^\*[*/]*$/;
 /** En Windows el sistema de archivos no distingue mayúsculas: `realpath` no normaliza el caso. */
 const sameRepo = (a: string, b: string) =>
   process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
