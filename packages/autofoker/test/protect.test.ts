@@ -27,7 +27,7 @@ const SECRETS = {
   anthropic: k('sk-', 'ant-', 'api03-', 'Qm4Wn8Er2Ty6Ui0Op3As7Df1Gh5Jk9L'),
   aws: k('AKIA', 'Q7TZ4K9M2WXP5R3N'),
   github: k('ghp_', 'Xy7Kd9Qm2Lp4Rt8Vb3Nc6Hd1Jf5Gs0YaWe12'),
-  password: k('hunter', '2-Synthetic-Pw'),
+  assigned: k('hunter', '2-Synthetic-Pw'),
   url: k('s3cr', 'etUrlPw'),
   jwt: k('eyJ', 'hbGciOiJIUzI1NiJ9', '.', 'eyJzdWIiOiIxMjM0NTYifQ', '.', 'SflKxwRJSMeKKF2QT4fwpM'),
   bearer: k('Bearer ', 'Tk9zYW1wbGVUb2tlblZhbHVlMTIzNDU2'),
@@ -37,12 +37,12 @@ const RAW = [
   SECRETS.anthropic,
   SECRETS.aws,
   SECRETS.github,
-  SECRETS.password,
+  SECRETS.assigned,
   SECRETS.url,
   'hbGciOiJIUzI1NiJ9',
   'Tk9zYW1wbGVUb2tlblZhbHVlMTIzNDU2',
 ];
-const TEXT = `Call ${SECRETS.openai} or ${SECRETS.anthropic}; aws ${SECRETS.aws}; gh ${SECRETS.github}; password=${SECRETS.password}; db postgres://app:${SECRETS.url}@db:5432/x; jwt ${SECRETS.jwt}; Authorization: ${SECRETS.bearer}`;
+const TEXT = `Call ${SECRETS.openai} or ${SECRETS.anthropic}; aws ${SECRETS.aws}; gh ${SECRETS.github}; password=${SECRETS.assigned}; db postgres://app:${SECRETS.url}@db:5432/x; jwt ${SECRETS.jwt}; Authorization: ${SECRETS.bearer}`;
 
 const noRaw = (where: string, text: string) => {
   for (const raw of RAW) expect(text, `${where} leaks ${raw.slice(0, 6)}…`).not.toContain(raw);
@@ -76,7 +76,7 @@ describe('no secret reaches a persisted or transferred artifact', () => {
       [{ title: `Rotate ${SECRETS.github}`, scope: ['api/**'], description: TEXT, acceptance: [TEXT] }],
       { defaultScope: ['src/**'], objective: `Ship with ${SECRETS.openai}` },
     );
-    await recordDecision(root, { text: TEXT, refs: [`config?token=${SECRETS.password}`] });
+    await recordDecision(root, { text: TEXT, refs: [`config?token=${SECRETS.assigned}`] });
     await openSession(root, { host: 'claude-code', actor: 'cli:alice' });
     await writeCheckpoint(root, 'manual', { host: 'claude-code', actor: 'cli:alice', note: TEXT });
     await recognizeProject(root);
