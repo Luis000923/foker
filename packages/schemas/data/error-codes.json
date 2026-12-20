@@ -242,6 +242,14 @@
       "mcp": null
     },
     {
+      "code": "FKR-SYN-002",
+      "description": "Otra sincronización está en curso o no se pudo revertir una sincronización fallida",
+      "recoverable": "yes",
+      "action": "Reintentar; si persiste, revisar .foker/sync-tx",
+      "exit": 1,
+      "mcp": null
+    },
+    {
       "code": "FKR-INT-001",
       "description": "Error interno",
       "recoverable": "no",

@@ -26,6 +26,7 @@ export const ERROR_RECOVERABLE = {
   'FKR-SKL-001': true,
   'FKR-SKL-002': false,
   'FKR-SYN-001': false,
+  'FKR-SYN-002': true,
   'FKR-INT-001': false,
   'FKR-INT-002': false,
   'FKR-INT-003': false,
