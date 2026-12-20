@@ -3,7 +3,7 @@
  * reconcile), then later commits of each kind. Historical evidence must stay byte-identical.
  */
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { submitTask } from '@foker/engine';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -24,10 +24,12 @@ const events = (root: string) =>
 function evidenceHashes(root: string): Record<string, string> {
   const out: Record<string, string> = {};
   const walk = (dir: string) => {
-    for (const name of readdirSync(dir)) {
-      const full = join(dir, name);
-      if (statSync(full).isDirectory()) walk(full);
-      else out[relative(root, full)] = createHash('sha256').update(readFileSync(full)).digest('hex');
+    // Dirent types avoid a separate stat before reading (no check-then-use race).
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.isFile())
+        out[relative(root, full)] = createHash('sha256').update(readFileSync(full)).digest('hex');
     }
   };
   for (const sub of ['runs', 'evidence', 'sealed', 'tasks']) {
