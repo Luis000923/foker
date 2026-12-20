@@ -3,6 +3,7 @@ import { FokerError, gitRead, isTrusted, loadConfig, matchGlobs, verifyTask, wri
 import type { AutofokerCheckpoint, AutofokerItem, AutofokerState } from '@foker/schemas';
 import {
   activeDecisions,
+  bindsExplicitlyOnly,
   canonicalJson,
   deriveNextAction,
   latestCheckpoint,
@@ -226,7 +227,9 @@ export async function validateContinuity(
   // person chooses to take over. The caller's own lease (same session id) is a rejoin.
   const session = await readSession(root);
   const own =
-    session && (session.session_id === options.sessionId || (!options.sessionId && ownsByHostSession(session)));
+    session &&
+    (session.session_id === options.sessionId ||
+      (!options.sessionId && ownsByHostSession(session, process.env, bindsExplicitlyOnly(options.host))));
   if (session && !own && sessionIsLive(session, now)) {
     check(
       'session',
@@ -547,7 +550,10 @@ export async function resumeRun(root: string, options: ResumeOptions = {}): Prom
 }
 
 /** Status of continuity without changing anything (for `--status` and hosts that only read). */
-export async function continuityStatus(root: string, options: { host?: string | null } = {}) {
+export async function continuityStatus(
+  root: string,
+  options: { host?: string | null; sessionId?: string | null } = {},
+) {
   const [{ report }, latest] = await Promise.all([validateContinuity(root, options), latestCheckpoint(root)]);
   return {
     report,

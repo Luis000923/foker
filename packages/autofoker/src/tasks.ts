@@ -63,42 +63,206 @@ const FILLER = new Set([
   'e',
 ]);
 
+/** One task found in natural-language text. `ambiguous` marks a piece kept whole although it holds a conjunction. */
+export interface AnalyzedTask {
+  title: string;
+  ambiguous?: 'conjunction';
+}
+
+interface Word {
+  text: string;
+  /** True when the word holds no quoted span, so it may act as a conjunction. */
+  plain: boolean;
+}
+
+type Token = Word | ',' | ';' | '\n';
+
+const CONJUNCTIONS = new Set(['y', 'e', 'and']);
+const ENGLISH_VERBS = new Set([
+  'add',
+  'create',
+  'build',
+  'fix',
+  'write',
+  'implement',
+  'update',
+  'remove',
+  'refactor',
+  'test',
+  'document',
+  'deploy',
+  'migrate',
+  'improve',
+  'support',
+  'design',
+  'configure',
+  'delete',
+  'rename',
+]);
+const QUOTE_CLOSERS: Record<string, string> = { '"': '"', "'": "'", '«': '»', '“': '”' };
+
+function isVerb(word: string | undefined): boolean {
+  const w = (word ?? '').toLowerCase();
+  return ENGLISH_VERBS.has(w) || /^\p{Ll}+(?:ar|er|ir)$/u.test(w);
+}
+
+const isSpace = (c: string) => /\s/u.test(c);
+const isWordChar = (c: string | undefined) => c !== undefined && /[\p{L}\p{N}]/u.test(c);
+
 /**
- * Splits a natural-language list into tasks. Accepts lines, bullets, numbered lists, `;`, `,` and a final
- * "y"/"and". When the first task starts with a verb phrase ("Crear autenticación") and a later entry is a
- * bare noun phrase ("dashboard"), the verb is carried over ("Crear dashboard"). Deterministic: no model.
+ * Single pass over the whole input. Quoted spans stay inside their word, newlines included; `,` and `;` outside
+ * quotes become separator tokens, and a newline outside quotes ends the line. List markers are dropped at the
+ * start of a line. A failed search for a closing quote is remembered per quote character and the quote falls
+ * back to a literal character, so an unmatched quote cannot swallow the input and the pass stays linear.
  */
-export function parseTaskText(text: string): TaskInput[] {
+function tokenize(input: string): Token[] {
+  const tokens: Token[] = [];
+  const noCloser = new Set<string>();
+  let current = '';
+  let plain = true;
+  let lineStart = true;
+  const flush = () => {
+    if (current) tokens.push({ text: current, plain });
+    current = '';
+    plain = true;
+  };
+  for (let i = 0; i < input.length; i++) {
+    const c = input[i] as string;
+    if (c === '\n') {
+      flush();
+      tokens.push('\n');
+      lineStart = true;
+      continue;
+    }
+    if (lineStart) {
+      if (isSpace(c)) continue;
+      lineStart = false;
+      // One list marker (`-`, `*`, `•`, `1.`, `2)`) followed by whitespace.
+      if ('-*•'.includes(c) && isSpace(input[i + 1] ?? '')) continue;
+      if (c >= '0' && c <= '9') {
+        let j = i + 1;
+        while (input[j] !== undefined && (input[j] as string) >= '0' && (input[j] as string) <= '9') j++;
+        if ((input[j] === '.' || input[j] === ')') && isSpace(input[j + 1] ?? '')) {
+          i = j;
+          continue;
+        }
+      }
+    }
+    const closer = QUOTE_CLOSERS[c];
+    if (closer && !noCloser.has(c)) {
+      // An apostrophe is a quote only at the start of a word: "don't" and "user's" stay plain text.
+      const opens = c !== "'" || i === 0 || isSpace(input[i - 1] as string) || '(,;'.includes(input[i - 1] as string);
+      if (opens) {
+        let end = -1;
+        for (let j = i + 1; j < input.length; j++) {
+          if (input[j] === closer && (c !== "'" || !isWordChar(input[j + 1]))) {
+            end = j;
+            break;
+          }
+        }
+        if (end >= 0) {
+          current += input.slice(i, end + 1);
+          plain = false;
+          i = end;
+          continue;
+        }
+        noCloser.add(c);
+      }
+    }
+    if (c === ',' || c === ';') {
+      flush();
+      tokens.push(c);
+    } else if (isSpace(c)) flush();
+    else current += c;
+  }
+  flush();
+  return tokens;
+}
+
+/** Splits a piece (words) at interior conjunctions. Returns the sub-pieces and whether any conjunction was seen. */
+function splitAtConjunctions(words: Word[]): { parts: Word[][]; found: boolean } {
+  const parts: Word[][] = [[]];
+  let found = false;
+  words.forEach((word, i) => {
+    const current = parts[parts.length - 1] as Word[];
+    if (word.plain && CONJUNCTIONS.has(word.text.toLowerCase()) && current.length > 0 && i < words.length - 1) {
+      found = true;
+      parts.push([]);
+    } else current.push(word);
+  });
+  return { parts, found };
+}
+
+/** Analyzes one `;`-free group of comma-separated pieces. */
+function analyzeGroup(pieces: Word[][]): { words: Word[]; ambiguous: boolean }[] {
+  const out: { words: Word[]; ambiguous: boolean }[] = [];
+  pieces.forEach((piece, index) => {
+    const { parts, found } = splitAtConjunctions(piece);
+    if (!found) {
+      out.push({ words: piece, ambiguous: false });
+      return;
+    }
+    const isLast = index === pieces.length - 1;
+    // (a) every side starts with a verb and has at least two words: separate actions.
+    const actions = parts.every((p) => p.length >= 2 && isVerb(p[0]?.text));
+    // (b) the conjunction closes a comma enumeration whose items after the first are not verb phrases.
+    const enumeration =
+      isLast &&
+      index > 0 &&
+      pieces.slice(1).every((q) => !isVerb(q[0]?.text)) &&
+      parts.every((p) => !isVerb(p[0]?.text));
+    // (c) the last piece of an enumeration ends in a verb phrase: the left side stays an ordinary item.
+    const tail =
+      parts.length === 2 && index > 0 && isLast && (parts[1]?.length ?? 0) >= 2 && isVerb(parts[1]?.[0]?.text);
+    if (actions || enumeration || tail) for (const p of parts) out.push({ words: p, ambiguous: false });
+    else out.push({ words: piece, ambiguous: true });
+  });
+  return out;
+}
+
+/**
+ * Splits a natural-language list into tasks, deterministically and in linear time. Newlines, list markers,
+ * `;` and `,` separate tasks; quoted spans are atomic. A conjunction (y, e, and) separates tasks only with
+ * evidence (see `analyzeGroup`); otherwise the piece stays whole and is marked `ambiguous`. A verb in the first
+ * task is carried over to later short noun phrases ("Crear autenticación, dashboard" → "Crear dashboard").
+ */
+export function analyzeTaskText(text: string): AnalyzedTask[] {
   if (Buffer.byteLength(text, 'utf8') > MAX_TASK_INPUT_BYTES)
     throw new FokerError('FKR-INP-001', msg('tasks.inputTooLarge', { max: MAX_TASK_INPUT_BYTES }));
-  const lines = text
-    .split(/\r?\n/)
-    .map((l) =>
-      l
-        .trim()
-        .replace(/^(?:[-*•]|\d+[.)])\s+/, '')
-        .trim(),
-    )
-    .filter(Boolean);
-  const parts: string[] = [];
-  for (const line of lines) {
-    // Linear-time splitting: whitespace is collapsed first, so no pattern backtracks over runs of spaces.
-    const pieces = line
-      .replace(/\s+/g, ' ')
-      .split(/[;,]/)
-      .map((p) => p.trim())
-      .flatMap((p, i, all) => (i === all.length - 1 ? p.split(/ (?:y|e|and) /i) : [p]));
-    parts.push(...pieces.map((p) => sanitizeText(p, 200)).filter(Boolean));
+  const entries: { words: Word[]; ambiguous: boolean }[] = [];
+  // Each `;` or newline starts a new group; commas inside a group form an enumeration.
+  let pieces: Word[][] = [[]];
+  const closeGroup = () => {
+    entries.push(...analyzeGroup(pieces.filter((p) => p.length > 0)));
+    pieces = [[]];
+  };
+  for (const token of tokenize(text)) {
+    if (token === ';' || token === '\n') closeGroup();
+    else if (token === ',') pieces.push([]);
+    else (pieces[pieces.length - 1] as Word[]).push(token);
   }
-  const first = parts[0]?.split(' ') ?? [];
-  const isVerb = (word: string | undefined) =>
-    /^\p{Ll}+(?:ar|er|ir)$|^(?:add|create|build|fix|write|implement)$/u.test((word ?? '').toLowerCase());
+  closeGroup();
+  const items = entries
+    .map((e) => ({
+      title: sanitizeText(e.words.map((w) => w.text).join(' '), 200)
+        .replace(/\.$/, '')
+        .trim(),
+      ambiguous: e.ambiguous,
+    }))
+    .filter((e) => e.title);
+  const first = items[0]?.title.split(' ') ?? [];
   const verb = first.length >= 2 && isVerb(first[0]);
-  return parts.map((title, index) => {
-    const words = title.split(' ');
-    const carry = verb && index > 0 && words.length <= 3 && !isVerb(words[0]);
-    return { title: carry ? `${first[0]} ${title}` : title };
+  return items.map((item, index) => {
+    const words = item.title.split(' ');
+    const carry = verb && index > 0 && !item.ambiguous && words.length <= 3 && !isVerb(words[0]);
+    const title = carry ? `${first[0]} ${item.title}` : item.title;
+    return item.ambiguous ? { title, ambiguous: 'conjunction' as const } : { title };
   });
+}
+
+/** Same as `analyzeTaskText`, as task inputs. */
+export function parseTaskText(text: string): TaskInput[] {
+  return analyzeTaskText(text).map((t) => ({ title: t.title }));
 }
 
 /** Structured task list (YAML or JSON): an array of tasks or `{ tasks: [...] }`. */

@@ -77,6 +77,72 @@ describe('--tasks', () => {
     expect(again.out.data['skipped']).toEqual([expect.objectContaining({ reason: 'duplicate', duplicate_of: 'U01' })]);
   });
 
+  it('keeps a compound title whole, warns and suggests --preview', async () => {
+    const r = await foker('autofoker', '--tasks', 'Implementar descuentos e impuestos', '--scope', 'src/**');
+    expect(r.out.data['added']).toHaveLength(1);
+    expect(r.out.data['added'][0].title).toBe('Implementar descuentos e impuestos');
+    expect((r.out.warnings ?? []).map((w) => w.message).join(' ')).toMatch(/--preview/);
+    expect(
+      (await foker('autofoker', '--tasks', 'Crear login, dashboard y reportes', '--scope', 'src/**')).out.warnings,
+    ).toEqual(expect.not.arrayContaining([expect.objectContaining({ message: expect.stringMatching(/--preview/) })]));
+  });
+
+  it('--preview writes nothing, round-trips through --tasks-file and ignores another live session', async () => {
+    const state = join(root, '.foker/autofoker/state.json');
+    expect(existsSync(state)).toBe(false);
+    const p = await foker(
+      'autofoker',
+      '--tasks',
+      'Crear "a y b", perfil; Implementar descuentos e impuestos',
+      '--preview',
+    );
+    expect(p.code).toBe(0);
+    expect(p.out.data['tasks']).toEqual([
+      { title: 'Crear "a y b"' },
+      { title: 'Crear perfil' },
+      { title: 'Implementar descuentos e impuestos', ambiguous: 'conjunction' },
+    ]);
+    expect(existsSync(state)).toBe(false);
+    expect(existsSync(join(root, '.foker/autofoker'))).toBe(false);
+    expect(p.out.data['yaml']).toMatch(/^ *# ambiguous: kept whole.*\n *- title: Implementar descuentos e impuestos/m);
+    write('edited.yaml', p.out.data['yaml']);
+    const added = await foker('autofoker', '--tasks-file', 'edited.yaml', '--scope', 'src/**');
+    expect(added.out.data['added'].map((a: { title: string }) => a.title)).toEqual([
+      'Crear "a y b"',
+      'Crear perfil',
+      'Implementar descuentos e impuestos',
+    ]);
+    // Another session holds the lease: preview still works and leaves the state byte-identical.
+    await foker('autofoker', '--resume', '--host', 'claude-code');
+    const before = readFileSync(state, 'utf8');
+    const again = await foker('autofoker', '--tasks', 'Build api and web', '--preview', '--host', 'codex');
+    expect(again.code).toBe(0);
+    expect(again.out.data['tasks']).toEqual([{ title: 'Build api and web', ambiguous: 'conjunction' }]);
+    expect(readFileSync(state, 'utf8')).toBe(before);
+  });
+
+  it('--preview is exclusive: an action or another mode is rejected before any state access', async () => {
+    await foker('autofoker', '--tasks', 'Build api', '--scope', 'api/**');
+    const state = join(root, '.foker/autofoker/state.json');
+    const before = readFileSync(state, 'utf8');
+    const claim = await foker('autofoker', 'claim', 'U01', '--tasks', 'Build web', '--preview');
+    expect(claim.code).not.toBe(0);
+    expect(claim.raw).toMatch(/--preview only accepts/);
+    const resume = await foker('autofoker', '--resume', '--tasks', 'Build web', '--preview');
+    expect(resume.code).not.toBe(0);
+    expect((await foker('autofoker', '--plan', '--tasks', 'Build web', '--preview')).code).not.toBe(0);
+    expect(readFileSync(state, 'utf8')).toBe(before);
+  });
+
+  it('--preview of a --tasks-file lists its tasks and --preview alone is rejected', async () => {
+    write('t.yaml', '- {title: Build api, scope: [api/**]}\n');
+    const p = await foker('autofoker', '--tasks-file', 't.yaml', '--preview');
+    expect(p.out.data['tasks']).toEqual([{ title: 'Build api' }]);
+    expect(p.out.data['yaml']).toContain('api/**');
+    expect(existsSync(join(root, '.foker/autofoker'))).toBe(false);
+    expect((await foker('autofoker', '--preview')).code).not.toBe(0);
+  });
+
   it('S03 without REQUIREMENTS.md --plan asks grouped questions with alternatives; --tasks works anyway', async () => {
     const plan = await foker('autofoker', '--plan');
     expect(plan.code).toBe(6);
@@ -104,6 +170,26 @@ describe('--tasks', () => {
       items: { scope: string[] }[];
     };
     expect(state.items[0]?.scope).toEqual(expect.arrayContaining(['packages/api/**', 'packages/web/**']));
+  });
+
+  it('--analyze human output names node-test as configured and not verified', async () => {
+    write('package.json', JSON.stringify({ name: 'demo-app', private: true, scripts: { test: 'node --test' } }));
+    write('test/cart.test.js', "import test from 'node:test';\n");
+    git('add', '-A');
+    git('commit', '-qm', 'node test');
+    const chunks: string[] = [];
+    const io: IO = {
+      stdout: (t) => chunks.push(t),
+      stderr: () => {},
+      isTTY: false,
+      prompt: async () => '',
+      confirm: async () => false,
+      trustBaseDir: trustDir,
+    };
+    expect(await main(['autofoker', '--analyze', '--cwd', root], {}, io)).toBe(0);
+    expect(chunks.join('')).toMatch(
+      /(Tests|Pruebas): node-test \((configured|configurado): test\) \((not verified|sin verificar)\)/,
+    );
   });
 
   it('S07/S08 --tasks-file: disjoint scopes are both ready; deps by title are honoured; S09 a cycle writes nothing', async () => {
@@ -350,5 +436,29 @@ describe('user language (issue #19/#20 messages)', () => {
     expect(es.error?.code).toBe('FKR-INP-001');
     expect(es.error?.code).toBe(en.error?.code);
     expect(es.code).toBe(en.code);
+  });
+
+  it('--analyze localizes the test-verification warning', async () => {
+    write('package.json', JSON.stringify({ name: 'demo-app', private: true, scripts: { test: 'node --test' } }));
+    git('add', '-A');
+    git('commit', '-qm', 'node test');
+    useLanguage('es');
+    const es = await foker('autofoker', '--analyze');
+    expect((es.out.warnings ?? []).map((w) => w.message).join('|')).toMatch(/no las ejecuta ni verifica resultados/);
+    useLanguage('en');
+    const en = await foker('autofoker', '--analyze');
+    expect((en.out.warnings ?? []).map((w) => w.message).join('|')).toMatch(/does not run tests or verify results/);
+  });
+
+  it('localizes the invalid --host error', async () => {
+    useLanguage('en');
+    const en = await foker('autofoker', '--analyze', '--host', 'nope');
+    const bad = await foker('autofoker', '--resume', '--host', 'nope');
+    const message = (bad.out as unknown as { errors?: { message: string }[] }).errors?.[0]?.message ?? '';
+    expect(message).toMatch(/--host must be one of .*human/);
+    expect(en.code).toBeDefined();
+    useLanguage('es');
+    const es = await foker('autofoker', '--resume', '--host', 'nope');
+    expect((es.out as unknown as { errors?: { message: string }[] }).errors?.[0]?.message).toMatch(/--host debe ser/);
   });
 });

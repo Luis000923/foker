@@ -28,7 +28,13 @@ export interface ProjectRecognition {
   workspaces: { tool: string; members: string[] }[];
   technologies: Technology[];
   entry_points: string[];
-  tests: { framework: string; script: string | null }[];
+  tests: {
+    framework: string;
+    script: string | null;
+    status: 'configured' | 'detected';
+    evidence: string[];
+    verified: false;
+  }[];
   persistence: string[];
   configs: string[];
   docs: string[];
@@ -52,6 +58,7 @@ const MAX_CACHE_BYTES = 4 * 1024 * 1024;
 const MAX_ENTRIES = 20000;
 const MAX_DEPTH = 8;
 const MAX_LIST = 50;
+const MAX_TEST_EVIDENCE = 5;
 const MAX_MODULES = 40;
 const SKIPPED_DIRS = new Set([
   'node_modules',
@@ -123,7 +130,7 @@ const JS_TESTS: Record<string, string> = {
   '@playwright/test': 'playwright',
   cypress: 'cypress',
 };
-const JS_TEST_FRAMEWORKS = new Set(Object.values(JS_TESTS));
+const JS_TEST_FRAMEWORKS = new Set([...Object.values(JS_TESTS), 'node-test']);
 const JS_PERSISTENCE = ['prisma', 'typeorm', 'sequelize', 'mongoose', 'drizzle', 'knex'];
 const JS_DEP_SECTIONS = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'];
 const RUST_LIBRARIES = ['axum', 'actix-web', 'tokio'];
@@ -260,15 +267,28 @@ async function computeFingerprint(root: string, files: string[], git: GitInfo): 
       // File disappeared between the walk and the stat.
     }
   }
-  hash.update(JSON.stringify([git.head, git.dirty]));
+  hash.update(JSON.stringify(['recognition-v2', git.head, git.dirty]));
   return hash.digest('hex');
+}
+
+/** Older caches lack `status`, `evidence` and `verified` on test entries: fill them in. */
+function normalizeCached(result: ProjectRecognition): ProjectRecognition {
+  const tests = Array.isArray(result.tests) ? result.tests : [];
+  result.tests = tests.map((item) => ({
+    framework: item.framework,
+    script: item.script ?? null,
+    status: item.script ? 'configured' : 'detected',
+    evidence: stringList(item.evidence).slice(0, MAX_TEST_EVIDENCE),
+    verified: false,
+  }));
+  return result;
 }
 
 async function readCache(root: string, fingerprint: string): Promise<ProjectRecognition | undefined> {
   try {
     const cached = parseJsonObject(await readInside(root, RECOGNITION_PATH, MAX_CACHE_BYTES));
     if (cached?.['schema_version'] === 1 && cached['fingerprint'] === fingerprint) {
-      return { ...(cached as unknown as ProjectRecognition), cached: true };
+      return normalizeCached({ ...(cached as unknown as ProjectRecognition), cached: true });
     }
   } catch {
     // Corrupt or unsafe cache: ignore it and recompute.
@@ -281,6 +301,8 @@ class Recognizer {
   readonly result: ProjectRecognition;
   private readonly ecosystems = new Map<string, Ecosystem>();
   private languageCounts = new Map<string, number>();
+  private tsLoader = false;
+  private otherJsRunner = false;
 
   constructor(
     private readonly root: string,
@@ -328,8 +350,17 @@ class Recognizer {
     pushUnique(tech.evidence, evidence);
   }
 
-  private addTest(framework: string, script: string | null = null): void {
-    if (!this.result.tests.some((item) => item.framework === framework)) this.result.tests.push({ framework, script });
+  private addTest(framework: string, script: string | null = null, evidence = ''): void {
+    let entry = this.result.tests.find((item) => item.framework === framework);
+    if (!entry) {
+      entry = { framework, script, status: script ? 'configured' : 'detected', evidence: [], verified: false };
+      this.result.tests.push(entry);
+    }
+    if (script && !entry.script) {
+      entry.script = script;
+      entry.status = 'configured';
+    }
+    if (evidence && entry.evidence.length < MAX_TEST_EVIDENCE) pushUnique(entry.evidence, evidence);
   }
 
   private addWorkspace(tool: string, members: string[]): void {
@@ -350,8 +381,24 @@ class Recognizer {
       else if (name === 'pyproject.toml') await this.pyproject(path);
       else if (/^requirements.*\.txt$/i.test(name)) await this.requirements(path);
     }
+    this.nodeTestFiles();
     this.finish();
     return this.result;
+  }
+
+  /**
+   * Node's default test-file names from the existing walk: no file is opened. Only reported when no other JS test
+   * framework is a dependency or a configured script, because those commonly use the same names.
+   */
+  private nodeTestFiles(): void {
+    const configured = this.result.tests.some((item) => item.framework === 'node-test' && item.script);
+    const other = this.result.tests.some(
+      (item) => item.framework !== 'node-test' && JS_TEST_FRAMEWORKS.has(item.framework),
+    );
+    if (!configured && (this.otherJsRunner || other)) return;
+    for (const path of this.scan.files) {
+      if (isNodeTestFile(path, this.tsLoader)) this.addTest('node-test', null, path);
+    }
   }
 
   private async packageJson(path: string): Promise<void> {
@@ -367,13 +414,30 @@ class Recognizer {
     if (stringList(members).length > 0) this.addWorkspace('npm', stringList(members));
     this.collectEntryPoints([data['main'], data['module'], data['bin'], data['exports']], prefix);
     const scripts = asObject(data['scripts']);
+    const scriptsByFramework = new Map<string, string>();
+    for (const [name, command] of Object.entries(scripts)) {
+      if (typeof command === 'string' && nodeTestCommand(command)) {
+        this.addTest('node-test', name, `${path}:scripts.${name}`);
+        if (TS_LOADER.test(command)) this.tsLoader = true;
+      }
+      if (typeof command === 'string') {
+        for (const framework of Object.keys(FRAMEWORK_BINARIES)) {
+          if (frameworkCommand(command, framework)) {
+            this.addTest(framework, name, `${path}:scripts.${name}`);
+            scriptsByFramework.set(framework, scriptsByFramework.get(framework) ?? name);
+          }
+        }
+      }
+    }
     for (const section of JS_DEP_SECTIONS) {
       for (const name of Object.keys(asObject(data[section]))) {
         const evidence = `${path}:${section}.${name}`;
         const tech = JS_DEPENDENCIES[name];
         if (tech) this.addTech(tech.id, tech.kind, evidence, 'js');
+        if (OTHER_JS_RUNNERS.has(name)) this.otherJsRunner = true;
+        if (name === 'tsx' || name === 'ts-node') this.tsLoader = true;
         const framework = JS_TESTS[name];
-        if (framework) this.addTest(framework, scriptFor(scripts, framework));
+        if (framework) this.addTest(framework, scriptsByFramework.get(framework) ?? null, evidence);
         const store = JS_PERSISTENCE.find(
           (item) => name === item || name.startsWith(`${item}-`) || name.startsWith(`@${item}/`),
         );
@@ -402,7 +466,7 @@ class Recognizer {
       for (const name of Object.keys(asObject(data[section]))) {
         const evidence = `${path}:${section}.${name}`;
         if (name === 'laravel/framework') this.addTech('laravel', 'framework', evidence, 'php');
-        if (name === 'phpunit/phpunit') this.addTest('phpunit');
+        if (name === 'phpunit/phpunit') this.addTest('phpunit', null, evidence);
       }
     }
   }
@@ -423,7 +487,7 @@ class Recognizer {
     const text = stripComments((await this.read(path)) ?? '');
     pushUnique(this.result.package_managers, 'cargo');
     this.addTech('rust', 'language', path, 'rust');
-    this.addTest('cargo-test');
+    this.addTest('cargo-test', null, path);
     for (const name of RUST_LIBRARIES)
       if (mentions(text, name)) this.addTech(name, 'library', `${path}:${name}`, 'rust');
     for (const name of RUST_PERSISTENCE) if (mentions(text, name)) pushUnique(this.result.persistence, name);
@@ -440,7 +504,7 @@ class Recognizer {
       if (mentions(text, name)) this.addTech(name, 'framework', `${path}:${name}`, 'python');
     }
     for (const name of PYTHON_PERSISTENCE) if (mentions(text, name)) pushUnique(this.result.persistence, name);
-    if (mentions(text, 'pytest')) this.addTest('pytest');
+    if (mentions(text, 'pytest')) this.addTest('pytest', null, path);
   }
 
   private async pyproject(path: string): Promise<void> {
@@ -550,12 +614,139 @@ class Recognizer {
   }
 }
 
-/** Finds the first script whose command mentions the test framework. */
-function scriptFor(scripts: JsonObject, framework: string): string | null {
-  for (const [name, command] of Object.entries(scripts)) {
-    if (typeof command === 'string' && command.includes(framework)) return name;
+const TS_LOADER = /(?:^|[\s=/])(?:tsx|ts-node|esbuild-register)(?=[\s'"/]|$)|--experimental-(?:strip|transform)-types/;
+const OTHER_JS_RUNNERS = new Set([
+  'ava',
+  'tap',
+  'uvu',
+  'vitest',
+  'jest',
+  'mocha',
+  'playwright',
+  '@playwright/test',
+  'cypress',
+]);
+const NODE_TEST_VALUE_FLAGS = new Set([
+  '--import',
+  '--loader',
+  '--experimental-loader',
+  '--require',
+  '-r',
+  '--test-reporter',
+  '--test-reporter-destination',
+  '--test-name-pattern',
+  '--test-skip-pattern',
+  '--test-concurrency',
+  '--test-timeout',
+  '--test-shard',
+  '--env-file',
+  '--conditions',
+  '-C',
+  '--input-type',
+]);
+const COMMAND_WRAPPERS = new Set(['npx', 'cross-env', 'cross-env-shell', 'env', 'exec', 'dotenv', 'time', 'bunx']);
+
+const PACKAGE_MANAGERS = new Set(['npm', 'pnpm', 'yarn', 'bun']);
+const EXEC_SUBCOMMANDS = new Set(['exec', 'x', 'dlx']);
+const SCRIPT_SUBCOMMANDS = new Set(['run', 'run-script', 'test', 't', 'start', 'restart', 'stop']);
+
+/** Index of the executable a command segment launches, or -1 when it only runs a package script. */
+function executableIndex(tokens: string[]): number {
+  let index = 0;
+  while (index < tokens.length) {
+    const token = tokens[index] ?? '';
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(token) || token.startsWith('-') || COMMAND_WRAPPERS.has(token)) index++;
+    else if (PACKAGE_MANAGERS.has(token)) {
+      const sub = tokens[index + 1] ?? '';
+      if (EXEC_SUBCOMMANDS.has(sub)) index += 2;
+      else if (token === 'npm' || sub.startsWith('-') || SCRIPT_SUBCOMMANDS.has(sub)) return -1;
+      else index++;
+    } else return index;
   }
-  return null;
+  return -1;
+}
+
+/** Linear tokenizer: whitespace separates words, quotes group, `&`, `|` and `;` start a new command segment. */
+function commandSegments(command: string): string[][] {
+  const segments: string[][] = [];
+  let tokens: string[] = [];
+  let word = '';
+  let has = false;
+  let quote = '';
+  const endWord = (): void => {
+    if (has) tokens.push(word);
+    word = '';
+    has = false;
+  };
+  const endSegment = (): void => {
+    endWord();
+    if (tokens.length > 0) segments.push(tokens);
+    tokens = [];
+  };
+  for (const char of command) {
+    if (quote) {
+      if (char === quote) quote = '';
+      else word += char;
+    } else if (char === '"' || char === "'") {
+      quote = char;
+      has = true;
+    } else if (char === ';' || char === '&' || char === '|' || char === '\n') endSegment();
+    else if (/\s/.test(char)) endWord();
+    else {
+      word += char;
+      has = true;
+    }
+  }
+  endSegment();
+  return segments;
+}
+
+/** True when a command segment runs `node` with `--test` (flags may come before or after; script args do not count). */
+function nodeTestCommand(command: string): boolean {
+  for (const tokens of commandSegments(command)) {
+    let index = executableIndex(tokens);
+    if (index < 0 || !/^(?:.*\/)?node(?:\.exe)?$/.test(tokens[index] ?? '')) continue;
+    for (index++; index < tokens.length; index++) {
+      const token = tokens[index] ?? '';
+      if (token === '--test') return true;
+      if (token === '--' || !token.startsWith('-')) break;
+      if (NODE_TEST_VALUE_FLAGS.has(token)) index++;
+    }
+  }
+  return false;
+}
+
+/** Node's default test-file patterns (docs: "Test runner execution model"); TS variants only with a TS loader. */
+function isNodeTestFile(path: string, ts: boolean): boolean {
+  const ext = ts ? '(?:[cm]?[jt]s)' : '(?:[cm]?js)';
+  const name = basename(path);
+  if (!new RegExp(`\\.${ext}$`).test(name)) return false;
+  const stem = name.slice(0, name.lastIndexOf('.'));
+  if (/\.test$|[-_]test$|^test-|^test$/.test(stem)) return true;
+  return path.startsWith('test/') || path.includes('/test/');
+}
+
+const FRAMEWORK_BINARIES: Record<string, { bin: string; sub?: string[] }> = {
+  vitest: { bin: 'vitest' },
+  jest: { bin: 'jest' },
+  mocha: { bin: 'mocha' },
+  playwright: { bin: 'playwright', sub: ['test'] },
+  cypress: { bin: 'cypress', sub: ['run', 'open'] },
+};
+
+/** True when a command segment really invokes the framework binary (not a mere mention of its name). */
+function frameworkCommand(command: string, framework: string): boolean {
+  const spec = FRAMEWORK_BINARIES[framework];
+  if (!spec) return false;
+  for (const tokens of commandSegments(command)) {
+    const index = executableIndex(tokens);
+    if (index < 0) continue;
+    const exe = tokens[index] ?? '';
+    const base = exe.includes('/') ? (exe.endsWith(`/node_modules/.bin/${spec.bin}`) ? spec.bin : '') : exe;
+    if (base !== spec.bin) continue;
+    if (!spec.sub || tokens.slice(index + 1).some((token) => spec.sub?.includes(token))) return true;
+  }
+  return false;
 }
 
 /** Directory of the workspace member that contains `path` (members may end in `/*`), or undefined. */

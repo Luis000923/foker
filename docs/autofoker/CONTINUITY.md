@@ -54,6 +54,14 @@ foker autofoker --tasks "Crear autenticación, dashboard, gestión de usuarios y
   U04 [foker-qa] Crear pruebas ← U01, U02, U03
 ```
 
+Splitting is deterministic and linear (no model). Lines, list markers, `;` and `,` separate tasks; quoted
+spans (`"…"`, `'…'`, `«…»`, `“…”`) are atomic. A conjunction (`y`, `e`, `and`) splits only with evidence:
+both sides start with a verb and have two or more words ("Crear login y documentar la API"), or it closes a
+comma enumeration of non-verb items ("Crear login, dashboard y reportes"). Otherwise the text stays whole
+("Implementar descuentos e impuestos", "Crear API de ventas y compras") and `--tasks` warns about it.
+`--preview` (with `--tasks` or `--tasks-file`) writes nothing, takes no session lease and prints the list as
+YAML; edit it and pass it back with `--tasks-file`. In JSON, `data.tasks[].ambiguous` marks the kept-whole items.
+
 Structured lists use `--tasks-file tasks.yaml` (`title`, `description`, `priority` 0–9, `deps` by id or
 title, `scope`, `acceptance`, `files`, `agent`, `kind`). Duplicates of open or finished items are skipped
 with a warning; a cycle or an unknown dependency rejects the whole list before any write. Tasks without
@@ -109,6 +117,28 @@ concurrent writers, it is not authentication against a process that copies the i
 - Tested with real concurrent processes (`packages/cli/test/autofoker-sessions.test.ts`): Claude/Claude,
   Codex/Codex, Claude/Codex and two plain terminals.
 
+## Human terminal
+
+`foker autofoker --resume --host human` resumes from a terminal a person uses directly: status, pending
+tasks, manual next steps (claim, edit, run the project tests, `foker task submit`, `foker autofoker decide`) and
+the hand-off command (`foker autofoker --resume --host <claude-code|codex> --takeover`). `human` is accepted by
+`--resume`, `--status`, `continuity`, `next`, `brief`, `claim`, `checkpoint`, `checkpoints`, `decide`, `pause`,
+`unpause`, `cancel` and the task-writing flags; `route` and `usage` need an integration target and reject it.
+
+Guarantees:
+
+- It is a session-kind label only. It is never evidence of a human identity and grants no trust, no approval,
+  no authorization and no takeover. A process that declares `--host human` gets exactly what any other
+  session gets; no code path compares the host with `human` to relax a check.
+- `foker trust` still needs a TTY confirmation (or CI L0 in legacy mode); `approve-design` and the
+  authorization registry (`enforced` mode) are unchanged.
+- Leases, epochs, heartbeats and fencing are unchanged: a human session needs `--takeover` to replace a live
+  agent lease, and an agent needs `--takeover` to replace a human lease.
+- The one difference narrows ownership: a human session does not bind to, or rejoin through,
+  `CLAUDE_CODE_SESSION_ID` or `CODEX_THREAD_ID`. Only `--session ses_...`, `FOKER_SESSION` or
+  `FOKER_HOST_SESSION` count.
+- With an agent environment present the command warns that the label is declared, not verified.
+
 ## Protected data
 
 `packages/autofoker/src/protect.ts` is the single boundary for what Autofoker persists or exports:
@@ -147,6 +177,14 @@ agents: { foker-reviewer: my-reviewer-model }
 `single` gives every task to one agent with the session model, one at a time. `multi` (experimental)
 routes each item to its role and model tier; a missing model falls back to inheritance. Foker never
 switches provider or spends on a model the person did not authorize.
+
+## Test detection
+
+`foker autofoker --analyze` reads manifests and file names only, never test or source file contents; it never runs scripts, package managers or project code. Each entry in `tests` carries `status`, `evidence` (relative paths, at most 5) and `verified`:
+
+- `configured`: a `package.json` script (root or workspace member) runs the framework, for example `node --test` in any documented form (flags before or after `--test`, env prefixes, `npx`, chained commands). `script` names it.
+- `detected`: only dependency or file-name evidence exists. For `node-test`, files matching Node's default patterns (`*.test.{js,mjs,cjs}`, `*-test.*`, `*_test.*`, `test-*.*`, `test.*`, files under `test/`) count only when no other JS test framework (vitest, jest, mocha, playwright, cypress, ava, tap, uvu) is a dependency or configured script. `.ts` variants count only with an evident TS loader (`--import tsx`, `--experimental-strip-types`, `tsx` in dependencies).
+- `verified` is always `false` in recognition. Tests count as verified only after Foker validation (`task submit`).
 
 ## Limits
 

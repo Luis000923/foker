@@ -3,8 +3,10 @@
  * Real git repos in temp dirs; synthetic data only.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
+import { stringify } from 'yaml';
 import {
   addTasks,
+  analyzeTaskText,
   cancelItem,
   claimItem,
   classifyTitle,
@@ -65,6 +67,84 @@ describe('parseTaskText / parseTaskFile', () => {
       'Fix cart bug',
       'Write docs',
     ]);
+  });
+
+  it.each([
+    ['Crear usuarios y permisos.', [['Crear usuarios y permisos', true]]],
+    ['Implementar descuentos e impuestos', [['Implementar descuentos e impuestos', true]]],
+    ['Crear login, dashboard y reportes', [['Crear login'], ['Crear dashboard'], ['Crear reportes']]],
+    ['Crear API de ventas y compras', [['Crear API de ventas y compras', true]]],
+    ['Implement authentication and authorization', [['Implement authentication and authorization', true]]],
+    ['Build api, build web, write docs', [['Build api'], ['build web'], ['write docs']]],
+    ['Improve alpha; improve bravo', [['Improve alpha'], ['improve bravo']]],
+    ['Crear login y documentar la API', [['Crear login'], ['documentar la API']]],
+    ['Crear login, dashboard y documentar la API', [['Crear login'], ['Crear dashboard'], ['documentar la API']]],
+    ['Crear informe, revisar descuentos e impuestos', [['Crear informe'], ['revisar descuentos e impuestos', true]]],
+    ['Build api, web and write docs', [['Build api'], ['Build web'], ['write docs']]],
+    [
+      'Crear login, implementar descuentos e impuestos',
+      [['Crear login'], ['implementar descuentos e impuestos', true]],
+    ],
+    ['Add search and fix the cart bug', [['Add search'], ['fix the cart bug']]],
+    [
+      'función de descuento en src/discount.js, función de impuestos en src/tax.js y documentación en docs/precios.md',
+      [
+        ['función de descuento en src/discount.js'],
+        ['función de impuestos en src/tax.js'],
+        ['documentación en docs/precios.md'],
+      ],
+    ],
+    ['Crear "login y registro", perfil', [['Crear "login y registro"'], ['Crear perfil']]],
+    ['Implement "terms and conditions" page', [['Implement "terms and conditions" page']]],
+    ["Fix don't and won't bugs, write docs", [["Fix don't and won't bugs", true], ['write docs']]],
+  ] as [string, [string, boolean?][]][])('analyzes %s', (text, expected) => {
+    expect(analyzeTaskText(text)).toEqual(
+      expected.map(([title, amb]) => (amb ? { title, ambiguous: 'conjunction' } : { title })),
+    );
+  });
+
+  it('keeps quoted spans atomic, including separators and unmatched quotes', () => {
+    expect(parseTaskText('Add "a; b, c y d" and write docs').map((t) => t.title)).toEqual([
+      'Add "a; b, c y d"',
+      'write docs',
+    ]);
+    expect(parseTaskText('Add «x, y» ; Fix “p y q”').map((t) => t.title)).toEqual(['Add «x, y»', 'Fix “p y q”']);
+    expect(parseTaskText('Add "open, quote').map((t) => t.title)).toEqual(['Add "open', 'Add quote']);
+  });
+
+  it('keeps a quoted span with a newline whole; an unmatched quote does not swallow the input', () => {
+    expect(parseTaskText('"login\ny registro", perfil').map((t) => t.title)).toEqual(['"login y registro"', 'perfil']);
+    expect(parseTaskText('"login\nperfil').map((t) => t.title)).toEqual(['"login', 'perfil']);
+  });
+
+  it('stays linear with many newlines and unmatched quotes', () => {
+    const started = performance.now();
+    const text = `${'"a\n'.repeat(1_000)}${"'b\n".repeat(1_000)}${'12. c\n'.repeat(800)}`;
+    expect(parseTaskText(text).length).toBeGreaterThan(500);
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
+
+  it('strips one trailing period and drops empty pieces', () => {
+    expect(parseTaskText('Build api..;; ,').map((t) => t.title)).toEqual(['Build api.']);
+  });
+
+  it('stays linear with long quoted spans, many conjunctions and unmatched quotes', () => {
+    const started = performance.now();
+    const quoted = `Add "${'a y b, '.repeat(1_000)}" and write docs`;
+    const many = `Build ${'x y '.repeat(3_000)}z`;
+    const unmatched = `${'" '.repeat(3_000)}${"' ".repeat(3_000)}end`;
+    expect(parseTaskText(quoted)).toHaveLength(2);
+    expect(parseTaskText(many)).toHaveLength(1);
+    expect(parseTaskText(unmatched).length).toBeGreaterThan(0);
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
+
+  it('round-trips the preview YAML through parseTaskFile', () => {
+    const titles = analyzeTaskText('Crear "login y registro", perfil; Implementar descuentos e impuestos').map(
+      (t) => t.title,
+    );
+    const yaml = stringify({ tasks: titles.map((title) => ({ title })) });
+    expect(parseTaskFile(yaml).map((t) => t.title)).toEqual(titles);
   });
 
   it('rejects oversized input', () => {

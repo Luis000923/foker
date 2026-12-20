@@ -68,6 +68,13 @@ limit or an interruption stops the first, without exporting conversations.
      atomically. Checkpoints are evidence and are never rewritten.
    - *Language*: new user-facing messages follow `integrations.language` (default Spanish); error codes,
      identifiers and the agent handoff stay unchanged.
+10. **Revision 4 (CORE-019-020.3).** `--host human` is a session-kind label for a terminal used directly by
+    a person, accepted wherever a session host is (resume, status, checkpoints, decisions, claim, task
+    flags) and rejected where an integration target is required (`route`, `usage`). It is never evidence of
+    a human identity and grants no trust, approval, authorization or takeover; leases, epochs, fencing and
+    `enforced` mode are unchanged. It only narrows ownership: a human session is not bound through
+    `CLAUDE_CODE_SESSION_ID` or `CODEX_THREAD_ID` (only `--session`, `FOKER_SESSION`, `FOKER_HOST_SESSION`),
+    and an agent environment next to `--host human` yields a warning (declared, not verified).
 
 ## Alternatives
 
