@@ -86,7 +86,7 @@ function shrinkYaml(text: string): string {
   const out: string[] = [];
   let blockIndent = -1;
   for (const raw of text.split('\n')) {
-    const line = raw.replace(/\s+$/, '');
+    const line = raw.trimEnd();
     const indent = line.length - line.trimStart().length;
     if (blockIndent >= 0) {
       if (line === '' || indent > blockIndent) {
@@ -107,7 +107,7 @@ function shrinkCsv(text: string): string {
   return collapse(
     text
       .split('\n')
-      .map((l) => l.replace(/\s+$/, ''))
+      .map((l) => l.trimEnd())
       .filter((l) => l !== ''),
   ).join('\n');
 }

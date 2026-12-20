@@ -57,7 +57,7 @@ function matches(text: string): Match[] {
       const value = m[group ?? 0];
       // El placeholder de Foker solo exime cuando es el valor completo: `"__FOKER_SECRET_A__<secreto>"` no.
       if (!value || /^__FOKER_SECRET_[A-Za-z0-9_]+__$/.test(value)) continue;
-      if (/EXAMPLE|xxxx|placeholder|<[^>]*>|\$\{|process\.env/i.test(m[0])) continue;
+      if (/EXAMPLE|xxxx|placeholder|<[^<>]*>|\$\{|process\.env/i.test(m[0])) continue;
       if (rule === 'generic-password-assignment' && entropy(value) < 3.5) continue;
       const start = m.index + (group ? m[0].indexOf(value) : 0);
       found.push({ start, end: start + value.length, rule });

@@ -1,7 +1,9 @@
-import { lstat, readdir, readFile, realpath } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { type FileHandle, open, readdir, realpath } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 import { checkDependenciesInRepo, checkSecurity, scanSecretText, validateProfile } from '@foker/engine';
 import type { AutofokerFinding, AutofokerItem } from '@foker/schemas';
+import { readHandleBounded } from './fs-bounded.js';
 import { type AgentFloors, DEFAULT_FLOORS, finalize } from './planner.js';
 import { PATHS, StateStore } from './store.js';
 import { computePhase } from './workflow.js';
@@ -20,6 +22,29 @@ export const MAX_NEW_FIXES = 20;
 
 export type Finding = Omit<AutofokerFinding, 'resolved'> & { rule: string };
 
+/**
+ * Reads a regular file through a single descriptor so the size check and the read cannot diverge.
+ * Returns `undefined` when the file is missing, is not a regular file or exceeds `max` bytes.
+ */
+async function readBounded(path: string, max: number): Promise<Buffer | undefined> {
+  let handle: FileHandle;
+  try {
+    handle = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    // A link swapped in after listing (ELOOP) is skipped like any other non-regular file.
+    if (code === 'ENOENT' || code === 'ELOOP') return undefined;
+    throw error;
+  }
+  try {
+    const info = await handle.stat();
+    if (!info.isFile() || info.size > max) return undefined;
+    return (await readHandleBounded(handle, max)) ?? undefined;
+  } finally {
+    await handle.close();
+  }
+}
+
 /** Archivos de texto del proyecto (sin seguir enlaces ni entrar en dependencias o artefactos). */
 async function textFiles(root: string): Promise<{ path: string; content: string }[]> {
   const base = await realpath(root);
@@ -31,9 +56,9 @@ async function textFiles(root: string): Promise<{ path: string; content: string 
       if (entry.isSymbolicLink()) continue;
       if (entry.isDirectory()) {
         if (!SKIP.has(entry.name)) await walk(path);
-      } else if (entry.isFile() && (await lstat(path)).size <= MAX_BYTES) {
-        const buffer = await readFile(path);
-        if (buffer.includes(0)) continue;
+      } else if (entry.isFile()) {
+        const buffer = await readBounded(path, MAX_BYTES);
+        if (!buffer || buffer.includes(0)) continue;
         out.push({ path: relative(base, path).split(sep).join('/'), content: buffer.toString('utf8') });
       }
     }

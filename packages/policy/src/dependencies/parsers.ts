@@ -108,6 +108,49 @@ export function licenseOf(value: unknown): string | undefined {
   return str(obj(value)['type']);
 }
 
+const LINE_TERMINATORS = /[\n\r\u2028\u2029]/g;
+
+/**
+ * Linear equivalent of `/\/-\/[^/]+\.tgz(?:[#?].*)?$/`: a registry tarball path
+ * (`/-/<file>.tgz`) with an optional `#`/`?` suffix that contains no line terminator.
+ */
+export function isRegistryTarball(resolved: string): boolean {
+  let lastTerminator = -1;
+  for (const m of resolved.matchAll(LINE_TERMINATORS)) lastTerminator = m.index;
+  // Collect every `.tgz` position once so each `/-/` segment only advances a shared cursor (linear overall).
+  const tgz: number[] = [];
+  for (let t = resolved.indexOf('.tgz'); t !== -1; t = resolved.indexOf('.tgz', t + 1)) tgz.push(t);
+  let cursor = 0;
+  for (let at = resolved.indexOf('/-/'); at !== -1; at = resolved.indexOf('/-/', at + 1)) {
+    const nameStart = at + 3;
+    let nameEnd = resolved.indexOf('/', nameStart);
+    if (nameEnd === -1) nameEnd = resolved.length;
+    while (cursor < tgz.length && (tgz[cursor] as number) < nameStart + 1) cursor++;
+    // `[^/]+` ends where `.tgz` begins; it cannot cross the next `/`.
+    for (let i = cursor; i < tgz.length && (tgz[i] as number) < nameEnd; i++) {
+      const tail = (tgz[i] as number) + 4;
+      if (tail === resolved.length) return true;
+      if ((resolved[tail] === '#' || resolved[tail] === '?') && lastTerminator < tail) return true;
+    }
+  }
+  return false;
+}
+
+/** Linear equivalent of `/^ {2}([A-Za-z]+)\s+"?([^"]*)"?\s*$/` returning `[key, value]`. */
+export function parseYarnField(line: string): [string, string] | null {
+  if (!line.startsWith('  ')) return null;
+  let i = 2;
+  while (i < line.length && /[A-Za-z]/.test(line[i] as string)) i++;
+  const key = line.slice(2, i);
+  if (!key || i >= line.length || !/\s/.test(line[i] as string)) return null;
+  while (i < line.length && /\s/.test(line[i] as string)) i++;
+  const start = line[i] === '"' ? i + 1 : i;
+  const close = line.indexOf('"', start);
+  const value = close === -1 ? line.slice(start) : line.slice(start, close);
+  if (close !== -1 && line.slice(close + 1).trim() !== '') return null;
+  return [key, value];
+}
+
 export function classifySource(resolved: string | undefined): PackageSource {
   if (!resolved) return 'registry';
   if (/^(?:link|workspace|portal):/.test(resolved)) return 'link';
@@ -117,7 +160,7 @@ export function classifySource(resolved: string | undefined): PackageSource {
     /codeload\.github\.com|\.git(?:#|$)/.test(resolved)
   )
     return 'git';
-  if (/^https?:\/\//.test(resolved)) return /\/-\/[^/]+\.tgz(?:[#?].*)?$/.test(resolved) ? 'registry' : 'tarball';
+  if (/^https?:\/\//.test(resolved)) return isRegistryTarball(resolved) ? 'registry' : 'tarball';
   return 'registry';
 }
 
@@ -357,8 +400,8 @@ export function parseYarnLock(text: string, path = 'yarn.lock'): Lockfile {
       for (const k of keys) descriptors.add(k);
       current = { descriptors: keys, fields: {} };
     } else if (current && /^ {2}\S/.test(line)) {
-      const m = /^ {2}([A-Za-z]+)\s+"?([^"]*)"?\s*$/.exec(line);
-      if (m) current.fields[m[1] as string] = m[2] as string;
+      const field = parseYarnField(line);
+      if (field) current.fields[field[0]] = field[1];
     }
   }
   flush();

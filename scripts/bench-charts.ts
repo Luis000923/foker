@@ -35,7 +35,13 @@ const GAP = 2;
 const ROW_GAP = 14;
 const FONT = 'font-family="-apple-system,BlinkMacSystemFont,\'Segoe UI\',Helvetica,Arial,sans-serif"';
 
-const esc = (s: string): string => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const esc = (s: string): string =>
+  String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 const fmt = (n: number): string =>
   Math.round(n).toLocaleString('es-ES', { useGrouping: 'always' }).replace(/\./g, '\u202f');
 

@@ -1,4 +1,5 @@
-import { lstat, readFile } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { type FileHandle, open } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { FokerError } from '@foker/core';
@@ -11,6 +12,7 @@ import {
   formatIssues,
   validate,
 } from '@foker/schemas';
+import { assertOpenedPathIsRegular, classifyFailedOpen, readHandleBounded } from '../fs-bounded.js';
 
 /** Identidad oficial de atribución (ADR-046). Sin dominios ni servicios no confirmados. */
 export const FOKER_IDENTITY = {
@@ -115,15 +117,34 @@ export function globalAttributionPath(env: NodeJS.ProcessEnv = process.env, base
 }
 
 async function readJsonFile(path: string, label: string): Promise<unknown> {
-  const info = await lstat(path).catch((error: NodeJS.ErrnoException) => {
-    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return undefined;
+  const notRegular = () => new FokerError('FKR-INP-001', `${label}: debe ser un archivo regular (no un enlace)`);
+  let handle: FileHandle;
+  try {
+    // One descriptor for check and read: nothing can swap the path between them.
+    handle = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    const failed = await classifyFailedOpen(error, path);
+    if (failed === 'missing') return undefined;
+    if (failed === 'symlink' || failed === 'directory') throw notRegular();
+    if (code === 'ENOENT' || code === 'ENOTDIR') return undefined;
+    if (code === 'ELOOP' || code === 'EISDIR') throw notRegular();
     throw error;
-  });
-  if (!info) return undefined;
-  if (info.isSymbolicLink() || !info.isFile())
-    throw new FokerError('FKR-INP-001', `${label}: debe ser un archivo regular (no un enlace)`);
-  if (info.size > MAX_CONFIG_BYTES) throw new FokerError('FKR-CFG-001', `${label}: supera ${MAX_CONFIG_BYTES} bytes`);
-  const text = await readFile(path, 'utf8');
+  }
+  let text: string;
+  try {
+    const info = await handle.stat();
+    if (!info.isFile()) throw notRegular();
+    // Platforms without O_NOFOLLOW (Windows) follow links on open: detect them after the fact.
+    if (!(await assertOpenedPathIsRegular(handle, path))) throw notRegular();
+    const tooLarge = () => new FokerError('FKR-CFG-001', `${label}: supera ${MAX_CONFIG_BYTES} bytes`);
+    if (info.size > MAX_CONFIG_BYTES) throw tooLarge();
+    const bytes = await readHandleBounded(handle, MAX_CONFIG_BYTES);
+    if (!bytes) throw tooLarge();
+    text = bytes.toString('utf8');
+  } finally {
+    await handle.close();
+  }
   try {
     return JSON.parse(text.replace(/^﻿/, ''));
   } catch (error) {

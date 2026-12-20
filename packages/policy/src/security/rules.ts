@@ -15,7 +15,7 @@ export interface SecurityRule {
 
 const lineOf = (content: string, index: number) => content.slice(0, index).split('\n').length;
 const isCode = (p: string) => /\.(?:[cm]?[jt]s|[jt]sx)$/.test(p);
-const isTest = (p: string) => /(?:^|\/)(?:e2e|__tests__)\/|\.(?:test|spec)\.[cm]?[jt]sx?$/.test(p);
+const isTest = (p: string) => /(?:(?:^|\/)(?:e2e|__tests__)\/|\.(?:test|spec)\.[cm]?[jt]sx?$)/.test(p);
 const source = (p: string) => isCode(p) && !isTest(p);
 
 /** Líneas donde coincide `regex`, ignorando comentarios de línea completos. */
