@@ -1,9 +1,9 @@
 ---
 name: autofoker
-description: "Orquesta Autofoker de la idea al MVP con agentes especializados. Úsala con /autofoker y sus modos --full, --plan, --design, --resume, --audit, --fix, --status y --cost."
+description: "Orquesta Autofoker de la idea al MVP o sobre un proyecto existente con agentes especializados. Úsala con /autofoker y sus modos --full, --plan, --design, --tasks, --resume, --audit, --fix, --status y --cost."
 license: MIT
 metadata:
-  foker-skill-version: "1.0.0"
+  foker-skill-version: "1.1.0"
   foker-contract: "foker.skill.yaml"
   foker-category: "management"
 ---
@@ -30,6 +30,16 @@ PROJECT.md, ARCHITECTURE.md, PLAN.md, BACKLOG.md, prototipo y tareas COMPLETED e
 8. Si un modelo falla por límite: `foker autofoker model-error <id> --reason <texto>` y vuelve a reclamar.
 9. Registra el consumo que informe el anfitrión con `foker autofoker usage …`. Informa progreso en 3 líneas: fase, hechas/total, bloqueos.
 10. Termina cuando `--status` indique fase `done`. Para ante cualquier acción crítica y pide a la persona.
+
+## Existing projects, task lists and resume (ADR-054)
+- Existing project: run `foker autofoker --analyze --json` before planning. It is read-only. Do not ask what it already answers.
+- `/autofoker --tasks "<list>"`: run `foker autofoker --tasks "<list>" --host <host> --json`. Foker splits, deduplicates, orders and checks cycles. Use `--tasks-file tasks.yaml` for ids, deps, scope and acceptance. Then follow step 5.
+- No answers and no tasks: `--plan` returns `needs_answers` with grouped `questions`. Ask only those, in one message. `REQUIREMENTS.md` is optional (`foker requirements init`).
+- `/autofoker --resume`: run `foker autofoker --resume --host <host>`. Read only the handoff it prints and do its `Next action`. Exit 6 means a decision: show `decisions_needed` to the person and wait.
+- Never restart an item listed as in flight. Never re-run a done item; for stale evidence run `foker task verify <task_id>`.
+- Before you stop for a usage limit or a break: `foker autofoker pause --note "<why>"`. Checkpoints are also automatic.
+- Record a technical decision with `foker autofoker decide "<text>"`. Pause, unpause or cancel one item with `pause|unpause|cancel <id>`.
+- `execution.mode: single` in `foker/config/models.yaml` means one agent with the session model and one task at a time.
 
 ## Validación
 `foker autofoker --status` en fase done; todas las tareas con `evidence_hash`.

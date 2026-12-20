@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://foker.dev/schemas/autofoker-state/v1.json",
   "title": "Autofoker State",
-  "description": "Estado persistente de una ejecución de Autofoker (`.foker/autofoker/state.json`). Un elemento solo está `done` si su tarea Foker está COMPLETED; `evidence_hash` enlaza esa evidencia.",
+  "description": "Estado persistente de una ejecución de Autofoker (`.foker/autofoker/state.json`). Un elemento solo está `done` si su tarea Foker está COMPLETED; `evidence_hash` enlaza esa evidencia. Los campos opcionales `description`, `acceptance`, `files`, `provider`, `errors`, `next_action` y `origin: user` provienen de `--tasks` (ADR-054); `paused` excluye el elemento de la planificación.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -21,7 +21,7 @@
     "phase": {
       "enum": ["discovery", "planning", "design", "design_review", "development", "hardening", "delivery", "done"]
     },
-    "status": { "enum": ["pending", "claimed", "done", "failed", "blocked", "cancelled"] },
+    "status": { "enum": ["pending", "claimed", "done", "failed", "blocked", "cancelled", "paused"] },
     "finding": {
       "type": "object",
       "additionalProperties": false,
@@ -99,13 +99,26 @@
         "evidence_hash": { "type": ["string", "null"] },
         "model": { "type": ["string", "null"] },
         "blocked_reason": { "type": ["string", "null"], "maxLength": 500 },
-        "origin": { "enum": ["plan", "audit", "design"] },
+        "origin": { "enum": ["plan", "audit", "design", "user"] },
+        "description": { "type": ["string", "null"], "maxLength": 2000 },
+        "acceptance": {
+          "type": "array",
+          "maxItems": 20,
+          "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+        },
+        "files": { "type": "array", "maxItems": 50, "items": { "type": "string", "minLength": 1, "maxLength": 300 } },
+        "provider": { "type": ["string", "null"], "maxLength": 80 },
+        "errors": { "type": "array", "maxItems": 10, "items": { "type": "string", "maxLength": 500 } },
+        "next_action": { "type": ["string", "null"], "maxLength": 500 },
+        "paused_from": { "enum": ["pending", "blocked", "failed", null] },
+        "evidence_stale": { "type": "boolean" },
         "finding": { "$ref": "#/$defs/finding" }
       }
     }
   },
   "properties": {
     "schema_version": { "const": 1 },
+    "objective": { "type": ["string", "null"], "maxLength": 500 },
     "mode": { "enum": ["guided", "full", "plan", "design"] },
     "phase": { "$ref": "#/$defs/phase" },
     "created_at": { "type": "string", "format": "date-time" },

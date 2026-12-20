@@ -120,7 +120,9 @@ export type Id = string
 export type ModelTier = ("economy" | "standard" | "advanced" | "frontier")
 export type AutofokerPhase = ("discovery" | "planning" | "design" | "design_review" | "development" | "hardening" | "delivery" | "done")
 export type AutofokerTier = ("economy" | "standard" | "advanced" | "frontier")
-export type AutofokerItemStatus = ("pending" | "claimed" | "done" | "failed" | "blocked" | "cancelled")
+export type AutofokerItemStatus = ("pending" | "claimed" | "done" | "failed" | "blocked" | "cancelled" | "paused")
+export type AutofokerCheckpointReason = ("plan.completed" | "tasks.added" | "task.started" | "state.changed" | "blocked" | "task.completed" | "before.operation" | "after.change" | "validation" | "pause" | "resume" | "manual")
+export type AutofokerHash = string
 export type Name1 = string
 export type Text2 = string
 export type DevMode = ("analyze" | "assist" | "execute")
@@ -302,6 +304,7 @@ trustEntryV2?: TrustEntryV2Document
 autofokerProject?: AutofokerProject
 autofokerModels?: AutofokerModels
 autofokerState?: AutofokerState
+autofokerCheckpoint?: AutofokerCheckpoint
 devCommand?: DevCommand
 fokerProject?: FokerProject
 attributionConfig?: AttributionConfig
@@ -2140,6 +2143,19 @@ escalation?: {
 max_escalations?: number
 cooldown_minutes?: number
 }
+/**
+ * ADR-054. `single`: one agent with the session model does every task. `multi` (experimental): tasks go to their role. `max_parallel` caps the tasks that `next` returns together.
+ */
+execution?: {
+mode?: ("single" | "multi")
+max_parallel?: number
+}
+/**
+ * ADR-054. Checkpoints kept per run. The latest valid one and pause checkpoints are never deleted.
+ */
+checkpoints?: {
+retain?: number
+}
 }
 export interface AutofokerModel {
 id: Id
@@ -2169,10 +2185,11 @@ opencode?: Id
 }
 }
 /**
- * Estado persistente de una ejecución de Autofoker (`.foker/autofoker/state.json`). Un elemento solo está `done` si su tarea Foker está COMPLETED; `evidence_hash` enlaza esa evidencia.
+ * Estado persistente de una ejecución de Autofoker (`.foker/autofoker/state.json`). Un elemento solo está `done` si su tarea Foker está COMPLETED; `evidence_hash` enlaza esa evidencia. Los campos opcionales `description`, `acceptance`, `files`, `provider`, `errors`, `next_action` y `origin: user` provienen de `--tasks` (ADR-054); `paused` excluye el elemento de la planificación.
  */
 export interface AutofokerState {
 schema_version: 1
+objective?: (string | null)
 mode: ("guided" | "full" | "plan" | "design")
 phase: AutofokerPhase
 created_at: string
@@ -2216,7 +2233,24 @@ escalations: number
 evidence_hash: (string | null)
 model?: (string | null)
 blocked_reason?: (string | null)
-origin: ("plan" | "audit" | "design")
+origin: ("plan" | "audit" | "design" | "user")
+description?: (string | null)
+/**
+ * @maxItems 20
+ */
+acceptance?: []|[string]|[string, string]|[string, string, string]|[string, string, string, string]|[string, string, string, string, string]|[string, string, string, string, string, string]|[string, string, string, string, string, string, string]|[string, string, string, string, string, string, string, string]|[string, string, string, string, string, string, string, string, string]|[string, string, string, string, string, string, string, string, string, string]|[string, string, string, string, string, string, string, string, string, string, string]|[string, string, string, string, string, string, string, string, string, string, string, string]|[string, string, string, string, string, string, string, string, string, string, string, string, string]|[string, string, string, string, string, string, string, string, string, string, string, string, string, string]|[string, string, string, string, string, string, string, string, string, string, string, string, string, string, string]|[string, string, string, string, string, string, string, string, string, string, string, string, string, string, string, string]|[string, string, string, string, string, string, string, string, string, string, string, string, string, string, string, string, string]|[string, string, string, string, string, string, string, string, string, string, string, string, string, string, string, string, string, string]|[string, string, string, string, string, string, string, string, string, string, string, string, string, string, string, string, string, string, string]|[string, string, string, string, string, string, string, string, string, string, string, string, string, string, string, string, string, string, string, string]
+/**
+ * @maxItems 50
+ */
+files?: string[]
+provider?: (string | null)
+/**
+ * @maxItems 10
+ */
+errors?: []|[string]|[string, string]|[string, string, string]|[string, string, string, string]|[string, string, string, string, string]|[string, string, string, string, string, string]|[string, string, string, string, string, string, string]|[string, string, string, string, string, string, string, string]|[string, string, string, string, string, string, string, string, string]|[string, string, string, string, string, string, string, string, string, string]
+next_action?: (string | null)
+paused_from?: ("pending" | "blocked" | "failed" | null)
+evidence_stale?: boolean
 finding?: AutofokerFinding
 }
 export interface AutofokerFinding {
@@ -2226,6 +2260,61 @@ severity: ("critical" | "high" | "medium" | "low")
 message: string
 file?: (string | null)
 resolved?: boolean
+}
+/**
+ * Provider-independent checkpoint of an Autofoker run (`.foker/autofoker/checkpoints/*.json`, ADR-054). Operational state only: it never grants permissions, trust or approvals. It references the task ledger and state.json by hash instead of copying them.
+ */
+export interface AutofokerCheckpoint {
+schema_version: 1
+id: string
+seq: number
+created_at: string
+reason: AutofokerCheckpointReason
+prev: (AutofokerHash | null)
+project: {
+id: AutofokerHash
+git: boolean
+}
+session: {
+id: string
+host: (string | null)
+actor?: (string | null)
+}
+repo: {
+branch: (string | null)
+head: (string | null)
+worktree: AutofokerHash
+/**
+ * @maxItems 500
+ */
+dirty: {
+path: string
+hash: (AutofokerHash | null)
+}[]
+dirty_truncated: boolean
+}
+state: {
+hash: AutofokerHash
+phase: string
+mode: string
+/**
+ * @maxItems 500
+ */
+items: {
+id: string
+status: string
+task_id: (string | null)
+evidence_hash: (string | null)
+}[]
+}
+objective?: (string | null)
+next_action: (string | null)
+/**
+ * @maxItems 200
+ */
+decisions?: string[]
+note?: (string | null)
+integrity: AutofokerHash
 }
 /**
  * Definición de un comando de `foker dev` (ADR-044). Los incluidos viven en @foker/devcmd; los de proyecto en `foker/commands/<name>.yaml` (ruta protegida). Un comando de proyecto no puede sombrear uno incluido ni pedir permisos que su rol no tiene.

@@ -22,6 +22,7 @@ export const SCHEMA_NAMES = [
   'autofoker-project',
   'autofoker-models',
   'autofoker-state',
+  'autofoker-checkpoint',
   'dev-command',
   'foker-project',
 ] as const;
@@ -52,6 +53,7 @@ const FILES: Record<SchemaName, string> = {
   'autofoker-project': 'autofoker-project.schema.json',
   'autofoker-models': 'autofoker-models.schema.json',
   'autofoker-state': 'autofoker-state.schema.json',
+  'autofoker-checkpoint': 'autofoker-checkpoint.schema.json',
   'dev-command': 'dev-command.schema.json',
   'foker-project': 'foker-project.schema.json',
 };

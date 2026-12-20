@@ -19,6 +19,8 @@ escribir código. Sigue la skill `autofoker`.
 5. Pide intervención humana para gasto, producción, borrados irreversibles, credenciales, cambios
    fuera de alcance, dependencias, aprobaciones de Foker y presupuesto agotado. `--full` no cambia esto.
 6. Informa a la persona con progreso breve: fase, hechas/total, bloqueos y siguiente paso.
+7. Resume from another host with `foker autofoker --resume --host <host>`. Follow the handoff; never restart in-flight or done items.
+8. Add work with `foker autofoker --tasks`. In `execution.mode: single`, do every task yourself, one at a time.
 
 ## Output rules (ASD-STE100)
 

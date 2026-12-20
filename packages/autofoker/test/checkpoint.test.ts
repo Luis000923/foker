@@ -1,0 +1,285 @@
+/**
+ * Issue #20 (ADR-054) · provider-independent checkpoints: content, integrity, dedup, retention, sessions.
+ * Real git repos in temp dirs; secrets are synthetic.
+ */
+
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { hostname } from 'node:os';
+import { join } from 'node:path';
+import { validate } from '@foker/schemas';
+import { describe, expect, it } from 'vitest';
+import {
+  activeDecisions,
+  addTasks,
+  deriveNextAction,
+  openSession,
+  PATHS,
+  projectIdentity,
+  readCheckpoints,
+  readDecisions,
+  readSession,
+  recordDecision,
+  repoSnapshot,
+  StateStore,
+  sessionIsLive,
+  verifyCheckpoint,
+  writeCheckpoint,
+} from '../src/index.js';
+import { project } from './helpers.js';
+
+const git = (root: string, ...args: string[]) =>
+  execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', ...args], { cwd: root, encoding: 'utf8' }).trim();
+const sha = (text: string) => createHash('sha256').update(text).digest('hex');
+const ckDir = (root: string) => join(root, PATHS.checkpoints);
+const files = (root: string) => (existsSync(ckDir(root)) ? readdirSync(ckDir(root)).sort() : []);
+const machine = () => sha(`machine:${hostname()}`).slice(0, 16);
+const SESSION_ID = `ses_${'0'.repeat(26)}`;
+
+async function run() {
+  const env = await project();
+  await addTasks(
+    env.root,
+    [
+      { title: 'Build api', scope: ['api/**'] },
+      { title: 'Build web', scope: ['web/**'] },
+    ],
+    { defaultScope: ['src/**'] },
+  );
+  return env;
+}
+
+function plantSession(root: string, patch: Record<string, unknown>) {
+  writeFileSync(
+    join(root, PATHS.session),
+    JSON.stringify({
+      schema_version: 1,
+      session_id: SESSION_ID,
+      host: 'claude-code',
+      actor: null,
+      pid: process.pid,
+      machine: machine(),
+      started_at: new Date().toISOString(),
+      heartbeat_at: new Date().toISOString(),
+      ...patch,
+    }),
+  );
+}
+
+describe('writeCheckpoint', () => {
+  it('records repo position, items and next action; references state by hash and stores no titles', async () => {
+    const { root } = await run();
+    const { checkpoint, written } = await writeCheckpoint(root, 'tasks.added', { host: 'claude-code' });
+    expect(written).toBe(true);
+    expect(checkpoint.seq).toBe(1);
+    expect(checkpoint.prev).toBeNull();
+    expect(checkpoint.repo.head).toMatch(/^[0-9a-f]{40,64}$/);
+    expect(checkpoint.state.items.map((i) => i.id)).toEqual(['U01', 'U02']);
+    expect(checkpoint.state.hash).toBe(sha(readFileSync(join(root, PATHS.state), 'utf8')));
+    expect(checkpoint.next_action).toBe('foker autofoker claim U01 --host claude-code');
+    const text = readFileSync(join(ckDir(root), files(root)[0] as string), 'utf8');
+    expect(text).not.toContain('Build api');
+    expect(verifyCheckpoint(JSON.parse(text))).toBeNull();
+    // The hash chain links the next checkpoint to this one.
+    const second = await writeCheckpoint(root, 'manual');
+    expect(second.checkpoint.prev).toBe(checkpoint.integrity);
+  });
+
+  it('S28 schema has no approval, trust or grant fields and rejects them', async () => {
+    const { root } = await run();
+    const { checkpoint } = await writeCheckpoint(root, 'manual');
+    expect(Object.keys(checkpoint).filter((k) => /approv|trust|grant|token|secret/i.test(k))).toEqual([]);
+    expect(validate('autofoker-checkpoint', { ...checkpoint, approval: { by: 'x' } }).ok).toBe(false);
+    expect(validate('autofoker-checkpoint', { ...checkpoint, trusted: true }).ok).toBe(false);
+  });
+
+  it('dedup: two identical calls write one file; pause, resume and manual always write', async () => {
+    const { root } = await run();
+    const a = await writeCheckpoint(root, 'state.changed');
+    const b = await writeCheckpoint(root, 'state.changed');
+    expect(a.written).toBe(true);
+    expect(b.written).toBe(false);
+    expect(b.checkpoint.id).toBe(a.checkpoint.id);
+    expect(files(root)).toHaveLength(1);
+    expect((await writeCheckpoint(root, 'manual')).written).toBe(true);
+    // A real change writes again.
+    await addTasks(root, [{ title: 'Build docs site', scope: ['docs/**'] }], { defaultScope: ['src/**'] });
+    expect((await writeCheckpoint(root, 'state.changed')).written).toBe(true);
+  });
+
+  it('S05 uncommitted changes are recorded with path and hash, but never hashed for .env or key files', async () => {
+    const { root, write } = await run();
+    write('src/feature.ts', 'export const a = 1;\n');
+    write('.env', 'API_KEY=sk-test-SYNTHETIC-123\n');
+    write('certs/server.pem', 'FAKE PEM BODY\n');
+    const { checkpoint } = await writeCheckpoint(root, 'manual');
+    const dirty = new Map(checkpoint.repo.dirty.map((d) => [d.path, d.hash]));
+    expect(dirty.get('src/feature.ts')).toBe(sha('export const a = 1;\n'));
+    expect(dirty.get('.env')).toBeNull();
+    expect(dirty.get('certs/server.pem')).toBeNull();
+    for (const f of files(root)) expect(readFileSync(join(ckDir(root), f), 'utf8')).not.toContain('SYNTHETIC');
+    expect([...dirty.keys()].some((p) => p.startsWith('.foker/'))).toBe(false);
+  });
+
+  it('retention keeps `checkpoints.retain` newest valid ones and S11 never prunes pause checkpoints', async () => {
+    const { root, write } = await run();
+    write('foker/config/models.yaml', 'schema_version: 1\ncheckpoints:\n  retain: 3\n');
+    const pause = await writeCheckpoint(root, 'pause', { note: 'lunch' });
+    const kept: string[] = [];
+    for (let i = 0; i < 6; i++) kept.push((await writeCheckpoint(root, 'manual')).checkpoint.id);
+    const { valid } = await readCheckpoints(root);
+    expect(valid.map((c) => c.id)).toEqual([...kept.slice(-3).reverse(), pause.checkpoint.id]);
+    expect(valid.at(-1)?.reason).toBe('pause');
+    expect(files(root)).toHaveLength(4);
+  });
+
+  it('default retention is 20 without a catalog', async () => {
+    const { root } = await run();
+    for (let i = 0; i < 23; i++) await writeCheckpoint(root, 'manual');
+    expect(files(root)).toHaveLength(20);
+    expect((await readCheckpoints(root)).valid[0]?.seq).toBe(23);
+  }, 120_000);
+
+  it('S12 a truncated checkpoint file is ignored: latest valid is used and seq continues after it', async () => {
+    const { root } = await run();
+    const good = await writeCheckpoint(root, 'manual');
+    const name = files(root)[0] as string;
+    const partial = readFileSync(join(ckDir(root), name), 'utf8').slice(0, 120);
+    writeFileSync(join(ckDir(root), `000002-${good.checkpoint.id.replace(/.$/, '1')}.json`), partial);
+    const read = await readCheckpoints(root);
+    expect(read.valid.map((c) => c.id)).toEqual([good.checkpoint.id]);
+    expect(read.corrupt).toEqual([expect.objectContaining({ reason: expect.stringContaining('invalid JSON') })]);
+    const next = await writeCheckpoint(root, 'manual');
+    expect(next.checkpoint.seq).toBe(3);
+    expect(next.checkpoint.prev).toBe(good.checkpoint.integrity);
+    expect(files(root)).toHaveLength(3); // corrupt evidence is kept in place
+  });
+
+  it('S13 integrity mismatch and a renamed file are both ignored', async () => {
+    const { root } = await run();
+    const good = await writeCheckpoint(root, 'manual');
+    const name = files(root)[0] as string;
+    const body = JSON.parse(readFileSync(join(ckDir(root), name), 'utf8')) as Record<string, unknown>;
+    // Content edited by hand: the hash no longer matches.
+    writeFileSync(
+      join(ckDir(root), `000002-${good.checkpoint.id.replace(/.$/, '1')}.json`),
+      JSON.stringify({ ...body, seq: 2, id: good.checkpoint.id.replace(/.$/, '1'), note: 'tampered' }),
+    );
+    // Valid content under a name that claims another sequence number.
+    renameSync(join(ckDir(root), name), join(ckDir(root), `000009-${good.checkpoint.id}.json`));
+    const read = await readCheckpoints(root);
+    expect(read.valid).toEqual([]);
+    expect(read.corrupt.map((c) => c.reason).sort()).toEqual([
+      'file name does not match content',
+      'integrity hash mismatch',
+    ]);
+    expect(verifyCheckpoint({ ...body, note: 'x' })).toBe('integrity hash mismatch');
+    // seq never reuses a number seen on disk.
+    expect((await writeCheckpoint(root, 'manual')).checkpoint.seq).toBe(10);
+  });
+
+  it('writes need a run', async () => {
+    const { root } = await project();
+    await expect(writeCheckpoint(root, 'manual')).rejects.toThrow(/No Autofoker run/);
+  });
+});
+
+describe('project identity and repo snapshot', () => {
+  it('identity is stable across worktrees and differs between repositories', async () => {
+    const a = await project();
+    const b = await project();
+    git(b.root, 'commit', '-q', '--amend', '--allow-empty', '-m', 'another root');
+    const idA = await projectIdentity(a.root);
+    expect(idA.git).toBe(true);
+    expect(idA.id).toBe((await projectIdentity(a.root)).id);
+    expect(idA.id).not.toBe((await projectIdentity(b.root)).id);
+    const wt = `${a.root}-wt`;
+    git(a.root, 'worktree', 'add', '-q', '-b', 'other', wt);
+    try {
+      expect((await projectIdentity(wt)).id).toBe(idA.id);
+      expect((await repoSnapshot(wt)).worktree).not.toBe((await repoSnapshot(a.root)).worktree);
+    } finally {
+      rmSync(wt, { recursive: true, force: true });
+    }
+  });
+
+  it('a project without git history gets a persistent local id', async () => {
+    const { root } = await project();
+    rmSync(join(root, '.git'), { recursive: true, force: true });
+    const first = await projectIdentity(root);
+    expect(first.git).toBe(false);
+    expect((await projectIdentity(root)).id).toBe(first.id);
+  });
+});
+
+describe('sessions', () => {
+  it('S21 another live session blocks a different host; --takeover and stale heartbeats allow it', async () => {
+    const { root } = await run();
+    const now = Date.now();
+    // Live: heartbeat just now from another machine.
+    plantSession(root, { machine: 'other-machine', heartbeat_at: new Date(now).toISOString() });
+    const prev = (await readSession(root)) as NonNullable<Awaited<ReturnType<typeof readSession>>>;
+    expect(sessionIsLive(prev, now)).toBe(true);
+    await expect(openSession(root, { host: 'codex', clock: () => now })).rejects.toThrow(/Another session/);
+    expect((await readSession(root))?.host).toBe('claude-code'); // nothing changed
+    const taken = await openSession(root, { host: 'codex', takeover: true, clock: () => now });
+    expect(taken.takeover).toBe(true);
+    expect(taken.session.host).toBe('codex');
+    expect(taken.session.session_id).not.toBe(SESSION_ID);
+    // Stale: 20 minutes without heartbeat.
+    plantSession(root, { machine: 'other-machine', heartbeat_at: new Date(now - 20 * 60_000).toISOString() });
+    const stale = await openSession(root, { host: 'opencode', clock: () => now });
+    expect(stale.session.host).toBe('opencode');
+  });
+
+  it('S21 a live process of the same machine blocks too, and the same host keeps its session id', async () => {
+    const { root } = await run();
+    plantSession(root, { pid: process.ppid });
+    await expect(openSession(root, { host: 'codex' })).rejects.toThrow(/Another session/);
+    // Same host: refreshes instead of blocking (CLI calls are short-lived processes).
+    const same = await openSession(root, { host: 'claude-code' });
+    expect(same.session.session_id).toBe(SESSION_ID);
+    expect(same.takeover).toBe(false);
+  });
+
+  it('writeCheckpoint from a blocked host fails and writes nothing; takeover writes', async () => {
+    const { root } = await run();
+    await writeCheckpoint(root, 'manual', { host: 'claude-code' });
+    plantSession(root, { machine: 'other-machine' });
+    const before = files(root);
+    await expect(writeCheckpoint(root, 'manual', { host: 'codex' })).rejects.toThrow(/Another session/);
+    expect(files(root)).toEqual(before);
+    const ok = await writeCheckpoint(root, 'manual', { host: 'codex', takeover: true });
+    expect(ok.checkpoint.session.host).toBe('codex');
+  });
+});
+
+describe('decisions and next action', () => {
+  it('records decisions, supersedes them and rejects unknown references', async () => {
+    const { root } = await run();
+    const d1 = await recordDecision(root, { text: 'Use SQLite for local state', refs: ['src/db.ts'] });
+    const d2 = await recordDecision(root, { text: 'Use Postgres instead', supersedes: d1.id });
+    expect([d1.id, d2.id]).toEqual(['DEC-001', 'DEC-002']);
+    expect(activeDecisions(await readDecisions(root)).map((d) => d.id)).toEqual(['DEC-002']);
+    await expect(recordDecision(root, { text: 'x', supersedes: 'DEC-099' })).rejects.toThrow(/Unknown decision/);
+    await expect(recordDecision(root, { text: '   ' })).rejects.toThrow(/empty/);
+    const { checkpoint } = await writeCheckpoint(root, 'manual');
+    expect(checkpoint.decisions).toEqual(['DEC-002']);
+  });
+
+  it('deriveNextAction follows claimed, ready, blocked and done states', async () => {
+    const { root } = await run();
+    const state = await new StateStore(root).load();
+    const [first, second] = state.items as [(typeof state.items)[number], (typeof state.items)[number]];
+    expect(deriveNextAction(state, 'codex')).toBe('foker autofoker claim U01 --host codex');
+    first.status = 'claimed';
+    first.task_id = 'tsk_X';
+    expect(deriveNextAction(state)).toMatch(/^Continue U01 \(task tsk_X\)/);
+    for (const i of state.items) i.status = 'done';
+    expect(deriveNextAction(state)).toBe('Nothing left: the run is done');
+    first.status = 'blocked';
+    second.status = 'paused';
+    expect(deriveNextAction(state)).toMatch(/^Resolve blocked U01/);
+  });
+});

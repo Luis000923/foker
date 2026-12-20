@@ -34,6 +34,7 @@ const files = {
   'autofoker-project': 'autofoker-project.schema.json',
   'autofoker-models': 'autofoker-models.schema.json',
   'autofoker-state': 'autofoker-state.schema.json',
+  'autofoker-checkpoint': 'autofoker-checkpoint.schema.json',
   'dev-command': 'dev-command.schema.json',
   'foker-project': 'foker-project.schema.json',
 };
@@ -119,6 +120,7 @@ const TYPE_NAMES = {
     status: 'AutofokerItemStatus',
     tier: 'AutofokerTier',
   },
+  'autofoker-checkpoint': { '': 'AutofokerCheckpoint', reason: 'AutofokerCheckpointReason', hash: 'AutofokerHash' },
   'dev-command': { '': 'DevCommand', mode: 'DevMode', permission: 'DevPermission' },
   'foker-project': {
     '': 'FokerProject',
@@ -209,6 +211,7 @@ const root = {
     autofokerProject: ref('autofoker-project'),
     autofokerModels: ref('autofoker-models'),
     autofokerState: ref('autofoker-state'),
+    autofokerCheckpoint: ref('autofoker-checkpoint'),
     devCommand: ref('dev-command'),
     fokerProject: ref('foker-project'),
     attributionConfig: ref('foker-project', '#/$defs/attribution'),

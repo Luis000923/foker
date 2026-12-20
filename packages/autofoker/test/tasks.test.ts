@@ -1,0 +1,259 @@
+/**
+ * Issue #19 (ADR-054) · user task lists: parsing, validation, dependencies, parallelism and lifecycle.
+ * Real git repos in temp dirs; synthetic data only.
+ */
+import { describe, expect, it } from 'vitest';
+import {
+  addTasks,
+  cancelItem,
+  claimItem,
+  classifyTitle,
+  computePhase,
+  nextItems,
+  parseTaskFile,
+  parseTaskText,
+  pauseItem,
+  StateStore,
+  taskKey,
+  unpauseItem,
+} from '../src/index.js';
+import { planned, project } from './helpers.js';
+
+const load = (root: string) => new StateStore(root).load();
+const scoped = (title: string, scope: string, extra: Record<string, unknown> = {}) => ({
+  title,
+  scope: [scope],
+  ...extra,
+});
+const codeOf = async (p: Promise<unknown>) => {
+  try {
+    await p;
+  } catch (error) {
+    return (error as { code?: string }).code;
+  }
+  return undefined;
+};
+
+describe('parseTaskText / parseTaskFile', () => {
+  it('carries the leading verb over bare noun phrases', () => {
+    expect(parseTaskText('Crear autenticación, dashboard y pruebas').map((t) => t.title)).toEqual([
+      'Crear autenticación',
+      'Crear dashboard',
+      'Crear pruebas',
+    ]);
+  });
+
+  it('accepts bullets, numbered lists and semicolons', () => {
+    expect(parseTaskText('- Build login page\n2) Fix cart bug; Write docs').map((t) => t.title)).toEqual([
+      'Build login page',
+      'Fix cart bug',
+      'Write docs',
+    ]);
+  });
+
+  it('rejects oversized input', () => {
+    expect(() => parseTaskText('x'.repeat(20 * 1024))).toThrow(/exceeds/);
+  });
+
+  it('parses YAML task files with deps and validates shapes', () => {
+    const tasks = parseTaskFile('tasks:\n  - title: A\n    deps: [B]\n    priority: 2\n  - B\n');
+    expect(tasks).toEqual([{ title: 'A', deps: ['B'], priority: 2 }, { title: 'B' }]);
+    expect(() => parseTaskFile('tasks: 5')).toThrow(/list of tasks/);
+    expect(() => parseTaskFile('- title: A\n  deps: nope')).toThrow(/deps/);
+    expect(() => parseTaskFile('- {priority: 1}')).toThrow(/title is required/);
+  });
+
+  it('classifies titles deterministically and keys ignore case, accents and filler', () => {
+    expect(classifyTitle('Añadir pruebas e2e').kind).toBe('test');
+    expect(classifyTitle('Escribir documentación').kind).toBe('docs');
+    expect(classifyTitle('Corregir bug de login').kind).toBe('fix');
+    expect(classifyTitle('Crear dashboard').agent).toBe('foker-frontend');
+    expect(taskKey('Crear  la Autenticación!')).toBe(taskKey('crear autenticacion'));
+  });
+});
+
+describe('addTasks', () => {
+  it('S01 new project without state: creates the run and the backlog from tasks only', async () => {
+    const { root } = await project();
+    expect(await new StateStore(root).exists()).toBe(false);
+    const result = await addTasks(root, parseTaskText('Crear autenticación, dashboard y pruebas'), {
+      defaultScope: ['src/**'],
+      objective: 'Ship MVP',
+    });
+    expect(result.added.map((a) => a.id)).toEqual(['U01', 'U02', 'U03']);
+    const state = await load(root);
+    expect(state.objective).toBe('Ship MVP');
+    expect(state.items.every((i) => i.origin === 'user')).toBe(true);
+    expect(computePhase(state.items)).toBe('development');
+  });
+
+  it('S02 existing project: user tasks coexist with the plan and phase logic still applies', async () => {
+    const { root } = await project();
+    await planned(root);
+    const before = await load(root);
+    expect(computePhase(before.items)).toBe('planning');
+    const result = await addTasks(root, [scoped('Add billing', 'billing/**')], { defaultScope: ['src/**'] });
+    const state = await load(root);
+    expect(result.added[0]?.id).toBe('U01');
+    expect(state.items.length).toBe(before.items.length + 1);
+    expect(state.items.find((i) => i.id === 'P01')?.origin).not.toBe('user');
+    // The plan gates the phase: an open user task does not skip planning.
+    expect(computePhase(state.items)).toBe('planning');
+    // A second call continues numbering.
+    const again = await addTasks(root, [scoped('Add invoices', 'invoices/**')], { defaultScope: ['src/**'] });
+    expect(again.added[0]?.id).toBe('U02');
+  }, 60_000);
+
+  it('skips duplicates of open items and empty titles', async () => {
+    const { root } = await project();
+    await addTasks(root, [scoped('Crear Autenticación', 'a/**')], { defaultScope: ['src/**'] });
+    const r = await addTasks(root, [scoped('crear autenticacion!', 'b/**'), scoped('Other', 'c/**')], {
+      defaultScope: ['src/**'],
+    });
+    expect(r.skipped).toEqual([{ title: 'crear autenticacion!', reason: 'duplicate', duplicate_of: 'U01' }]);
+    expect(r.added.map((a) => a.id)).toEqual(['U02']);
+  });
+
+  it('S07 independent tasks with disjoint scopes are both ready; overlapping ones are held', async () => {
+    const { root } = await project();
+    await addTasks(
+      root,
+      [scoped('Build api', 'api/**'), scoped('Build web', 'web/**'), scoped('Build api v2', 'api/v2/**')],
+      {
+        defaultScope: ['src/**'],
+      },
+    );
+    const next = nextItems(await load(root), 4);
+    expect(next.ready.map((i) => i.id)).toEqual(['U01', 'U02']);
+    expect(next.held).toEqual([{ id: 'U03', conflicts_with: 'U01' }]);
+  });
+
+  it('S08 tests and docs wait for features; explicit deps by id and by title are resolved', async () => {
+    const { root } = await project();
+    const r = await addTasks(root, parseTaskText('Crear autenticación, dashboard y pruebas'), {
+      defaultScope: ['src/**'],
+    });
+    const tests = r.added.find((a) => a.kind === 'test');
+    expect(tests?.deps).toEqual(['U01', 'U02']);
+    expect(r.inferred_deps[0]?.id).toBe(tests?.id);
+    expect(r.order.indexOf('U03')).toBeGreaterThan(r.order.indexOf('U01'));
+    // Explicit deps (id and title) win over the inferred rule.
+    const e = await addTasks(
+      root,
+      [scoped('Build reports', 'rep/**'), scoped('Write reports tests', 'rep/**', { deps: ['U01', 'Build reports'] })],
+      { defaultScope: ['src/**'] },
+    );
+    expect(e.added[1]?.deps).toEqual(['U01', 'U04']);
+    expect(e.inferred_deps).toEqual([]);
+    const state = await load(root);
+    expect(nextItems(state, 10).ready.map((i) => i.id)).not.toContain('U05');
+  });
+
+  it('S09 dependency cycle and unknown deps are rejected and nothing is written', async () => {
+    const { root } = await project();
+    await addTasks(root, [scoped('Base', 'base/**')], { defaultScope: ['src/**'] });
+    const snapshot = JSON.stringify((await load(root)).items);
+    const cycle = addTasks(
+      root,
+      [scoped('Alpha', 'a/**', { deps: ['Beta'] }), scoped('Beta', 'b/**', { deps: ['Alpha'] })],
+      { defaultScope: ['src/**'] },
+    );
+    await expect(cycle).rejects.toThrow(/cycle/i);
+    await expect(
+      addTasks(root, [scoped('Gamma', 'g/**', { deps: ['Nope'] })], { defaultScope: ['src/**'] }),
+    ).rejects.toThrow(/unknown dependency/);
+    await expect(
+      addTasks(root, [scoped('Self', 's/**', { deps: ['U02'] })], { defaultScope: ['src/**'] }),
+    ).rejects.toThrow(/itself/);
+    expect(JSON.stringify((await load(root)).items)).toBe(snapshot);
+  });
+
+  it('S09 a rejected list on a project without a run leaves no state behind; long objectives are truncated', async () => {
+    const { root } = await project();
+    await expect(
+      addTasks(root, [scoped('A', 'a/**', { deps: ['B'] }), scoped('B', 'b/**', { deps: ['A'] })], {
+        defaultScope: ['src/**'],
+      }),
+    ).rejects.toThrow(/cycle/i);
+    expect(await new StateStore(root).exists()).toBe(false);
+    await addTasks(root, [scoped('Ok', 'ok/**')], { defaultScope: ['src/**'], objective: 'x'.repeat(900) });
+    expect((await load(root)).objective).toHaveLength(500);
+  });
+
+  it('rejects absolute and traversal scopes and invalid agents', async () => {
+    const { root } = await project();
+    for (const scope of ['/etc/**', '../x/**'])
+      await expect(addTasks(root, [scoped('Bad', scope)], { defaultScope: ['src/**'] })).rejects.toThrow(
+        /Invalid scope/,
+      );
+    await expect(addTasks(root, [{ title: 'X', agent: 'evil agent' }], { defaultScope: ['src/**'] })).rejects.toThrow(
+      /invalid agent/,
+    );
+  });
+});
+
+describe('item lifecycle', () => {
+  it('S10 a blocked task does not stop independent ones', async () => {
+    const { root } = await project();
+    await addTasks(root, [scoped('Build api', 'api/**'), scoped('Build web', 'web/**')], { defaultScope: ['src/**'] });
+    await new StateStore(root).update((s) => {
+      const item = s.items.find((i) => i.id === 'U01');
+      if (item) {
+        item.status = 'blocked';
+        item.blocked_reason = 'needs a person';
+      }
+    });
+    const next = nextItems(await load(root), 4);
+    expect(next.ready.map((i) => i.id)).toEqual(['U02']);
+    expect(next.blocked).toEqual([{ id: 'U01', reason: 'needs a person' }]);
+  });
+
+  it('S11 pause removes the item from next; unpause restores the previous status', async () => {
+    const { root } = await project();
+    await addTasks(root, [scoped('Build api', 'api/**'), scoped('Build web', 'web/**')], { defaultScope: ['src/**'] });
+    expect(await pauseItem(root, 'U01')).toMatchObject({ status: 'paused', changed: true });
+    expect(await pauseItem(root, 'U01')).toMatchObject({ changed: false });
+    expect(nextItems(await load(root), 4).ready.map((i) => i.id)).toEqual(['U02']);
+    expect(await unpauseItem(root, 'U01')).toMatchObject({ status: 'pending', changed: true });
+    expect(nextItems(await load(root), 4).ready.map((i) => i.id)).toEqual(['U01', 'U02']);
+    expect(await codeOf(pauseItem(root, 'NOPE'))).toBe('FKR-INP-001');
+  });
+
+  it('S20 a second agent cannot claim an item that is already claimed', async () => {
+    const { root } = await project();
+    await addTasks(root, [scoped('Build api', 'api/**')], { defaultScope: ['src/**'] });
+    const first = await claimItem(root, 'U01', { host: 'claude-code' });
+    expect(first.task_id).toBeTruthy();
+    expect(await codeOf(claimItem(root, 'U01', { host: 'codex' }))).toBe('FKR-TSK-002');
+    const item = (await load(root)).items[0];
+    expect(item?.status).toBe('claimed');
+    expect(item?.task_id).toBe(first.task_id);
+    // A claimed item cannot be paused either.
+    expect(await codeOf(pauseItem(root, 'U01'))).toBe('FKR-TSK-002');
+  }, 60_000);
+
+  it('cancel of a claimed item cancels its Foker task', async () => {
+    const { root } = await project();
+    await addTasks(root, [scoped('Build api', 'api/**')], { defaultScope: ['src/**'] });
+    await claimItem(root, 'U01');
+    expect(await cancelItem(root, 'U01')).toMatchObject({ status: 'cancelled', task_cancelled: true });
+  }, 60_000);
+
+  it('S29 done items are never claimed, paused or cancelled again', async () => {
+    const { root } = await project();
+    await addTasks(root, [scoped('Build api', 'api/**')], { defaultScope: ['src/**'] });
+    await new StateStore(root).update((s) => {
+      const item = s.items[0];
+      if (item) {
+        item.status = 'done';
+        item.task_id = 'tsk_01HZZZZZZZZZZZZZZZZZZZZZZZ';
+        item.evidence_hash = 'a'.repeat(64);
+      }
+    });
+    expect(await codeOf(claimItem(root, 'U01'))).toBe('FKR-TSK-002');
+    expect(await codeOf(pauseItem(root, 'U01'))).toBe('FKR-TSK-002');
+    expect(await codeOf(cancelItem(root, 'U01'))).toBe('FKR-TSK-002');
+    expect((await load(root)).items[0]?.status).toBe('done');
+    expect(computePhase((await load(root)).items)).toBe('done');
+  }, 60_000);
+});

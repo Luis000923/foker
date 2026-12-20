@@ -1,0 +1,221 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://foker.dev/schemas/autofoker-checkpoint/v1.json",
+  "title": "Autofoker Checkpoint",
+  "description": "Provider-independent checkpoint of an Autofoker run (`.foker/autofoker/checkpoints/*.json`, ADR-054). Operational state only: it never grants permissions, trust or approvals. It references the task ledger and state.json by hash instead of copying them.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "id",
+    "seq",
+    "created_at",
+    "reason",
+    "prev",
+    "project",
+    "session",
+    "repo",
+    "state",
+    "next_action",
+    "integrity"
+  ],
+  "$defs": {
+    "hash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "reason": {
+      "enum": [
+        "plan.completed",
+        "tasks.added",
+        "task.started",
+        "state.changed",
+        "blocked",
+        "task.completed",
+        "before.operation",
+        "after.change",
+        "validation",
+        "pause",
+        "resume",
+        "manual"
+      ]
+    }
+  },
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^ckp_[0-9A-HJKMNP-TV-Z]{26}$"
+    },
+    "seq": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "reason": {
+      "$ref": "#/$defs/reason"
+    },
+    "prev": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/hash"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "project": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "git"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/hash"
+        },
+        "git": {
+          "type": "boolean"
+        }
+      }
+    },
+    "session": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "host"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^ses_[0-9A-HJKMNP-TV-Z]{26}$"
+        },
+        "host": {
+          "type": ["string", "null"],
+          "maxLength": 40
+        },
+        "actor": {
+          "type": ["string", "null"],
+          "maxLength": 120
+        }
+      }
+    },
+    "repo": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["branch", "head", "worktree", "dirty", "dirty_truncated"],
+      "properties": {
+        "branch": {
+          "type": ["string", "null"],
+          "maxLength": 250
+        },
+        "head": {
+          "type": ["string", "null"],
+          "pattern": "^[0-9a-f]{40,64}$"
+        },
+        "worktree": {
+          "$ref": "#/$defs/hash"
+        },
+        "dirty": {
+          "type": "array",
+          "maxItems": 500,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "hash"],
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 400
+              },
+              "hash": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/hash"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "dirty_truncated": {
+          "type": "boolean"
+        }
+      }
+    },
+    "state": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["hash", "phase", "mode", "items"],
+      "properties": {
+        "hash": {
+          "$ref": "#/$defs/hash"
+        },
+        "phase": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "mode": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "items": {
+          "type": "array",
+          "maxItems": 500,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "status", "task_id", "evidence_hash"],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Z][0-9]{2,3}$"
+              },
+              "status": {
+                "type": "string",
+                "maxLength": 20
+              },
+              "task_id": {
+                "type": ["string", "null"],
+                "maxLength": 40
+              },
+              "evidence_hash": {
+                "type": ["string", "null"],
+                "maxLength": 80
+              }
+            }
+          }
+        }
+      }
+    },
+    "objective": {
+      "type": ["string", "null"],
+      "maxLength": 500
+    },
+    "next_action": {
+      "type": ["string", "null"],
+      "maxLength": 500
+    },
+    "decisions": {
+      "type": "array",
+      "maxItems": 200,
+      "items": {
+        "type": "string",
+        "pattern": "^DEC-[0-9]{3,4}$"
+      }
+    },
+    "note": {
+      "type": ["string", "null"],
+      "maxLength": 500
+    },
+    "integrity": {
+      "$ref": "#/$defs/hash"
+    }
+  }
+}

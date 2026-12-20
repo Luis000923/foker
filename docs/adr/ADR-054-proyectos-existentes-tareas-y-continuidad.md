@@ -1,0 +1,64 @@
+# ADR-054 · Existing projects, task lists and cross-provider continuity
+
+- **Status**: Proposed (issues #19 and #20, target v0.1.6-alpha)
+- **Extends**: ADR-043 (Autofoker), ADR-042 (requirements), ADR-051 (deterministic resolution).
+- **Architecture**: [docs/autofoker/CONTINUITY.md](../autofoker/CONTINUITY.md) · host matrix: [docs/autofoker/HOSTS.md](../autofoker/HOSTS.md)
+
+## Context
+
+Autofoker only started from discovery answers for a new product. Issue #19 asks to adopt Foker in
+existing projects, to accept lists of tasks and to make requirements optional. Issue #20 asks that a
+run started with one AI provider continues with another one (Claude, Codex, Gemini…) when a usage
+limit or an interruption stops the first, without exporting conversations.
+
+## Decision
+
+1. **One state, no new ledger.** `.foker/autofoker/state.json` (`autofoker-state/v1`, additive optional
+   fields) stays the backlog and `.foker/tasks/` stays the only proof of "done". User tasks are backlog
+   items with `origin: user` and ids `U01…`; they reuse `next`, `claim`, `reconcile` and the router.
+2. **Existing projects.** `foker autofoker --analyze` is a read-only recognition (manifests, lockfiles,
+   workspaces, tests, entry points, persistence, git) with three levels: *detected* (manifest evidence),
+   *mapped* (language indexed by the Project Map: TS/JS/Rust) and *verifiable* (mapped and a test
+   framework found). It never runs scripts, installs packages or opens secret files. Cached by fingerprint.
+3. **Optional requirements.** `REQUIREMENTS.md` stays canonical; `REQUERIMIENTOS.md` is accepted.
+   `foker requirements init` writes a template. Without answers or tasks, `--plan` returns grouped
+   questions that skip what recognition already knows.
+4. **`--tasks`.** Deterministic split, sanitization, duplicate detection, dependency resolution (ids or
+   titles; tests and docs wait for features of the same list), cycle rejection before any write,
+   priority order and scope-based exclusion of incompatible writers. Items can be paused, resumed and
+   cancelled; a claimed item's task is cancelled in the ledger, never silently dropped.
+5. **Checkpoints.** `autofoker-checkpoint/v1` files in `.foker/autofoker/checkpoints/`: hash-chained,
+   integrity-hashed, written atomically under a lock, incremental (an identical position is not written
+   again), with configurable retention (`checkpoints.retain`, pause checkpoints kept). They hold the
+   repository position (branch, HEAD, worktree hash, dirty files with content hashes), item statuses and
+   ledger references, active decisions and the next action. They never hold conversations, prompts,
+   credentials, `.env` content, approvals or trust, and nothing reads them to authorize anything.
+   The CLI writes them after every state-changing command, so a crash loses at most the last command.
+6. **Resume.** `foker autofoker --resume --host <host>` (the `/autofoker --resume` of every host)
+   validates project identity (root commits), branch, HEAD ancestry, worktree, uncommitted changes,
+   backlog drift, live sessions and trust. A changed branch, rewritten history or another live session
+   needs the person (`--accept-changes`, `--takeover`); nothing is written then. Otherwise it reconciles
+   with the ledger (ADR-051 pre-authorizations included), marks only affected evidence for
+   `foker task verify`, writes a `resume` checkpoint and prints a handoff pack of references within
+   ~1500 estimated tokens.
+7. **Execution modes.** `execution.mode: single|multi` and `max_parallel` in `models.yaml`. New public
+   read-only roles `foker-reader` and `foker-explorer` (economy). Models stay configured by the person;
+   a missing model falls back to inheritance, never to an unauthorized provider.
+
+## Alternatives
+
+1. *A new `.foker/state/` tree with copies of tasks and decisions*: duplicates the ledger and creates two
+   sources of truth. Rejected; checkpoints reference state and ledger by hash and id.
+2. *Export the provider conversation*: depends on private storage, leaks reasoning and secrets, and is
+   not portable. Rejected.
+3. *Checkpoint only on session end hooks*: hooks are host-specific and a killed process emits none.
+   Rejected in favour of per-command checkpoints.
+
+## Consequences
+
+- (+) Any host that runs a shell can resume: the state belongs to the project, not to the provider.
+- (+) Done means verified across providers; in-flight work is continued, not restarted.
+- (−) Recognition is manifest-based; Python and PHP stay *detected* until the map indexes them.
+- (−) Task scopes default to detected source modules; broad scopes serialize writers until the person
+  narrows them.
+- (−) Token counts are estimates (`estimateTokens`), not provider billing.

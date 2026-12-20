@@ -18,6 +18,11 @@ El detalle de cada versión, con evidencias y límites, está en [docs/versions/
   rápida sin escrituras, informa la confianza sin concederla, y ofrece `status`, `doctor`, `repair` y `uninstall`
   (retira solo lo gestionado). Sin scripts de ciclo de vida. `@foker/cli` exporta `runSync`, `LANGUAGE_PROMPT`
   y `parseChoice`.
+- Issues #19 y #20 · Proyectos existentes, tareas y continuidad entre proveedores ([ADR-054](docs/adr/ADR-054-proyectos-existentes-tareas-y-continuidad.md)):
+  `foker autofoker --analyze` (reconocimiento de solo lectura), `--tasks`/`--tasks-file` (duplicados, dependencias,
+  ciclos, pausa y cancelación), checkpoints automáticos `autofoker-checkpoint/v1`, `--resume --host <anfitrión>` con
+  validación de continuidad y handoff mínimo, `foker requirements init` (REQUIREMENTS.md opcional; acepta
+  REQUERIMIENTOS.md), `execution.mode` single/multi y roles públicos `foker-reader` y `foker-explorer`.
 - Issue #24 · Resolución determinista de bloqueos ([ADR-051](docs/adr/ADR-051-resolucion-determinista-de-bloqueos.md)):
   `foker task diagnose` y `foker task resolve`, preautorizaciones humanas acotadas (`foker approvals grant|list|revoke`),
   diario `.foker/resolutions/`, integración en `autofoker` y herramienta MCP `foker_task_resolve`

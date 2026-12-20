@@ -21,6 +21,13 @@ export const PATHS = {
   usage: '.foker/autofoker/usage.jsonl',
   audits: '.foker/autofoker/audits',
   lock: '.foker/autofoker/state.lock',
+  checkpoints: '.foker/autofoker/checkpoints',
+  checkpointLock: '.foker/autofoker/checkpoint.lock',
+  session: '.foker/autofoker/session.json',
+  sessionLock: '.foker/autofoker/session.lock',
+  projectId: '.foker/autofoker/project-id.json',
+  decisions: '.foker/autofoker/decisions.jsonl',
+  handoff: '.foker/autofoker/handoff.md',
 } as const;
 
 const MAX_CONFIG_BYTES = 256 * 1024;
@@ -110,7 +117,14 @@ export type EventType =
   | 'design.approved'
   | 'model.cooldown'
   | 'audit.recorded'
-  | 'phase.changed';
+  | 'phase.changed'
+  | 'item.paused'
+  | 'item.unpaused'
+  | 'item.cancelled'
+  | 'session.started'
+  | 'session.takeover'
+  | 'checkpoint.written'
+  | 'decision.recorded';
 
 /** Estado persistente con escritura atómica, lock exclusivo y bitácora append-only. */
 export class StateStore {
@@ -158,6 +172,14 @@ export class StateStore {
   }
   async create(state: AutofokerState): Promise<void> {
     await withLock(this.abs(PATHS.lock), () => this.save(state));
+  }
+  /** Creates the state only if no other process created it first (checked under the lock). */
+  async createIfAbsent(state: AutofokerState): Promise<boolean> {
+    return withLock(this.abs(PATHS.lock), async () => {
+      if (await this.exists()) return false;
+      await this.save(state);
+      return true;
+    });
   }
   async event(type: EventType, data: Record<string, unknown> = {}): Promise<void> {
     await this.append(PATHS.events, { at: this.now(), type, ...data });

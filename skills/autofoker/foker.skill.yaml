@@ -1,9 +1,9 @@
 schema_version: 1
 name: autofoker
-version: 1.0.0
-purpose: 'Orquesta Autofoker de la idea al MVP con agentes especializados. Úsala con /autofoker y sus modos --full, --plan, --design, --resume, --audit, --fix, --status y --cost.'
+version: 1.1.0
+purpose: 'Orquesta Autofoker de la idea al MVP o sobre un proyecto existente con agentes especializados. Úsala con /autofoker y sus modos --full, --plan, --design, --tasks, --resume, --audit, --fix, --status y --cost.'
 triggers:
-  keywords: [autofoker, mvp, orquestar]
+  keywords: [autofoker, mvp, orquestar, tasks, resume]
 constraints:
   - Respetar el alcance y las rutas protegidas
   - No ejecutar scripts de skills ni ampliar permisos

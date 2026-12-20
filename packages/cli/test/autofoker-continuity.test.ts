@@ -1,0 +1,298 @@
+/**
+ * Issues #19 and #20 (ADR-054) · CLI behaviour of `--tasks`, `--resume`, task actions and `requirements init`.
+ * Real git repos in temp dirs, no network, no model calls; secrets are synthetic.
+ */
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { hostname, tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { gatherRequirements } from '@foker/engine';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { type IO, main } from '../src/main.js';
+
+interface Out {
+  ok: boolean;
+  exit_code: number;
+  // biome-ignore lint/suspicious/noExplicitAny: CLI JSON payloads are asserted structurally per test.
+  data: Record<string, any>;
+  warnings?: { message: string }[];
+}
+
+let root: string;
+let trustDir: string;
+const git = (...args: string[]) =>
+  execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', ...args], { cwd: root, encoding: 'utf8' }).trim();
+const write = (path: string, text: string) => {
+  mkdirSync(dirname(join(root, path)), { recursive: true });
+  writeFileSync(join(root, path), text);
+};
+
+async function foker(...argv: string[]): Promise<{ code: number; out: Out; raw: string }> {
+  const chunks: string[] = [];
+  const io: IO = {
+    stdout: (t) => chunks.push(t),
+    stderr: () => {},
+    isTTY: false,
+    prompt: async () => '',
+    confirm: async () => false,
+    trustBaseDir: trustDir,
+  };
+  const code = await main([...argv, '--json', '--cwd', root], {}, io);
+  const raw = chunks.join('');
+  return { code, out: JSON.parse(raw) as Out, raw };
+}
+const ckFiles = () =>
+  existsSync(join(root, '.foker/autofoker/checkpoints')) ? readdirSync(join(root, '.foker/autofoker/checkpoints')) : [];
+const ready = (r: { out: Out }) =>
+  (r.out.data['next']?.ready ?? r.out.data['ready'] ?? []).map((i: { id: string }) => i.id);
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'foker-cli-continuity-'));
+  trustDir = mkdtempSync(join(tmpdir(), 'foker-cli-trust-'));
+  write('package.json', JSON.stringify({ name: 'demo-app', private: true }));
+  write(
+    'foker.config.yaml',
+    'version: 1\nvalidation:\n  profiles:\n    default: {checks: [security]}\n  checks:\n    security: {builtin: static-security}\n',
+  );
+  write('.gitignore', '.foker/\n');
+  git('init', '-q');
+  git('add', '-A');
+  git('commit', '-qm', 'base');
+});
+afterEach(() => {
+  rmSync(root, { recursive: true, force: true });
+  rmSync(trustDir, { recursive: true, force: true });
+});
+
+describe('--tasks', () => {
+  it('S01 new project: tasks become a backlog, a checkpoint is written, next lists ready work', async () => {
+    const r = await foker('autofoker', '--tasks', 'Crear autenticación, dashboard y pruebas', '--scope', 'src/**');
+    expect(r.code).toBe(0);
+    expect(r.out.data['added'].map((a: { id: string }) => a.id)).toEqual(['U01', 'U02', 'U03']);
+    expect(r.out.data['added'][2].deps).toEqual(['U01', 'U02']); // tests after features
+    expect(ckFiles()).toHaveLength(1);
+    expect(ready(r)).toEqual(['U01']); // same scope: serialized
+    const again = await foker('autofoker', '--tasks', 'crear Autenticacion');
+    expect(again.code).toBe(0);
+    expect(again.out.data['skipped']).toEqual([expect.objectContaining({ reason: 'duplicate', duplicate_of: 'U01' })]);
+  });
+
+  it('S03 without REQUIREMENTS.md --plan asks grouped questions with alternatives; --tasks works anyway', async () => {
+    const plan = await foker('autofoker', '--plan');
+    expect(plan.code).toBe(6);
+    expect(plan.out.data['needs_answers']).toBe(true);
+    expect(plan.out.data['ask'].map((g: { group: string }) => g.group)).toEqual(
+      expect.arrayContaining(['goal', 'technology', 'scope']),
+    );
+    expect(plan.out.data['alternatives'].join(' ')).toContain('--tasks');
+    expect(existsSync(join(root, 'foker/project/PROJECT.md'))).toBe(false);
+    expect((await foker('autofoker', '--tasks', 'Build login page', '--scope', 'src/**')).code).toBe(0);
+  });
+
+  it('S06 monorepo: the default scope is one glob per recognized workspace module', async () => {
+    write('pnpm-workspace.yaml', 'packages:\n  - "packages/*"\n');
+    write('package.json', JSON.stringify({ name: 'mono', private: true, packageManager: 'pnpm@9.0.0' }));
+    write('packages/api/src/index.ts', 'export const api = 1;\n');
+    write('packages/web/src/index.ts', 'export const web = 1;\n');
+    git('add', '-A');
+    git('commit', '-qm', 'mono');
+    const analyze = await foker('autofoker', '--analyze');
+    expect(analyze.out.data['workspaces']).toEqual([expect.objectContaining({ tool: 'pnpm' })]);
+    const r = await foker('autofoker', '--tasks', 'Build billing');
+    expect(r.code).toBe(0);
+    const state = JSON.parse(readFileSync(join(root, '.foker/autofoker/state.json'), 'utf8')) as {
+      items: { scope: string[] }[];
+    };
+    expect(state.items[0]?.scope).toEqual(expect.arrayContaining(['packages/api/**', 'packages/web/**']));
+  });
+
+  it('S07/S08 --tasks-file: disjoint scopes are both ready; deps by title are honoured; S09 a cycle writes nothing', async () => {
+    write(
+      'tasks.yaml',
+      [
+        'tasks:',
+        '  - {title: Build api, scope: [api/**]}',
+        '  - {title: Build web, scope: [web/**]}',
+        '  - {title: Verify api, scope: [api/**], deps: [Build api]}',
+      ].join('\n'),
+    );
+    const r = await foker('autofoker', '--tasks-file', 'tasks.yaml');
+    expect(r.code).toBe(0);
+    expect(ready(r)).toEqual(['U01', 'U02']);
+    expect(r.out.data['added'][2].deps).toEqual(['U01']);
+    expect(ready(await foker('autofoker', 'next'))).toEqual(['U01', 'U02']);
+
+    const fresh = mkdtempSync(join(tmpdir(), 'foker-cli-cycle-'));
+    try {
+      execFileSync('git', ['init', '-q'], { cwd: fresh });
+      writeFileSync(join(fresh, 'cycle.yaml'), '- {title: Alpha, deps: [Beta]}\n- {title: Beta, deps: [Alpha]}\n');
+      const chunks: string[] = [];
+      const io: IO = { stdout: (t) => chunks.push(t), stderr: () => {}, isTTY: false };
+      const code = await main(
+        ['autofoker', '--tasks-file', 'cycle.yaml', '--scope', 'src/**', '--json', '--cwd', fresh],
+        {},
+        io,
+      );
+      expect(code).not.toBe(0);
+      expect(chunks.join('')).toMatch(/cycle/i);
+      expect(existsSync(join(fresh, '.foker/autofoker/state.json'))).toBe(false);
+    } finally {
+      rmSync(fresh, { recursive: true, force: true });
+    }
+  });
+
+  it('S25 execution.mode single: next hands out one task at a time', async () => {
+    write('tasks.yaml', '- {title: Build api, scope: [api/**]}\n- {title: Build web, scope: [web/**]}\n');
+    expect(ready(await foker('autofoker', '--tasks-file', 'tasks.yaml'))).toEqual(['U01', 'U02']);
+    write('foker/config/models.yaml', 'schema_version: 1\nexecution:\n  mode: single\n');
+    expect(ready(await foker('autofoker', 'next'))).toEqual(['U01']);
+  });
+});
+
+describe('task actions', () => {
+  beforeEach(async () => {
+    write('tasks.yaml', '- {title: Build api, scope: [api/**]}\n- {title: Build web, scope: [web/**]}\n');
+    await foker('autofoker', '--tasks-file', 'tasks.yaml');
+  });
+
+  it('S10/S11 pause and unpause an item; a run-level pause checkpoint survives retention', async () => {
+    expect((await foker('autofoker', 'pause', 'U01')).out.data['status']).toBe('paused');
+    expect(ready(await foker('autofoker', 'next'))).toEqual(['U02']);
+    expect((await foker('autofoker', 'unpause', 'U01')).out.data['status']).toBe('pending');
+    write('foker/config/models.yaml', 'schema_version: 1\ncheckpoints:\n  retain: 2\n');
+    const paused = await foker('autofoker', 'pause', '--note', 'lunch');
+    expect(paused.out.data['paused']).toBe(true);
+    for (let i = 0; i < 4; i++) await foker('autofoker', 'checkpoint');
+    const list = await foker('autofoker', 'checkpoints');
+    const reasons = list.out.data['checkpoints'].map((c: { reason: string }) => c.reason);
+    expect(reasons).toContain('pause');
+    expect(reasons.filter((x: string) => x !== 'pause')).toHaveLength(2);
+  });
+
+  it('cancel removes the item from next and records the change in a checkpoint', async () => {
+    const r = await foker('autofoker', 'cancel', 'U01');
+    expect(r.out.data['status']).toBe('cancelled');
+    expect(ready(await foker('autofoker', 'next'))).toEqual(['U02']);
+    const latest = (await foker('autofoker', 'checkpoints')).out.data['checkpoints'][0];
+    expect(latest.reason).toBe('state.changed'); // the earlier before.operation checkpoint was identical: deduplicated
+  });
+
+  it('decide records a decision that the next checkpoint references; unknown actions fail', async () => {
+    const d = await foker('autofoker', 'decide', 'Use SQLite', '--refs', 'src/db.ts');
+    expect(d.out.data['id']).toBe('DEC-001');
+    const { out } = await foker('autofoker', 'checkpoint');
+    expect(out.data['checkpoint'].decisions).toEqual(['DEC-001']);
+    expect((await foker('autofoker', 'nope')).code).not.toBe(0);
+  });
+});
+
+describe('--resume', () => {
+  const machine = () => createHash('sha256').update(`machine:${hostname()}`).digest('hex').slice(0, 16);
+
+  it('S22 demo: claim as claude-code, resume as codex continues the same task', async () => {
+    await foker('autofoker', '--tasks', 'Build api', '--scope', 'api/**', '--host', 'claude-code');
+    const claim = await foker('autofoker', 'claim', 'U01', '--host', 'claude-code');
+    expect(claim.code).toBe(0);
+    const taskId = claim.out.data['task_id'] as string;
+    const resumed = await foker('autofoker', '--resume', '--host', 'codex');
+    expect(resumed.code).toBe(0);
+    expect(resumed.out.data['resumed']).toBe(true);
+    expect(resumed.out.data['report'].in_flight).toEqual([{ id: 'U01', task_id: taskId }]);
+    expect(resumed.out.data['next_action']).toContain('Continue U01');
+    expect(resumed.out.data['handoff'].tokens).toBeLessThanOrEqual(1500);
+    expect(readFileSync(join(root, '.foker/autofoker/handoff.md'), 'utf8')).toContain('Continue U01');
+    const latest = (await foker('autofoker', 'checkpoints')).out.data['checkpoints'][0];
+    expect(latest).toMatchObject({ reason: 'resume', host: 'codex' });
+  }, 60_000);
+
+  it('S15 branch change: exit 6, no checkpoint written, the checkpoint is kept; --accept-changes resumes', async () => {
+    await foker('autofoker', '--tasks', 'Build api', '--scope', 'api/**');
+    const count = ckFiles().length;
+    git('checkout', '-q', '-b', 'other');
+    const blocked = await foker('autofoker', '--resume', '--host', 'codex');
+    expect(blocked.code).toBe(6);
+    expect(blocked.out.data['resumed']).toBe(false);
+    expect(blocked.out.data['report'].decisions_needed[0]).toMatch(/Branch changed/);
+    expect(ckFiles()).toHaveLength(count);
+    expect(existsSync(join(root, '.foker/autofoker/handoff.md'))).toBe(false);
+    expect((await foker('autofoker', 'continuity')).code).toBe(6);
+    const ok = await foker('autofoker', '--resume', '--host', 'codex', '--accept-changes');
+    expect(ok.code).toBe(0);
+    expect(ckFiles()).toHaveLength(count + 1);
+  });
+
+  it('S21 another live session needs --takeover', async () => {
+    await foker('autofoker', '--tasks', 'Build api', '--scope', 'api/**', '--host', 'claude-code');
+    const path = join(root, '.foker/autofoker/session.json');
+    const session = JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>;
+    writeFileSync(
+      path,
+      JSON.stringify({ ...session, machine: `${machine()}-other`, heartbeat_at: new Date().toISOString() }),
+    );
+    const denied = await foker('autofoker', '--resume', '--host', 'codex');
+    expect(denied.code).toBe(6);
+    expect(denied.out.data['report'].decisions_needed.join(' ')).toMatch(/--takeover/);
+    const allowed = await foker('autofoker', '--resume', '--host', 'codex', '--takeover');
+    expect(allowed.code).toBe(0);
+  });
+
+  it('S12/S13 truncated and tampered checkpoint files are reported as ignored; resume uses the latest valid one', async () => {
+    await foker('autofoker', '--tasks', 'Build api', '--scope', 'api/**');
+    const dir = join(root, '.foker/autofoker/checkpoints');
+    const [name] = ckFiles();
+    const text = readFileSync(join(dir, name as string), 'utf8');
+    const id = (JSON.parse(text) as { id: string }).id;
+    writeFileSync(join(dir, `000002-${id.replace(/.$/, '1')}.json`), text.slice(0, 80));
+    writeFileSync(join(dir, `000003-${id.replace(/.$/, '2')}.json`), 'not json');
+    const r = await foker('autofoker', '--resume', '--host', 'codex');
+    expect(r.code).toBe(0);
+    expect(r.out.data['report'].ignored_checkpoints).toHaveLength(2);
+    expect(r.out.warnings?.map((w) => w.message).join(' ')).toContain('Checkpoint ignored');
+    expect(r.out.data['report'].checkpoint.id).toBe(id);
+  });
+
+  it('S27 secrets from a task description and .env never appear in the handoff, report or checkpoints', async () => {
+    const key = `sk-${'aB3dE5gH7j'.repeat(5).slice(0, 48)}`;
+    write('.env', `KEY=${key}\n`);
+    write('tasks.yaml', `- {title: Build api, scope: [api/**], description: "call with ${key}"}\n`);
+    await foker('autofoker', '--tasks-file', 'tasks.yaml');
+    const r = await foker('autofoker', '--resume', '--host', 'codex');
+    expect(JSON.stringify(r.out.data['handoff'])).not.toContain(key);
+    expect(JSON.stringify(r.out.data['report'])).not.toContain(key);
+    for (const f of ckFiles())
+      expect(readFileSync(join(root, '.foker/autofoker/checkpoints', f), 'utf8')).not.toContain(key);
+    expect(readFileSync(join(root, '.foker/autofoker/handoff.md'), 'utf8')).not.toContain(key);
+  });
+
+  it('without a run, --resume falls through to the normal flow (no crash)', async () => {
+    const r = await foker('autofoker', '--resume');
+    expect(r.code).toBe(6); // needs answers, non-interactive
+    expect(r.out.data['needs_answers']).toBe(true);
+  });
+});
+
+describe('requirements init', () => {
+  it('S04 writes REQUIREMENTS.md, --lang es writes REQUERIMIENTOS.md, never overwrites without --force', async () => {
+    const en = await foker('requirements', 'init');
+    expect(en.out.data).toMatchObject({ written: true, file: 'REQUIREMENTS.md' });
+    expect(readFileSync(join(root, 'REQUIREMENTS.md'), 'utf8')).toContain('## Acceptance criteria');
+    write('REQUIREMENTS.md', 'custom\n');
+    const refused = await foker('requirements', 'init');
+    expect(refused.out.data).toMatchObject({ written: false, existing: ['REQUIREMENTS.md'] });
+    expect(readFileSync(join(root, 'REQUIREMENTS.md'), 'utf8')).toBe('custom\n');
+    expect((await foker('requirements', 'init', '--lang', 'es')).out.data['written']).toBe(false); // other name exists
+    rmSync(join(root, 'REQUIREMENTS.md'));
+    const es = await foker('requirements', 'init', '--lang', 'es');
+    expect(es.out.data).toMatchObject({ written: true, file: 'REQUERIMIENTOS.md' });
+    expect(existsSync(join(root, 'REQUIREMENTS.md'))).toBe(false);
+    const body = await gatherRequirements(root, 'Objetivo funcionalidades criterios de aceptación');
+    expect(body?.id).toBe('REQUERIMIENTOS.md');
+    expect(body?.body).toContain('Criterios de aceptación');
+    const forced = await foker('requirements', 'init', '--lang', 'es', '--force');
+    expect(forced.out.data['written']).toBe(true);
+    expect((await foker('requirements', 'init', '--lang', 'fr')).code).not.toBe(0);
+    expect((await foker('requirements', 'init', '--file', '../evil.md')).code).not.toBe(0);
+    expect((await foker('requirements', 'bogus')).code).not.toBe(0);
+  });
+});

@@ -3,15 +3,19 @@ import { readFile } from 'node:fs/promises';
 import { userInfo } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import {
+  addTasks,
   agentFloors,
   applyPlan,
   approveDesign,
   audit,
+  autoCheckpoint,
   benchContext,
   buildBrief,
+  cancelItem,
   claimItem,
   classifyTask,
   computePhase,
+  continuityStatus,
   cooldownModel,
   costReport,
   designGate,
@@ -21,17 +25,29 @@ import {
   type Mode,
   nextItems,
   PATHS,
+  type ProjectRecognition,
+  parseTaskFile,
+  parseTaskText,
+  pauseItem,
   planProject,
   prototypeFiles,
+  readCheckpoints,
   readInside,
+  recognizeProject,
   reconcile,
+  recordDecision,
   recordUsage,
+  resumeRun,
   route,
   runStatus,
   StateStore,
   spentSoFar,
+  unpauseItem,
+  verifyStaleItem,
+  writeCheckpoint,
 } from '@foker/autofoker';
-import { ATTRIBUTION_PROJECT_FILE, FokerError } from '@foker/engine';
+import { ATTRIBUTION_PROJECT_FILE, FokerError, redactSecrets } from '@foker/engine';
+import type { AutofokerItem } from '@foker/schemas';
 import { type Command, type Context, flag, type Message } from '../types.js';
 import { lifecycleAttribution } from './attribution.js';
 import { interview, readAnswersFile, specTarget, writeSpec } from './spec.js';
@@ -47,6 +63,14 @@ const ACTIONS = [
   'usage',
   'bench',
   'route',
+  'pause',
+  'unpause',
+  'cancel',
+  'checkpoint',
+  'checkpoints',
+  'decide',
+  'continuity',
+  'verify',
 ] as const;
 const HOSTS: HostTarget[] = ['claude-code', 'codex', 'opencode', 'antigravity', 'devin'];
 
@@ -63,6 +87,69 @@ function host(ctx: Context): HostTarget | undefined {
   if (!value) return undefined;
   if (!HOSTS.includes(value as HostTarget)) throw new FokerError('FKR-INP-001', `--host debe ser ${HOSTS.join('|')}`);
   return value as HostTarget;
+}
+
+/** Tasks that `next` hands out together: `execution.mode: single` means one at a time (ADR-054). */
+async function executionLimit(ctx: Context, root: string): Promise<number> {
+  const models = await loadModels(root).catch(() => null);
+  const cap = models?.execution?.mode === 'single' ? 1 : (models?.execution?.max_parallel ?? 4);
+  const asked = int(ctx, 'limit');
+  return asked ? Math.min(asked, cap) : cap;
+}
+
+/** Item for JSON output: no audit finding, and free text redacted (it may reach another model). */
+function publicItem({ finding: _f, ...item }: AutofokerItem) {
+  return {
+    ...item,
+    ...(item.description ? { description: redactSecrets(item.description) } : {}),
+    ...(item.acceptance ? { acceptance: item.acceptance.map(redactSecrets) } : {}),
+    ...(item.errors ? { errors: item.errors.map(redactSecrets) } : {}),
+  };
+}
+
+const csv = (value: string) =>
+  value
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+/** Scope for user tasks without one: --scope, else the source modules found by recognition, else src/**. */
+function defaultScope(ctx: Context, recognition: ProjectRecognition | null): string[] {
+  const asked = csv(text(ctx, 'scope'));
+  if (asked.length) return asked;
+  const modules = (recognition?.modules ?? []).filter((m) => !m.startsWith('.') && !m.includes('*'));
+  return modules.length ? modules.slice(0, 16).map((m) => `${m}/**`) : ['src/**'];
+}
+
+/** Best-effort automatic checkpoint; a failure becomes a warning and never hides the operation's result. */
+async function checkpointAfter(
+  ctx: Context,
+  root: string,
+  reason: Parameters<typeof autoCheckpoint>[1],
+  note?: string,
+): Promise<Message[]> {
+  const result = await autoCheckpoint(root, reason, {
+    host: host(ctx) ?? null,
+    actor: `cli:${userInfo().username}`,
+    ...(note ? { note } : {}),
+  });
+  return result.error ? [{ code: 'FKR-INP-001', message: `Checkpoint not written: ${result.error}` }] : [];
+}
+
+/** Grouped questions for what the project does not already answer (issue #19: ask only what is missing). */
+function questionsFor(recognition: ProjectRecognition | null) {
+  const frameworks = recognition?.technologies.filter((t) => t.kind === 'framework').map((t) => t.id) ?? [];
+  const known = {
+    ...(frameworks.length ? { frameworks } : {}),
+    ...(recognition?.requirements ? { requirements: recognition.requirements } : {}),
+    ...(recognition?.package_managers.length ? { package_managers: recognition.package_managers } : {}),
+  };
+  const ask = [
+    { group: 'goal', questions: ['What should change or be built?', 'Who uses it?'] },
+    ...(frameworks.length ? [] : [{ group: 'technology', questions: ['Which stack (or keep the default)?'] }]),
+    { group: 'scope', questions: ['Acceptance criteria?', 'Anything that must not change?'] },
+  ];
+  return { known, ask };
 }
 
 async function projectName(root: string): Promise<string> {
@@ -131,7 +218,13 @@ async function plan(ctx: Context, root: string, mode: Mode) {
   const { answers, source } = await answersFor(ctx, root, mode === 'full');
   if (answers === undefined)
     return {
-      data: { needs_answers: true, schema: 'autofoker-project/v1', path: PATHS.answers },
+      data: {
+        needs_answers: true,
+        schema: 'autofoker-project/v1',
+        path: PATHS.answers,
+        alternatives: ['foker autofoker --tasks "task 1, task 2"', 'foker requirements init (optional)'],
+        ...questionsFor(await recognizeProject(root).catch(() => null)),
+      },
       warnings: [
         {
           code: 'FKR-INP-001',
@@ -178,6 +271,7 @@ async function plan(ctx: Context, root: string, mode: Mode) {
     ? undefined
     : await lifecycleAttribution(ctx, root, { dryRun: false, existing });
   warnings.push(...(attribution?.warnings ?? []));
+  warnings.push(...(await checkpointAfter(ctx, root, 'plan.completed')));
   if (!existsSync(join(root, PATHS.models)) || !(await loadModels(root))?.models?.length)
     warnings.push({
       code: 'FKR-INP-001',
@@ -217,22 +311,35 @@ async function action(ctx: Context, root: string, name: string, id: string | und
     return id;
   };
   const target = specTarget(root, await projectName(root), false);
-  const ok = (data: unknown, human: string, exitCode = 0) => ({ data, warnings: [], exitCode, human });
+  const ok = (data: unknown, human: string, exitCode = 0, warnings: Message[] = []) => ({
+    data,
+    warnings,
+    exitCode,
+    human,
+  });
+  const reconcileReason = (changes: { to: string }[]) =>
+    changes.some((c) => c.to === 'done')
+      ? ('task.completed' as const)
+      : changes.some((c) => c.to === 'blocked' || c.to === 'failed')
+        ? ('blocked' as const)
+        : ('state.changed' as const);
   switch (name) {
     case 'next': {
       const state = await new StateStore(root).load();
-      const next = nextItems(state, int(ctx, 'limit') || 4);
-      return ok({ ...next, ready: next.ready.map(({ finding: _f, ...i }) => i) }, formatNext(next));
+      const next = nextItems(state, await executionLimit(ctx, root));
+      return ok({ ...next, ready: next.ready.map(publicItem) }, formatNext(next));
     }
     case 'claim': {
       const brief = await claimItem(root, need(), {
         ...(host(ctx) ? { host: host(ctx) as HostTarget } : {}),
         actor: `cli:${userInfo().username}`,
       });
+      const warnings = await checkpointAfter(ctx, root, brief.decision.blocked ? 'blocked' : 'task.started');
       return ok(
         brief,
         `${brief.id} → ${brief.agent} (${brief.decision.tier}${brief.decision.model ? ` · ${brief.decision.model}` : ''}) task ${brief.task_id ?? '—'}${brief.decision.blocked ? ` BLOQUEADA: ${brief.decision.blocked}` : ''}\n`,
         brief.decision.blocked ? 6 : 0,
+        warnings,
       );
     }
     case 'brief': {
@@ -280,6 +387,8 @@ async function action(ctx: Context, root: string, name: string, id: string | und
       return ok(
         result,
         `Fase: ${result.phase}\n${result.changes.map((c) => `  ${c.id}: ${c.from} → ${c.to} (${c.task_state})`).join('\n') || '  sin cambios'}\n`,
+        0,
+        await checkpointAfter(ctx, root, reconcileReason(result.changes)),
       );
     }
     case 'approve-design': {
@@ -304,6 +413,7 @@ async function action(ctx: Context, root: string, name: string, id: string | und
         result,
         result.approved ? 'Diseño aprobado (D02).\n' : 'El gate de diseño falla.\n',
         result.approved ? 0 : 1,
+        result.approved ? await checkpointAfter(ctx, root, 'state.changed') : [],
       );
     }
     case 'model-error': {
@@ -338,6 +448,86 @@ async function action(ctx: Context, root: string, name: string, id: string | und
         `Contexto por tarea (estimador ${report.estimator}): Autofoker ${report.totals.autofoker_tokens_est} vs referencia ${report.totals.reference_tokens_est} tokens est. (reducción ${(report.totals.reduction * 100).toFixed(1)} %, ${report.items} tareas).\n${report.missing_skills.length ? `Skills inexistentes: ${report.missing_skills.join(', ')}\n` : ''}`,
       );
     }
+    case 'pause': {
+      // Without an id: explicit pause of the whole run, kept as a checkpoint that retention never deletes.
+      if (!id) {
+        const written = await writeCheckpoint(root, 'pause', {
+          host: host(ctx) ?? null,
+          actor: `cli:${userInfo().username}`,
+          ...(text(ctx, 'note') ? { note: text(ctx, 'note') } : {}),
+        });
+        return ok(
+          { paused: true, checkpoint: written.checkpoint.id, next_action: written.checkpoint.next_action },
+          `Run paused at checkpoint ${written.checkpoint.id}. Resume from any host: foker autofoker --resume --host <host>\n`,
+        );
+      }
+      const result = await pauseItem(root, id);
+      return ok(result, `${id}: ${result.status}\n`, 0, await checkpointAfter(ctx, root, 'state.changed'));
+    }
+    case 'unpause': {
+      const result = await unpauseItem(root, need());
+      return ok(result, `${id}: ${result.status}\n`, 0, await checkpointAfter(ctx, root, 'state.changed'));
+    }
+    case 'cancel': {
+      // Checkpoint before the operation: a cancellation has an effect on the ledger.
+      const before = await checkpointAfter(ctx, root, 'before.operation', `cancel ${need()}`);
+      const result = await cancelItem(root, need(), { actor: `cli:${userInfo().username}` });
+      return ok(result, `${id}: cancelled${result.task_cancelled ? ' (task cancelled)' : ''}\n`, 0, [
+        ...before,
+        ...(await checkpointAfter(ctx, root, 'state.changed')),
+      ]);
+    }
+    case 'checkpoint': {
+      const written = await writeCheckpoint(root, 'manual', {
+        host: host(ctx) ?? null,
+        actor: `cli:${userInfo().username}`,
+        ...(text(ctx, 'note') ? { note: text(ctx, 'note') } : {}),
+      });
+      return ok(
+        { written: written.written, checkpoint: written.checkpoint, pruned: written.pruned },
+        `Checkpoint ${written.checkpoint.id} (#${written.checkpoint.seq}). Next: ${written.checkpoint.next_action}\n`,
+      );
+    }
+    case 'checkpoints': {
+      const { valid, corrupt } = await readCheckpoints(root);
+      const rows = valid.map((c) => ({
+        id: c.id,
+        seq: c.seq,
+        reason: c.reason,
+        created_at: c.created_at,
+        host: c.session.host,
+        head: c.repo.head,
+      }));
+      return ok(
+        { checkpoints: rows, ignored: corrupt },
+        `${rows.map((r) => `#${r.seq} ${r.id} ${r.reason} ${r.created_at} ${r.host ?? '—'}`).join('\n') || 'No checkpoints'}\n${corrupt.length ? `Ignored: ${corrupt.map((c) => `${c.file} (${c.reason})`).join('; ')}\n` : ''}`,
+      );
+    }
+    case 'decide': {
+      const decision = await recordDecision(root, {
+        text: need(),
+        refs: csv(text(ctx, 'refs')),
+        ...(text(ctx, 'supersedes') ? { supersedes: text(ctx, 'supersedes') } : {}),
+      });
+      return ok(decision, `${decision.id} recorded\n`, 0, await checkpointAfter(ctx, root, 'state.changed'));
+    }
+    case 'verify': {
+      const result = await verifyStaleItem(root, need(), ctx.trustBaseDir ? { trustBaseDir: ctx.trustBaseDir } : {});
+      return ok(
+        result,
+        `${id}: ${result.matches ? 'evidence verified again' : 'evidence does NOT match: investigate'}\n`,
+        result.matches ? 0 : 1,
+        await checkpointAfter(ctx, root, 'validation'),
+      );
+    }
+    case 'continuity': {
+      const status = await continuityStatus(root, { host: host(ctx) ?? null });
+      return ok(
+        status,
+        `Continuity: ${status.report.status}\n${status.report.checks.map((c) => `  ${c.ok ? '✓' : '✗'} ${c.name}: ${c.detail}`).join('\n')}\n`,
+        status.report.status === 'ok' ? 0 : 6,
+      );
+    }
     default:
       throw new FokerError('FKR-INP-001', `Acción desconocida: ${name} (válidas: ${ACTIONS.join(', ')})`);
   }
@@ -346,7 +536,7 @@ async function action(ctx: Context, root: string, name: string, id: string | und
 export const autofokerCommand: Command = {
   name: 'autofoker',
   description:
-    'Autofoker: de la idea al MVP con agentes especializados. Sin acción: descubre y planifica o reanuda. Acciones: next, claim <id>, brief <id>, route, reconcile, approve-design, model-error <modelo>, usage, bench',
+    'Autofoker: de la idea al MVP con agentes especializados. Sin acción: descubre y planifica o reanuda. Acciones: next, claim <id>, brief <id>, route, reconcile, approve-design, model-error <modelo>, usage, bench, pause [id], unpause <id>, cancel <id>, checkpoint, checkpoints, decide <texto>, continuity, verify <id>',
   maxArgs: 2,
   flags: [
     flag('full', 'boolean', 'Modo autónomo: descubrimiento reducido; solo para ante acciones críticas'),
@@ -373,6 +563,16 @@ export const autofokerCommand: Command = {
     flag('output-tokens', 'string', 'usage: tokens de salida informados por el anfitrión'),
     flag('amount', 'string', 'usage: coste informado por el proveedor'),
     flag('currency', 'string', 'usage: moneda ISO del coste'),
+    flag('tasks', 'string', 'Adds tasks from natural language: "auth, dashboard and tests" (ADR-054)'),
+    flag('tasks-file', 'string', 'Adds tasks from a YAML/JSON list (title, deps, scope, acceptance, priority)'),
+    flag('scope', 'string', '--tasks: default scope globs, comma-separated (default: detected source modules)'),
+    flag('objective', 'string', '--tasks: objective of the run'),
+    flag('analyze', 'boolean', 'Read-only recognition of the existing project (languages, frameworks, tests, git)'),
+    flag('accept-changes', 'boolean', '--resume: continue although branch or history changed since the checkpoint'),
+    flag('takeover', 'boolean', '--resume: take over a run whose previous session still looks active'),
+    flag('note', 'string', 'pause/checkpoint: short note'),
+    flag('refs', 'string', 'decide: file or task references, comma-separated'),
+    flag('supersedes', 'string', 'decide: id of the decision it replaces'),
   ],
   async run(ctx) {
     const root = resolve(ctx.cwd);
@@ -384,6 +584,73 @@ export const autofokerCommand: Command = {
       return action(ctx, root, verb, id);
     }
     const store = new StateStore(root);
+    if (ctx.flags['analyze']) {
+      const recognition = await recognizeProject(root);
+      const support = recognition.technologies.map((t) => `${t.id}:${t.support}`).join(', ') || '—';
+      return {
+        data: recognition,
+        warnings: recognition.limitations.map((message) => ({ code: 'FKR-INP-001', message })),
+        exitCode: 0,
+        human: `${recognition.cached ? '(cached) ' : ''}Languages: ${recognition.languages.map((l) => `${l.name} ${l.files}`).join(', ') || '—'}\nTechnologies: ${support}\nTests: ${recognition.tests.map((x) => x.framework).join(', ') || '—'} · Workspaces: ${recognition.workspaces.map((w) => `${w.tool}(${w.members.length})`).join(', ') || '—'}\nGit: ${recognition.git.branch ?? '—'} · ${recognition.git.dirty} uncommitted\n`,
+      };
+    }
+    if (text(ctx, 'tasks') || text(ctx, 'tasks-file')) {
+      const file = text(ctx, 'tasks-file');
+      const inputs = file
+        ? parseTaskFile(await readFile(resolve(ctx.cwd, file), 'utf8'))
+        : parseTaskText(text(ctx, 'tasks'));
+      const recognition = await recognizeProject(root).catch(() => null);
+      const result = await addTasks(root, inputs, {
+        defaultScope: defaultScope(ctx, recognition),
+        ...(text(ctx, 'objective') ? { objective: text(ctx, 'objective') } : {}),
+        ...(host(ctx) ? { provider: host(ctx) as string } : {}),
+      });
+      const warnings = await checkpointAfter(ctx, root, 'tasks.added');
+      const state = await store.load();
+      const next = nextItems(state, await executionLimit(ctx, root));
+      return {
+        data: { ...result, next: { ...next, ready: next.ready.map(publicItem) } },
+        warnings: [
+          ...result.skipped.map((s) => ({
+            code: 'FKR-INP-001',
+            message:
+              s.reason === 'duplicate' ? `Duplicate skipped: "${s.title}" (= ${s.duplicate_of})` : 'Empty task skipped',
+          })),
+          ...warnings,
+        ],
+        exitCode: 0,
+        human: `${result.added.map((a) => `  ${a.id} [${a.agent}] ${a.title}${a.deps.length ? ` ← ${a.deps.join(', ')}` : ''}`).join('\n') || '  no new tasks'}\nOrder: ${result.order.join(' → ') || '—'}\n${formatNext(next)}`,
+      };
+    }
+    if (ctx.flags['resume'] && (await store.exists())) {
+      const result = await resumeRun(root, {
+        host: host(ctx) ?? null,
+        actor: `cli:${userInfo().username}`,
+        acceptChanges: Boolean(ctx.flags['accept-changes']),
+        takeover: Boolean(ctx.flags['takeover']),
+        ...(ctx.trustBaseDir ? { trustBaseDir: ctx.trustBaseDir } : {}),
+      });
+      const state = await store.load();
+      const next = nextItems(state, await executionLimit(ctx, root));
+      const failed = result.report.checks.filter((c) => !c.ok);
+      return {
+        data: {
+          ...result,
+          mode: state.mode,
+          phase: computePhase(state.items),
+          reconciled: result.reconciled,
+          next: { ...next, ready: next.ready.map(publicItem) },
+        },
+        warnings: result.report.ignored_checkpoints.map((c) => ({
+          code: 'FKR-INP-001',
+          message: `Checkpoint ignored: ${c.file} (${c.reason})`,
+        })),
+        exitCode: result.resumed ? 0 : 6,
+        human: result.resumed
+          ? `${result.handoff?.text ?? ''}\n(${result.handoff?.tokens ?? 0} tokens est., ${result.elapsed_ms} ms; saved to ${PATHS.handoff})\n`
+          : `Resume needs a decision (${result.report.status}). Checkpoint ${result.checkpoint ?? '—'} kept.\n${failed.map((c) => `  ✗ ${c.name}: ${c.detail}`).join('\n')}\n${result.report.decisions_needed.map((d) => `  → ${d}`).join('\n')}\n`,
+      };
+    }
     if (ctx.flags['status']) {
       const status = await runStatus(root);
       return {
@@ -410,7 +677,10 @@ export const autofokerCommand: Command = {
       });
       return {
         data: report,
-        warnings: report.skipped.map((s) => ({ code: 'FKR-INP-001', message: `Control omitido: ${s}` })),
+        warnings: [
+          ...report.skipped.map((s) => ({ code: 'FKR-INP-001', message: `Control omitido: ${s}` })),
+          ...(await checkpointAfter(ctx, root, 'validation')),
+        ],
         exitCode: report.blocking ? 1 : 0,
         human: `Auditoría: ${report.findings.length} hallazgos (${report.blocking} critical/high). Nuevas: ${report.created.join(', ') || '—'}. Resueltas: ${report.resolved.join(', ') || '—'}. Reabiertas: ${report.reopened.join(', ') || '—'}.\n`,
       };
@@ -458,6 +728,7 @@ export const autofokerCommand: Command = {
     const reconciled = await reconcile(root);
     const state = await store.load();
     const fixOnly = Boolean(ctx.flags['fix']);
+    const ckWarnings = reconciled.changes.length ? await checkpointAfter(ctx, root, 'state.changed') : [];
     const next = nextItems(
       fixOnly
         ? {
@@ -467,11 +738,11 @@ export const autofokerCommand: Command = {
             ),
           }
         : state,
-      int(ctx, 'limit') || 4,
+      await executionLimit(ctx, root),
     );
     return {
       data: { mode: state.mode, phase: computePhase(state.items), reconciled: reconciled.changes, next },
-      warnings: [],
+      warnings: ckWarnings,
       exitCode: 0,
       human: formatNext(next),
     };

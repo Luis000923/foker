@@ -43,10 +43,15 @@ const done = (items: AutofokerItem[], id: string) => items.find((i) => i.id === 
 /** Fase derivada del backlog: nunca se declara, se calcula a partir de lo verificado. */
 export function computePhase(items: AutofokerItem[]): AutofokerPhase {
   const all = (pred: (i: AutofokerItem) => boolean) => items.filter(pred).every((i) => i.status === 'done');
+  // A run started from `--tasks` has no plan items: it is in development until every live user task is done.
+  const settled = (i: AutofokerItem) => i.status === 'done' || i.status === 'cancelled';
+  if (!items.some((i) => i.id === 'P01'))
+    return items.filter((i) => i.origin === 'user').every(settled) && items.length > 0 ? 'done' : 'development';
   if (!done(items, 'P01')) return 'planning';
   if (!done(items, 'A01') || !done(items, 'D01')) return 'design';
   if (!done(items, 'D02')) return 'design_review';
   if (!all((i) => /^T\d+$/.test(i.id))) return 'development';
+  if (!items.filter((i) => i.origin === 'user').every(settled)) return 'development';
   if (!all((i) => ['Q01', 'S01'].includes(i.id) || i.origin === 'audit')) return 'hardening';
   if (!done(items, 'L01')) return 'delivery';
   return 'done';
@@ -75,6 +80,9 @@ export function modelsTemplate(): string {
     '# orchestrator: avanzado',
     '# fallback: { intermedio: [avanzado] }',
     '# budget: { max_tokens: 5000000, per_task_tokens: 200000 }',
+    '# execution: { mode: multi, max_parallel: 3 }   # single: one agent with the session model (ADR-054)',
+    '# checkpoints: { retain: 20 }',
+    '# agents: { foker-reviewer: intermedio }        # reviewer model chosen by the person',
     body,
   ].join('\n');
 }
