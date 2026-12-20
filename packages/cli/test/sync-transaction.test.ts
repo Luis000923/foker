@@ -1071,7 +1071,7 @@ describe('runSync transaction', () => {
           },
         },
       }),
-    ).rejects.toThrow(/copia conservada en \.foker\/backups\/sync-/);
+    ).rejects.toThrow(/copia conservada en \.foker[\\/]backups[\\/]sync-/);
     expect(await readFile(join(del, '.mcp.json'), 'utf8')).toBe('external file');
     expect(await readFile(join(await firstBackup(del), '.mcp.json'), 'utf8')).toBe(original);
     const afterDel = await snapshot(del);

@@ -200,11 +200,17 @@ async function isSameLink(path: string, linkTarget: string): Promise<boolean> {
 
 /** Hash of a file's current content, `'absent'`, or `'unknown'` when it cannot be read as a regular file. */
 async function currentHash(path: string): Promise<string> {
-  try {
-    const file = await readRegular(path);
-    return file ? sha(file.bytes) : 'absent';
-  } catch {
-    return 'unknown';
+  // On Windows a just-renamed file can be briefly locked by antivirus or the indexer; a transient read error must
+  // not be mistaken for an external change, so retry it with the same bounded backoff as `rename`.
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const file = await readRegular(path);
+      return file ? sha(file.bytes) : 'absent';
+    } catch (error) {
+      const transient = process.platform === 'win32' && TRANSIENT_WIN32.has(errno(error) ?? '');
+      if (!transient || attempt >= RENAME_ATTEMPTS) return 'unknown';
+      await new Promise<void>((resolve) => setTimeout(resolve, 25 * attempt));
+    }
   }
 }
 
