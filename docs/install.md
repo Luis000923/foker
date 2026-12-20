@@ -66,6 +66,12 @@ habría escrito en el proyecto sin una orden explícita. Por eso `npm install -D
    `CODEX_SANDBOX`/`CODEX_SANDBOX_NETWORK_DISABLED`, `OPENCODE`; solo se lee su presencia).
    Selección: `--host` explícito; si no, configurados ∪ activos; si no, los instalados en `PATH`; sin ninguna
    señal, los cuatro soportados. La salida dice siempre qué eligió y por qué; `--host` añade otros después.
+   *Evaluado (INSTALL-001.2):* sustituir el caso «sin señal» por una base común mínima (`AGENTS.md`) con carga
+   bajo demanda del resto no es compatible hoy: solo Claude Code ofrece un hook previo al primer mensaje, y los
+   demás anfitriones leen su MCP de archivos propios (`.codex/config.toml`, `opencode.json`,
+   `.agents/mcp_config.json`) que ningún mecanismo oficial genera al abrir la sesión. Sin ellos el primer mensaje
+   perdería las herramientas MCP. Se mantiene la preparación completa; queda como tarea independiente revisarlo
+   cuando Codex u OpenCode ofrezcan un hook de sesión sin aprobación manual.
 3. **Primera vez:** `foker init --skip-spec --skip-attribution --skip-git-hooks` con esos anfitriones.
    **Después:** añade anfitriones nuevos a `integrations.targets` (conserva comentarios) y ejecuta
    `foker sync --check`; solo si hay diferencias aplica `foker sync` (transaccional). Sin cambios, cero escrituras.
@@ -93,8 +99,11 @@ el README): actívalos con `npx foker git-sanitizer install` y `npx foker attrib
 
 ## Primera sesión
 
-Con Claude Code, el hook se ejecuta al abrir la sesión (abre el agente en la raíz del proyecto: Claude Code no
-carga la configuración de un directorio padre). Ruta rápida: misma versión, mismo hash de
+Con Claude Code, el hook se ejecuta al abrir la sesión. Abre el agente en la raíz del proyecto: iniciado desde
+un subdirectorio, Claude Code no carga `.claude/settings.json` del directorio padre (comprobado con `claude -p`),
+así que el hook no se ejecuta; no se fuerza con ningún mecanismo adicional. Iniciado en la raíz, el hook corre
+con esa raíz como directorio de trabajo y la ruta relativa `node_modules/@foker/install/dist/bin.js` resuelve
+el ejecutable del proyecto aunque luego se trabaje en subdirectorios. Ruta rápida: misma versión, mismo hash de
 `foker.config.yaml`, mismo almacén de confianza (ruta, tamaño, fecha) y archivos gestionados presentes →
 devuelve el contexto guardado sin cargar el motor y sin escribir nada. Si algo cambió (actualización del
 paquete, configuración editada, instalación interrumpida), ejecuta el mismo `setup` sin preguntar. Imprime un
