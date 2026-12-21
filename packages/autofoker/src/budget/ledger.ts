@@ -429,6 +429,8 @@ export class BudgetLedger {
         out.bad_lines += 1;
       }
     }
+    // Only the persisted log, before any new event: see migrateCompactedOps.
+    if (state) this.migrateCompactedOps(state, out.events);
     return out;
   }
 
@@ -692,6 +694,30 @@ export class BudgetLedger {
       if (before !== `${r.consumed_tokens}|${r.consumed_unknown}|${r.status}`) changed = true;
     }
     return changed;
+  }
+
+  /**
+   * A state compacted before per-operation tallies existed has folded usage but no `compacted.ops`.
+   * Reconstruct the tallies once from the reservations themselves (what they had consumed minus what
+   * is still in the log), so relink never lowers a reservation's consumption or clears its unknown
+   * flag. Usage folded for an operation that had no reservation yet cannot be recovered: it stays in
+   * the totals and `ops_partial` records the gap.
+   */
+  private migrateCompactedOps(state: BudgetState, events: UsageEvent[]): boolean {
+    if (state.compacted.ops !== undefined || state.compacted.events === 0) return false;
+    const ops: NonNullable<BudgetState['compacted']['ops']> = {};
+    for (const r of Object.values(state.reservations)) {
+      const linked = events.filter((e) => e.operation_id === r.operation_id);
+      const live = linked.reduce((n, e) => n + countedTokens(e.tokens, state.settings.cache_reads), 0);
+      const liveUnknown = linked.some((e) => !isComplete(e.tokens));
+      const missing = Math.max(0, r.consumed_tokens - live);
+      const unknown = r.consumed_unknown && !liveUnknown;
+      if (missing > 0 || unknown)
+        ops[r.operation_id] = { input: missing, output: 0, cache_read: 0, cache_write: 0, unknown };
+    }
+    state.compacted.ops = ops;
+    state.compacted.ops_partial = true;
+    return true;
   }
 
   /** Steps 2-3 of the flow: check every limit in the scope chain and hold the tokens. */

@@ -97,6 +97,10 @@
           "additionalProperties": {
             "$ref": "#/$defs/compactedOp"
           }
+        },
+        "ops_partial": {
+          "type": "boolean",
+          "description": "ops rebuilt from reservations after an older compaction"
         }
       }
     },
@@ -194,10 +198,26 @@
           "additionalProperties": false,
           "required": ["optimize", "reduce", "essential", "pause"],
           "properties": {
-            "optimize": { "type": "number", "exclusiveMinimum": 0, "maximum": 2 },
-            "reduce": { "type": "number", "exclusiveMinimum": 0, "maximum": 2 },
-            "essential": { "type": "number", "exclusiveMinimum": 0, "maximum": 2 },
-            "pause": { "type": "number", "exclusiveMinimum": 0, "maximum": 2 }
+            "optimize": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 2
+            },
+            "reduce": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 2
+            },
+            "essential": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 2
+            },
+            "pause": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 2
+            }
           }
         }
       }

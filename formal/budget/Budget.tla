@@ -23,11 +23,11 @@ CONSTANTS Agents,          \* agent processes; agent a owns reservation a
           ShareUnits,      \* phase shares are ShareUnits units of the limit
           UseLock,         \* TRUE: writes are serialized by the ledger lock
           FixedCompaction, \* TRUE: compacted usage still counts for its reservation
-          Groups           \* enabled action groups: subset of {"ledger", "limits", "shares"}
+          Groups           \* enabled action groups: subset of {"ledger", "limits", "shares", "upgrade"}
 
 ASSUME MaxLimit \in Nat \ {0} /\ MaxTok \in Nat \ {0} /\ ShareUnits \in Nat \ {0}
 ASSUME UseLock \in BOOLEAN /\ FixedCompaction \in BOOLEAN
-ASSUME Groups \subseteq {"ledger", "limits", "shares"}
+ASSUME Groups \subseteq {"ledger", "limits", "shares", "upgrade"}
 
 None   == "none"
 Phases == {"impl", "test", "review"}
@@ -56,7 +56,7 @@ vars == <<projLimit, sessLimit, res, ev, sessOf, provOf, shares, lock, snap,
 NoRes == [st |-> "none", tokens |-> 0, consumed |-> 0, unknown |-> FALSE,
           overrun |-> 0, sess |-> None]
 NoSnap == [on |-> FALSE, p |-> 0, s |-> 0]
-NoEv  == [st |-> "none", tok |-> 0, known |-> TRUE, op |-> None, sess |-> None]
+NoEv  == [st |-> "none", tok |-> 0, known |-> TRUE, op |-> None, sess |-> None, tallied |-> FALSE]
 
 RECURSIVE Sum(_, _)
 Sum(S, f) == IF S = {} THEN 0
@@ -66,7 +66,7 @@ Max0(x) == IF x > 0 THEN x ELSE 0
 Min(x, y) == IF x < y THEN x ELSE y
 
 \* Recorded usage: events still in the log plus events folded by compaction.
-Recorded(evs, e) == evs[e].st \in {"log", "compacted"}
+Recorded(evs, e) == evs[e].st \in {"log", "compacted", "legacy"}
 UsedP(evs)    == Sum(Events, [e \in Events |-> IF Recorded(evs, e) THEN evs[e].tok ELSE 0])
 UsedS(evs, s) == Sum(Events, [e \in Events |->
                    IF Recorded(evs, e) /\ evs[e].sess = s THEN evs[e].tok ELSE 0])
@@ -80,17 +80,20 @@ Over(evs, rs, pl, sl) ==
   \/ \E s \in Sessions : UsedS(evs, s) + HeldS(rs, s) > sl[s]
 
 \* Events a reservation's consumption is recomputed from (relink in ledger.ts).
+\* "legacy" events were folded by the older compaction (no per-operation tally); the upgrade rebuilds
+\* a tally from the reservation only when one existed at that time (tallied = TRUE).
 RelinkSt == IF FixedCompaction THEN {"log", "compacted"} ELSE {"log"}
+Counts(evs, e, sts) == evs[e].st \in sts \/ (FixedCompaction /\ evs[e].st = "legacy" /\ evs[e].tallied)
 LinkedSum(evs, a, sts) == Sum(Events, [e \in Events |->
-                            IF evs[e].st \in sts /\ evs[e].op = a THEN evs[e].tok ELSE 0])
-LinkedUnknown(evs, a, sts) == \E e \in Events : evs[e].st \in sts /\ evs[e].op = a /\ ~evs[e].known
+                            IF Counts(evs, e, sts) /\ evs[e].op = a THEN evs[e].tok ELSE 0])
+LinkedUnknown(evs, a, sts) == \E e \in Events : Counts(evs, e, sts) /\ evs[e].op = a /\ ~evs[e].known
 
 \* ledger.ts relink(): consumption and unknown flag come from the durable log; usage that arrives
 \* after settle closes a pending reconciliation once it is complete.
 Relink(r, a, evs) ==
   LET c    == LinkedSum(evs, a, RelinkSt)
       u    == LinkedUnknown(evs, a, RelinkSt)
-      skip == r.st = "none" \/ (~(\E e \in Events : evs[e].st \in RelinkSt /\ evs[e].op = a) /\ r.consumed = 0)
+      skip == r.st = "none" \/ (~(\E e \in Events : Counts(evs, e, RelinkSt) /\ evs[e].op = a) /\ r.consumed = 0)
   IN IF skip THEN r
      ELSE [r EXCEPT !.consumed = c, !.unknown = u, !.overrun = Max0(c - r.tokens),
                     !.st = IF r.st = "pending" /\ ~u /\ c > 0 THEN "reconciled" ELSE r.st]
@@ -154,7 +157,8 @@ Record(a, e, n, known, link) ==
      ELSE LET evs == [ev EXCEPT ![e] = [st |-> "log", tok |-> n, known |-> known,
                                          op |-> IF link THEN a ELSE None,
                                          sess |-> IF link /\ res[a].st # "none"
-                                                  THEN res[a].sess ELSE sessOf[a]]]
+                                                  THEN res[a].sess ELSE sessOf[a],
+                                         tallied |-> FALSE]]
               rs  == IF link THEN [res EXCEPT ![a] = Relink(res[a], a, evs)] ELSE res
           IN /\ ev' = evs
              /\ res' = rs
@@ -168,7 +172,8 @@ RecordTorn(a, e, n, known) ==
   /\ Free(a)
   /\ ev[e].st = "none"
   /\ res[a].st # "none"
-  /\ LET evs == [ev EXCEPT ![e] = [st |-> "log", tok |-> n, known |-> known, op |-> a, sess |-> res[a].sess]]
+  /\ LET evs == [ev EXCEPT ![e] = [st |-> "log", tok |-> n, known |-> known, op |-> a,
+                                   sess |-> res[a].sess, tallied |-> FALSE]]
      IN /\ ev' = evs
         /\ breach' = (breach \/ Over(evs, res, projLimit, sessLimit))
   /\ crashed' = TRUE
@@ -236,6 +241,21 @@ Compact(e) ==
   /\ act' = "compact" /\ actor' = None
   /\ UNCHANGED <<projLimit, sessLimit, res, sessOf, provOf, shares, lock, snap, crashed, expired, breach>>
 
+(* A state written by the older compaction, then upgraded at once (migrateCompactedOps): the event is
+   folded without a tally; the migration rebuilds one only if its reservation existed and was in sync
+   (it had already counted the event). Usage for an operation with no reservation yet cannot be
+   attributed: it stays in the totals and the gap is declared (opsPartial). Older code running between
+   the fold and the upgrade is not modelled. *)
+LegacyCompact(e) ==
+  /\ ~UseLock \/ lock = None
+  /\ ev[e].st = "log"
+  /\ ~crashed
+  /\ LET a == ev[e].op
+     IN ev' = [ev EXCEPT ![e].st = "legacy",
+                         ![e].tallied = (a # None /\ res[a].st # "none")]
+  /\ act' = "compact" /\ actor' = None
+  /\ UNCHANGED <<projLimit, sessLimit, res, sessOf, provOf, shares, lock, snap, crashed, expired, breach>>
+
 (* Moving to another provider or session (handoff, resume) touches no usage, limit or hold. *)
 Switch(a) ==
   /\ ~snap[a].on
@@ -298,6 +318,7 @@ LimitsNext ==
 
 Next ==
   \/ "ledger" \in Groups /\ LedgerNext
+  \/ "upgrade" \in Groups /\ \E e \in Events : LegacyCompact(e)
   \/ "limits" \in Groups /\ LimitsNext
   \/ "shares" \in Groups /\ SharesNext
 
@@ -324,7 +345,7 @@ TypeOK ==
   /\ projLimit \in 1..MaxLimit
   /\ sessLimit \in [Sessions -> 1..MaxLimit]
   /\ \A a \in Agents : res[a].st \in {"none"} \cup OpenSt \cup Closed
-  /\ \A e \in Events : ev[e].st \in {"none", "log", "compacted"}
+  /\ \A e \in Events : ev[e].st \in {"none", "log", "compacted", "legacy"}
   /\ lock \in Agents \cup {None}
   /\ Sum(Phases, shares) = ShareUnits
 
@@ -332,7 +353,7 @@ TypeOK ==
 \* outside an unrecovered crash, never less.
 NoDoubleConsume ==
   \A a \in Agents : res[a].st # "none" =>
-    LET all == LinkedSum(ev, a, {"log", "compacted"})
+    LET all == LinkedSum(ev, a, {"log", "compacted"})   \* plus tallied legacy events (Counts)
     IN /\ res[a].consumed <= all
        /\ ~crashed => res[a].consumed = all
 
@@ -355,6 +376,11 @@ RedistributionConservesTotal == Sum(Phases, shares) = ShareUnits
 UnknownStaysUnknown ==
   \A a \in Agents :
     (res[a].st # "none" /\ ~crashed /\ LinkedUnknown(ev, a, {"log", "compacted"})) => res[a].unknown
+
+\* Upgrade gap: usage folded by the older compaction for an operation without a reservation cannot be
+\* attributed to it; it is never dropped from the totals (UsedP counts every recorded event).
+LegacyUsageCounted ==
+  \A e \in Events : ev[e].st = "legacy" => Recorded(ev, e)
 
 \* (13) The overrun beyond a reservation is always on the reservation.
 OverrunRecorded ==

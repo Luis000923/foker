@@ -96,4 +96,16 @@ describe('buildReport', () => {
     expect(r.by.session?.map((x) => x.key)).toEqual(['s2', 's1']);
     expect(r.by.task).toBeUndefined();
   });
+
+  it('keeps compacted unknown usage visible instead of showing zero', async () => {
+    let now = Date.parse('2026-01-01T00:00:00Z');
+    const { ledger: l } = await openBudget(root, { clock: () => now, models: null });
+    await l.record({ event_id: 'u1', agent: 'foker-dev', usage: { input: 7, output: null } });
+    await l.record({ event_id: 'k1', agent: 'foker-dev', usage: { input: 3, output: 2 } });
+    now += 40 * 86_400_000;
+    await l.compact({ olderThanDays: 30 });
+    const r = await buildReport(root, { clock: () => now });
+    expect(r.usage.unknown.events).toBe(1);
+    expect(r.usage.compacted).toEqual({ events: 2, tokens: 12, unknown_events: 1, provenance: 'unavailable' });
+  });
 });

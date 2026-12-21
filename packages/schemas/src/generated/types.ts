@@ -2539,6 +2539,10 @@ totals: {
 ops?: {
 [k: string]: BudgetCompactedOpDocument | undefined
 }
+/**
+ * ops rebuilt from reservations after an older compaction
+ */
+ops_partial?: boolean
 }
 history: BudgetLimitChangeDocument[]
 }

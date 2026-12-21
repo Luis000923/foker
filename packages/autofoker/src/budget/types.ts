@@ -181,6 +181,8 @@ export interface BudgetState {
     totals: Record<string, ScopeTotals>;
     /** Usage folded per operation id, so a reservation keeps compacted consumption (and unknowns). */
     ops?: Record<string, CompactedOp>;
+    /** True when `ops` was rebuilt from reservations after an older compaction (see migrateCompactedOps). */
+    ops_partial?: boolean;
   };
   history: LimitChange[];
 }

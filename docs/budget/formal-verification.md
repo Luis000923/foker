@@ -19,21 +19,25 @@ model actions to code: [formal/budget/README.md](../../formal/budget/README.md).
 
 | Config | Expected | Result | States generated | Distinct | Depth | Time |
 | --- | --- | --- | ---: | ---: | ---: | ---: |
-| `BudgetCore.cfg` | no error | no error, state graph complete | 400,829,528 | 6,734,516 | 23 | 1375.6 s |
+| `BudgetCore.cfg` | no error | no error, state graph complete | 400,829,528 | 6,734,516 | 23 | 1311.2 s |
 | `BudgetShares.cfg` | no error | no error, complete | 380 | 20 | 1 | 0.9 s |
-| `BudgetLive.cfg` | no error | no error, complete (liveness) | 6,082,408 | 157,583 | 15 | 41.6 s |
-| `BudgetPreFix.cfg` | violation | violates `UnknownStaysUnknown` (expected) | 38,381 | 5,903 | 8 | 1.7 s |
-| `BudgetNoLock.cfg` | violation | violates `GrantFits` (expected) | 7,398 | 1,048 | 6 | 1.4 s |
+| `BudgetUpgrade.cfg` | no error | no error, complete | 89,047,144 | 2,373,888 | 19 | 274.3 s |
+| `BudgetLive.cfg` | no error | no error, complete (liveness) | 6,082,408 | 157,583 | 15 | 63.8 s |
+| `BudgetPreFix.cfg` | violation | violates `UnknownStaysUnknown` (expected) | 44,925 | 6,972 | 8 | 3.9 s |
+| `BudgetNoLock.cfg` | violation | violates `GrantFits` (expected) | 7,360 | 1,093 | 7 | 2.9 s |
+
+Final run of the committed model, 2026-12-21, total about 28 minutes.
 
 With several workers, the state counts of the two runs that stop at a violation vary between runs
-(for example 28,811 generated at depth 7 in a later run); the violated property does not.
+(for example 28,811 generated at depth 7 and 44,925 at depth 8 for `BudgetPreFix.cfg`); the violated property does not.
 
 Peak resident memory of the Java process: about 2.1 GB for the first runs and up to about 5 GB for
 the larger, incomplete runs below (sampled with `ps`; TLC also spills its state queue to disk).
 
 Bounds of `BudgetCore.cfg`: 2 agents, 2 usage events, 2 sessions, 1 provider, limits 1..2, 1 token
 per reservation or event (unknown events report 0..1 known tokens), groups `ledger` and `limits`,
-symmetry over agents, events and sessions. `BudgetShares.cfg` checks the independent `shares` group
+symmetry over agents, events and sessions. `BudgetUpgrade.cfg` uses the core bounds with groups `ledger` and `upgrade` (older compaction plus
+migration). `BudgetShares.cfg` checks the independent `shares` group
 (3 phases, 3 share units, testing and review protected). `BudgetLive.cfg`: 2 agents, 1 event,
 1 session, no symmetry, `LiveSpec` with weak fairness on finishing a started reserve and strong
 fairness on `Recover`.
@@ -63,6 +67,10 @@ prefix. `pnpm verify:formal -- --full` runs them with the configured timeout.
    chain. No invariant was weakened to make a run pass: `NoOverbook` still checks every scope while no
    breach is recorded.
 3. The first pilot model (before this work) did not parse; it had never been run.
+4. Independent review (Codex, after the runs above): states compacted by the earlier code had no
+   per-operation tallies and the model assumed they always existed. Fixed in code
+   (`migrateCompactedOps`, regression test) and in the model (`LegacyCompact`, `BudgetUpgrade.cfg`).
+   With the pre-fix relink, `BudgetUpgrade.cfg` violates `NoDoubleConsume` (6,331 states generated).
 
 ## What this does not cover
 

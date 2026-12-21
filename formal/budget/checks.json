@@ -14,6 +14,12 @@
       "about": "phase shares (independent group): conservation and QA protection"
     },
     {
+      "cfg": "BudgetUpgrade.cfg",
+      "expect": "pass",
+      "profile": "ci",
+      "about": "state compacted by the older code, then migrated: attributable usage and unknowns are kept"
+    },
+    {
       "cfg": "BudgetLive.cfg",
       "expect": "pass",
       "profile": "ci",

@@ -29,13 +29,16 @@ CI (`.github/workflows/formal.yml`) runs it only when the model, the ledger or t
 
 | Config | Expected | Purpose |
 | --- | --- | --- |
-| `Budget.cfg` | no error | the fixed ledger with the lock: every invariant and action property |
+| `BudgetCore.cfg` | no error | core bounds: every invariant and action property, exhaustive |
+| `BudgetShares.cfg` | no error | phase shares (independent group): conservation and QA protection |
+| `BudgetUpgrade.cfg` | no error | state compacted by the older code, then migrated |
 | `BudgetLive.cfg` | no error | progress under fairness (smaller bounds, no symmetry) |
 | `BudgetPreFix.cfg` | violates `UnknownStaysUnknown` | regression: the compaction bug TLC found |
 | `BudgetNoLock.cfg` | a violation | sanity: without the lock two agents reserve the same budget |
 
 A check that should fail and passes (`MISSED_VIOLATION`) fails the run: the model must keep
-detecting the bugs it was built to detect.
+detecting the bugs it was built to detect. `--full` adds `Budget.cfg` and `BudgetWide.cfg` (larger
+bounds; they did not finish within 40 minutes on 16 cores).
 
 ## Bounds
 
@@ -56,6 +59,7 @@ ghost step labels (`act`, `actor`) from the fingerprint; TLC still checks every 
 | `HumanRelease` | `release({ human: true })`; the CLI asks a person (`FKR-BUD-003` otherwise) |
 | `Expire`, `Crash`, `Recover` | reservation TTL, stale lock break, `recover()` |
 | `Compact` | `compact()`: folds events into totals and per-operation tallies |
+| `LegacyCompact` | a state compacted before tallies existed + `migrateCompactedOps()` on the next read |
 | `Switch` | provider or session change, Autofoker handoff and resume (no ledger write) |
 | `Redistribute`, `HumanAllocate` | `configure()` with `reducesProtection` |
 | `SetLimit` | `setLimit()`: effective-limit comparison, human for raises |
@@ -91,6 +95,13 @@ ghost step labels (`act`, `actor`) from the fingerprint; TLC still checks every 
 3. Model error: `GrantFits` first required no overbooking in any scope after a grant. A person
    lowering another session's limit makes that false without any fault in the grant. The property
    now checks the grant's own chain.
+
+4. Independent review (Codex): the fixed model assumed every compacted event had a tally, so it could
+   not show that a state compacted by the earlier code lost usage after the upgrade. The code now
+   rebuilds tallies from the reservations (`migrateCompactedOps`) and the model has `LegacyCompact`
+   (`BudgetUpgrade.cfg`); with the pre-fix relink that configuration violates `NoDoubleConsume`.
+   Usage folded by the older code for an operation that had no reservation yet cannot be attributed:
+   it stays in the totals (`LegacyUsageCounted`) and `compacted.ops_partial` declares the gap.
 
 ## Not modelled
 

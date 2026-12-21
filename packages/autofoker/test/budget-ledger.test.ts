@@ -477,6 +477,29 @@ describe('BudgetLedger', () => {
     });
   });
 
+  describe('final review findings (Codex)', () => {
+    it('a state compacted before per-operation tallies keeps reservation usage and unknowns', async () => {
+      let now = Date.parse('2026-01-01T00:00:00Z');
+      const dir = root();
+      const l = new BudgetLedger(dir, { clock: () => now });
+      await l.reserve({ operation_id: 'op-3', agent: 'foker-dev', tokens: 100 });
+      await l.record({ event_id: 'k', agent: 'foker-dev', operation_id: 'op-3', usage: usage(30, 10) });
+      await l.record({ event_id: 'u', agent: 'foker-dev', operation_id: 'op-3', usage: { input: 5, output: null } });
+      now += 40 * 86_400_000;
+      await l.compact({ olderThanDays: 30 });
+      // Simulate a state written by the earlier compaction: no per-operation tallies.
+      const statePath = join(dir, BUDGET_PATHS.state);
+      const raw = JSON.parse(readFileSync(statePath, 'utf8'));
+      delete raw.compacted.ops;
+      writeFileSync(statePath, JSON.stringify(raw));
+      const after = await l.record({ event_id: 'n', agent: 'foker-dev', operation_id: 'op-3', usage: usage(1, 1) });
+      expect(after.reservation?.consumed_tokens).toBe(47);
+      expect(after.reservation?.consumed_unknown).toBe(true);
+      expect((await l.settle('op-3', { usage: 'reported' })).status).toBe('pending_reconciliation');
+      expect((await l.snapshot()).state.compacted.ops_partial).toBe(true);
+    });
+  });
+
   describe('independent review findings (Codex)', () => {
     it('an explicit limit cannot widen an inherited default without a person', async () => {
       const l = await strict(root());

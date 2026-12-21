@@ -83,6 +83,11 @@ export interface BudgetReport {
     /** Events with a missing token category: counted, never added as zero. */
     unknown: { events: number; known_partial_tokens: number };
     compacted_events: number;
+    /**
+     * Usage folded by compaction: its totals and unknown count are kept, its provenance split is not
+     * (compaction stores totals per scope, not per source). Never shown as zero usage.
+     */
+    compacted: { events: number; tokens: number; unknown_events: number; provenance: 'unavailable' };
   };
   cost: {
     /** Provider-reported amounts: the only figures that can match an invoice. */
@@ -153,6 +158,7 @@ export async function buildReport(root: string, options: BudgetReportOptions = {
   const { state, log, totals } = await ledger.snapshot();
   const cacheReads = state.settings.cache_reads;
   const project = totals.get('project') ?? EMPTY_TOTALS;
+  const compactedProject = state.compacted.totals['project'] ?? EMPTY_TOTALS;
 
   // Cost by origin and token provenance, from live events.
   const split: Record<string, { reported: bigint; estimated: bigint; other: bigint }> = {};
@@ -269,8 +275,14 @@ export async function buildReport(root: string, options: BudgetReportOptions = {
       reported,
       locally_measured: measured,
       estimated: { ...estimatedUse, reserved_tokens: open.reduce((s, r) => s + r.tokens, 0) },
-      unknown: { events: unknownEvents, known_partial_tokens: partial },
+      unknown: { events: unknownEvents + compactedProject.unknown_events, known_partial_tokens: partial },
       compacted_events: state.compacted.events,
+      compacted: {
+        events: state.compacted.events,
+        tokens: countedOf(compactedProject, cacheReads),
+        unknown_events: compactedProject.unknown_events,
+        provenance: 'unavailable',
+      },
     },
     cost: {
       confirmed,
