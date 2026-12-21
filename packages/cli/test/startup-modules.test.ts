@@ -68,7 +68,7 @@ describe.skipIf(typeof module.registerHooks !== 'function')('lazy start-up', () 
     expect(commandRun.urls.some((u) => u.includes('packages/engine/'))).toBe(true);
   });
 
-  it('foker exec loads the exec entry point, never builds Ajv at runtime, and still enforces trust', () => {
+  it('foker exec without a token budget loads neither autofoker nor the engine barrel, and enforces trust', () => {
     const project = join(scratch, 'exec-project');
     mkdirSync(project, { recursive: true });
     writeFileSync(
@@ -80,8 +80,10 @@ describe.skipIf(typeof module.registerHooks !== 'function')('lazy start-up', () 
     expect(run.code).not.toBe(0);
     expect(JSON.parse(run.stdout).errors[0].code).toBe('FKR-POL-010');
     expect(run.urls.some((u) => u.includes('packages/engine/dist/exec/index.js'))).toBe(true);
-    // Token Budget's adaptive plan (@foker/autofoker) brings the engine barrel back on this path; what must not
-    // come back is the runtime Ajv compiler: the config is validated by the precompiled validator.
+    // No .foker/budget/state.json: the adaptive plan is null, so @foker/autofoker (and the engine barrel it
+    // needs) must not load; the runtime Ajv compiler never does (precompiled validators).
+    expect(run.urls.filter((u) => u.includes('packages/autofoker/'))).toEqual([]);
+    expect(run.urls.filter((u) => /packages\/engine\/dist\/index\.js$/.test(u))).toEqual([]);
     expect(run.urls.filter((u) => /\/ajv\/dist\/(2020|core|compile\/index)\.js$/.test(u))).toEqual([]);
   });
 });
