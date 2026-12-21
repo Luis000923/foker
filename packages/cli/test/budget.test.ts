@@ -179,7 +179,8 @@ describe('foker budget', () => {
     // One descriptor for stat and read: no check-then-use window on the path.
     const fd = openSync(file, 'r');
     try {
-      expect(fstatSync(fd).mode & 0o777).toBe(0o600);
+      // POSIX permissions only: Windows reports 0o666 for any writable file.
+      if (process.platform !== 'win32') expect(fstatSync(fd).mode & 0o777).toBe(0o600);
       expect(JSON.parse(readFileSync(fd, 'utf8')).schema).toBe('foker.budget.export/1');
     } finally {
       closeSync(fd);
