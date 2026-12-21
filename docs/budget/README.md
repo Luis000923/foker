@@ -187,6 +187,11 @@ is counted as a bad line, never as zero; an invalid bundle is refused.
 Events and reports hold metadata only: ids, model and provider names, counts, costs and hashes. No
 prompts, responses, reasoning or secrets. Free text in requests is redacted and bounded.
 
+Ledger files and `foker budget export --out` are created with mode `0600` on POSIX systems. Windows
+has no POSIX mode bits: those files inherit the ACL of their folder, as every other private file
+Foker writes today (trust store, evidence, grants). Keep the project and export folders private on
+shared Windows machines. Owner-only ACLs on Windows are tracked as a cross-cutting follow-up.
+
 ## Reading the report
 
 `foker budget report` (core function `buildReport`, which the CLI only renders; `--json` prints the same

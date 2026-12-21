@@ -200,7 +200,7 @@ Exporta estado y eventos (JSON, solo metadatos). Sin --out escribe en stdout
 
 | Flag | Tipo | Default | Descripción |
 |---|---|---|---|
-| --out | string | "" | Archivo de salida (0600) |
+| --out | string | "" | Archivo de salida (0600 en POSIX; en Windows hereda la ACL de la carpeta) |
 | --force | boolean | false | Sobrescribe --out si existe |
 
 ## foker budget import
