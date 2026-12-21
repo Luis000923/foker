@@ -2,8 +2,11 @@
 // Dev-only formal verification (issue #26): runs TLC on formal/budget with the pinned tla2tools.jar.
 // TLC and Java are development tools: they are never product or npm dependencies.
 //
-//   pnpm verify:formal                 run the ci-profile checks in formal/budget/checks.json
-//   pnpm verify:formal -- --full       also the larger bounds (local; may take hours)
+//   pnpm verify:formal                 STANDARD profile (related PRs; target under 10 minutes)
+//   pnpm verify:formal:fast            FAST profile (local development; target under 60 seconds)
+//   pnpm verify:formal:full            EXHAUSTIVE profile (schedule, manual, before releases)
+//   pnpm verify:formal -- --profile extended   larger bounds that have not finished yet (hours)
+//   (--full is kept as an alias of --profile exhaustive)
 //   pnpm verify:formal -- --fetch      download the pinned jar first (sha256-verified) if missing
 //   pnpm verify:formal -- --only Budget.cfg
 //   pnpm verify:formal -- --optional   missing tools print NOT_VERIFIED and exit 0 (local hooks)
@@ -13,7 +16,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { homedir, platform, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -79,11 +82,14 @@ const xmx = process.env['FOKER_TLC_XMX'] || '4g';
 const timeout = Number(process.env['FOKER_TLC_TIMEOUT'] || 1800) * 1000;
 const workers = process.env['FOKER_TLC_WORKERS'] || 'auto';
 const only = flagValue('--only');
-const full = has('--full');
-const checks = suite.checks.filter((/** @type {{cfg: string, profile: string}} */ c) =>
-  only ? c.cfg === only : full || c.profile === 'ci',
+const profile = has('--full') ? 'exhaustive' : (flagValue('--profile') ?? 'standard');
+if (!Object.hasOwn(suite.profiles, profile))
+  notVerified(`unknown profile ${profile}; use one of ${Object.keys(suite.profiles).join(', ')}.`);
+const checks = suite.checks.filter((/** @type {{cfg: string, profiles: string[]}} */ c) =>
+  only ? c.cfg === only : c.profiles.includes(profile),
 );
 if (!checks.length) notVerified(`no check named ${only}.`);
+console.log(`Profile ${only ? `--only ${only}` : profile}: ${suite.profiles[profile] ?? ''}`);
 
 /** @param {string} out */
 function parse(out) {
@@ -108,8 +114,19 @@ function parse(out) {
   };
 }
 
-/** @param {string} cfg @returns {Promise<{code: number | null, signal: string | null, out: string, seconds: number}>} */
-function runTlc(cfg) {
+/** Peak resident set size of a process in MiB (Linux /proc only; null elsewhere). @param {number | undefined} pid */
+function peakRssMb(pid) {
+  if (platform() !== 'linux' || pid === undefined) return null;
+  try {
+    const m = /VmHWM:\s+(\d+) kB/.exec(readFileSync(`/proc/${pid}/status`, 'utf8'));
+    return m ? Math.round(Number(m[1]) / 1024) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** @param {string} cfg @param {string} spec @returns {Promise<{code: number | null, signal: string | null, out: string, seconds: number, peak_rss_mb: number | null}>} */
+function runTlc(cfg, spec) {
   const meta = mkdtempSync(join(process.env['TMPDIR'] || tmpdir(), 'foker-tlc-'));
   const started = Date.now();
   return new Promise((done) => {
@@ -128,7 +145,7 @@ function runTlc(cfg) {
         meta,
         '-config',
         cfg,
-        suite.spec,
+        spec,
       ],
       { cwd: modelDir },
     );
@@ -140,10 +157,17 @@ function runTlc(cfg) {
     });
     child.stderr.on('data', (d) => (out += d));
     const timer = setTimeout(() => child.kill('SIGKILL'), timeout);
+    // VmHWM is the peak RSS so far; sample it until the JVM exits.
+    let peak = /** @type {number | null} */ (null);
+    const sampler = setInterval(() => {
+      const v = peakRssMb(child.pid);
+      if (v !== null) peak = Math.max(peak ?? 0, v);
+    }, 1000);
     child.on('close', (code, signal) => {
       clearTimeout(timer);
+      clearInterval(sampler);
       rmSync(meta, { recursive: true, force: true });
-      done({ code, signal, out, seconds: (Date.now() - started) / 1000 });
+      done({ code, signal, out, seconds: (Date.now() - started) / 1000, peak_rss_mb: peak });
     });
   });
 }
@@ -152,7 +176,7 @@ let failed = 0;
 const results = [];
 for (const check of checks) {
   process.stdout.write(`TLC ${check.cfg} (expect ${check.expect}) ... `);
-  const run = await runTlc(check.cfg);
+  const run = await runTlc(check.cfg, check.spec ?? suite.spec);
   const p = parse(run.out);
   let verdict;
   if (run.signal) verdict = `TIMEOUT after ${run.seconds.toFixed(0)}s`;
@@ -165,17 +189,21 @@ for (const check of checks) {
   const ok = verdict.startsWith('OK');
   if (!ok) failed++;
   console.log(
-    `${verdict}  [${p.generated ?? '?'} generated, ${p.distinct ?? '?'} distinct, depth ${p.depth ?? '?'}, ${run.seconds.toFixed(1)}s]`,
+    `${verdict}  [${p.generated ?? '?'} generated, ${p.distinct ?? '?'} distinct, depth ${p.depth ?? '?'}, ${run.seconds.toFixed(1)}s, peak RSS ${run.peak_rss_mb ?? '?'} MiB]`,
   );
   if (!ok) console.log(run.out.split('\n').slice(-60).join('\n'));
-  results.push({ ...check, verdict, tlc: p.version, ...p, seconds: run.seconds });
+  results.push({ ...check, verdict, tlc: p.version, ...p, seconds: run.seconds, peak_rss_mb: run.peak_rss_mb });
 }
 const report = flagValue('--json');
-if (report) writeFileSync(report, `${JSON.stringify({ tool: lock, xmx, workers, results }, null, 2)}\n`);
+if (report)
+  writeFileSync(
+    report,
+    `${JSON.stringify({ tool: lock, profile: only ? null : profile, xmx, workers, results }, null, 2)}\n`,
+  );
 if (failed) {
   console.error(`FORMAL_CHECK_FAILED: ${failed} of ${checks.length} check(s).`);
   process.exit(1);
 }
 console.log(
-  `FORMALLY_CHECKED_MODEL: ${checks.length} check(s) as expected with TLC ${results[0]?.tlc ?? lock.version}. Bounded model checking of formal/budget, not a proof of the TypeScript code.`,
+  `FORMALLY_CHECKED_MODEL (${only ? only : profile}): ${checks.length} check(s) as expected with TLC ${results[0]?.tlc ?? lock.version}. Bounded model checking of formal/budget, not a proof of the TypeScript code.`,
 );

@@ -1,6 +1,6 @@
 # Token Budget: formal verification (TLA+/TLC)
 
-Results of bounded model checking of `formal/budget/Budget.tla` (issue #26). This is model checking of
+Results of bounded model checking of `formal/budget/Budget.tla`, `BudgetMulti.tla` and `BudgetImport.tla` (issue #26). This is model checking of
 a finite model of the ledger, not a proof of the TypeScript code. How to run it and the mapping from
 model actions to code: [formal/budget/README.md](../../formal/budget/README.md).
 
@@ -13,26 +13,48 @@ model actions to code: [formal/budget/README.md](../../formal/budget/README.md).
 | Integrity | sha256 `b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7` (GitHub asset digest), pinned in `formal/tlc.lock.json`; no SLSA attestation published for the asset |
 | Java | OpenJDK 27.0.1.1 (local), Temurin 21 (CI runner) |
 | Machine | 16 cores, `-Xmx6g`, `-XX:+UseParallelGC`, BFS, `-workers auto` |
-| Date | 2026-12-20 |
+| Date | 2026-12-21 (profiles run one after another on an otherwise idle machine) |
 
-## Results (`pnpm verify:formal`, profile `ci`)
+## Profiles
 
-| Config | Expected | Result | States generated | Distinct | Depth | Time |
-| --- | --- | --- | ---: | ---: | ---: | ---: |
-| `BudgetCore.cfg` | no error | no error, state graph complete | 400,829,528 | 6,734,516 | 23 | 1311.2 s |
-| `BudgetShares.cfg` | no error | no error, complete | 380 | 20 | 1 | 0.9 s |
-| `BudgetUpgrade.cfg` | no error | no error, complete | 89,047,144 | 2,373,888 | 19 | 274.3 s |
-| `BudgetLive.cfg` | no error | no error, complete (liveness) | 6,082,408 | 157,583 | 15 | 63.8 s |
-| `BudgetPreFix.cfg` | violation | violates `UnknownStaysUnknown` (expected) | 44,925 | 6,972 | 8 | 3.9 s |
-| `BudgetNoLock.cfg` | violation | violates `GrantFits` (expected) | 7,360 | 1,093 | 7 | 2.9 s |
+| Profile | Command | Where | Checks | Wall time (16 cores) | Peak RSS of one TLC process |
+| --- | --- | --- | ---: | ---: | ---: |
+| FAST | `pnpm verify:formal:fast` | local development | 8 | 23 s | 2.3 GiB |
+| STANDARD | `pnpm verify:formal` | pull requests touching the models, ledger or runner | 12 | 134 s | 2.5 GiB |
+| EXHAUSTIVE | `pnpm verify:formal:full` | weekly schedule, manual dispatch, before releases | 11 | 1739 s | 5.5 GiB |
 
-Final run of the committed model, 2026-12-21, total about 28 minutes.
+The profiles check the same invariants and properties per model; they differ in domain size (see
+[formal/budget/README.md](../../formal/budget/README.md)). A FAST or STANDARD result is a result for
+its smaller domain only and is not equivalent to the EXHAUSTIVE one.
 
-With several workers, the state counts of the two runs that stop at a violation vary between runs
-(for example 28,811 generated at depth 7 and 44,925 at depth 8 for `BudgetPreFix.cfg`); the violated property does not.
+## Results, EXHAUSTIVE profile
 
-Peak resident memory of the Java process: about 2.1 GB for the first runs and up to about 5 GB for
-the larger, incomplete runs below (sampled with `ps`; TLC also spills its state queue to disk).
+| Config | Expected | Result | States generated | Distinct | Depth | Time | Peak RSS |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `BudgetCore.cfg` | no error | no error, state graph complete | 400,829,528 | 6,734,516 | 23 | 1315.5 s | 5595 MiB |
+| `BudgetUpgrade.cfg` | no error | no error, complete | 89,047,144 | 2,373,888 | 19 | 282.3 s | 3731 MiB |
+| `BudgetLive.cfg` | no error | no error, complete (liveness) | 6,082,408 | 157,583 | 15 | 56.8 s | 2424 MiB |
+| `BudgetShares.cfg` | no error | no error, complete | 380 | 20 | 1 | 0.8 s | - |
+| `BudgetMulti.cfg` | no error | no error, complete | 21,353,940 | 2,287,532 | 16 | 24.5 s | 2493 MiB |
+| `BudgetMultiAdaptive.cfg` | no error | no error, complete | 14,454,483 | 1,746,768 | 15 | 17.1 s | 2437 MiB |
+| `BudgetImport.cfg` | no error | no error, complete | 19,041,856 | 1,357,120 | 12 | 35.7 s | 2720 MiB |
+| `BudgetPreFix.cfg` | violation | violates `UnknownStaysUnknown` (expected) | 27,103 | 4,531 | 7 | 1.6 s | 293 MiB |
+| `BudgetNoLock.cfg` | violation | violates `GrantFits` (expected) | 7,472 | 1,053 | 6 | 1.5 s | 291 MiB |
+| `BudgetMultiNoLock.cfg` | violation | violates `NoOverbook` (expected) | 288,339 | 32,796 | 5 | 2.1 s | 499 MiB |
+| `BudgetImportNoCheck.cfg` | violation | violates `NoDoubleCount` (expected) | 30,311 | 7,363 | 5 | 1.3 s | 277 MiB |
+
+## Results, FAST and STANDARD only
+
+| Config | Profiles | States generated | Distinct | Depth | Time |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `BudgetFast.cfg` | FAST, STANDARD | 1,127,792 | 28,992 | 17 | 4.4 s |
+| `BudgetUpgradeFast.cfg` | FAST, STANDARD | 1,901,951 | 59,792 | 17 | 6.9 s |
+| `BudgetImportFast.cfg` | FAST, STANDARD | 334,592 | 29,408 | 9 | 1.5 s |
+| `BudgetStandard.cfg` | STANDARD | 9,243,545 | 189,998 | 16 | 26.8 s |
+
+With several workers, the state counts of runs that stop at a violation vary between runs; the
+violated property does not. Peak RSS is sampled from `/proc/<pid>/status` (`VmHWM`) by the runner;
+TLC also spills its state queue to disk. CI runner times will be longer (4 vCPU).
 
 Bounds of `BudgetCore.cfg`: 2 agents, 2 usage events, 2 sessions, 1 provider, limits 1..2, 1 token
 per reservation or event (unknown events report 0..1 known tokens), groups `ledger` and `limits`,
@@ -50,7 +72,7 @@ fairness on `Recover`.
 | `BudgetWide.cfg` | also limits up to 3 | 348,230,631 generated, 13,577,988 distinct, depth 8, 25 min | no violation found, **incomplete** (earlier model revision) |
 
 These runs are not a verification: they only show that no violation exists within the explored
-prefix. `pnpm verify:formal -- --full` runs them with the configured timeout.
+prefix. `pnpm verify:formal -- --profile extended` runs them with the configured timeout; they are not part of any gate.
 
 ## Counterexamples
 
@@ -71,6 +93,16 @@ prefix. `pnpm verify:formal -- --full` runs them with the configured timeout.
    per-operation tallies and the model assumed they always existed. Fixed in code
    (`migrateCompactedOps`, regression test) and in the model (`LegacyCompact`, `BudgetUpgrade.cfg`).
    With the pre-fix relink, `BudgetUpgrade.cfg` violates `NoDoubleConsume` (6,331 states generated).
+
+5. `BudgetMulti.tla`, first run: `UnknownStaysUnknown` also required "not reconciled"; usage that
+   arrives after a reconciliation keeps the reservation reconciled with the unknown flag set, as in
+   `Budget.tla` and the code. The model was too strong; the requirement (unknown never becomes zero)
+   is unchanged, and `ReconcileNeedsKnownUsage` checks the reconciliation step itself.
+6. `BudgetMulti.tla`, first negative control: the reservation step also set `breach`, which made
+   `NoOverbook` vacuous for overlapping reservations, so `BudgetMultiNoLock.cfg` found nothing.
+   `breach` now records only real usage and `GrantFits` was added; the control now fails as it must.
+7. Independent review (Codex): `BudgetImport.tla`'s cost-split property held by construction; it was
+   removed instead of being reported as verified. The split is tested in TypeScript.
 
 ## What this does not cover
 
