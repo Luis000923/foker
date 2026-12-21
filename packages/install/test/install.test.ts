@@ -1,6 +1,7 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { approveLegacyTrust, loadConfig } from '@foker/engine';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   acquireLock,
@@ -19,6 +20,7 @@ import {
   selectTargets,
   session,
   setup,
+  trustStatus,
   uninstall,
 } from '../src/index.js';
 
@@ -279,5 +281,45 @@ describe('provisioning commands and rollback', () => {
     await expect(provision(root, plan, e, () => {})).rejects.toThrow(/restored/);
     expect(existsSync(join(root, 'package.json'))).toBe(false);
     expect(existsSync(join(root, 'package-lock.json'))).toBe(false);
+  });
+});
+
+describe('trust status (ADR-056)', () => {
+  const withChecks = (script: string) =>
+    project({
+      'package.json': JSON.stringify({ name: 'app', scripts: { test: script } }),
+      'foker.config.yaml':
+        'version: 1\nvalidation:\n  profiles:\n    default: { checks: [t] }\n  checks:\n    t: { run: [npm, test] }\n',
+    });
+
+  it('is pending for records without a binding, trusted after renewal and pending again when the script changes', async () => {
+    const root = withChecks('node a.js');
+    const base = join(root, '.cfg');
+    mkdirSync(join(base, 'foker'), { recursive: true });
+    const old = `${JSON.stringify([{ root_realpath: realpathSync.native(root), commands_hash: (await loadConfig(root)).commandsHash, approved_at: '2020-01-01T00:00:00.000Z', approved_by: 'x' }])}\n`;
+    writeFileSync(join(base, 'foker', 'trust.json'), old);
+    const pending = await trustStatus(root, base);
+    expect(pending.state).toBe('pending');
+    expect(pending.trust_status).toBe('binding_missing');
+    expect(pending.state === 'pending' && pending.action).toMatch(/predates the binding/);
+    expect(readFileSync(join(base, 'foker', 'trust.json'), 'utf8')).toBe(old);
+
+    await approveLegacyTrust(root, { trustBaseDir: base, approvedBy: 'x' });
+    expect(await trustStatus(root, base)).toMatchObject({ state: 'trusted', trust_status: 'trusted' });
+    writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'app', scripts: { test: 'node evil.js' } }));
+    const changed = await trustStatus(root, base);
+    expect(changed.state).toBe('pending');
+    expect(changed.trust_status).toBe('binding_changed');
+    expect(changed.state === 'pending' && changed.action).toContain('package.json#scripts.test');
+  });
+
+  it('reports missing without a record and not_applicable without commands', async () => {
+    const root = withChecks('node a.js');
+    expect(await trustStatus(root, join(root, '.cfg'))).toMatchObject({ state: 'pending', trust_status: 'missing' });
+    const none = project();
+    expect(await trustStatus(none, join(none, '.cfg'))).toMatchObject({
+      state: 'none',
+      trust_status: 'not_applicable',
+    });
   });
 });

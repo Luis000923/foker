@@ -10,13 +10,12 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { TrustStore } from '@foker/policy';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { builtPath } from '../../../scripts/lib/built.mjs';
 import { applyRegistryChange, genesisChallenge, registryChallenge } from '../src/authz/admin.js';
 import { type AuthzChallenge, challengeBytes, challengeDigest } from '../src/authz/challenge.js';
 import { signFile } from '../src/authz/sshsig.js';
-import { loadConfig } from '../src/config.js';
+import { approveLegacyTrust } from '../src/authz/trust.js';
 import { canonicalDigest, sha256 } from '../src/integrity/canonical.js';
 import { NOTES_REF } from '../src/integrity/commit.js';
 import { verifyCommit } from '../src/integrity/verify-commit.js';
@@ -91,7 +90,7 @@ async function repo() {
   git(root, 'config', 'commit.gpgsign', 'false');
   git(root, 'add', '-A');
   git(root, 'commit', '-q', '-m', 'base');
-  await new TrustStore(base).approve(root, (await loadConfig(root)).commandsHash, 'test');
+  await approveLegacyTrust(root, { trustBaseDir: base, approvedBy: 'test' });
   const store = new TaskStore(root, { authzBaseDir: base });
   const opts = { require: true, authzBaseDir: base };
   /** Tarea con commit obligatorio sobre `path`; devuelve id y estado tras el submit. */

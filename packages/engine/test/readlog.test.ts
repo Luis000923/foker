@@ -5,7 +5,7 @@ import { open } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { FokerError } from '@foker/core';
-import { execCheck, loadConfig, readLog, TrustStore } from '@foker/engine';
+import { approveLegacyTrust, execCheck, loadConfig, readLog } from '@foker/engine';
 import { afterEach, test, vi } from 'vitest';
 
 const node = process.execPath;
@@ -19,7 +19,7 @@ async function fixture(lines: number) {
     `version: 1\nvalidation:\n  profiles:\n    default: { checks: [t] }\n  checks:\n    t: ${JSON.stringify({ run: [node, '-e', script] })}\n`,
   );
   const loaded = await loadConfig(root);
-  await new TrustStore(trustBaseDir).approve(root, loaded.commandsHash, 'test');
+  await approveLegacyTrust(root, { trustBaseDir: trustBaseDir, approvedBy: 'test' });
   const result = await execCheck(root, 't', { trustBaseDir, expectedCommandsHash: loaded.commandsHash });
   const revision = result.log.revision;
   assert.ok(revision);

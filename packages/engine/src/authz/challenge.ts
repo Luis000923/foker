@@ -49,6 +49,8 @@ export interface TrustSubject {
   config_digest: string;
   policy_digest: string;
   commands: string[];
+  /** ADR-056: digest of the command binding (effective definitions of the validation commands). */
+  binding_digest: string;
 }
 
 export interface RegistrySubject {

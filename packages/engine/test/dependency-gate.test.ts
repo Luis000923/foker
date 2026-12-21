@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { checkSecurity, loadConfig, SECURITY_RULES, submitTask, TaskStore, TrustStore } from '@foker/engine';
+import { approveLegacyTrust, checkSecurity, SECURITY_RULES, submitTask, TaskStore } from '@foker/engine';
 import { test } from 'vitest';
 
 const SHA = `sha512-${Buffer.alloc(64, 2).toString('base64')}`;
@@ -46,8 +46,7 @@ async function setup(checks: string[] = ['security']) {
   git('init', '-q');
   git('-c', 'user.email=t@t', '-c', 'user.name=t', 'add', '-A');
   git('-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'base');
-  const loaded = await loadConfig(root);
-  await new TrustStore(trustBaseDir).approve(root, loaded.commandsHash, 'test');
+  await approveLegacyTrust(root, { trustBaseDir: trustBaseDir, approvedBy: 'test' });
   const task = await new TaskStore(root).begin({ description: 'Añadir dependencia', scope: { paths: ['**'] } });
   return { root, trustBaseDir, write, task };
 }

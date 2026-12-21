@@ -7,7 +7,6 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { TrustStore } from '@foker/policy';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { applyRegistryChange, genesisChallenge, registryChallenge } from '../src/authz/admin.js';
 import { resolveAuthz } from '../src/authz/authority.js';
@@ -16,7 +15,14 @@ import { AuthorizationError } from '../src/authz/model.js';
 import { readRegistry, registryPath, validateIdentity } from '../src/authz/registry.js';
 import { consume, listReplayState, recordPending } from '../src/authz/replay.js';
 import { parseSignature, signFile, sshCapabilities, verifySignature } from '../src/authz/sshsig.js';
-import { grantTrust, isTrustedAuthorized, trustChallenge, trustState } from '../src/authz/trust.js';
+import {
+  approveLegacyTrust,
+  grantTrust,
+  isTrustedAuthorized,
+  trustChallenge,
+  trustState,
+  trustStatus,
+} from '../src/authz/trust.js';
 import { loadConfig } from '../src/config.js';
 import { verifyCommit } from '../src/integrity/verify-commit.js';
 import { TaskStore } from '../src/tasks/index.js';
@@ -114,8 +120,7 @@ async function repo(options: { snapshot?: boolean } = {}) {
   git(root, 'config', 'commit.gpgsign', 'false');
   git(root, 'add', '-A');
   git(root, 'commit', '-q', '-m', 'base');
-  const loaded = await loadConfig(root);
-  await new TrustStore(base).approve(root, loaded.commandsHash, 'test');
+  await approveLegacyTrust(root, { trustBaseDir: base, approvedBy: 'test' });
   const store = new TaskStore(root, { authzBaseDir: base });
   return { root, base, write, store };
 }
@@ -687,8 +692,10 @@ describe('Trust Authorization (R7)', () => {
     const { admin } = await genesis(r);
     const hash = (await loadConfig(r.root)).commandsHash;
     expect(await isTrustedAuthorized(r.root, hash, { trustBaseDir: r.base })).toBe(false);
-    await new TrustStore(r.base).approve(r.root, hash, 'agente');
-    expect((await trustState(r.root, hash, { trustBaseDir: r.base })).reason).toBe('trust_unsigned');
+    await approveLegacyTrust(r.root, { trustBaseDir: r.base, approvedBy: 'agente' });
+    const unsigned = await trustState(r.root, hash, { trustBaseDir: r.base });
+    expect(unsigned.reason).toBe('trust_unsigned');
+    expect(trustStatus(unsigned, true)).toBe('invalid_signature');
     const { challenge } = await trustChallenge(
       r.root,
       { authorizer: 'admin', requester: 'x' },
@@ -710,6 +717,50 @@ describe('Trust Authorization (R7)', () => {
     );
     const changed = (await loadConfig(r.root)).commandsHash;
     expect((await trustState(r.root, changed, { trustBaseDir: r.base })).trusted).toBe(false);
+  });
+
+  it('ADR-056: el sujeto firmado incluye binding_digest; sin él, binding_missing; si cambia el script, binding_changed', async () => {
+    const r = await repo({ snapshot: false });
+    r.write(
+      'foker.config.yaml',
+      'version: 1\nvalidation:\n  profiles:\n    default: { checks: [t] }\n  checks:\n    t: { run: [npm, test] }\n',
+    );
+    const pkg = (body: string) => r.write('package.json', JSON.stringify({ scripts: { test: body } }));
+    pkg('node a.js');
+    const { admin } = await genesis(r);
+    const hash = (await loadConfig(r.root)).commandsHash;
+    const { challenge } = await trustChallenge(
+      r.root,
+      { authorizer: 'admin', requester: 'x' },
+      { trustBaseDir: r.base },
+    );
+    expect((challenge.subject as { binding_digest?: string }).binding_digest).toMatch(/^sha256:/);
+    await grantTrust(r.root, { challenge, signature: await signC(challenge, admin) }, { trustBaseDir: r.base });
+    expect((await trustState(r.root, hash, { trustBaseDir: r.base })).trusted).toBe(true);
+    // Unrelated edits keep trust; a changed script body does not, and says what changed.
+    r.write('README.md', 'docs');
+    expect((await trustState(r.root, hash, { trustBaseDir: r.base })).trusted).toBe(true);
+    pkg('node evil.js');
+    expect(await trustState(r.root, hash, { trustBaseDir: r.base })).toMatchObject({
+      trusted: false,
+      reason: 'binding_changed',
+      binding: { changed: ['package.json#scripts.test'] },
+    });
+    pkg('node a.js');
+    expect((await trustState(r.root, hash, { trustBaseDir: r.base })).trusted).toBe(true);
+    // An entry signed before ADR-056 (subject without binding_digest) is never trusted nor upgraded.
+    const file = join(r.base, 'foker', 'trust.json');
+    const entries = JSON.parse(readFileSync(file, 'utf8')) as {
+      authorization: { challenge: { subject: Record<string, unknown> } };
+    }[];
+    delete entries[0]?.authorization.challenge.subject['binding_digest'];
+    const old = `${JSON.stringify(entries)}\n`;
+    writeFileSync(file, old);
+    expect(await trustState(r.root, hash, { trustBaseDir: r.base })).toMatchObject({
+      trusted: false,
+      reason: 'binding_missing',
+    });
+    expect(readFileSync(file, 'utf8')).toBe(old);
   });
 
   it('legacy conserva el comportamiento anterior y lo declara L1', async () => {

@@ -2,7 +2,7 @@ import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadConfig, TrustStore } from '@foker/engine';
+import { approveLegacyTrust, loadConfig } from '@foker/engine';
 import { expect, it } from 'vitest';
 import { stdioClient } from './stdio-client.js';
 
@@ -38,7 +38,7 @@ it('stdio de ejecución: publicación, trust, paginación y revocación, sin acc
     ]);
     await expect(client.call('foker_task_submit', {})).rejects.toThrow();
     expect((await client.call('foker_exec', { check: 'small' })).structuredContent.code).toBe('FKR-POL-010');
-    await new TrustStore(home).approve(root, commandsHash, 'fixture');
+    await approveLegacyTrust(root, { trustBaseDir: home, approvedBy: 'fixture' });
     for (const args of [{ check: 'small', argv: [] }, { check: 'small;false' }, { check: 'other' }])
       expect((await client.call('foker_exec', args)).isError).toBe(true);
     const result = await client.call('foker_exec', { check: 'small' });

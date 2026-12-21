@@ -85,13 +85,20 @@ export {
   verifySignature,
 } from './sshsig.js';
 export {
+  approveLegacyTrust,
   grantTrust,
+  hasRunChecks,
+  isPositiveTrust,
   isTrustedAuthorized,
   TRUST_SCHEMA_V2,
   type TrustEntryV2,
   type TrustState,
+  type TrustStatus,
   trustChallenge,
+  trustDenialMessage,
   trustOptions,
   trustState,
+  trustStatus,
   trustSubject,
+  trustSubjectWithBinding,
 } from './trust.js';

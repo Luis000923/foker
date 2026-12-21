@@ -1,7 +1,7 @@
 import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { loadConfig, TrustStore } from '@foker/engine';
+import { approveLegacyTrust } from '@foker/engine';
 import { expect, it } from 'vitest';
 import { main } from '../src/main.js';
 
@@ -40,7 +40,7 @@ it('foker exec propaga el exit code y foker log recupera lo omitido', async () =
   // Con CI=true el error sale como JSON por stdout; sin CI, por stderr.
   expect(untrusted.stdout + untrusted.stderr).toContain('FKR-POL-010');
 
-  await new TrustStore(trustBaseDir).approve(root, (await loadConfig(root)).commandsHash, 'test');
+  await approveLegacyTrust(root, { trustBaseDir: trustBaseDir, approvedBy: 'test' });
   const compact = await run(root, trustBaseDir, ['exec', 't']);
   expect(compact.code).toBe(2);
   expect(compact.stdout).toMatch(/^<foker:output ref="LOG-0001"/);

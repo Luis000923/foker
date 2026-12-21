@@ -4,7 +4,7 @@ import { realpath } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { FokerError, isTrusted, loadConfig } from '@foker/engine';
+import { FokerError, isTrustedAuthorized, loadConfig } from '@foker/engine';
 import {
   detectExecutionHosts,
   type ExecutionHost,
@@ -81,7 +81,7 @@ export const agentCommands: Command[] = Object.entries(verbs).map(([verb, descri
     const apply = !ctx.flags['dry-run'];
     if (verb === 'uninstall') return ok(await manageExecution(root, host, bin, undefined, apply, true));
     const { config, commandsHash: hash } = await loadConfig(root);
-    const trusted = await isTrusted(root, hash, ctx.trustBaseDir);
+    const trusted = await isTrustedAuthorized(root, hash, ctx.trustBaseDir ? { trustBaseDir: ctx.trustBaseDir } : {});
     const checks = config.validation.checks;
     if (verb === 'status' || verb === 'route') {
       const state = await manageExecution(root, host, bin);

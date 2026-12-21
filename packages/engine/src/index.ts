@@ -13,7 +13,6 @@ export {
   type EnvEntry,
   findAgentMentions,
   isBlocking as isDependencyBlocking,
-  isTrusted,
   redactSecrets,
   renderSafeEnv,
   resolveSanitizerSettings,
@@ -28,6 +27,22 @@ export {
 } from '@foker/policy';
 export * from './attribution/index.js';
 export * from './authz/index.js';
+
+import { isTrustedAuthorized } from './authz/trust.js';
+
+export {
+  ABSENT_DIGEST,
+  assertBindingVerifiable,
+  BINDING_SCHEMA,
+  type BindingInput,
+  type BindingKind,
+  type BindingValidation,
+  bindingSources,
+  type CheckBinding,
+  type CommandBinding,
+  diffBindingSources,
+  resolveCommandBinding,
+} from './command-binding.js';
 export * from './compressor/index.js';
 export { loadConfig, resolveConfig } from './config.js';
 export { gatherContextInputs } from './context.js';
@@ -58,3 +73,11 @@ export {
 export { checkSecurity, type SecurityReport } from './security.js';
 export * from './skills/index.js';
 export * from './tasks/index.js';
+
+/**
+ * Binding-aware trust check (ADR-056). Replaces the former re-export of the policy store's `isTrusted`, which
+ * compared only the root and the commands hash.
+ */
+export async function isTrusted(root: string, commandsHash: string, trustBaseDir?: string): Promise<boolean> {
+  return isTrustedAuthorized(root, commandsHash, trustBaseDir ? { trustBaseDir } : {});
+}

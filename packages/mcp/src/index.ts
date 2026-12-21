@@ -14,8 +14,9 @@ import {
   type Engine,
   FokerError,
   gatherContextInputs,
+  hasRunChecks,
   isDependencyBlocking,
-  isTrustedAuthorized,
+  isPositiveTrust,
   loadConfig,
   loadSkill,
   nonexistentScopePaths,
@@ -26,7 +27,10 @@ import {
   shrinkPayload,
   submitTask,
   TaskStore,
+  trustDenialMessage,
   trustOptions,
+  trustState,
+  trustStatus,
   validateProfile,
 } from '@foker/engine';
 import {
@@ -299,8 +303,8 @@ function serverFactory(options: FokerServerOptions) {
       }
       if (name === 'foker_task_submit') {
         const loaded = await loadConfig(root);
-        if (!(await isTrustedAuthorized(root, loaded.commandsHash, trustOptions(options))))
-          throw new FokerError('FKR-POL-010', 'Workspace no confiado');
+        const trust = await trustState(root, loaded.commandsHash, trustOptions(options));
+        if (!trust.trusted) throw new FokerError('FKR-POL-010', trustDenialMessage(trust));
         const result = await submitTask(root, String(args['task_id']), {
           ...executionOptions,
           ...(typeof args['summary'] === 'string' ? { summary: args['summary'] } : {}),
@@ -460,9 +464,12 @@ function serverFactory(options: FokerServerOptions) {
             active_tasks: (await tasks.list())
               .filter((t) => !['COMPLETED', 'FAILED', 'CANCELLED'].includes(t.state))
               .map(({ task_id, state }) => ({ task_id, state })),
-            trust: (await isTrustedAuthorized(root, loaded.commandsHash, trustOptions(options)))
-              ? 'trusted'
-              : 'untrusted',
+            ...(await (async () => {
+              const state = await trustState(root, loaded.commandsHash, trustOptions(options)).catch(() => null);
+              const status = trustStatus(state, hasRunChecks(loaded.config.validation));
+              // Both fields come from the same effective status: no commands to authorize reads as trusted.
+              return { trust: isPositiveTrust(status) ? 'trusted' : 'untrusted', trust_status: status };
+            })()),
             diagnostics: engine.loadDiagnostics(),
           },
         };

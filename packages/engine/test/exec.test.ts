@@ -3,7 +3,7 @@ import { lstatSync, mkdirSync, mkdtempSync, readFileSync, statSync, symlinkSync,
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { FokerError } from '@foker/core';
-import { execCheck, execExitCode, LogWriter, loadConfig, pruneLogs, readLog, TrustStore } from '@foker/engine';
+import { approveLegacyTrust, execCheck, execExitCode, LogWriter, pruneLogs, readLog } from '@foker/engine';
 import { test } from 'vitest';
 
 const node = process.execPath;
@@ -20,8 +20,7 @@ async function setup(checks: Record<string, unknown>, trusted = true) {
   ].join('\n');
   writeFileSync(join(root, 'foker.config.yaml'), `${yaml}\n`);
   if (trusted) {
-    const loaded = await loadConfig(root);
-    await new TrustStore(trustBaseDir).approve(root, loaded.commandsHash, 'test');
+    await approveLegacyTrust(root, { trustBaseDir: trustBaseDir, approvedBy: 'test' });
   }
   return { root, trustBaseDir };
 }

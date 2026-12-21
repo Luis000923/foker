@@ -210,6 +210,7 @@ Confía en el workspace
 | --yes | boolean | false | Solo sin registro de autorización, con --ci y CI=true: confianza de automatización (L0) |
 | --authorization | string | "" | Desafío trust.grant firmado (registro de autorización activo) |
 | --signature | string | "" | Firma SSHSIG del desafío |
+| --revoke | boolean | false | Retira la confianza de esta raíz (no requiere terminal) |
 
 ## foker validate
 

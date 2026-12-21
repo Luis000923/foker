@@ -3,7 +3,15 @@ import { readFile, rm, rmdir, unlink } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { main, parseChoice, runSync } from '@foker/cli';
-import { isTrusted, loadConfig, resolveAuthz, writeFileAtomic } from '@foker/engine';
+import {
+  trustStatus as classifyTrust,
+  hasRunChecks,
+  loadConfig,
+  resolveAuthz,
+  type TrustStatus as TrustClass,
+  trustState,
+  writeFileAtomic,
+} from '@foker/engine';
 import type { HostId } from '@foker/integrations';
 import { parseDocument } from 'yaml';
 import { cachedSession, managedFilesPresent, sessionKey } from './fast.js';
@@ -43,6 +51,8 @@ export interface Options {
 export interface TrustStatus {
   /** `none`: no validation commands to trust; `enforced`: ADR-050 signed authorization registry. */
   state: 'trusted' | 'pending' | 'none';
+  /** Shared trust classification (same value as `foker doctor --json`, Autofoker continuity and MCP status). */
+  trust_status: TrustClass;
   mode: string;
   action?: string;
 }
@@ -118,20 +128,44 @@ export async function trustStatus(root: string, trustBaseDir?: string): Promise<
   try {
     const loaded = await loadConfig(root);
     const mode = await resolveAuthz(root, trustBaseDir ? { baseDir: trustBaseDir } : {});
-    const hasChecks = Object.values(loaded.config.validation.checks).some((c) => c && 'run' in c);
-    if (!hasChecks) return { state: 'none', mode: mode.mode };
-    if (await isTrusted(root, loaded.commandsHash, trustBaseDir).catch(() => false))
-      return { state: 'trusted', mode: mode.mode };
+    const hasChecks = hasRunChecks(loaded.config.validation);
+    if (!hasChecks) return { state: 'none', trust_status: 'not_applicable', mode: mode.mode };
+    const trust = await trustState(root, loaded.commandsHash, trustBaseDir ? { trustBaseDir } : {}).catch(() => null);
+    const trust_status = classifyTrust(trust, hasChecks);
+    if (trust?.trusted) return { state: 'trusted', trust_status, mode: mode.mode };
+    const why =
+      trust_status === 'revoked'
+        ? 'the identity that granted trust was revoked; '
+        : trust_status === 'invalid_signature'
+          ? 'the trust signature is not valid; '
+          : trust_status === 'commands_changed'
+            ? 'the validation commands or configuration changed; '
+            : trust_status === 'invalid'
+              ? 'trust could not be determined (invalid record or configuration); '
+              : trust?.reason === 'binding_missing'
+                ? 'trust predates the binding to the effective commands (package scripts, package manager, config); '
+                : trust?.reason === 'binding_unverifiable'
+                  ? `an input of the authorized commands cannot be read (${(trust.unverifiable ?? []).slice(0, 4).join(', ') || 'see foker trust'}): fix the permissions first; `
+                  : trust?.reason === 'binding_changed'
+                    ? `the definition of the authorized commands changed (${[...(trust.binding?.changed ?? []), ...(trust.binding?.added ?? []), ...(trust.binding?.removed ?? [])].slice(0, 4).join(', ') || 'see foker trust'}); `
+                    : '';
     return {
       state: 'pending',
+      trust_status,
       mode: mode.mode,
       action:
-        mode.mode === 'enforced'
+        why +
+        (mode.mode === 'enforced'
           ? 'signed trust.grant required: foker auth challenge trust.grant --identity <id>, then foker trust --authorization <file> --signature <file>'
-          : 'the developer runs "npx foker trust" in their own terminal; it lists the validation commands it authorizes for this repository',
+          : 'the developer runs "npx foker trust" in their own terminal; it lists the validation commands it authorizes for this repository'),
     };
   } catch (error) {
-    return { state: 'pending', mode: 'unknown', action: `config not readable: ${(error as Error).message}` };
+    return {
+      state: 'pending',
+      trust_status: 'invalid',
+      mode: 'unknown',
+      action: `config not readable: ${(error as Error).message}`,
+    };
   }
 }
 

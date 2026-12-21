@@ -6,8 +6,8 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { TrustStore } from '@foker/policy';
 import { afterEach, describe, expect, it } from 'vitest';
+import { approveLegacyTrust } from '../src/authz/trust.js';
 import { loadConfig } from '../src/config.js';
 import { GrantStore, type ResolveOptions, resolutionHistory, resolveTask } from '../src/resolve/index.js';
 import { TaskStore } from '../src/tasks/index.js';
@@ -89,8 +89,7 @@ async function fixture(extraPolicy?: string) {
   git(root, 'add', '-A');
   git(root, 'commit', '-q', '-m', 'base');
   const trust = async () => {
-    const loaded = await loadConfig(root);
-    await new TrustStore(base).approve(root, loaded.commandsHash, 'test');
+    await approveLegacyTrust(root, { trustBaseDir: base, approvedBy: 'test' });
   };
   await trust();
   const store = new TaskStore(root, { authzBaseDir: base });

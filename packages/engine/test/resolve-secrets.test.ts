@@ -7,10 +7,10 @@ import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { TrustStore } from '@foker/policy';
 import { afterEach, describe, expect, it } from 'vitest';
 import { resolveCommands } from '../../cli/src/commands/resolve.js';
 import type { Context } from '../../cli/src/types.js';
+import { approveLegacyTrust } from '../src/authz/trust.js';
 import { loadConfig } from '../src/config.js';
 import { diagnoseTask, GrantStore, resolutionHistory, resolveTask } from '../src/resolve/index.js';
 import { TaskStore } from '../src/tasks/index.js';
@@ -117,7 +117,7 @@ describe('resolución y entorno sin fugas de secretos', () => {
     git(root, 'config', 'commit.gpgsign', 'false');
     git(root, 'add', '-A');
     git(root, 'commit', '-q', '-m', 'base');
-    await new TrustStore(base).approve(root, (await loadConfig(root)).commandsHash, 'test');
+    await approveLegacyTrust(root, { trustBaseDir: base, approvedBy: 'test' });
     const before = sha(join(root, '.env'));
 
     const outputs: string[] = [];
