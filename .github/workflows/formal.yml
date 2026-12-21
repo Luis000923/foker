@@ -1,0 +1,88 @@
+name: Formal (TLA+)
+
+# Bounded model checking of the Token Budget ledger (issue #26). TLC is a dev tool: the pinned jar
+# is downloaded and checked against the sha256 in formal/tlc.lock.json; nothing is added to the
+# product or its packages.
+#
+# Profiles (formal/budget/checks.json):
+#   pull_request touching the model, the ledger or the runner -> standard
+#   push to main touching the same paths                      -> fast
+#   weekly schedule and manual dispatch                       -> exhaustive (or the chosen profile)
+on:
+  pull_request:
+    paths:
+      - formal/**
+      - scripts/verify-formal.mjs
+      - packages/autofoker/src/budget/ledger.ts
+      - packages/autofoker/src/budget/types.ts
+      - .github/workflows/formal.yml
+  push:
+    branches: [main]
+    paths:
+      - formal/**
+      - scripts/verify-formal.mjs
+      - packages/autofoker/src/budget/ledger.ts
+      - packages/autofoker/src/budget/types.ts
+      - .github/workflows/formal.yml
+  schedule:
+    - cron: '17 3 * * 0'
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: fast, standard, exhaustive or extended
+        required: true
+        default: exhaustive
+
+permissions:
+  contents: read
+
+concurrency:
+  group: formal-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  tlc:
+    name: tlc
+    runs-on: ubuntu-24.04
+    # CI isolation policy (scripts/check-ci-sandbox.mjs): Linux jobs run in the pinned Rust image.
+    container:
+      image: rust:1.98.0-bookworm
+    # The exhaustive core took 22 min on 16 local cores; a 4-vCPU runner needs several times longer.
+    timeout-minutes: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 300 || 60 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22.14.0
+      # Java for TLC from the signed Debian bookworm archive (dev tool only, not a product dependency).
+      - name: Java 17 (Debian bookworm)
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends openjdk-17-jre-headless
+          java -version
+      - name: Select profile
+        id: profile
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT: ${{ github.event.inputs.profile }}
+        run: |
+          case "$EVENT" in
+            pull_request) p=standard ;;
+            push) p=fast ;;
+            workflow_dispatch) p="$INPUT" ;;
+            *) p=exhaustive ;;
+          esac
+          case "$p" in fast|standard|exhaustive|extended) ;; *) echo "unknown profile $p"; exit 2 ;; esac
+          echo "name=$p" >> "$GITHUB_OUTPUT"
+      - name: TLC (pinned, sha256-verified)
+        env:
+          TLA2TOOLS_JAR: ${{ runner.temp }}/tla/tla2tools.jar
+          FOKER_TLC_XMX: 5g
+          FOKER_TLC_TIMEOUT: '15000'
+          PROFILE: ${{ steps.profile.outputs.name }}
+        run: node scripts/verify-formal.mjs --fetch --profile "$PROFILE" --json "$RUNNER_TEMP/formal.json"
+      - name: Results
+        if: always()
+        run: cat "$RUNNER_TEMP/formal.json" || true

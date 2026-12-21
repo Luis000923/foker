@@ -1,0 +1,123 @@
+{
+  "spec": "Budget.tla",
+  "profiles": {
+    "fast": "local development: smaller domains of every model, every invariant, all negative controls (target < 60 s)",
+    "standard": "related pull requests: fast + 1-session core with limits up to 2, progress, same-agent reservations and the adaptive gate (target < 10 min)",
+    "exhaustive": "schedule, manual, before releases: the largest domains that complete for each model, progress and all negative controls",
+    "extended": "larger bounds that have not completed yet (hours); not part of any gate"
+  },
+  "checks": [
+    {
+      "cfg": "BudgetFast.cfg",
+      "expect": "pass",
+      "profiles": ["fast", "standard"],
+      "about": "core invariants and action properties; 1 session, limits up to 1"
+    },
+    {
+      "cfg": "BudgetUpgradeFast.cfg",
+      "expect": "pass",
+      "profiles": ["fast", "standard"],
+      "about": "older compaction + migration; 1 session, limits up to 1"
+    },
+    {
+      "cfg": "BudgetShares.cfg",
+      "expect": "pass",
+      "about": "phase shares (independent group): conservation and QA protection",
+      "profiles": ["fast", "standard", "exhaustive"]
+    },
+    {
+      "cfg": "BudgetPreFix.cfg",
+      "expect": "violation",
+      "property": "UnknownStaysUnknown",
+      "about": "regression: relink before the compaction fix loses folded usage",
+      "profiles": ["fast", "standard", "exhaustive"]
+    },
+    {
+      "cfg": "BudgetNoLock.cfg",
+      "expect": "violation",
+      "about": "sanity: without the ledger lock two agents can reserve the same budget",
+      "profiles": ["fast", "standard", "exhaustive"],
+      "property": "GrantFits"
+    },
+    {
+      "cfg": "BudgetStandard.cfg",
+      "expect": "pass",
+      "profiles": ["standard"],
+      "about": "core invariants and action properties; 1 session, limits up to 2"
+    },
+    {
+      "cfg": "BudgetLive.cfg",
+      "expect": "pass",
+      "about": "progress under fairness (small bounds, no symmetry)",
+      "profiles": ["standard", "exhaustive"]
+    },
+    {
+      "cfg": "BudgetCore.cfg",
+      "expect": "pass",
+      "about": "core bounds: every invariant and action property, exhaustive",
+      "profiles": ["exhaustive"]
+    },
+    {
+      "cfg": "BudgetUpgrade.cfg",
+      "expect": "pass",
+      "about": "state compacted by the older code, then migrated: attributable usage and unknowns are kept",
+      "profiles": ["exhaustive"]
+    },
+    {
+      "cfg": "Budget.cfg",
+      "expect": "pass",
+      "about": "standard bounds (2 providers, 2 share units)",
+      "profiles": ["extended"]
+    },
+    {
+      "cfg": "BudgetWide.cfg",
+      "expect": "pass",
+      "about": "wide bounds (limits up to 3); may need hours",
+      "profiles": ["extended"]
+    },
+    {
+      "cfg": "BudgetImportFast.cfg",
+      "spec": "BudgetImport.tla",
+      "expect": "pass",
+      "profiles": ["fast", "standard"],
+      "about": "export/import with compaction; tokens and money conserved (2 ledgers, 2 events)"
+    },
+    {
+      "cfg": "BudgetImportNoCheck.cfg",
+      "spec": "BudgetImport.tla",
+      "expect": "violation",
+      "property": "NoDoubleCount",
+      "profiles": ["fast", "standard", "exhaustive"],
+      "about": "negative control: an import that ignores compacted ids counts an event twice"
+    },
+    {
+      "cfg": "BudgetMultiNoLock.cfg",
+      "spec": "BudgetMulti.tla",
+      "expect": "violation",
+      "property": "NoOverbook",
+      "profiles": ["fast", "standard", "exhaustive"],
+      "about": "negative control: concurrent reservations of one agent without the lock overbook"
+    },
+    {
+      "cfg": "BudgetMultiAdaptive.cfg",
+      "spec": "BudgetMulti.tla",
+      "expect": "pass",
+      "profiles": ["standard", "exhaustive"],
+      "about": "adaptive claim gate planned outside the lock: QA never deferred or shrunk, never grows"
+    },
+    {
+      "cfg": "BudgetMulti.cfg",
+      "spec": "BudgetMulti.tla",
+      "expect": "pass",
+      "profiles": ["standard", "exhaustive"],
+      "about": "several concurrent reservations of one agent, strict, with the lock"
+    },
+    {
+      "cfg": "BudgetImport.cfg",
+      "spec": "BudgetImport.tla",
+      "expect": "pass",
+      "profiles": ["exhaustive"],
+      "about": "export/import with compaction; tokens and money conserved (2 ledgers, 3 events)"
+    }
+  ]
+}

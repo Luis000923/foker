@@ -408,6 +408,298 @@ export const MESSAGES = {
     es: '{file} escrito. Es opcional: foker autofoker --tasks "..." funciona sin él.',
     en: '{file} written. It is optional: foker autofoker --tasks "..." works without it.',
   },
+  // Token Budget (issue #26).
+  'budget.mode': { es: 'Presupuesto: modo {mode}', en: 'Budget: mode {mode}' },
+  'budget.scope': {
+    es: '  {scope}: usado {used}, reservado {held}, límite {limit}, restante {remaining}{over}',
+    en: '  {scope}: used {used}, held {held}, limit {limit}, remaining {remaining}{over}',
+  },
+  'budget.noLimit': { es: 'sin límite', en: 'no limit' },
+  'budget.over': { es: ' (exceso {n})', en: ' (overrun {n})' },
+  'budget.counts': {
+    es: 'Reservas abiertas: {open}; pendientes de conciliar: {pending}; solicitudes abiertas: {requests}',
+    en: 'Open reservations: {open}; pending reconciliation: {pending}; open requests: {requests}',
+  },
+  'budget.integrity': {
+    es: 'Registro: {bad} líneas dañadas; cola truncada: {torn}',
+    en: 'Log: {bad} damaged lines; torn tail: {torn}',
+  },
+  'budget.enforcement': {
+    es: 'Aplicación (ADVISORY): Foker solo aplica el presupuesto a las operaciones que gestiona; las llamadas a modelos iniciadas por el anfitrión se observan solo si se reportan (budget record).',
+    en: 'Enforcement (ADVISORY): Foker enforces the budget only on operations it manages; model calls started by the host are observed only if reported (budget record).',
+  },
+  'budget.denied': {
+    es: 'Ampliar un límite o relajar el modo requiere una persona en un terminal interactivo: no se cambió nada.',
+    en: 'Raising a limit or relaxing the mode needs a person in an interactive terminal: nothing was changed.',
+  },
+  'budget.confirmRaise': {
+    es: '¿Confirmas ampliar o relajar el presupuesto ({changes})? [s/N] ',
+    en: 'Do you confirm raising or relaxing the budget ({changes})? [y/N] ',
+  },
+  'budget.confirmRelease': {
+    es: '¿Confirmas liberar la reserva {id} con consumo incierto? [s/N] ',
+    en: 'Do you confirm releasing reservation {id} with uncertain usage? [y/N] ',
+  },
+  'budget.confirmDecide': {
+    es: '¿Confirmas {verb} la solicitud {id} ({scope}, +{increase})? [s/N] ',
+    en: 'Do you confirm {verb} request {id} ({scope}, +{increase})? [y/N] ',
+  },
+  'budget.verbApprove': { es: 'aprobar', en: 'approving' },
+  'budget.verbReject': { es: 'rechazar', en: 'rejecting' },
+  'budget.declined': { es: 'No confirmado: no se cambió nada.', en: 'Not confirmed: nothing was changed.' },
+  'budget.setDone': { es: 'Presupuesto actualizado: {changes}', en: 'Budget updated: {changes}' },
+  'budget.setNothing': {
+    es: 'Nada que cambiar: indica --project, --session, --task, --agent, --mode, --allocation...',
+    en: 'Nothing to change: pass --project, --session, --task, --agent, --mode, --allocation...',
+  },
+  'budget.reportTokens': {
+    es: 'Tokens: entrada {input}, salida {output}, caché lectura {cacheRead}, caché escritura {cacheWrite}, razonamiento {reasoning}; eventos {events} ({unknown} con datos desconocidos)',
+    en: 'Tokens: input {input}, output {output}, cache read {cacheRead}, cache write {cacheWrite}, reasoning {reasoning}; events {events} ({unknown} with unknown data)',
+  },
+  'budget.reportCost': {
+    es: 'Coste {currency}: informado por el proveedor {reported}, estimado {estimated} (catálogo), total {total}',
+    en: 'Cost {currency}: provider-reported {reported}, estimated {estimated} (catalog), total {total}',
+  },
+  'budget.reportCostUnknown': {
+    es: 'Eventos sin coste conocido: {n} (no se inventa el coste de suscripciones)',
+    en: 'Events with unknown cost: {n} (subscription cost is never invented)',
+  },
+  'budget.reportUsageReported': {
+    es: 'Consumo informado por el proveedor: {tokens} tokens en {events} eventos completos',
+    en: 'Usage reported by the provider: {tokens} tokens in {events} complete events',
+  },
+  'budget.reportUsageEstimated': {
+    es: 'Consumo estimado (no es una medición): {tokens} tokens en {events} eventos; reservado y pendiente: {reserved} tokens',
+    en: 'Usage estimated (not a measurement): {tokens} tokens in {events} events; reserved and pending: {reserved} tokens',
+  },
+  'budget.reportUsageUnknown': {
+    es: 'Consumo desconocido: {events} eventos con datos incompletos (no se suman como cero; {partial} tokens conocidos parciales)',
+    en: 'Usage unknown: {events} events with incomplete data (never added as zero; {partial} partial known tokens)',
+  },
+  'budget.reportCostConfirmed': {
+    es: 'Coste confirmado {currency} (informado por el proveedor): {amount}',
+    en: 'Cost confirmed {currency} (provider-reported): {amount}',
+  },
+  'budget.reportCostEstimated': {
+    es: 'Coste estimado {currency} (ESTIMADO con precios de catálogo, no es facturación): {amount}',
+    en: 'Cost estimated {currency} (ESTIMATED from catalog prices, not billing): {amount}',
+  },
+  'budget.reportSavingsSimulated': {
+    es: 'Ahorro simulado (de {source}, no medido): {tokens} tokens',
+    en: 'Simulated savings (from {source}, not measured): {tokens} tokens',
+  },
+  'budget.reportSavingsMeasured': {
+    es: 'Ahorro medido: {tokens} tokens',
+    en: 'Measured savings: {tokens} tokens',
+  },
+  'budget.reportSavingsNone': {
+    es: 'Ahorro {kind}: sin datos ({reason})',
+    en: '{kind} savings: no data ({reason})',
+  },
+  'budget.reportSavingsKindSimulated': { es: 'simulado', en: 'Simulated' },
+  'budget.reportSavingsKindMeasured': { es: 'medido', en: 'Measured' },
+  'budget.reportNoSimulation': {
+    es: 'no se aportó ninguna fuente de benchmark o simulación',
+    en: 'no benchmark or simulation source was provided',
+  },
+  'budget.reportNoMeasuredSavings': {
+    es: 'no hay una medición conciliada de tokens ahorrados',
+    en: 'no reconciled measurement of saved tokens is recorded',
+  },
+  'budget.reportBy': { es: 'Por {dimension}:', en: 'By {dimension}:' },
+  'budget.reportRow': {
+    es: '  {key}: {tokens} tokens, {events} eventos',
+    en: '  {key}: {tokens} tokens, {events} events',
+  },
+  'budget.reportWaste': {
+    es: 'Desperdicio: {confirmed} hallazgos confirmados ({confirmedTokens} tokens), {suspected} sospechados ({suspectedTokens} tokens)',
+    en: 'Waste: {confirmed} confirmed findings ({confirmedTokens} tokens), {suspected} suspected ({suspectedTokens} tokens)',
+  },
+  'budget.reportReservations': {
+    es: 'Reservas: {reconciled} conciliadas, {pending} pendientes, {active} activas, {released} liberadas, {overrun} con exceso',
+    en: 'Reservations: {reconciled} reconciled, {pending} pending, {active} active, {released} released, {overrun} overrun',
+  },
+  'budget.reportEstimation': {
+    es: 'Error de estimación ({samples} muestras): medio absoluto {abs} tokens, medio relativo {rel}',
+    en: 'Estimation error ({samples} samples): mean absolute {abs} tokens, mean relative {rel}',
+  },
+  'budget.reportNoEstimation': {
+    es: 'Error de estimación: sin reservas conciliadas con estimación',
+    en: 'Estimation error: no reconciled reservations with an estimate',
+  },
+  'budget.reportProjection': {
+    es: 'Proyección (no es una garantía): al ritmo medio de {mean} tokens por tarea caben unas {tasks} tareas más',
+    en: 'Projection (not a guarantee): at a mean of {mean} tokens per task, about {tasks} more tasks fit',
+  },
+  'budget.reportNoProjection': {
+    es: 'Proyección: sin datos suficientes o sin límite de proyecto',
+    en: 'Projection: not enough data or no project limit',
+  },
+  'budget.estimateHead': {
+    es: 'Estimación (no es una medición) para tarea {kind}: optimista {optimistic}, esperada {expected}, conservadora {conservative} tokens',
+    en: 'Estimate (not a measurement) for a {kind} task: optimistic {optimistic}, expected {expected}, conservative {conservative} tokens',
+  },
+  'budget.estimateBasis': {
+    es: 'Base: {basis} ({samples} muestras). {note}',
+    en: 'Basis: {basis} ({samples} samples). {note}',
+  },
+  'budget.historyLimits': { es: 'Cambios de límite recientes:', en: 'Recent limit changes:' },
+  'budget.historyEvents': { es: 'Uso reciente (solo metadatos):', en: 'Recent usage (metadata only):' },
+  'budget.historyNone': { es: '  ninguno', en: '  none' },
+  'budget.explainHead': { es: 'Cadena de ámbitos de {scope}:', en: 'Scope chain of {scope}:' },
+  'budget.explainRow': {
+    es: '  {scope}: límite {limit} (origen: {source}){binding}',
+    en: '  {scope}: limit {limit} (source: {source}){binding}',
+  },
+  'budget.explainBinds': { es: ' <- limita', en: ' <- binds' },
+  'budget.exportExists': {
+    es: '{file} ya existe; usa --force para sobrescribir',
+    en: '{file} already exists; use --force to overwrite',
+  },
+  'budget.exportDone': { es: 'Exportado a {file}', en: 'Exported to {file}' },
+  'budget.importDone': {
+    es: 'Importado: {added} añadidos, {skipped} omitidos, límites reducidos: {narrowed}',
+    en: 'Imported: {added} added, {skipped} skipped, limits narrowed: {narrowed}',
+  },
+  'budget.recorded': {
+    es: 'Uso registrado: evento {id} ({tokens} tokens contados)',
+    en: 'Usage recorded: event {id} ({tokens} counted tokens)',
+  },
+  'budget.duplicate': {
+    es: 'Evento {id} ya registrado: sin cambios',
+    en: 'Event {id} already recorded: no change',
+  },
+  'budget.reserved': {
+    es: 'Reserva {id}: {tokens} tokens concedidos',
+    en: 'Reservation {id}: {tokens} tokens granted',
+  },
+  'budget.reserveExisting': { es: 'Reserva {id} ya existía', en: 'Reservation {id} already existed' },
+  'budget.reserveDenied': {
+    es: 'Reserva {id} no concedida: {reasons}',
+    en: 'Reservation {id} not granted: {reasons}',
+  },
+  'budget.reserveWarn': { es: 'Avisos: {reasons}', en: 'Warnings: {reasons}' },
+  'budget.settled': { es: 'Reserva {id}: {status}', en: 'Reservation {id}: {status}' },
+  'budget.released': { es: 'Reserva {id} liberada', en: 'Reservation {id} released' },
+  'budget.recovered': {
+    es: 'Recuperación: cola reparada {repaired}; caducadas {expired}; conciliadas {reconciled}',
+    en: 'Recovery: tail repaired {repaired}; expired {expired}; reconciled {reconciled}',
+  },
+  'budget.compacted': {
+    es: 'Compactación: {folded} eventos plegados, {kept} conservados',
+    en: 'Compaction: {folded} events folded, {kept} kept',
+  },
+  'budget.requestCreated': {
+    es: 'Solicitud {id} creada para {scope} (+{increase}). No cambia ningún límite hasta que una persona la apruebe (foker budget approve {id}).',
+    en: 'Request {id} created for {scope} (+{increase}). It changes no limit until a person approves it (foker budget approve {id}).',
+  },
+  'budget.requestFigures': {
+    es: '  original {original}; confirmado {confirmed}; pendiente estimado {pending}; restante {remaining}',
+    en: '  original {original}; confirmed {confirmed}; estimated pending {pending}; remaining {remaining}',
+  },
+  'budget.alternatives': { es: 'Alternativas antes de ampliar:', en: 'Alternatives before raising:' },
+  'budget.altRelease': {
+    es: 'Una persona puede liberar reservas pendientes de conciliar: {ids}',
+    en: 'A person can release reservations pending reconciliation: {ids}',
+  },
+  'budget.altPhases': {
+    es: 'Redistribuir entre fases con la asignación activa (contingencia primero; testing y review protegidas)',
+    en: 'Redistribute across phases with the active allocation (contingency first; testing and review protected)',
+  },
+  'budget.altModels': {
+    es: 'Modelos autorizados del mismo nivel y más baratos: {models}',
+    en: 'Authorized same-tier models that cost less: {models}',
+  },
+  'budget.decided': { es: 'Solicitud {id}: {status}', en: 'Request {id}: {status}' },
+  'budget.approvalNote': {
+    es: 'La aprobación solo eleva el presupuesto; no autoriza cambios de código, comandos ni permisos.',
+    en: 'Approval only raises the budget; it does not authorize code changes, commands or permissions.',
+  },
+  // Adaptive Token Budget plan (issue #26).
+  'adaptive.level': {
+    es: 'Token Budget {level}: {scope} al {pct}% de su límite.',
+    en: 'Token Budget {level}: {scope} at {pct}% of its limit.',
+  },
+  'adaptive.shrink': {
+    es: 'Reserva {from} -> {to} tokens (x{multiplier}).',
+    en: 'Reservation {from} -> {to} tokens (x{multiplier}).',
+  },
+  'adaptive.deferNonEssential': {
+    es: 'Token Budget (adaptive): en este nivel solo se reclama trabajo esencial o de validación; {kind} se aplaza, no falla.',
+    en: 'Token Budget (adaptive): only essential or validation work is claimed at this level; {kind} is deferred, not failed.',
+  },
+  'adaptive.deferPaused': {
+    es: 'Token Budget (adaptive): en pausa, {requested} tokens no caben en los {remaining} restantes; checkpoint solicitado.',
+    en: 'Token Budget (adaptive): paused, {requested} tokens do not fit in the {remaining} remaining; checkpoint requested.',
+  },
+  'adaptive.note.advisory': {
+    es: 'Modo advisory: el plan es solo una vista previa; nada se aplica.',
+    en: 'Advisory mode: the plan is a preview only; nothing is applied.',
+  },
+  'adaptive.note.checkpoint': {
+    es: 'Lo escribe el comando de Autofoker tras la reclamación; sin esa escritura queda PLANNED.',
+    en: 'Written by the Autofoker command after the claim; stays PLANNED until that write happens.',
+  },
+  'adaptive.note.preferCheaper': {
+    es: 'Foker nunca cambia de modelo ni de proveedor automáticamente: lo decide una persona.',
+    en: 'Foker never switches model or provider automatically: a person decides.',
+  },
+  'adaptive.note.avoidDelegations': {
+    es: 'La delegación la decide el anfitrión; Foker solo lo recomienda.',
+    en: 'The host decides delegation; Foker only recommends it.',
+  },
+  'adaptive.note.redistribute': {
+    es: 'Redistribuir cuotas requiere a una persona; testing y review no se tocan.',
+    en: 'Redistributing shares needs a person; testing and review are never touched.',
+  },
+  'adaptive.note.reclaim': {
+    es: 'Solo una persona o un «recover» explícito libera reservas; las dudosas siguen retenidas.',
+    en: 'Only a person or an explicit "recover" settles reservations; uncertain ones stay held.',
+  },
+  'adaptive.note.handoff': {
+    es: 'El contenido del handoff es indispensable: nunca se recorta.',
+    en: 'Handoff content is indispensable: it is never trimmed.',
+  },
+  'adaptive.note.dropRefs': {
+    es: 'La reutilización por referencia de --session es incondicional; no existe una pasada más agresiva.',
+    en: 'Session reference reuse (--session) is unconditional; there is no more aggressive pass.',
+  },
+  'adaptive.note.explicitBudget': {
+    es: '--budget explícito: gana sobre el plan adaptativo.',
+    en: 'Explicit --budget: it wins over the adaptive plan.',
+  },
+  'adaptive.note.modeFull': {
+    es: '--mode full: gana sobre el plan adaptativo.',
+    en: '--mode full: it wins over the adaptive plan.',
+  },
+  'adaptive.note.anchors': {
+    es: 'Hay anclas o alcance de tarea: el motor podría degradarlas con un presupuesto menor, así que no se reduce.',
+    en: 'Anchors or a task scope are present: the engine could degrade them under a smaller budget, so it is not reduced.',
+  },
+  'adaptive.note.noChange': {
+    es: 'El límite calculado no reduce el presupuesto efectivo; sin cambio.',
+    en: 'The computed limit does not lower the effective budget; no change.',
+  },
+  'adaptive.footer.context': {
+    es: '[adaptive: presupuesto de contexto {before} -> {after} tokens]',
+    en: '[adaptive: context budget {before} -> {after} tokens]',
+  },
+  'budget.reportAdaptive': {
+    es: 'Adaptive: {applied} efectos APPLIED. Límites aplicados: {limits}. Reservas reducidas: {holds}. Medido: {measured}. Solo lo medido cuenta como ahorro; límites y reservas no.',
+    en: 'Adaptive: {applied} APPLIED effects. Limits applied: {limits}. Holds reduced: {holds}. Measured: {measured}. Only measured evidence counts as a saving; limits and holds do not.',
+  },
+  'adaptive.note.commandFailed': {
+    es: 'El comando no pasó: el resumen de un fallo no se recorta.',
+    en: 'The command did not pass: a failure summary is never capped.',
+  },
+  'adaptive.note.logTruncated': {
+    es: 'El log perdió bytes: el resumen no se recorta para no ocultar lo no recuperable.',
+    en: 'The log dropped bytes: the summary is not capped so nothing unrecoverable is hidden.',
+  },
+  'adaptive.note.noMeasuredGain': {
+    es: 'El resumen con tope no es menor que el completo; no se cuenta como aplicado.',
+    en: 'The capped summary is not smaller than the full one; not counted as applied.',
+  },
 } as const satisfies Record<string, Template>;
 
 export type MessageKey = keyof typeof MESSAGES;

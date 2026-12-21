@@ -132,6 +132,9 @@ export type AttributionUrl = string
  * Ruta relativa a la raíz del proyecto, con `/`, sin `..` ni rutas absolutas.
  */
 export type AttributionRelativeFile = string
+export type BudgetModeName = ("off" | "observe" | "advisory" | "adaptive" | "strict")
+export type BudgetDecimal = string
+export type BudgetPhaseName = ("exploration" | "planning" | "implementation" | "testing" | "review" | "contingency")
 export type FokerCheckOutput = ({
 ok: boolean
 results: McpCheckResult[]
@@ -308,6 +311,10 @@ autofokerState?: AutofokerState
 autofokerCheckpoint?: AutofokerCheckpoint
 devCommand?: DevCommand
 fokerProject?: FokerProject
+budgetState?: BudgetStateDocument
+budgetUsageEvent?: BudgetUsageEventDocument
+budgetBundle?: BudgetBundleDocument
+budgetReport?: BudgetReportDocument
 attributionConfig?: AttributionConfig
 foker_check_input?: FokerCheckInput
 foker_check_output?: FokerCheckOutput
@@ -2499,6 +2506,279 @@ export interface AttributionManaged {
  * via the `patternProperty` "^[^\x00-\x1f]{1,220}$".
  */
 [k: string]: string | undefined
+}
+/**
+ * Persistent Token Budget state (`.foker/budget/state.json`, schema `foker.budget.state/1`). Metadata only. Token counts are non-negative integers; money amounts are decimal strings. Optional fields absent in older files are defaulted before validation.
+ */
+export interface BudgetStateDocument {
+schema: "foker.budget.state/1"
+mode: BudgetModeName
+created_at: string
+updated_at: string
+limits: {
+[k: string]: BudgetTokenLimit | undefined
+}
+defaults: {
+session?: BudgetTokenLimit
+task?: BudgetTokenLimit
+agent?: BudgetTokenLimit
+}
+settings: BudgetSettingsDocument
+reservations: {
+[k: string]: BudgetReservationDocument | undefined
+}
+requests: {
+[k: string]: BudgetIncreaseRequestDocument | undefined
+}
+compacted: {
+through: (string | null)
+events: number
+ids: string[]
+totals: {
+[k: string]: BudgetScopeTotalsDocument | undefined
+}
+ops?: {
+[k: string]: BudgetCompactedOpDocument | undefined
+}
+/**
+ * ops rebuilt from reservations after an older compaction
+ */
+ops_partial?: boolean
+}
+history: BudgetLimitChangeDocument[]
+}
+export interface BudgetTokenLimit {
+tokens?: number
+cost?: BudgetDecimal
+currency?: string
+}
+export interface BudgetSettingsDocument {
+cache_reads: ("count" | "exclude")
+reservation_ttl_s: number
+retention_days: (number | null)
+allocation: (null | {
+exploration: BudgetDecimal
+planning: BudgetDecimal
+implementation: BudgetDecimal
+testing: BudgetDecimal
+review: BudgetDecimal
+contingency: BudgetDecimal
+})
+protected_phases: BudgetPhaseName[]
+adaptive_thresholds?: {
+optimize: number
+reduce: number
+essential: number
+pause: number
+}
+}
+export interface BudgetReservationDocument {
+operation_id: string
+scopes: string[]
+agent: string
+phase: (null | BudgetPhaseName)
+tokens: number
+cost: (null | BudgetDecimal)
+currency: (string | null)
+estimate: (null | {
+optimistic: number
+expected: number
+conservative: number
+})
+status: ("active" | "pending_reconciliation" | "reconciled" | "released")
+created_at: string
+expires_at: string
+settled_at: (string | null)
+owner: {
+pid: number
+host: string
+}
+consumed_tokens: number
+consumed_unknown: boolean
+overrun_tokens: number
+note: (string | null)
+}
+export interface BudgetIncreaseRequestDocument {
+id: string
+scope: string
+created_at: string
+status: ("open" | "approved" | "rejected")
+original: BudgetTokenLimit
+confirmed_tokens: number
+estimated_pending_tokens: number
+remaining_tokens: (number | null)
+increase: BudgetTokenLimit
+reason: string
+pending_work: string[]
+alternatives: string[]
+decided_at: (string | null)
+decided_by: (string | null)
+}
+export interface BudgetScopeTotalsDocument {
+events: number
+input: number
+output: number
+cache_read: number
+cache_write: number
+reasoning: number
+unknown_events: number
+cost: {
+[k: string]: BudgetDecimal | undefined
+}
+cost_unknown_events: number
+estimated_cost_events: number
+}
+export interface BudgetCompactedOpDocument {
+input: number
+output: number
+cache_read: number
+cache_write: number
+unknown: boolean
+}
+export interface BudgetLimitChangeDocument {
+at: string
+scope: string
+from: (null | BudgetTokenLimit)
+to: (null | BudgetTokenLimit)
+actor: string
+human: boolean
+}
+/**
+ * One line of `.foker/budget/usage.jsonl` (schema `foker.budget.usage/1`). Token counts are non-negative integers or null (unknown, never zero). Metadata only: no prompts, responses or secrets.
+ */
+export interface BudgetUsageEventDocument {
+schema: "foker.budget.usage/1"
+event_id: string
+at: string
+recorded_at: string
+project_id: (string | null)
+session_id: (string | null)
+task_id: (string | null)
+item: (string | null)
+agent: string
+provider: (string | null)
+model: (string | null)
+phase: (null | ("exploration" | "planning" | "implementation" | "testing" | "review" | "contingency"))
+operation_id: (string | null)
+tokens: {
+input: (number | null)
+output: (number | null)
+cache_read: (number | null)
+cache_write: (number | null)
+reasoning: (number | null)
+}
+estimated: (null | {
+input: (number | null)
+output: (number | null)
+})
+cost: {
+amount: (null | string)
+currency: (string | null)
+source: ("PROVIDER_REPORTED" | "LOCALLY_MEASURED" | "ESTIMATED" | "UNKNOWN")
+pricing_version: (string | null)
+}
+billing: ("api" | "subscription" | "unknown")
+source: ("PROVIDER_REPORTED" | "LOCALLY_MEASURED" | "ESTIMATED" | "UNKNOWN")
+confidence: ("high" | "medium" | "low")
+raw_format: ("anthropic" | "openai" | "gemini" | "codex" | "normalized" | "legacy")
+sha: string
+}
+/**
+ * Portable export (`foker.budget.export/1`): state plus usage events. Import validates it, then only adds consumption and narrows limits; it never raises a limit.
+ */
+export interface BudgetBundleDocument {
+schema: "foker.budget.export/1"
+exported_at: string
+state: BudgetStateDocument
+events: BudgetUsageEventDocument[]
+}
+/**
+ * Output of the budget report. Reported, estimated and unknown usage, confirmed and estimated cost, and simulated and measured savings are separate sections and never merged. Sections may grow, so extra properties are allowed; estimates are never billing.
+ */
+export interface BudgetReportDocument {
+usage: {
+reported: {
+events: number
+tokens: number
+[k: string]: unknown | undefined
+}
+locally_measured?: {
+events: number
+tokens: number
+[k: string]: unknown | undefined
+}
+estimated: {
+events: number
+tokens: number
+[k: string]: unknown | undefined
+}
+unknown: {
+events: number
+known_partial_tokens: number
+[k: string]: unknown | undefined
+}
+compacted_events?: number
+[k: string]: unknown | undefined
+}
+cost: {
+confirmed: {
+[k: string]: string | undefined
+}
+estimated: {
+[k: string]: string | undefined
+}
+estimated_label: "ESTIMATED"
+unknown_events: number
+[k: string]: unknown | undefined
+}
+savings: {
+simulated: {
+tokens_saved: (number | null)
+source: (string | null)
+reason: (string | null)
+[k: string]: unknown | undefined
+}
+measured: {
+tokens_saved: (number | null)
+source: (string | null)
+reason: (string | null)
+[k: string]: unknown | undefined
+}
+[k: string]: unknown | undefined
+}
+reservations: {
+reconciled: number
+pending_reconciliation: number
+active: number
+released: number
+overrun: number
+pending_tokens: number
+[k: string]: unknown | undefined
+}
+waste: {
+activity_events?: number
+confirmed: number
+suspected: number
+justified?: number
+tokens_confirmed: number
+tokens_suspected: number
+[k: string]: unknown | undefined
+}
+schema: "foker.budget.report/1"
+generated_at: string
+mode: ("off" | "observe" | "advisory" | "adaptive" | "strict")
+totals: {
+events: number
+counted_tokens: number
+cost: {
+
+}
+[k: string]: unknown | undefined
+}
+by?: {
+
+}
+[k: string]: unknown | undefined
 }
 export interface FokerCheckInput {
 profile?: string

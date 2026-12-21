@@ -98,6 +98,10 @@ Autofoker: de la idea al MVP con agentes especializados. Sin acción: descubre y
 | --output-tokens | string | "" | usage: tokens de salida informados por el anfitrión |
 | --amount | string | "" | usage: coste informado por el proveedor |
 | --currency | string | "" | usage: moneda ISO del coste |
+| --cache-read-tokens | string | "" | usage: tokens de lectura de caché informados por el anfitrión |
+| --cache-write-tokens | string | "" | usage: tokens de escritura de caché informados por el anfitrión |
+| --event-id | string | "" | usage: id de la petición del proveedor; un id repetido se cuenta una vez |
+| --budget | string | "" | Presupuesto de tokens de esta ejecución de Autofoker (ámbito de sesión; ver foker budget) |
 | --tasks | string | "" | Añade tareas desde lenguaje natural: "auth, dashboard y pruebas" (ADR-054) |
 | --tasks-file | string | "" | Añade tareas desde una lista YAML/JSON (title, deps, scope, acceptance, priority) |
 | --preview | boolean | false | --tasks/--tasks-file: muestra la lista como YAML editable sin escribir nada; exclusivo |
@@ -111,6 +115,202 @@ Autofoker: de la idea al MVP con agentes especializados. Sin acción: descubre y
 | --refs | string | "" | decide: referencias a archivos o tareas, separadas por comas |
 | --supersedes | string | "" | decide: id de la decisión que reemplaza |
 | --apply | boolean | false | protect: reescribe los logs locales sin redactar (originales en .foker/backups/) |
+
+## foker budget status
+
+Estado del presupuesto: modo, límites, uso, reservas, solicitudes e integridad del registro (solo lectura)
+
+| Flag | Tipo | Default | Descripción |
+|---|---|---|---|
+| --scope | string | "" | Ámbito adicional (project, session:ID, task:ID, agent:ID...) |
+
+## foker budget set
+
+Fija límites y modo: foker budget set --project 500000 --session 100000 --task 30000 (ampliar o relajar exige confirmación humana)
+
+| Flag | Tipo | Default | Descripción |
+|---|---|---|---|
+| --project | string | "" | Límite de tokens del proyecto (none lo retira) |
+| --session | string | "" | Límite de tokens de sesión (con --id; sin --id fija el valor por defecto) |
+| --task | string | "" | Límite de tokens de tarea (con --id; sin --id fija el valor por defecto) |
+| --agent | string | "" | Límite de tokens de agente (con --id; sin --id fija el valor por defecto) |
+| --id | string | "" | Identificador de la sesión, tarea o agente |
+| --default-session | string | "" | Límite por defecto de las sesiones |
+| --default-task | string | "" | Límite por defecto de las tareas |
+| --default-agent | string | "" | Límite por defecto de los agentes |
+| --cost-amount | string | "" | Límite de coste decimal (junto a --currency) |
+| --currency | string | "" | Moneda ISO 4217 del límite de coste (USD por defecto) |
+| --mode | string | "" | Modo: off, observe, advisory, adaptive o strict |
+| --allocation | string | "" | Reparto por fase: default, off o fase=ratio,... (suma 1) |
+| --cache-reads | string | "" | count o exclude (exclude relaja los límites) |
+| --retention-days | string | "" | Días de eventos vivos antes de compactar (none los conserva) |
+| --clear | boolean | false | Retira los límites indicados |
+
+## foker budget report
+
+Informe de consumo: tokens, coste (informado, estimado o desconocido), desperdicio, reservas, error de estimación y proyección
+
+| Flag | Tipo | Default | Descripción |
+|---|---|---|---|
+| --by-agent | boolean | false | Desglosa por agente |
+| --by-provider | boolean | false | Desglosa por proveedor |
+| --by-model | boolean | false | Desglosa por modelo |
+| --by-task | boolean | false | Desglosa por tarea |
+| --by-session | boolean | false | Desglosa por sesión |
+
+## foker budget estimate
+
+Estima los tokens de una tarea (optimista, esperada, conservadora): foker budget estimate "tarea" --kind fix --files 3
+
+| Flag | Tipo | Default | Descripción |
+|---|---|---|---|
+| --kind | string | "" | Tipo: docs, test, fix, feature, refactor, review, research, other |
+| --files | string | "" | Archivos que se tocan |
+| --symbols | string | "" | Símbolos que se inspeccionan |
+| --deps | string | "" | Dependencias que se trazan |
+| --complexity | string | "" | low, medium o high |
+| --risk | string | "" | low, medium o high |
+| --tests | string | "" | Pruebas que se ejecutan o escriben |
+| --agents | string | "" | Agentes que intervienen |
+| --context-tokens | string | "" | Tamaño conocido del contexto en tokens |
+
+## foker budget history
+
+Cambios de límite recientes y eventos de uso recientes (solo metadatos)
+
+| Flag | Tipo | Default | Descripción |
+|---|---|---|---|
+| --limit | string | "" | Entradas por lista (20 por defecto) |
+
+## foker budget explain
+
+Explica la cadena de límites de un ámbito (proyecto, sesión, tarea, agente, fase) y cuál limita
+
+| Flag | Tipo | Default | Descripción |
+|---|---|---|---|
+| --scope | string | "" | Ámbito (project por defecto) |
+| --session | string | "" | Añade session:ID a la cadena |
+| --task | string | "" | Añade task:ID a la cadena |
+| --agent | string | "" | Añade agent:ID a la cadena |
+| --phase | string | "" | Añade la fase a la cadena |
+
+## foker budget export
+
+Exporta estado y eventos (JSON, solo metadatos). Sin --out escribe en stdout
+
+| Flag | Tipo | Default | Descripción |
+|---|---|---|---|
+| --out | string | "" | Archivo de salida (0600 en POSIX; en Windows hereda la ACL de la carpeta) |
+| --force | boolean | false | Sobrescribe --out si existe |
+
+## foker budget import
+
+Importa un paquete exportado: solo añade consumo y reduce límites, nunca amplía
+
+| Flag | Tipo | Default | Descripción |
+|---|---|---|---|
+
+
+## foker budget record
+
+Registra el uso reportado de un agente (objeto del proveedor o cifras); lo omitido queda desconocido, nunca 0
+
+| Flag | Tipo | Default | Descripción |
+|---|---|---|---|
+| --agent | string | "" | Agente (obligatorio) |
+| --format | string | "" | Formato de --usage-json: anthropic, openai, gemini, codex, normalized |
+| --usage-json | string | "" | Objeto usage del proveedor en JSON |
+| --input | string | "" | Tokens de entrada |
+| --output | string | "" | Tokens de salida |
+| --cache-read | string | "" | Tokens leídos de caché |
+| --cache-write | string | "" | Tokens escritos en caché |
+| --reasoning | string | "" | Tokens de razonamiento (subconjunto de la salida) |
+| --event-id | string | "" | Id idempotente (por ejemplo el id de petición del proveedor) |
+| --operation | string | "" | Operación de la reserva a la que pertenece |
+| --task | string | "" | Tarea |
+| --session | string | "" | Sesión |
+| --provider | string | "" | Proveedor |
+| --model | string | "" | Modelo |
+| --phase | string | "" | Fase: exploration, planning, implementation, testing, review, contingency |
+| --cost-amount | string | "" | Coste informado por el proveedor (decimal) |
+| --currency | string | "" | Moneda ISO 4217 del coste |
+| --billing | string | "" | api, subscription o unknown |
+
+## foker budget reserve
+
+Reserva tokens para una operación antes de ejecutarla (en modo strict rechaza si no caben)
+
+| Flag | Tipo | Default | Descripción |
+|---|---|---|---|
+| --operation | string | "" | Id de la operación (obligatorio, idempotente) |
+| --agent | string | "" | Agente (obligatorio) |
+| --tokens | string | "" | Tokens que se reservan (obligatorio) |
+| --task | string | "" | Tarea |
+| --session | string | "" | Sesión |
+| --provider | string | "" | Proveedor |
+| --model | string | "" | Modelo |
+| --phase | string | "" | Fase: exploration, planning, implementation, testing, review, contingency |
+
+## foker budget settle
+
+Cierra una reserva con el uso registrado (--unknown si el consumo no se conoce: queda pendiente de conciliar)
+
+| Flag | Tipo | Default | Descripción |
+|---|---|---|---|
+| --unknown | boolean | false | El consumo es desconocido |
+
+## foker budget release
+
+Libera una reserva con consumo incierto (exige confirmación humana)
+
+| Flag | Tipo | Default | Descripción |
+|---|---|---|---|
+
+
+## foker budget recover
+
+Recuperación idempotente: repara una cola truncada y cierra reservas caducadas
+
+| Flag | Tipo | Default | Descripción |
+|---|---|---|---|
+
+
+## foker budget compact
+
+Pliega los eventos antiguos en totales (conserva las cifras; no reduce el consumo contado)
+
+| Flag | Tipo | Default | Descripción |
+|---|---|---|---|
+| --older-than-days | string | "" | Antigüedad mínima en días (por defecto retention_days) |
+
+## foker budget request
+
+Solicita ampliar el presupuesto de un ámbito tras recuperar y proponer alternativas; no cambia ningún límite
+
+| Flag | Tipo | Default | Descripción |
+|---|---|---|---|
+| --scope | string | "" | Ámbito (project, task:ID...) |
+| --increase | string | "" | Tokens adicionales que se piden |
+| --reason | string | "" | Motivo |
+| --pending | string | "" | Trabajo pendiente, separado por comas |
+| --cost-amount | string | "" | Aumento de coste decimal (opcional) |
+| --currency | string | "" | Moneda del aumento de coste |
+
+## foker budget approve
+
+Aprueba una solicitud de ampliación (exige confirmación humana); solo eleva el presupuesto, no autoriza cambios de código, comandos ni permisos
+
+| Flag | Tipo | Default | Descripción |
+|---|---|---|---|
+
+
+## foker budget reject
+
+Rechaza una solicitud de ampliación (exige confirmación humana)
+
+| Flag | Tipo | Default | Descripción |
+|---|---|---|---|
+
 
 ## foker dev
 
@@ -190,6 +390,7 @@ Construye un Context Pack
 | --task | string | "" | task |
 | --format | string | "" | format |
 | --explain | boolean | false | Explica selección |
+| --session | string | "" | Sesión: no reenvía archivos ya entregados y sin cambios |
 
 ## foker mcp
 

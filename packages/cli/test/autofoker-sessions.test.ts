@@ -165,3 +165,26 @@ describe.skipIf(!existsSync(BIN))('session leases across independent processes',
     expect(readFileSync(join(root, '.foker/autofoker/session.json'), 'utf8')).not.toMatch(/conversation-/);
   });
 });
+
+describe('Token Budget adaptive checkpoint effect', () => {
+  it('is APPLIED only when the claim command really wrote the checkpoint', async () => {
+    const { BudgetLedger, readActivity } = await import('@foker/autofoker');
+    const person = { human: true, actor: 'person' };
+    const ledger = new BudgetLedger(root);
+    await ledger.configure({ mode: 'adaptive' }, person);
+    await ledger.setLimit('project', { tokens: 100000 }, person);
+    await ledger.record({ event_id: 'seed', agent: 'foker-dev', usage: { input: 95000, output: 0 } });
+    const next = await foker('autofoker', 'next');
+    const id = next.json?.['data']?.['ready']?.[0]?.['id'] as string;
+    expect(id).toBeTruthy();
+    const claim = await foker('autofoker', 'claim', id);
+    const plan = claim.json?.['data']?.['decision']?.['adaptive'];
+    expect(plan?.checkpoint_requested).toBe(true);
+    const checkpoint = plan?.effects.find((e: { effect: string }) => e.effect === 'checkpoint');
+    expect(checkpoint.status).toBe('APPLIED');
+    expect(checkpoint.evidence).toMatchObject({ before: 0, after: 1, unit: 'checkpoints' });
+    expect(checkpoint.evidence.ref).toMatch(/^ckp/);
+    const events = (await readActivity(root)).filter((e) => e.kind === 'adaptive_applied');
+    expect(events.map((e) => e.effect).sort()).toEqual(['checkpoint', 'defer_claim']);
+  }, 120_000);
+});
