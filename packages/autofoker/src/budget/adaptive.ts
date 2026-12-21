@@ -139,7 +139,7 @@ export interface AdaptiveInput {
   /** Tokens still available in the binding scope (may be negative), or null when unbounded. */
   remaining_tokens?: number | null;
   phase?: BudgetPhase | null;
-  item: { kind: string };
+  item: { kind: string; id?: string };
   /** Attempts already made or escalations of this item. */
   retries?: number;
   requested_tokens: number;
@@ -155,6 +155,37 @@ export interface AdaptiveInput {
   required_tier_rank?: number;
   delegations?: number;
   independent_ready?: number;
+  /**
+   * Pending or ready items of the run (not done, failed or blocked), including the current one.
+   * When absent, only the current item is considered.
+   */
+  remaining_work?: AdaptiveWorkItem[];
+  /** Tokens kept for testing/review work that non-QA claims must never consume. */
+  qa_reserve_tokens?: number;
+}
+
+/** One unit of remaining work, with the uncertainty of its estimate. */
+export interface AdaptiveWorkItem {
+  id: string;
+  kind: string;
+  expected: number;
+  conservative: number;
+  /** Declared priority: lower runs first (same convention as the run plan). */
+  priority?: number;
+  /** Number of items that depend on this one. */
+  unblocks?: number;
+}
+
+/** Why a claim is or is not feasible. All values are tokens except `order_index` (0-based). */
+export interface AdaptiveFeasibility {
+  available: number;
+  qa_reserve: number;
+  needed_until_item: number;
+  remaining_total: number;
+  fits_all: boolean;
+  order_index: number;
+  /** max(expected, conservative, requested) of the current item: what it needs on its own. */
+  item_need: number;
 }
 
 export interface AdaptiveDecision {
@@ -183,9 +214,80 @@ export interface AdaptiveDecision {
    * only when its status is APPLIED with evidence. Empty in observe, off and strict.
    */
   effects: AdaptiveEffect[];
+  /** Feasibility breakdown behind the claim gate; absent when no plan was evaluated (normal level, non-plan modes). */
+  feasibility?: AdaptiveFeasibility;
 }
 
 const PROTECTED_DEFAULT: BudgetPhase[] = ['testing', 'review'];
+
+const isQa = (kind: string) => kind === 'test' || kind === 'review';
+const need = (w: { expected: number; conservative: number }) =>
+  Math.max(0, Math.ceil(Math.max(w.expected, w.conservative)));
+
+/**
+ * Deterministic feasibility of the current item.
+ *
+ * available = remaining tokens of the binding scope - protected QA reserve (never below 0).
+ * Non-QA remaining work is walked in this order: essential kinds first, then items that unblock more
+ * dependents, then declared priority (lower first), then id. Each item needs its CONSERVATIVE estimate
+ * (never less than expected), which is the documented uncertainty margin. The current item is feasible
+ * when the cumulative need up to and including it fits `available`.
+ */
+export function assessFeasibility(input: AdaptiveInput, requested: number): AdaptiveFeasibility {
+  const qaReserve = Math.max(0, Math.floor(input.qa_reserve_tokens ?? 0));
+  const remaining = input.remaining_tokens ?? Number.POSITIVE_INFINITY;
+  const available = Math.max(0, remaining - qaReserve);
+  const id = input.item.id ?? '\u0000current';
+  const est = input.estimate;
+  const self: AdaptiveWorkItem = {
+    id,
+    kind: input.item.kind,
+    expected: Math.max(requested, est?.expected ?? 0),
+    conservative: Math.max(requested, est?.conservative ?? 0),
+  };
+  const byId = new Map<string, AdaptiveWorkItem>();
+  for (const w of input.remaining_work ?? []) if (!byId.has(w.id)) byId.set(w.id, w);
+  // The current item always uses at least its own estimate (the router's figure may exceed the plan's).
+  const listed = byId.get(id);
+  byId.set(
+    id,
+    listed
+      ? {
+          ...listed,
+          conservative: Math.max(listed.conservative, self.conservative),
+          expected: Math.max(listed.expected, self.expected),
+        }
+      : self,
+  );
+  const order = [...byId.values()]
+    .filter((w) => w.id === id || !isQa(w.kind))
+    .sort(
+      (a, b) =>
+        Number(ESSENTIAL_KINDS.includes(b.kind)) - Number(ESSENTIAL_KINDS.includes(a.kind)) ||
+        (b.unblocks ?? 0) - (a.unblocks ?? 0) ||
+        (a.priority ?? Number.MAX_SAFE_INTEGER) - (b.priority ?? Number.MAX_SAFE_INTEGER) ||
+        (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+    );
+  let cumulative = 0;
+  let upTo = 0;
+  let index = 0;
+  order.forEach((w, i) => {
+    cumulative += need(w);
+    if (w.id === id) {
+      upTo = cumulative;
+      index = i;
+    }
+  });
+  return {
+    available,
+    qa_reserve: qaReserve,
+    needed_until_item: upTo,
+    remaining_total: cumulative,
+    fits_all: cumulative <= available,
+    order_index: index,
+    item_need: need(byId.get(id) as AdaptiveWorkItem),
+  };
+}
 
 /** Pure planner. Observe, off and strict never intervene: they get a level but no strategies. */
 export function planAdaptive(input: AdaptiveInput): AdaptiveDecision {
@@ -212,7 +314,17 @@ export function planAdaptive(input: AdaptiveInput): AdaptiveDecision {
     effects: [],
   };
   if (input.mode !== 'adaptive' && input.mode !== 'advisory') return base;
-  if (level === 'normal') return { ...base, applied: input.mode === 'adaptive' };
+  // The QA reserve is protected at every level: when the caller supplies the remaining work or the reserve,
+  // a non-QA claim that alone would eat into it is deferred, even below the evaluation threshold.
+  const qaGiven = input.remaining_work !== undefined || input.qa_reserve_tokens !== undefined;
+  if (level === 'normal') {
+    const early = qaGiven ? assessFeasibility(input, requested) : null;
+    const qaItem =
+      isQa(input.item.kind) ||
+      (input.phase ? (input.protected_phases ?? PROTECTED_DEFAULT).includes(input.phase) : false);
+    const eats = early !== null && !qaItem && early.item_need > early.available;
+    if (!eats) return { ...base, applied: input.mode === 'adaptive' };
+  }
 
   const lvl = rank(level);
   const protectedPhases = input.protected_phases ?? PROTECTED_DEFAULT;
@@ -315,17 +427,36 @@ export function planAdaptive(input: AdaptiveInput): AdaptiveDecision {
 
   // Reservation size: never below the optimistic estimate, never shrink protected phases, and be
   // cautious after retries (a shrunk reservation that is then exceeded wastes more than it saves).
+  // When the whole remaining work fits, shrinking only invites overruns, so the floor rises to the request
+  // (which already is at least the expected estimate) and nothing shrinks.
+  const feasibility = assessFeasibility(input, requested);
   let multiplier = RESERVATION_MULTIPLIER[level];
   if (shielded) multiplier = 1;
   else if (retries > 0) multiplier = Math.max(multiplier, 0.9);
+  else if (input.remaining_work && feasibility.fits_all) multiplier = 1;
   const floorTokens = Math.min(requested, input.estimate?.optimistic ?? 0);
   const effective = Math.min(requested, Math.max(floorTokens, Math.ceil(requested * multiplier)));
 
   // Claim gate.
   const claim: AdaptiveDecision['claim'] = { allowed: true, reason: null };
-  if (level === 'essential' && !shielded && !ESSENTIAL_KINDS.includes(input.item.kind)) {
+  // The essential threshold is an evaluation signal: work is deferred only when it does not fit.
+  // Essential kinds (fix, security) are judged alone on their conservative need (no priority walk): a
+  // reduced reservation that fits must never let them consume the QA reserve.
+  const essentialKind = ESSENTIAL_KINDS.includes(input.item.kind);
+  const atThreshold = level === 'essential';
+  // Below the threshold there is no priority walk: only the item alone against available (headroom - QA reserve).
+  const infeasible = essentialKind
+    ? feasibility.item_need > feasibility.available
+    : atThreshold
+      ? feasibility.needed_until_item > feasibility.available
+      : feasibility.item_need > feasibility.available;
+  if ((atThreshold || (qaGiven && lvl < rank('essential'))) && !shielded && infeasible) {
     claim.allowed = false;
-    claim.reason = adaptiveText('deferNonEssential', { kind: input.item.kind });
+    claim.reason = adaptiveText('deferInfeasible', {
+      kind: input.item.kind,
+      needed: atThreshold && !essentialKind ? feasibility.needed_until_item : feasibility.item_need,
+      available: feasibility.available,
+    });
   } else if (level === 'paused') {
     const remaining = input.remaining_tokens ?? null;
     if (remaining === null || effective > remaining) {
@@ -353,6 +484,7 @@ export function planAdaptive(input: AdaptiveInput): AdaptiveDecision {
     claim,
     checkpoint_requested: lvl >= rank('essential'),
     warnings,
+    feasibility,
     effects: buildEffects({
       mode: input.mode,
       strategies: new Set(strategies.map((x) => x.id)),
@@ -403,7 +535,7 @@ export function adaptiveSettings(settings: Pick<BudgetSettings, 'adaptive_thresh
   return settings.adaptive_thresholds ?? DEFAULT_ADAPTIVE_THRESHOLDS;
 }
 
-export type AdaptiveMessageKey = 'level' | 'shrink' | 'deferNonEssential' | 'deferPaused';
+export type AdaptiveMessageKey = 'level' | 'shrink' | 'deferNonEssential' | 'deferInfeasible' | 'deferPaused';
 
 /** Localized text from the central catalog (`adaptive.*` keys in messages.ts). */
 export function adaptiveText(key: AdaptiveMessageKey, params: Record<string, string | number> = {}): string {

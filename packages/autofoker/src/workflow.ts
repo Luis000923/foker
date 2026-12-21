@@ -21,6 +21,7 @@ import { stringify } from 'yaml';
 import { activityHook } from './budget/activity-hook.js';
 import {
   type AdaptiveModelOption,
+  type AdaptiveWorkItem,
   adaptiveSettings,
   bindingUtilization,
   planAdaptive,
@@ -387,6 +388,7 @@ export async function claimItem(root: string, id: string, options: ClaimOptions 
     // budget blocks the item (the task is cancelled, nothing ran); other modes only warn.
     const budget = await reserveClaim(root, item, task.task_id, decision, runBudgetScope(state), options.clock, {
       independentReady: next.ready.filter((i) => i.id !== id).length,
+      runItems: state.items,
     });
     const refusal = budget.rejected ?? budget.deferred;
     if (budget.checkpoint_requested)
@@ -673,7 +675,7 @@ async function reserveClaim(
   decision: RouteDecision,
   session: string,
   clock?: () => number,
-  hints: { independentReady?: number } = {},
+  hints: { independentReady?: number; runItems?: AutofokerItem[] } = {},
 ): Promise<{ rejected: string | null; deferred: string | null; checkpoint_requested: boolean }> {
   const none = { rejected: null, deferred: null, checkpoint_requested: false };
   const { ledger, models } = await openBudget(root, clock ? { clock } : {});
@@ -707,6 +709,36 @@ async function reserveClaim(
         : (m.cost?.input_per_mtok ?? 0) + (m.cost?.output_per_mtok ?? 0),
   });
   const catalog = (models?.models ?? []).map(option);
+  // Remaining work of the run (pending, not approvals) with its estimate uncertainty and dependents.
+  const history = historyFromReservations(Object.values(state.reservations));
+  const runItems = hints.runItems ?? [item];
+  const pending = runItems.filter((i) => i.id === item.id || (i.status === 'pending' && i.kind !== 'approval'));
+  const remainingWork: AdaptiveWorkItem[] = pending.map((i) => {
+    const e = i.id === item.id ? estimate : estimateTask(featuresFromItem(i), history);
+    return {
+      id: i.id,
+      kind: i.kind,
+      expected: e.expected,
+      conservative: e.conservative,
+      priority: i.priority,
+      unblocks: runItems.filter((o) => o.status !== 'done' && o.deps.includes(i.id)).length,
+    };
+  });
+  // Tokens kept for testing/review: pending QA estimates, or the unused protected shares when allocation is on.
+  const qaPending = remainingWork.filter((w) => w.kind === 'test' || w.kind === 'review');
+  let qaReserve = qaPending.reduce((n, w) => n + Math.max(w.expected, w.conservative), 0);
+  if (state.settings.allocation && binding.scope) {
+    const limit = ledger.view(state, totals, binding.scope).limit?.tokens;
+    if (limit !== undefined) {
+      let unused = 0;
+      for (const p of state.settings.protected_phases) {
+        const v = ledger.view(state, totals, `phase:${p}`);
+        const share = Math.floor(limit * Number(state.settings.allocation[p] ?? 0));
+        unused += Math.max(0, share - v.used_tokens - v.held_tokens);
+      }
+      qaReserve = Math.max(qaReserve, unused);
+    }
+  }
   const plan = planAdaptive({
     mode: state.mode,
     thresholds: adaptiveSettings(state.settings),
@@ -714,7 +746,9 @@ async function reserveClaim(
     binding_scope: binding.scope,
     remaining_tokens: binding.remaining,
     phase: item.kind === 'test' ? 'testing' : null,
-    item: { kind: item.kind },
+    item: { kind: item.kind, id: item.id },
+    remaining_work: remainingWork,
+    qa_reserve_tokens: qaReserve,
     retries: item.attempts + item.escalations,
     requested_tokens: tokens,
     estimate: { optimistic: estimate.optimistic, expected: estimate.expected, conservative: estimate.conservative },
