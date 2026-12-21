@@ -6,6 +6,7 @@ import { basename, join } from 'node:path';
 import { atomicJson, FokerError, gitDirtyFiles, gitRead, taskId, withLock } from '@foker/engine';
 import type { AutofokerCheckpoint, AutofokerCheckpointReason, AutofokerState } from '@foker/schemas';
 import { validate } from '@foker/schemas';
+import { recordFokerActivity } from './budget/activity-hook.js';
 import { readHandleBounded } from './fs-bounded.js';
 import { msg } from './messages.js';
 import { minimizeActor, sanitizeText } from './protect.js';
@@ -643,6 +644,14 @@ export async function writeCheckpoint(
     await atomicJson(join(dir, `${String(checkpoint.seq).padStart(6, '0')}-${checkpoint.id}.json`), checkpoint);
     await store.event('checkpoint.written', { id: checkpoint.id, seq: checkpoint.seq, reason });
     const pruned = await prune(root, [checkpoint, ...valid], models?.checkpoints?.retain ?? DEFAULT_RETAIN);
+    await recordFokerActivity(root, {
+      kind: 'checkpoint',
+      ref: checkpoint.id,
+      session_id: session.session_id,
+      agent: 'foker',
+      content_hash: checkpoint.integrity.slice(0, 32),
+      refs: checkpoint.state.items.length,
+    });
     return { written: true, checkpoint, pruned };
   });
 }

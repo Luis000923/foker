@@ -4,8 +4,11 @@ import { mkdir, open, readFile, truncate, writeFile } from 'node:fs/promises';
 import { hostname } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { atomicJson, FokerError, withLock } from '@foker/engine';
+import { formatIssues, validate } from '@foker/schemas';
 import { sanitizeText } from '../protect.js';
 import { readInside } from '../store.js';
+import { recordFokerActivity } from './activity-hook.js';
+import { DEFAULT_ADAPTIVE_THRESHOLDS, loosensAdaptiveThresholds, validateAdaptiveThresholds } from './adaptive.js';
 import { costOfTokens, formatMoney, parseMoney } from './money.js';
 import { countedTokens, isComplete, normalizeUsage } from './normalize.js';
 import {
@@ -69,11 +72,27 @@ export function defaultBudgetState(now: string): BudgetState {
       retention_days: null,
       allocation: null,
       protected_phases: ['testing', 'review'],
+      adaptive_thresholds: { ...DEFAULT_ADAPTIVE_THRESHOLDS },
     },
     reservations: {},
     requests: {},
     compacted: { through: null, events: 0, ids: [], totals: {} },
     history: [],
+  };
+}
+
+/** Fills fields that older state files may lack; never overrides a stored value. */
+export function withStateDefaults(data: BudgetState, now: string): BudgetState {
+  const base = defaultBudgetState(typeof data.created_at === 'string' ? data.created_at : now);
+  return {
+    ...base,
+    ...data,
+    settings: {
+      ...base.settings,
+      ...data.settings,
+      adaptive_thresholds: { ...base.settings.adaptive_thresholds, ...data.settings?.adaptive_thresholds },
+    },
+    compacted: { ...base.compacted, ...data.compacted },
   };
 }
 
@@ -345,13 +364,15 @@ export class BudgetLedger {
     }
     if (data?.schema !== 'foker.budget.state/1' || !BUDGET_MODES.includes(data.mode) || typeof data.limits !== 'object')
       throw new FokerError('FKR-BUD-002', `${BUDGET_PATHS.state}: unsupported or damaged schema`);
-    const base = defaultBudgetState(data.created_at ?? this.now());
-    return {
-      ...base,
-      ...data,
-      settings: { ...base.settings, ...data.settings },
-      compacted: { ...base.compacted, ...data.compacted },
-    };
+    // Older files miss optional fields: default them BEFORE validating so they keep loading.
+    const migrated = withStateDefaults(data, this.now());
+    const result = validate('budget-state', migrated);
+    if (!result.ok)
+      throw new FokerError(
+        'FKR-BUD-002',
+        `${BUDGET_PATHS.state}: damaged state (${formatIssues(result.issues.slice(0, 5))})`,
+      );
+    return migrated;
   }
   private async saveState(state: BudgetState) {
     state.updated_at = this.now();
@@ -386,7 +407,8 @@ export class BudgetLedger {
         out.bad_lines += 1;
         continue;
       }
-      if (event?.schema !== 'foker.budget.usage/1' || eventSha(event) !== event.sha) {
+      // Schema first (a malformed line must not reach the checksum), then the checksum.
+      if (!validate('budget-usage-event', event).ok || eventSha(event) !== event.sha) {
         out.bad_lines += 1;
         continue;
       }
@@ -651,9 +673,13 @@ export class BudgetLedger {
     let changed = false;
     for (const r of targets) {
       const linked = events.filter((e) => e.operation_id === r.operation_id);
-      const consumed = linked.reduce((n, e) => n + countedTokens(e.tokens, state.settings.cache_reads), 0);
-      const unknown = linked.some((e) => !isComplete(e.tokens));
-      if (linked.length === 0 && r.consumed_tokens === 0) continue;
+      // Usage already folded by compaction still belongs to the reservation (found by TLC, issue #26).
+      const folded = state.compacted.ops?.[r.operation_id];
+      const consumed =
+        linked.reduce((n, e) => n + countedTokens(e.tokens, state.settings.cache_reads), 0) +
+        (folded ? countedTokens({ ...folded, reasoning: null }, state.settings.cache_reads) : 0);
+      const unknown = linked.some((e) => !isComplete(e.tokens)) || Boolean(folded?.unknown);
+      if (linked.length === 0 && !folded && r.consumed_tokens === 0) continue;
       const before = `${r.consumed_tokens}|${r.consumed_unknown}|${r.status}`;
       r.consumed_tokens = consumed;
       r.consumed_unknown = unknown;
@@ -867,7 +893,8 @@ export class BudgetLedger {
    * Unknown usage → pending_reconciliation: the hold stays until usage arrives or a person releases it.
    */
   async settle(operationId: string, options: { usage: 'reported' | 'unknown' }): Promise<Reservation> {
-    return this.locked(async () => {
+    let changed = false;
+    const r = await this.locked(async () => {
       const state = await this.loadState();
       const r = state.reservations[operationId];
       if (!r) throw new FokerError('FKR-INP-001', `No reservation ${operationId}`);
@@ -876,8 +903,19 @@ export class BudgetLedger {
       r.status = certain ? 'reconciled' : 'pending_reconciliation';
       r.settled_at = this.now();
       await this.saveState(state);
+      changed = true;
       return r;
     });
+    // Metadata-only activity event; the hook never throws into the settle path.
+    if (changed)
+      await recordFokerActivity(this.root, {
+        kind: 'reconciled',
+        ref: operationId,
+        agent: r.agent,
+        tokens: r.consumed_tokens,
+        outcome: r.status === 'reconciled' ? 'ok' : null,
+      });
+    return r;
   }
 
   /** Releases a hold whose consumption is uncertain. Only a person may do it (`human`). */
@@ -1024,6 +1062,12 @@ export class BudgetLedger {
             'FKR-BUD-003',
             'Removing the allocation or shrinking protected (testing/review) shares needs a person',
           );
+        validateAdaptiveThresholds(next.adaptive_thresholds);
+        if (loosensAdaptiveThresholds(state.settings.adaptive_thresholds, next.adaptive_thresholds) && !options.human)
+          throw new FokerError(
+            'FKR-BUD-003',
+            'Raising the adaptive thresholds lets the budget run hotter before any intervention: needs a person',
+          );
         if (next.cache_reads === 'exclude' && state.settings.cache_reads === 'count' && !options.human)
           throw new FokerError('FKR-BUD-003', 'Excluding cache reads loosens every token limit: needs a person');
         state.settings = next;
@@ -1061,6 +1105,17 @@ export class BudgetLedger {
           addEvent(t, e);
         }
         state.compacted.ids.push(idHash(e.event_id));
+        if (e.operation_id) {
+          const ops = state.compacted.ops ?? {};
+          state.compacted.ops = ops;
+          const o = ops[e.operation_id] ?? { input: 0, output: 0, cache_read: 0, cache_write: 0, unknown: false };
+          ops[e.operation_id] = o;
+          o.input += e.tokens.input ?? 0;
+          o.output += e.tokens.output ?? 0;
+          o.cache_read += e.tokens.cache_read ?? 0;
+          o.cache_write += e.tokens.cache_write ?? 0;
+          o.unknown ||= !isComplete(e.tokens);
+        }
       }
       state.compacted.events += old.length;
       state.compacted.through = new Date(cutoff).toISOString();
@@ -1162,6 +1217,13 @@ export class BudgetLedger {
   }): Promise<{ added: number; skipped: number; narrowed: string[] }> {
     if (bundle?.schema !== 'foker.budget.export/1')
       throw new FokerError('FKR-INP-001', 'Not a foker.budget.export/1 bundle');
+    const parsed = validate('budget-bundle', {
+      ...bundle,
+      state:
+        bundle.state && typeof bundle.state === 'object' ? withStateDefaults(bundle.state, this.now()) : bundle.state,
+    });
+    if (!parsed.ok)
+      throw new FokerError('FKR-INP-001', `Invalid budget bundle: ${formatIssues(parsed.issues.slice(0, 5))}`);
     return this.locked(async () => {
       await this.repairTail();
       const state = await this.loadState();

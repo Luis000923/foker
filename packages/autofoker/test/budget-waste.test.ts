@@ -113,7 +113,7 @@ describe('detectWaste', () => {
   it('marks size and tier rules as suspected', () => {
     const r = detectWaste(
       [
-        ev({ kind: 'model_call', key: 'm', tier: 'premium', complexity: 'low' }),
+        ev({ kind: 'model_call', key: 'm', tier: 'frontier', complexity: 'low' }),
         ev({ kind: 'tool_result', key: 'x', tokens: 9000 }),
         ev({ kind: 'context', key: 'c', tokens: 25_000 }),
       ],

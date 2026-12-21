@@ -10,6 +10,7 @@ import {
   writeFileAtomic,
 } from '@foker/engine';
 import type { AutofokerCheckpoint, AutofokerItem, AutofokerState } from '@foker/schemas';
+import { activityHash, recordFokerActivity } from './budget/activity-hook.js';
 import { openBudget } from './budget/project.js';
 import {
   activeDecisions,
@@ -477,6 +478,17 @@ export async function buildHandoff(
       .join('\n\n')}\n`,
   );
   const total = tokens(text);
+  // Metadata only: a hash of the handoff, its size and section count. The text is never recorded.
+  await recordFokerActivity(root, {
+    kind: 'handoff',
+    ref: focus?.id ?? 'run',
+    session_id: input.sessionId ?? null,
+    task_id: focus?.task_id ?? null,
+    agent: 'foker',
+    content_hash: activityHash(text),
+    tokens: total,
+    refs: sections.length,
+  });
   return { text, tokens: total, budget: HANDOFF_BUDGETS.total, over_budget: total > HANDOFF_BUDGETS.total, sections };
 }
 
@@ -716,6 +728,24 @@ export async function verifyStaleItem(
     reasons,
     applied,
     engine_matches: Boolean(record.matches),
+  });
+  // A validation run observed by Foker. tree_hash identifies the working tree so a rerun on an unchanged tree
+  // that already passed is detected as waste. Metadata only.
+  const snapshot = await repoSnapshot(root).catch(() => null);
+  await recordFokerActivity(root, {
+    kind: 'validation',
+    ref: id,
+    task_id: item.task_id,
+    agent: 'foker',
+    outcome: applied && matches ? 'ok' : 'fail',
+    tree_hash: snapshot
+      ? activityHash(
+          `${snapshot.head ?? ''}\n${snapshot.dirty
+            .filter((d) => !d.path.startsWith('.foker/'))
+            .map((d) => `${d.path}@${d.hash ?? ''}`)
+            .join('\n')}`,
+        )
+      : null,
   });
   return {
     id,

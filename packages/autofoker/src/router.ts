@@ -1,5 +1,6 @@
 import { MODEL_TIERS, type ModelTier } from '@foker/integrations';
 import type { AutofokerItem, AutofokerModel, AutofokerModels } from '@foker/schemas';
+import type { AdaptiveDecision } from './budget/adaptive.js';
 
 /**
  * Model Router (ADR-043 §4). Funciones puras: clasifican la tarea, calculan el nivel requerido y
@@ -146,6 +147,8 @@ export interface RouteDecision {
   estimated_tokens: number | null;
   estimated_cost: number | null;
   reasons: string[];
+  /** Token Budget adaptive plan (advisory: preview only; adaptive: applied). Absent when no budget applies. */
+  adaptive?: AdaptiveDecision;
 }
 
 /** Anfitriones cuyo modelo por subagente está documentado (no verificado en ejecución: FKR-070). */

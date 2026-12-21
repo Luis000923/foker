@@ -18,13 +18,22 @@ import {
 import { loadRoles, type ModelTier } from '@foker/integrations';
 import type { AutofokerItem, AutofokerModels, AutofokerPhase, AutofokerProject, AutofokerState } from '@foker/schemas';
 import { stringify } from 'yaml';
+import { activityHook } from './budget/activity-hook.js';
+import {
+  type AdaptiveModelOption,
+  adaptiveSettings,
+  bindingUtilization,
+  planAdaptive,
+  reservationViews,
+} from './budget/adaptive.js';
 import { estimateTask, featuresFromItem, historyFromReservations } from './budget/estimate.js';
+import { scopeKeys } from './budget/ledger.js';
 import { costOfTokens, formatMoney } from './budget/money.js';
 import { catalogPrices, openBudget } from './budget/project.js';
 import { designGate, prototypeFiles } from './design.js';
 import { type AgentFloors, DEFAULT_FLOORS, planItems, renderBacklog, renderPlan, topoOrder } from './planner.js';
 import { PROJECT_MARKER, projectSections, renderArchitecture, renderProject, resolveProject } from './project.js';
-import { classifyTask, type HostTarget, type RouteDecision, retryRatesFromItems, route } from './router.js';
+import { classifyTask, type HostTarget, type RouteDecision, retryRatesFromItems, route, tierIndex } from './router.js';
 import { loadModels, PATHS, readInside, StateStore, validateProject } from './store.js';
 import { spentSoFar } from './usage.js';
 
@@ -169,6 +178,7 @@ export async function applyPlan(
       state.project_hash = projectHash;
       state.phase = computePhase(state.items);
       await store.event('run.replanned', { kept, added, removed });
+      for (const ref of added) await activityHook(root, { agent: 'foker' })({ kind: 'task_created', ref });
       return { ...plan, items: state.items, replanned: { kept, added, removed } };
     });
   }
@@ -186,6 +196,8 @@ export async function applyPlan(
   };
   await store.create(state);
   await store.event('run.created', { mode: options.mode, items: plan.items.length });
+  const created = activityHook(root, { session_id: runBudgetScope(state).replace(/^session:/, ''), agent: 'foker' });
+  for (const item of plan.items) await created({ kind: 'task_created', ref: item.id });
   return plan;
 }
 
@@ -348,6 +360,8 @@ export async function claimItem(root: string, id: string, options: ClaimOptions 
       retryRates: retryRatesFromItems(state.items),
     });
     await store.append(PATHS.router, { at: store.now(), item: id, agent: item.agent, ...decision });
+    const activity = activityHook(root, { session_id: runBudgetScope(state).replace(/^session:/, ''), agent: 'foker' });
+    await activity({ kind: 'routed', ref: id, tier: decision.tier, agent: item.agent });
     if (decision.blocked) {
       item.status = 'blocked';
       item.blocked_reason = `Model Router: ${decision.blocked}`;
@@ -370,16 +384,21 @@ export async function claimItem(root: string, id: string, options: ClaimOptions 
     });
     // ADR-055: reserve the task's estimated budget before work starts. In strict mode a missing
     // budget blocks the item (the task is cancelled, nothing ran); other modes only warn.
-    const budget = await reserveClaim(root, item, task.task_id, decision, runBudgetScope(state), options.clock);
-    if (budget.rejected) {
+    const budget = await reserveClaim(root, item, task.task_id, decision, runBudgetScope(state), options.clock, {
+      independentReady: next.ready.filter((i) => i.id !== id).length,
+    });
+    const refusal = budget.rejected ?? budget.deferred;
+    if (budget.checkpoint_requested)
+      await store.event('item.blocked', { id, checkpoint_requested: true, budget_level: decision.adaptive?.level });
+    if (refusal) {
       await new TaskStore(root, { actor: options.actor ?? 'foker' }).cancel(task.task_id);
       item.status = 'blocked';
-      item.blocked_reason = `Token Budget: ${budget.rejected}`.slice(0, 500);
+      item.blocked_reason = (budget.deferred ? refusal : `Token Budget: ${refusal}`).slice(0, 500);
       await store.event('item.blocked', { id, reason: item.blocked_reason });
       return buildBrief(root, item, {
         ...decision,
         blocked: 'budget',
-        reasons: [...decision.reasons, budget.rejected],
+        reasons: [...decision.reasons, refusal],
       });
     }
     item.task_id = task.task_id;
@@ -388,6 +407,13 @@ export async function claimItem(root: string, id: string, options: ClaimOptions 
     item.model = decision.model;
     item.blocked_reason = null;
     await store.event('item.claimed', { id, task_id: task.task_id, tier: decision.tier, model: decision.model });
+    // Metadata only (ids, tier): a claim after failures or escalations is a retry of the same item.
+    await activity({
+      kind: item.attempts + item.escalations > 0 ? 'retried' : 'delegated',
+      ref: id,
+      task_id: task.task_id,
+      agent: item.agent,
+    });
     state.phase = computePhase(state.items);
     return buildBrief(root, item, decision);
   });
@@ -634,7 +660,11 @@ export async function runStatus(root: string) {
   };
 }
 
-/** Reserves `claim-<task_id>` for a claimed item. Returns the rejection reason in strict mode. */
+/**
+ * Reserves `claim-<task_id>` for a claimed item. Returns the rejection reason in strict mode.
+ * In `adaptive` mode the plan scales the reservation and may defer the claim (`deferred`); in
+ * `advisory` it is computed and attached to the decision as a preview only.
+ */
 async function reserveClaim(
   root: string,
   item: AutofokerItem,
@@ -642,14 +672,65 @@ async function reserveClaim(
   decision: RouteDecision,
   session: string,
   clock?: () => number,
-): Promise<{ rejected: string | null }> {
+  hints: { independentReady?: number } = {},
+): Promise<{ rejected: string | null; deferred: string | null; checkpoint_requested: boolean }> {
+  const none = { rejected: null, deferred: null, checkpoint_requested: false };
   const { ledger, models } = await openBudget(root, clock ? { clock } : {});
-  const { state } = await ledger.snapshot();
-  if (state.mode === 'off') return { rejected: null };
+  const { state, totals } = await ledger.snapshot();
+  if (state.mode === 'off') return none;
   const prices = catalogPrices(models, decision.model);
   const estimate = estimateTask(featuresFromItem(item), historyFromReservations(Object.values(state.reservations)));
   // The router's per-task estimate (models.yaml) wins when declared; otherwise the expected estimate.
-  const tokens = decision.estimated_tokens ?? estimate.expected;
+  let tokens = decision.estimated_tokens ?? estimate.expected;
+  const scopes = scopeKeys({
+    session_id: session,
+    task_id: taskId,
+    agent: item.agent,
+    provider: decision.provider,
+    model: decision.model,
+  });
+  const binding = bindingUtilization(ledger, state, totals, scopes);
+  const option = (m: {
+    id: string;
+    provider: string;
+    tier: ModelTier;
+    cost?: { input_per_mtok?: number; output_per_mtok?: number };
+  }): AdaptiveModelOption => ({
+    id: m.id,
+    provider: m.provider,
+    tier: m.tier,
+    tier_rank: tierIndex(m.tier),
+    price:
+      m.cost?.input_per_mtok === undefined && m.cost?.output_per_mtok === undefined
+        ? null
+        : (m.cost?.input_per_mtok ?? 0) + (m.cost?.output_per_mtok ?? 0),
+  });
+  const catalog = (models?.models ?? []).map(option);
+  const plan = planAdaptive({
+    mode: state.mode,
+    thresholds: adaptiveSettings(state.settings),
+    utilization: binding.utilization,
+    binding_scope: binding.scope,
+    remaining_tokens: binding.remaining,
+    phase: item.kind === 'test' ? 'testing' : null,
+    item: { kind: item.kind },
+    retries: item.attempts + item.escalations,
+    requested_tokens: tokens,
+    estimate: { optimistic: estimate.optimistic, expected: estimate.expected, conservative: estimate.conservative },
+    reservations: reservationViews(state, clock?.() ?? Date.now()),
+    protected_phases: state.settings.protected_phases,
+    allocation: state.settings.allocation,
+    chosen: catalog.find((m) => m.id === decision.model) ?? null,
+    candidates: catalog,
+    required_tier_rank: tierIndex(decision.required_tier),
+    independent_ready: hints.independentReady ?? 0,
+  });
+  if (plan.level !== 'normal' && (state.mode === 'adaptive' || state.mode === 'advisory')) decision.adaptive = plan;
+  if (plan.applied) {
+    if (!plan.claim.allowed)
+      return { ...none, deferred: plan.claim.reason, checkpoint_requested: plan.checkpoint_requested };
+    tokens = plan.adjustments.effective_tokens;
+  }
   try {
     await ledger.reserve({
       operation_id: `claim-${taskId}`,
@@ -673,9 +754,9 @@ async function reserveClaim(
         : {}),
       note: item.kind,
     });
-    return { rejected: null };
+    return { ...none, checkpoint_requested: plan.applied && plan.checkpoint_requested };
   } catch (error) {
-    if (error instanceof FokerError && error.code === 'FKR-BUD-001') return { rejected: error.message };
+    if (error instanceof FokerError && error.code === 'FKR-BUD-001') return { ...none, rejected: error.message };
     throw error;
   }
 }

@@ -9,15 +9,13 @@ import {
   type BudgetMode,
   type BudgetPhase,
   type BudgetState,
+  buildReport,
   catalogPrices,
-  countedOf,
   countedTokens,
   DEFAULT_ALLOCATION,
-  detectWaste,
   ESTIMATE_KINDS,
   type EstimateFeatures,
   estimateTask,
-  estimationError,
   featuresFromItem,
   formatMoney,
   historyFromReservations,
@@ -27,11 +25,11 @@ import {
   parseMoney,
   parseScope,
   type RawFormat,
+  REPORT_DIMENSIONS,
   type RecordInput,
+  type ReportDimension,
   type Reservation,
   type ReserveInput,
-  readActivity,
-  type ScopeTotals,
   type TokenLimit,
   type UsageEvent,
 } from '@foker/autofoker';
@@ -334,147 +332,9 @@ const set: Sub = {
 
 // ---- report -------------------------------------------------------------------------------------
 
-type CostSplit = {
-  provider_reported: string;
-  estimated: string;
-  other: string;
-  compacted_unsplit: string;
-  total: string;
-};
-
-/** Single entry point for the report data: swap for a richer builder without touching the command. */
-export async function reportData(root: string) {
-  const { ledger } = await openBudget(root);
-  const { state, log, totals } = await ledger.snapshot();
-  const project: ScopeTotals = totals.get('project') ?? {
-    events: 0,
-    input: 0,
-    output: 0,
-    cache_read: 0,
-    cache_write: 0,
-    reasoning: 0,
-    unknown_events: 0,
-    cost: {},
-    cost_unknown_events: 0,
-    estimated_cost_events: 0,
-  };
-  const split: Record<string, { reported: bigint; estimated: bigint; other: bigint }> = {};
-  for (const e of log.events) {
-    if (e.cost.amount === null || !e.cost.currency) continue;
-    const bucket = split[e.cost.currency] ?? { reported: 0n, estimated: 0n, other: 0n };
-    split[e.cost.currency] = bucket;
-    const amount = parseMoney(e.cost.amount);
-    if (e.cost.source === 'PROVIDER_REPORTED') bucket.reported += amount;
-    else if (e.cost.source === 'ESTIMATED') bucket.estimated += amount;
-    else bucket.other += amount;
-  }
-  const cost: Record<string, CostSplit> = {};
-  for (const currency of new Set([...Object.keys(project.cost), ...Object.keys(split)])) {
-    const s = split[currency] ?? { reported: 0n, estimated: 0n, other: 0n };
-    const total = parseMoney(project.cost[currency] ?? '0');
-    const rest = total - s.reported - s.estimated - s.other;
-    cost[currency] = {
-      provider_reported: formatMoney(s.reported),
-      estimated: formatMoney(s.estimated),
-      other: formatMoney(s.other),
-      compacted_unsplit: formatMoney(rest > 0n ? rest : 0n),
-      total: formatMoney(total),
-    };
-  }
-  const dimension = (prefix: string) =>
-    [...totals.entries()]
-      .filter(([k]) => k.startsWith(`${prefix}:`) && !k.includes('/phase:'))
-      .map(([k, t]) => ({
-        key: k.slice(prefix.length + 1),
-        tokens: countedOf(t, state.settings.cache_reads),
-        events: t.events,
-        unknown_events: t.unknown_events,
-        cost: t.cost,
-      }))
-      .sort((a, b) => b.tokens - a.tokens || a.key.localeCompare(b.key));
-  const by = {
-    agent: dimension('agent'),
-    provider: dimension('provider'),
-    model: dimension('model'),
-    task: dimension('task'),
-  };
-
-  const activity = await readActivity(root);
-  const waste = detectWaste(activity);
-  const real = waste.findings.filter((f) => !f.justified);
-  const wasteSummary = {
-    activity_events: activity.length,
-    confirmed: real.filter((f) => f.evidence === 'confirmed').length,
-    suspected: real.filter((f) => f.evidence === 'suspected').length,
-    justified: waste.findings.filter((f) => f.justified).length,
-    tokens_confirmed: waste.tokens_wasted_confirmed,
-    tokens_suspected: waste.tokens_wasted_suspected,
-    top: [...real]
-      .sort((a, b) => (b.tokens_wasted ?? 0) - (a.tokens_wasted ?? 0))
-      .slice(0, 5)
-      .map((f) => ({
-        rule: f.rule,
-        evidence: f.evidence,
-        count: f.count,
-        tokens_wasted: f.tokens_wasted,
-        detail: f.detail,
-      })),
-  };
-
-  const reservations = Object.values(state.reservations);
-  const countBy = (status: Reservation['status']) => reservations.filter((r) => r.status === status).length;
-  const measured = reservations.filter(
-    (r) => r.status === 'reconciled' && r.estimate && !r.consumed_unknown && r.consumed_tokens > 0,
-  );
-  const errors = measured.map((r) => estimationError((r.estimate as { expected: number }).expected, r.consumed_tokens));
-  const rel = errors.filter((e) => e.relative !== null).map((e) => e.relative as number);
-  const estimation = {
-    samples: errors.length,
-    mean_absolute_tokens: errors.length ? Math.round(errors.reduce((s, e) => s + e.absolute, 0) / errors.length) : null,
-    mean_relative: rel.length ? rel.reduce((s, v) => s + v, 0) / rel.length : null,
-  };
-
-  const view = ledger.view(state, totals, 'project');
-  const tasks = by.task.length;
-  const mean = tasks ? Math.round(view.used_tokens / tasks) : 0;
-  const projection = {
-    kind: 'projection',
-    mean_tokens_per_task: mean || null,
-    tasks_observed: tasks,
-    remaining_tokens: view.remaining_tokens,
-    tasks_that_fit:
-      mean > 0 && view.remaining_tokens !== null ? Math.max(0, Math.floor(view.remaining_tokens / mean)) : null,
-  };
-  return {
-    mode: state.mode,
-    totals: {
-      events: project.events,
-      input: project.input,
-      output: project.output,
-      cache_read: project.cache_read,
-      cache_write: project.cache_write,
-      reasoning: project.reasoning,
-      unknown_events: project.unknown_events,
-      counted_tokens: view.used_tokens,
-      cost_unknown_events: project.cost_unknown_events,
-      estimated_cost_events: project.estimated_cost_events,
-      cost,
-    },
-    by,
-    waste: wasteSummary,
-    reservations: {
-      reconciled: countBy('reconciled'),
-      pending_reconciliation: countBy('pending_reconciliation'),
-      active: countBy('active'),
-      released: countBy('released'),
-      overrun: reservations.filter((r) => r.overrun_tokens > 0).length,
-    },
-    estimation,
-    projection,
-    log: { bad_lines: log.bad_lines, torn_tail: log.torn_tail },
-  };
-}
-
+// Flag naming: `foker autofoker --cost` is a boolean (legacy cost report) and `foker autofoker usage` takes
+// `--amount`; every budget subcommand takes `--cost-amount`. None is renamed because all are public.
+// The report computation lives in `buildReport` (autofoker core); this command only renders it.
 const report: Sub = {
   name: 'report',
   description:
@@ -484,11 +344,16 @@ const report: Sub = {
     flag('by-provider', 'boolean', 'Desglosa por proveedor'),
     flag('by-model', 'boolean', 'Desglosa por modelo'),
     flag('by-task', 'boolean', 'Desglosa por tarea'),
+    flag('by-session', 'boolean', 'Desglosa por sesión'),
   ],
   maxArgs: 0,
   async run(ctx, root) {
-    const data = await reportData(root);
+    const dims = REPORT_DIMENSIONS.filter((d) => ctx.flags[`by-${d}`] === true);
+    const data = await buildReport(root, {
+      by: [...new Set<ReportDimension>(['agent', 'provider', 'model', 'task', ...dims])],
+    });
     const t = data.totals;
+    const u = data.usage;
     const lines = [
       msg('budget.reportTokens', {
         input: t.input,
@@ -499,15 +364,40 @@ const report: Sub = {
         events: t.events,
         unknown: t.unknown_events,
       }),
-      ...Object.entries(t.cost).map(([currency, c]) =>
-        msg('budget.reportCost', { currency, reported: c.provider_reported, estimated: c.estimated, total: c.total }),
+      msg('budget.reportUsageReported', { tokens: u.reported.tokens, events: u.reported.events }),
+      msg('budget.reportUsageEstimated', {
+        tokens: u.estimated.tokens,
+        events: u.estimated.events,
+        reserved: u.estimated.reserved_tokens,
+      }),
+      msg('budget.reportUsageUnknown', { events: u.unknown.events, partial: u.unknown.known_partial_tokens }),
+      ...Object.entries(data.cost.confirmed).map(([currency, amount]) =>
+        msg('budget.reportCostConfirmed', { currency, amount }),
       ),
-      msg('budget.reportCostUnknown', { n: t.cost_unknown_events }),
+      ...Object.entries(data.cost.estimated).map(([currency, amount]) =>
+        msg('budget.reportCostEstimated', { currency, amount }),
+      ),
+      msg('budget.reportCostUnknown', { n: data.cost.unknown_events }),
     ];
-    for (const dim of ['agent', 'provider', 'model', 'task'] as const) {
-      if (ctx.flags[`by-${dim}`] !== true) continue;
+    const sim = data.savings.simulated;
+    const meas = data.savings.measured;
+    lines.push(
+      sim.tokens_saved === null
+        ? msg('budget.reportSavingsNone', {
+            kind: msg('budget.reportSavingsKindSimulated'),
+            reason: msg('budget.reportNoSimulation'),
+          })
+        : msg('budget.reportSavingsSimulated', { source: sim.source ?? '-', tokens: sim.tokens_saved }),
+      meas.tokens_saved === null
+        ? msg('budget.reportSavingsNone', {
+            kind: msg('budget.reportSavingsKindMeasured'),
+            reason: msg('budget.reportNoMeasuredSavings'),
+          })
+        : msg('budget.reportSavingsMeasured', { tokens: meas.tokens_saved }),
+    );
+    for (const dim of dims) {
       lines.push(msg('budget.reportBy', { dimension: dim }));
-      for (const row of data.by[dim])
+      for (const row of data.by[dim] ?? [])
         lines.push(msg('budget.reportRow', { key: row.key, tokens: row.tokens, events: row.events }));
     }
     const w = data.waste;

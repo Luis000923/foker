@@ -444,6 +444,39 @@ describe('BudgetLedger', () => {
     expect(text).not.toContain('sk-secret');
   });
 
+  describe('TLC counterexamples (formal/budget)', () => {
+    it('compacted unknown usage reported before its reservation still keeps the reservation unknown', async () => {
+      let now = Date.parse('2026-01-01T00:00:00Z');
+      const l = new BudgetLedger(root(), { clock: () => now });
+      // Out of order: unknown usage for op-1 arrives before the reservation exists.
+      await l.record({
+        event_id: 'early',
+        agent: 'foker-dev',
+        operation_id: 'op-1',
+        usage: { input: 5, output: null },
+      });
+      now += 40 * 86_400_000;
+      expect((await l.compact({ olderThanDays: 30 })).folded).toBe(1);
+      const r = await l.reserve({ operation_id: 'op-1', agent: 'foker-dev', tokens: 100 });
+      expect(r.reservation?.consumed_unknown).toBe(true);
+      expect(r.reservation?.consumed_tokens).toBe(5);
+      const settled = await l.settle('op-1', { usage: 'reported' });
+      expect(settled.status).toBe('pending_reconciliation');
+    });
+    it('compaction never lowers what an open reservation consumed', async () => {
+      let now = Date.parse('2026-01-01T00:00:00Z');
+      const l = new BudgetLedger(root(), { clock: () => now });
+      await l.reserve({ operation_id: 'op-2', agent: 'foker-dev', tokens: 100 });
+      await l.record({ event_id: 'a', agent: 'foker-dev', operation_id: 'op-2', usage: usage(30, 10) });
+      now += 40 * 86_400_000;
+      await l.compact({ olderThanDays: 30 });
+      const after = await l.record({ event_id: 'b', agent: 'foker-dev', operation_id: 'op-2', usage: usage(1, 1) });
+      expect(after.reservation?.consumed_tokens).toBe(42);
+      await l.recover();
+      expect((await l.snapshot()).state.reservations['op-2']?.consumed_tokens).toBe(42);
+    });
+  });
+
   describe('independent review findings (Codex)', () => {
     it('an explicit limit cannot widen an inherited default without a person', async () => {
       const l = await strict(root());

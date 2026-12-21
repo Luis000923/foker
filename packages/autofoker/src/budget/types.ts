@@ -21,6 +21,15 @@ export type RawFormat = 'anthropic' | 'openai' | 'gemini' | 'codex' | 'normalize
  * reasoning; `reasoning` is an informational subset of `output` and is never added again.
  * `null` means unknown: it is never replaced by zero.
  */
+/** Token counts folded by compaction for one operation; `unknown` marks an incomplete folded event. */
+export interface CompactedOp {
+  input: number;
+  output: number;
+  cache_read: number;
+  cache_write: number;
+  unknown: boolean;
+}
+
 export interface TokenCounts {
   input: number | null;
   output: number | null;
@@ -133,6 +142,11 @@ export interface BudgetSettings {
   allocation: Record<BudgetPhase, string> | null;
   /** Phases whose share other phases may never borrow. */
   protected_phases: BudgetPhase[];
+  /**
+   * Utilization levels of the `adaptive` mode (hypothesis defaults, to tune with evidence). Older state
+   * files lack it and load with the defaults. Raising a value loosens the budget: needs a person.
+   */
+  adaptive_thresholds: { optimize: number; reduce: number; essential: number; pause: number };
 }
 
 export interface ScopeTotals {
@@ -160,6 +174,13 @@ export interface BudgetState {
   settings: BudgetSettings;
   reservations: Record<string, Reservation>;
   requests: Record<string, IncreaseRequest>;
-  compacted: { through: string | null; events: number; ids: string[]; totals: Record<string, ScopeTotals> };
+  compacted: {
+    through: string | null;
+    events: number;
+    ids: string[];
+    totals: Record<string, ScopeTotals>;
+    /** Usage folded per operation id, so a reservation keeps compacted consumption (and unknowns). */
+    ops?: Record<string, CompactedOp>;
+  };
   history: LimitChange[];
 }

@@ -1,3 +1,5 @@
+export * from './activity-hook.js';
+export * from './adaptive.js';
 export * from './allocation.js';
 export * from './context-cache.js';
 export * from './estimate.js';
@@ -5,5 +7,6 @@ export * from './ledger.js';
 export * from './money.js';
 export * from './normalize.js';
 export * from './project.js';
+export * from './report.js';
 export * from './types.js';
 export * from './waste.js';

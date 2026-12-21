@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { ContextLedger, recordActivity } from '@foker/autofoker';
+import { ContextLedger, recordFokerActivity } from '@foker/autofoker';
 import { type ContextRequest, FokerError, openEngine } from '@foker/core';
 import { gatherContextInputs, loadConfig, TaskStore } from '@foker/engine';
 import { type Command, flag } from '../types.js';
@@ -163,23 +163,17 @@ async function applySession(
     )
     .digest('hex')
     .slice(0, 16);
-  try {
-    await recordActivity(cwd, {
-      session_id: session,
-      task_id: taskId,
-      agent: 'cli',
-      kind: 'context',
-      raw_key: `context-pack:${set}`,
-      content_hash: set,
-      tokens: sentTokens,
-      tier: null,
-      complexity: null,
-      outcome: null,
-      tree_hash: null,
-      independent: false,
-    });
-  } catch {
-    // Telemetry must never break context delivery.
-  }
+  // One metadata-only event per delivery: set hash, tokens delivered and saved, reference count.
+  await recordFokerActivity(cwd, {
+    kind: 'context_retrieved',
+    ref: `context-pack:${set}`,
+    session_id: session,
+    task_id: taskId,
+    agent: 'cli',
+    content_hash: set,
+    tokens: sentTokens,
+    tokens_saved: plan.tokens_saved,
+    refs: plan.reuse.length,
+  });
   return { human: text };
 }

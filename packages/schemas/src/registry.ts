@@ -25,6 +25,10 @@ export const SCHEMA_NAMES = [
   'autofoker-checkpoint',
   'dev-command',
   'foker-project',
+  'budget-state',
+  'budget-usage-event',
+  'budget-bundle',
+  'budget-report',
 ] as const;
 
 export type SchemaName = (typeof SCHEMA_NAMES)[number];
@@ -56,6 +60,10 @@ const FILES: Record<SchemaName, string> = {
   'autofoker-checkpoint': 'autofoker-checkpoint.schema.json',
   'dev-command': 'dev-command.schema.json',
   'foker-project': 'foker-project.schema.json',
+  'budget-state': 'budget-state.schema.json',
+  'budget-usage-event': 'budget-usage-event.schema.json',
+  'budget-bundle': 'budget-bundle.schema.json',
+  'budget-report': 'budget-report.schema.json',
 };
 
 /** Base de los `$id`: `https://foker.dev/schemas/<nombre>/v1.json`. */

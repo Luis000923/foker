@@ -1,0 +1,243 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://foker.dev/schemas/budget-report/v1.json",
+  "title": "Budget Report",
+  "description": "Output of the budget report. Reported, estimated and unknown usage, confirmed and estimated cost, and simulated and measured savings are separate sections and never merged. Sections may grow, so extra properties are allowed; estimates are never billing.",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["schema", "generated_at", "mode", "totals", "usage", "cost", "savings", "reservations", "waste"],
+  "properties": {
+    "usage": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["reported", "estimated", "unknown"],
+      "properties": {
+        "reported": {
+          "type": "object",
+          "additionalProperties": true,
+          "required": ["events", "tokens"],
+          "properties": {
+            "events": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "tokens": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "locally_measured": {
+          "type": "object",
+          "additionalProperties": true,
+          "required": ["events", "tokens"],
+          "properties": {
+            "events": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "tokens": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "estimated": {
+          "type": "object",
+          "additionalProperties": true,
+          "required": ["events", "tokens"],
+          "properties": {
+            "events": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "tokens": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "unknown": {
+          "type": "object",
+          "additionalProperties": true,
+          "required": ["events", "known_partial_tokens"],
+          "properties": {
+            "events": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "known_partial_tokens": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "compacted_events": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "cost": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["confirmed", "estimated", "estimated_label", "unknown_events"],
+      "properties": {
+        "confirmed": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^-?[0-9]{1,15}(\\.[0-9]{1,15})?$"
+          }
+        },
+        "estimated": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^-?[0-9]{1,15}(\\.[0-9]{1,15})?$"
+          }
+        },
+        "estimated_label": {
+          "const": "ESTIMATED"
+        },
+        "unknown_events": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "savings": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["simulated", "measured"],
+      "properties": {
+        "simulated": {
+          "type": "object",
+          "additionalProperties": true,
+          "required": ["tokens_saved", "source", "reason"],
+          "properties": {
+            "tokens_saved": {
+              "type": ["integer", "null"],
+              "minimum": 0
+            },
+            "source": {
+              "type": ["string", "null"]
+            },
+            "reason": {
+              "type": ["string", "null"]
+            }
+          }
+        },
+        "measured": {
+          "type": "object",
+          "additionalProperties": true,
+          "required": ["tokens_saved", "source", "reason"],
+          "properties": {
+            "tokens_saved": {
+              "type": ["integer", "null"],
+              "minimum": 0
+            },
+            "source": {
+              "type": ["string", "null"]
+            },
+            "reason": {
+              "type": ["string", "null"]
+            }
+          }
+        }
+      }
+    },
+    "reservations": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["reconciled", "pending_reconciliation", "active", "released", "overrun", "pending_tokens"],
+      "properties": {
+        "reconciled": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "pending_reconciliation": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "active": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "released": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "overrun": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "pending_tokens": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "waste": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["confirmed", "suspected", "tokens_confirmed", "tokens_suspected"],
+      "properties": {
+        "activity_events": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "confirmed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "suspected": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "justified": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "tokens_confirmed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "tokens_suspected": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "schema": {
+      "const": "foker.budget.report/1"
+    },
+    "generated_at": {
+      "type": "string"
+    },
+    "mode": {
+      "enum": ["off", "observe", "advisory", "adaptive", "strict"]
+    },
+    "totals": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["events", "counted_tokens", "cost"],
+      "properties": {
+        "events": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "counted_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cost": {
+          "type": "object"
+        }
+      }
+    },
+    "by": {
+      "type": "object"
+    }
+  }
+}

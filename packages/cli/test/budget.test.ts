@@ -103,6 +103,32 @@ describe('foker budget', () => {
     expect(r.out.data.totals.cost.USD).toMatchObject({ provider_reported: '0.5', estimated: '0', total: '0.5' });
   });
 
+  it('report --json exposes provenance sections and null savings with a reason', async () => {
+    await foker(['budget', 'record', '--agent', 'dev', '--input', '100', '--event-id', 'r1']);
+    const d = (await foker(['budget', 'report', '--by-session'])).out.data;
+    expect(Object.keys(d)).toEqual(
+      expect.arrayContaining(['schema', 'usage', 'cost', 'savings', 'by', 'waste', 'reservations', 'projection']),
+    );
+    expect(d.usage.unknown.events).toBe(1);
+    expect(d.cost.estimated_label).toBe('ESTIMATED');
+    expect(d.savings.simulated).toMatchObject({ tokens_saved: null });
+    expect(d.savings.measured.reason).toBeTruthy();
+    expect(d.by.session).toBeDefined();
+  });
+
+  it('report headings render in English and Spanish', async () => {
+    await foker(['budget', 'record', '--agent', 'dev', '--input', '100', '--event-id', 'r2']);
+    const en = await foker(['budget', 'report'], { json: false });
+    expect(en.raw).toContain('Usage reported by the provider');
+    expect(en.raw).toContain('Usage unknown');
+    expect(en.raw).toContain('Simulated savings: no data');
+    await writeFile(join(root, 'foker.config.yaml'), 'version: 1\nintegrations:\n  language: es\n');
+    const es = await foker(['budget', 'report'], { json: false });
+    expect(es.raw).toContain('Consumo informado por el proveedor');
+    expect(es.raw).toContain('Consumo desconocido');
+    expect(es.raw).toContain('Ahorro medido: sin datos');
+  });
+
   it('estimate prints a labelled range', async () => {
     const r = await foker(['budget', 'estimate', 'fix login bug', '--files', '3']);
     expect(r.code).toBe(0);

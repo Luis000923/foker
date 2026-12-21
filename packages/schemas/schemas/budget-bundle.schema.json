@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://foker.dev/schemas/budget-bundle/v1.json",
+  "title": "Budget Export Bundle",
+  "description": "Portable export (`foker.budget.export/1`): state plus usage events. Import validates it, then only adds consumption and narrows limits; it never raises a limit.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "exported_at", "state", "events"],
+  "properties": {
+    "schema": {
+      "const": "foker.budget.export/1"
+    },
+    "exported_at": {
+      "type": "string"
+    },
+    "state": {
+      "$ref": "https://foker.dev/schemas/budget-state/v1.json"
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "$ref": "https://foker.dev/schemas/budget-usage-event/v1.json"
+      }
+    }
+  }
+}

@@ -1,0 +1,534 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://foker.dev/schemas/budget-state/v1.json",
+  "title": "Budget State",
+  "description": "Persistent Token Budget state (`.foker/budget/state.json`, schema `foker.budget.state/1`). Metadata only. Token counts are non-negative integers; money amounts are decimal strings. Optional fields absent in older files are defaulted before validation.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "mode",
+    "created_at",
+    "updated_at",
+    "limits",
+    "defaults",
+    "settings",
+    "reservations",
+    "requests",
+    "compacted",
+    "history"
+  ],
+  "properties": {
+    "schema": {
+      "const": "foker.budget.state/1"
+    },
+    "mode": {
+      "$ref": "#/$defs/mode"
+    },
+    "created_at": {
+      "type": "string"
+    },
+    "updated_at": {
+      "type": "string"
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/limit"
+      }
+    },
+    "defaults": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "session": {
+          "$ref": "#/$defs/limit"
+        },
+        "task": {
+          "$ref": "#/$defs/limit"
+        },
+        "agent": {
+          "$ref": "#/$defs/limit"
+        }
+      }
+    },
+    "settings": {
+      "$ref": "#/$defs/settings"
+    },
+    "reservations": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/reservation"
+      }
+    },
+    "requests": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/increaseRequest"
+      }
+    },
+    "compacted": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["through", "events", "ids", "totals"],
+      "properties": {
+        "through": {
+          "type": ["string", "null"]
+        },
+        "events": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "totals": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/scopeTotals"
+          }
+        },
+        "ops": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/compactedOp"
+          }
+        }
+      }
+    },
+    "history": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/limitChange"
+      }
+    }
+  },
+  "$defs": {
+    "mode": {
+      "enum": ["off", "observe", "advisory", "adaptive", "strict"]
+    },
+    "phase": {
+      "enum": ["exploration", "planning", "implementation", "testing", "review", "contingency"]
+    },
+    "decimal": {
+      "type": "string",
+      "pattern": "^[0-9]{1,15}(\\.[0-9]{1,15})?$"
+    },
+    "limit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cost": {
+          "$ref": "#/$defs/decimal"
+        },
+        "currency": {
+          "type": "string"
+        }
+      }
+    },
+    "settings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cache_reads", "reservation_ttl_s", "retention_days", "allocation", "protected_phases"],
+      "properties": {
+        "cache_reads": {
+          "enum": ["count", "exclude"]
+        },
+        "reservation_ttl_s": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "retention_days": {
+          "type": ["integer", "null"],
+          "minimum": 1
+        },
+        "allocation": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["exploration", "planning", "implementation", "testing", "review", "contingency"],
+              "properties": {
+                "exploration": {
+                  "$ref": "#/$defs/decimal"
+                },
+                "planning": {
+                  "$ref": "#/$defs/decimal"
+                },
+                "implementation": {
+                  "$ref": "#/$defs/decimal"
+                },
+                "testing": {
+                  "$ref": "#/$defs/decimal"
+                },
+                "review": {
+                  "$ref": "#/$defs/decimal"
+                },
+                "contingency": {
+                  "$ref": "#/$defs/decimal"
+                }
+              }
+            }
+          ]
+        },
+        "protected_phases": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/phase"
+          }
+        },
+        "adaptive_thresholds": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["optimize", "reduce", "essential", "pause"],
+          "properties": {
+            "optimize": { "type": "number", "exclusiveMinimum": 0, "maximum": 2 },
+            "reduce": { "type": "number", "exclusiveMinimum": 0, "maximum": 2 },
+            "essential": { "type": "number", "exclusiveMinimum": 0, "maximum": 2 },
+            "pause": { "type": "number", "exclusiveMinimum": 0, "maximum": 2 }
+          }
+        }
+      }
+    },
+    "reservation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "operation_id",
+        "scopes",
+        "agent",
+        "phase",
+        "tokens",
+        "cost",
+        "currency",
+        "estimate",
+        "status",
+        "created_at",
+        "expires_at",
+        "settled_at",
+        "owner",
+        "consumed_tokens",
+        "consumed_unknown",
+        "overrun_tokens",
+        "note"
+      ],
+      "properties": {
+        "operation_id": {
+          "type": "string"
+        },
+        "scopes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "agent": {
+          "type": "string"
+        },
+        "phase": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/phase"
+            }
+          ]
+        },
+        "tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cost": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/decimal"
+            }
+          ]
+        },
+        "currency": {
+          "type": ["string", "null"]
+        },
+        "estimate": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["optimistic", "expected", "conservative"],
+              "properties": {
+                "optimistic": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "expected": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "conservative": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          ]
+        },
+        "status": {
+          "enum": ["active", "pending_reconciliation", "reconciled", "released"]
+        },
+        "created_at": {
+          "type": "string"
+        },
+        "expires_at": {
+          "type": "string"
+        },
+        "settled_at": {
+          "type": ["string", "null"]
+        },
+        "owner": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["pid", "host"],
+          "properties": {
+            "pid": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "host": {
+              "type": "string"
+            }
+          }
+        },
+        "consumed_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "consumed_unknown": {
+          "type": "boolean"
+        },
+        "overrun_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "note": {
+          "type": ["string", "null"]
+        }
+      }
+    },
+    "increaseRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "scope",
+        "created_at",
+        "status",
+        "original",
+        "confirmed_tokens",
+        "estimated_pending_tokens",
+        "remaining_tokens",
+        "increase",
+        "reason",
+        "pending_work",
+        "alternatives",
+        "decided_at",
+        "decided_by"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "scope": {
+          "type": "string"
+        },
+        "created_at": {
+          "type": "string"
+        },
+        "status": {
+          "enum": ["open", "approved", "rejected"]
+        },
+        "original": {
+          "$ref": "#/$defs/limit"
+        },
+        "confirmed_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "estimated_pending_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "remaining_tokens": {
+          "type": ["integer", "null"],
+          "minimum": 0
+        },
+        "increase": {
+          "$ref": "#/$defs/limit"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "pending_work": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "alternatives": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "decided_at": {
+          "type": ["string", "null"]
+        },
+        "decided_by": {
+          "type": ["string", "null"]
+        }
+      }
+    },
+    "limitChange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["at", "scope", "from", "to", "actor", "human"],
+      "properties": {
+        "at": {
+          "type": "string"
+        },
+        "scope": {
+          "type": "string"
+        },
+        "from": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/limit"
+            }
+          ]
+        },
+        "to": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/limit"
+            }
+          ]
+        },
+        "actor": {
+          "type": "string"
+        },
+        "human": {
+          "type": "boolean"
+        }
+      }
+    },
+    "scopeTotals": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "events",
+        "input",
+        "output",
+        "cache_read",
+        "cache_write",
+        "reasoning",
+        "unknown_events",
+        "cost",
+        "cost_unknown_events",
+        "estimated_cost_events"
+      ],
+      "properties": {
+        "events": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "input": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "output": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cache_read": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cache_write": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "reasoning": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unknown_events": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cost": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/decimal"
+          }
+        },
+        "cost_unknown_events": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "estimated_cost_events": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "compactedOp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["input", "output", "cache_read", "cache_write", "unknown"],
+      "properties": {
+        "input": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "output": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cache_read": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cache_write": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unknown": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

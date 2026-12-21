@@ -156,6 +156,7 @@ Informe de consumo: tokens, coste (informado, estimado o desconocido), desperdic
 | --by-provider | boolean | false | Desglosa por proveedor |
 | --by-model | boolean | false | Desglosa por modelo |
 | --by-task | boolean | false | Desglosa por tarea |
+| --by-session | boolean | false | Desglosa por sesión |
 
 ## foker budget estimate
 

@@ -85,6 +85,25 @@ describe('foker context --session', () => {
     expect(data['files'].length).toBeGreaterThan(0);
   });
 
+  it('persists a context_retrieved event with tokens saved and no free text', () => {
+    ctx('--session', 'sess4');
+    const second = ctx('--session', 'sess4');
+    const events = readFileSync(join(root, '.foker/budget/activity.jsonl'), 'utf8')
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line) as Payload);
+    expect(events).toHaveLength(2);
+    expect(events.every((e) => e['kind'] === 'context_retrieved' && e['source'] === 'foker_managed')).toBe(true);
+    expect(events[0]?.['tokens_saved']).toBe(0);
+    expect(events[1]?.['tokens_saved']).toBe(second['session_cache'].tokens_saved);
+    expect(events[1]?.['tokens_saved']).toBeGreaterThan(0);
+    expect(events[1]?.['refs']).toBe(second['session_cache'].reused.length);
+    expect(JSON.stringify(events)).not.toContain('fix a');
+    expect(run('budget', 'report', '--json').json['data'].savings.measured.tokens_saved).toBe(
+      second['session_cache'].tokens_saved,
+    );
+  });
+
   it('rejects an unsafe session id', () => {
     expect(() => run('context', 'fix a', '--session', '../x', '--json')).toThrow();
   });

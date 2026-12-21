@@ -429,6 +429,48 @@ export const MESSAGES = {
     es: 'Eventos sin coste conocido: {n} (no se inventa el coste de suscripciones)',
     en: 'Events with unknown cost: {n} (subscription cost is never invented)',
   },
+  'budget.reportUsageReported': {
+    es: 'Consumo informado por el proveedor: {tokens} tokens en {events} eventos completos',
+    en: 'Usage reported by the provider: {tokens} tokens in {events} complete events',
+  },
+  'budget.reportUsageEstimated': {
+    es: 'Consumo estimado (no es una medición): {tokens} tokens en {events} eventos; reservado y pendiente: {reserved} tokens',
+    en: 'Usage estimated (not a measurement): {tokens} tokens in {events} events; reserved and pending: {reserved} tokens',
+  },
+  'budget.reportUsageUnknown': {
+    es: 'Consumo desconocido: {events} eventos con datos incompletos (no se suman como cero; {partial} tokens conocidos parciales)',
+    en: 'Usage unknown: {events} events with incomplete data (never added as zero; {partial} partial known tokens)',
+  },
+  'budget.reportCostConfirmed': {
+    es: 'Coste confirmado {currency} (informado por el proveedor): {amount}',
+    en: 'Cost confirmed {currency} (provider-reported): {amount}',
+  },
+  'budget.reportCostEstimated': {
+    es: 'Coste estimado {currency} (ESTIMADO con precios de catálogo, no es facturación): {amount}',
+    en: 'Cost estimated {currency} (ESTIMATED from catalog prices, not billing): {amount}',
+  },
+  'budget.reportSavingsSimulated': {
+    es: 'Ahorro simulado (de {source}, no medido): {tokens} tokens',
+    en: 'Simulated savings (from {source}, not measured): {tokens} tokens',
+  },
+  'budget.reportSavingsMeasured': {
+    es: 'Ahorro medido: {tokens} tokens',
+    en: 'Measured savings: {tokens} tokens',
+  },
+  'budget.reportSavingsNone': {
+    es: 'Ahorro {kind}: sin datos ({reason})',
+    en: '{kind} savings: no data ({reason})',
+  },
+  'budget.reportSavingsKindSimulated': { es: 'simulado', en: 'Simulated' },
+  'budget.reportSavingsKindMeasured': { es: 'medido', en: 'Measured' },
+  'budget.reportNoSimulation': {
+    es: 'no se aportó ninguna fuente de benchmark o simulación',
+    en: 'no benchmark or simulation source was provided',
+  },
+  'budget.reportNoMeasuredSavings': {
+    es: 'no hay una medición conciliada de tokens ahorrados',
+    en: 'no reconciled measurement of saved tokens is recorded',
+  },
   'budget.reportBy': { es: 'Por {dimension}:', en: 'By {dimension}:' },
   'budget.reportRow': {
     es: '  {key}: {tokens} tokens, {events} eventos',

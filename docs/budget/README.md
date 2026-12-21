@@ -47,8 +47,28 @@ only narrow it. `foker budget explain --scope task:<id>` shows which limit binds
 | `off` | No reservations; usage is still recorded. |
 | `observe` (default) | Records and reports; never intervenes. |
 | `advisory` | Warns about shortfalls and exhaustion risk. |
-| `adaptive` | Currently behaves like `advisory`. Phase redistribution (shared pool with protected floors), effective-cost routing and the alternatives listed by `foker budget request` apply in every mode; mode-specific automatic strategies are future work. |
+| `adaptive` | Applies the adaptive plan below to managed operations (smaller reservations, deferral of non-essential work, checkpoint requests). |
 | `strict` | Rejects managed operations without budget (`FKR-BUD-001`). |
+
+## Adaptive plan
+
+`planAdaptive` (`packages/autofoker/src/budget/adaptive.ts`) is a pure, deterministic function of the
+utilization of the binding scope ((used + held) / limit, tightest limit of the chain). Levels and their
+default thresholds (`settings.adaptive_thresholds`, hypotheses to tune with evidence):
+
+| Utilization | Level | Strategies |
+|---|---|---|
+| < 60 % | `normal` | none |
+| 60–80 % | `optimize` | reuse current context, drop redundant references, cap command output |
+| 80–90 % | `reduce` | also smaller reservations, reclaim legitimately releasable reservations, avoid delegations |
+| 90–100 % | `essential` | only essential and validation work is claimed; others are deferred (not failed); checkpoint |
+| ≥ 100 % | `paused` | operations that do not fit are not started; checkpoint requested |
+
+In `adaptive` the plan is applied to Autofoker claims; in `advisory` the same plan is only reported as
+warnings. It never lowers testing or review shares, never truncates file content in the task scope
+(caps apply to command output and logs only), never switches provider, never goes below the required
+model tier, never releases an uncertain reservation (that still needs a person) and never raises a
+budget. Raising a threshold is a loosening and needs a person; lowering is free.
 
 ## Reservations
 
@@ -84,6 +104,17 @@ second review is marked `justified`, not waste. `foker context --session <id>` r
 delivered unchanged in that session with a short reference; an edit invalidates it; rules, acceptance
 criteria, task scope and core files are always sent in full.
 
+Activity sources and their provenance (`source` on every activity event):
+
+- `foker_managed`: Foker did or saw it itself — task creation, planning, context retrieval
+  (`foker context --session`, with tokens delivered and saved), routing, claims (delegation) and
+  retries, checkpoints, handoffs, validation runs, reconciliation.
+- `host_reported`: a host reported it through `foker autofoker usage` or `foker budget record`.
+- `external_unobservable`: declared gaps; work a host did without telling Foker is not visible.
+
+A waste finding is `confirmed` only when Foker observed both sides of the repetition. Foker never
+reads conversations, credentials or reasoning, and never intercepts provider traffic.
+
 ## Cross-provider continuity
 
 The Autofoker run budget lives in `session:autofoker-<run>` and survives host, provider and session
@@ -106,6 +137,11 @@ aside; an edited line fails its checksum, is not counted and blocks strict mode.
 folds old events into totals (crash-safe: state first, ids skipped on read). `foker budget export` and
 `import` move ledgers between machines: an import adds usage and can only narrow limits.
 
+Every persisted structure has a versioned JSON Schema in `packages/schemas/schemas/`
+(`budget-state`, `budget-usage-event`, `budget-bundle`, `budget-report`). State is migrated (missing
+optional fields get defaults) and validated before use (`FKR-BUD-002` if invalid); an invalid usage line
+is counted as a bad line, never as zero; an invalid bundle is refused.
+
 ## Privacy
 
 Events and reports hold metadata only: ids, model and provider names, counts, costs and hashes. No
@@ -113,16 +149,31 @@ prompts, responses, reasoning or secrets. Free text in requests is redacted and 
 
 ## Reading the report
 
-`foker budget report` separates confirmed (provider-reported) from estimated usage and cost, lists
-events with unknown counts, pending reconciliation, overruns, consumption by agent/provider/model/task,
-waste findings (confirmed versus suspected) and a projection of remaining consumption. Measured savings
-and projected savings are reported separately; a projection is never presented as a measurement.
+`foker budget report` (core function `buildReport`, which the CLI only renders; `--json` prints the same
+object) keeps every figure labelled by provenance:
+
+- Usage reported by the provider (complete events), usage estimated (estimated events and open
+  reservations) and usage unknown (events with a missing token category: counted as events, never added
+  as zero).
+- Cost confirmed (provider-reported amounts) apart from cost estimated (catalog prices, labelled
+  `ESTIMATED`). An estimate is never billing, and subscription cost is never invented.
+- Simulated savings (only when a benchmark or simulation source is passed in) and measured savings
+  (only from reconciled data). Without a source both are `null` with a stated reason.
+- Consumption by agent, provider, model, task and session (`--by-agent`, `--by-provider`, `--by-model`,
+  `--by-task`, `--by-session`), waste findings (confirmed versus suspected), reservations by status
+  (including pending and overrun), estimation error from reconciled reservations and a projection that
+  is not a guarantee.
+
+Cost flags: `foker autofoker --cost` is a boolean that prints the legacy usage and cost report,
+`foker autofoker usage` records a cost with `--amount` and `--currency`, and every `foker budget`
+subcommand uses `--cost-amount` and `--currency`. The names stay as they are because they are public
+contracts; `--cost` is never a value flag.
 
 ## Formal model and benchmark
 
-- `formal/budget/` holds a TLA+ pilot (dev only, not needed to use Foker); run it with
-  `node scripts/check-budget-model.mjs` when `tla2tools.jar` is available. Status in this release:
-  NOT_VERIFIED (TLC not run). Randomized and multi-process conformance tests check the same invariants
-  against the real ledger.
+- `formal/budget/` holds a TLA+ model of the ledger, checked with TLC by `pnpm verify:formal`
+  (development only: Java and TLC are not Foker dependencies). Bounded model checking of the model,
+  not a proof of the code; results and limits in [formal-verification.md](formal-verification.md).
+  Randomized and multi-process conformance tests run the same operations against the real ledger.
 - `pnpm bench:budget` replays a deterministic simulated workload over real repository files:
   [docs/benchmarks/token-budget.md](../benchmarks/token-budget.md). It is not a provider measurement.
