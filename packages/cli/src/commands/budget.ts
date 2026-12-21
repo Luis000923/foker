@@ -613,7 +613,10 @@ const explain: Sub = {
 const exportCommand: Sub = {
   name: 'export',
   description: 'Exporta estado y eventos (JSON, solo metadatos). Sin --out escribe en stdout',
-  flags: [flag('out', 'string', 'Archivo de salida (0600 en POSIX; en Windows hereda la ACL de la carpeta)'), flag('force', 'boolean', 'Sobrescribe --out si existe')],
+  flags: [
+    flag('out', 'string', 'Archivo de salida (0600 en POSIX; en Windows hereda la ACL de la carpeta)'),
+    flag('force', 'boolean', 'Sobrescribe --out si existe'),
+  ],
   maxArgs: 0,
   async run(ctx, root) {
     const { ledger } = await openBudget(root);
