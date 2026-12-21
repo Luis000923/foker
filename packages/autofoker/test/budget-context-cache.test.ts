@@ -99,3 +99,43 @@ describe('ContextLedger', () => {
     expect(data.entries[`f${MAX_CONTEXT_ENTRIES + 2}.ts`]).toBeDefined();
   });
 });
+
+describe('ContextLedger shared run scope', () => {
+  it('reuses a delivery of another session of the same run, by hash, and adopts it', async () => {
+    const ledger = new ContextLedger(root, clock);
+    const a = await ledger.plan('a', [item('x.ts', 'h1', 40)], 'r');
+    await ledger.commit('a', a.send, { run: 'r' });
+    const b = await ledger.plan('b', [item('x.ts', 'h1', 40)], 'r');
+    expect(b.reuse).toMatchObject([{ path: 'x.ts', source: 'run', by: 'a' }]);
+    expect(b.tokens_saved).toBe(40);
+    await ledger.commit('b', b.send, { run: 'r', adopted: b.reuse });
+    // b now holds it in its own session too, with no run needed.
+    expect((await ledger.plan('b', [item('x.ts', 'h1')])).reuse[0]?.source).toBe('session');
+  });
+
+  it('invalidates only the changed hash, never essential items, never other runs', async () => {
+    const ledger = new ContextLedger(root, clock);
+    await ledger.commit('a', [item('x.ts', 'h1'), item('y.ts', 'k1'), item('rules.md', 'r1')], { run: 'r' });
+    const plan = await ledger.plan('b', [item('x.ts', 'h2'), item('y.ts', 'k1'), item('rules.md', 'r1', 5, true)], 'r');
+    expect(plan.invalidated).toEqual([{ path: 'x.ts', previous: 'h1', current: 'h2' }]);
+    expect(plan.reuse.map((r) => r.path)).toEqual(['y.ts']);
+    expect(plan.send.map((s) => s.path)).toEqual(['x.ts', 'rules.md']);
+    expect((await ledger.plan('b', [item('y.ts', 'k1')], 'other')).reuse).toEqual([]);
+  });
+
+  it('keeps session ids and run keys apart and rejects a forged run key', async () => {
+    const ledger = new ContextLedger(root, clock);
+    await expect(ledger.plan('run~r', [])).rejects.toThrow();
+    await expect(ledger.plan('s', [], 'a/b')).rejects.toThrow();
+    await ledger.commit('s', [item('x.ts', 'h')], { run: 'r' });
+    expect(existsSync(join(root, '.foker/budget/context/run~r.json'))).toBe(true);
+    const data = JSON.parse(readFileSync(join(root, '.foker/budget/context/run~r.json'), 'utf8'));
+    expect(Object.keys(data.entries['x.ts']).sort()).toEqual(['at', 'by', 'content_hash', 'path', 'tokens']);
+  });
+
+  it('delivers a duplicate path and hash inside one pack once', async () => {
+    const ledger = new ContextLedger(root, clock);
+    const plan = await ledger.plan('s', [item('x.ts', 'h', 7), item('x.ts', 'h', 7)]);
+    expect(plan.send).toHaveLength(1);
+  });
+});

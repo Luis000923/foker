@@ -391,6 +391,7 @@ Construye un Context Pack
 | --format | string | "" | format |
 | --explain | boolean | false | Explica selección |
 | --session | string | "" | Sesión: no reenvía archivos ya entregados y sin cambios |
+| --run | string | "" | Con --session: comparte entregas con otras sesiones del mismo run (solo si comparten contexto) |
 
 ## foker mcp
 
