@@ -2,7 +2,7 @@
 
 > **SIMULATED. NOT A PROVIDER MEASUREMENT.** No model was called, nothing was paid and no network call was made. Token counts are ESTIMATES (`bytes-lf/3.2@1`). Costs are ESTIMATES with illustrative prices, never billing. The only MEASURED values are local: wall time and process memory of this simulation. There are no provider measurements.
 
-Seed 26, 120 tasks over 117 real repository files. Command: `pnpm bench:budget` (`node scripts/bench-token-budget.ts --tasks 120 --seed 26`). Whole benchmark: 41,800 ms wall time (20 runs plus the unlimited baseline).
+Seed 26, 120 tasks over 119 real repository files. Command: `pnpm bench:budget` (`node scripts/bench-token-budget.ts --tasks 120 --seed 26`). Whole benchmark: 34,120 ms wall time (20 runs plus the unlimited baseline).
 
 All five configurations replay the SAME traces (reads, edits, retries, agents, outputs, gold files, context and exec calls) against the SAME project limit, with the SAME quality criteria.
 
@@ -14,7 +14,7 @@ All five configurations replay the SAME traces (reads, edits, retries, agents, o
 
 ## Parameters
 
-- Total consumption of A (input + output): 22,875,249 tokens (unlimited run). Project limits: 100% = 22,875,249, 75% = 17,156,436, 50% = 11,437,624, 40% = 9,150,099, each computed once from A.
+- Total consumption of A (input + output): 22,598,571 tokens (unlimited run). Project limits: 100% = 22,598,571, 75% = 16,948,928, 50% = 11,299,285, 40% = 9,039,428, each computed once from A.
 - ESTIMATED illustrative prices: input USD 3/Mtok, output USD 15/Mtok. They do not come from `models.yaml` or any provider.
 - Per-task reservation estimate (identical in every mode): expected = 1.5 x tokens of distinct files read + output + handoff when resuming. It does not include context packs or command output, so consumption over reservation is expected.
 - Simulated operation mix (hash-derived, never from the PRNG, same in every mode; these shares are ASSUMPTIONS, not measurements). `foker context`: step 0 of every task plus 25% of the other steps; 45% plain calls (no `--budget`, no anchors, no task: the only ones adaptive may scale), 25% with explicit `--budget`, 30% with anchors or a task scope; every pack is the 8000-token default. `foker exec`: one per step, 15% with explicit `--budget`, 10% with `--mode full`, the rest plain.
@@ -26,218 +26,216 @@ Completed/deferred/failed: completed = ran to the end; deferred = held back by t
 
 | Level | Mode | Completed / deferred / failed | Quality (good/120) | Input tokens (ESTIMATED) | Cost per correct task (ESTIMATED) | Counted savings on executed tasks (MEASURED only) | Reduction from not executing (NOT an improvement) |
 |---|---|---:|---:|---:|---:|---:|---:|
-| 100% | A off | 120/0/0 | 100% | 22,539,249 | USD 0.605 | - | - |
-| 100% | B observe | 120/0/0 | 100% | 22,539,249 | USD 0.605 | 0 (0%) | 0 |
-| 100% | C advisory | 120/0/0 | 100% | 22,539,249 | USD 0.605 | 0 (0%) | 0 |
-| 100% | D adaptive | 114/6/0 | 95% | 20,723,394 | USD 0.587 | 245,055 (1.2%) | 1,475,600 |
-| 100% | E strict | 120/0/0 | 100% | 22,539,249 | USD 0.605 | 0 (0%) | 0 |
-| 75% | A off | 120/0/0 | 100% | 22,539,249 | USD 0.605 | - | - |
-| 75% | B observe | 120/0/0 | 100% | 22,539,249 | USD 0.605 | 0 (0%) | 0 |
-| 75% | C advisory | 120/0/0 | 100% | 22,539,249 | USD 0.605 | 0 (0%) | 0 |
-| 75% | D adaptive | 95/25/0 | 79.2% | 16,724,721 | USD 0.569 | 367,761 (2.1%) | 5,333,167 |
-| 75% | E strict | 92/0/28 | 76.7% | 16,998,213 | USD 0.596 | 0 (0%) | 5,541,036 |
-| 50% | A off | 120/0/0 | 100% | 22,539,249 | USD 0.605 | - | - |
-| 50% | B observe | 120/0/0 | 100% | 22,539,249 | USD 0.605 | 0 (0%) | 0 |
-| 50% | C advisory | 120/0/0 | 100% | 22,539,249 | USD 0.605 | 0 (0%) | 0 |
-| 50% | D adaptive | 70/50/0 | 58.3% | 11,354,924 | USD 0.526 | 260,579 (2.2%) | 10,859,746 |
-| 50% | E strict | 62/0/58 | 51.7% | 11,291,375 | USD 0.588 | 0 (0%) | 11,247,874 |
-| 40% | A off | 120/0/0 | 100% | 22,539,249 | USD 0.605 | - | - |
-| 40% | B observe | 120/0/0 | 100% | 22,539,249 | USD 0.605 | 0 (0%) | 0 |
-| 40% | C advisory | 120/0/0 | 100% | 22,539,249 | USD 0.605 | 0 (0%) | 0 |
-| 40% | D adaptive | 55/65/0 | 45.8% | 9,038,097 | USD 0.533 | 167,481 (1.8%) | 13,279,271 |
-| 40% | E strict | 50/0/70 | 41.7% | 9,062,556 | USD 0.586 | 0 (0%) | 13,476,693 |
+| 100% | A off | 120/0/0 | 100% | 22,262,571 | USD 0.599 | - | - |
+| 100% | B observe | 120/0/0 | 100% | 22,262,571 | USD 0.599 | 0 (0%) | 0 |
+| 100% | C advisory | 120/0/0 | 100% | 22,262,571 | USD 0.599 | 0 (0%) | 0 |
+| 100% | D adaptive | 120/0/0 | 100% | 21,793,891 | USD 0.587 | 333,480 (1.5%) | 0 |
+| 100% | E strict | 120/0/0 | 100% | 22,262,571 | USD 0.599 | 0 (0%) | 0 |
+| 75% | A off | 120/0/0 | 100% | 22,262,571 | USD 0.599 | - | - |
+| 75% | B observe | 120/0/0 | 100% | 22,262,571 | USD 0.599 | 0 (0%) | 0 |
+| 75% | C advisory | 120/0/0 | 100% | 22,262,571 | USD 0.599 | 0 (0%) | 0 |
+| 75% | D adaptive | 96/24/0 | 80% | 16,622,361 | USD 0.559 | 379,421 (2.2%) | 5,135,189 |
+| 75% | E strict | 91/0/29 | 75.8% | 16,730,779 | USD 0.593 | 0 (0%) | 5,531,792 |
+| 50% | A off | 120/0/0 | 100% | 22,262,571 | USD 0.599 | - | - |
+| 50% | B observe | 120/0/0 | 100% | 22,262,571 | USD 0.599 | 0 (0%) | 0 |
+| 50% | C advisory | 120/0/0 | 100% | 22,262,571 | USD 0.599 | 0 (0%) | 0 |
+| 50% | D adaptive | 68/52/0 | 56.7% | 11,092,792 | USD 0.528 | 248,792 (2.2%) | 10,840,187 |
+| 50% | E strict | 62/0/58 | 51.7% | 11,167,633 | USD 0.582 | 0 (0%) | 11,094,938 |
+| 40% | A off | 120/0/0 | 100% | 22,262,571 | USD 0.599 | - | - |
+| 40% | B observe | 120/0/0 | 100% | 22,262,571 | USD 0.599 | 0 (0%) | 0 |
+| 40% | C advisory | 120/0/0 | 100% | 22,262,571 | USD 0.599 | 0 (0%) | 0 |
+| 40% | D adaptive | 58/62/0 | 48.3% | 8,796,578 | USD 0.493 | 206,755 (2.3%) | 13,189,238 |
+| 40% | E strict | 50/0/70 | 41.7% | 8,942,374 | USD 0.579 | 0 (0%) | 13,320,197 |
 
-Consistency check, D: input tokens A spent on the executed tasks minus what D spent, versus APPLIED evidence (command_output_cap measured + context_budget limit) per level: 100%: 340,255 vs 340,255 (equal); 75%: 481,361 vs 481,361 (equal); 50%: 324,579 vs 324,579 (equal); 40%: 221,881 vs 221,881 (equal). Only the measured part is counted as savings; the limit part is a modeled consequence of the assumption that a pack fills its budget.
+Consistency check, D: input tokens A spent on the executed tasks minus what D spent, versus APPLIED evidence (command_output_cap measured + context_budget limit) per level: 100%: 468,680 vs 468,680 (equal); 75%: 505,021 vs 505,021 (equal); 50%: 329,592 vs 329,592 (equal); 40%: 276,755 vs 276,755 (equal). Only the measured part is counted as savings; the limit part is a modeled consequence of the assumption that a pack fills its budget.
 
 ## Tables per budget level
 
-### Budget level 100% of A (limit 22,875,249 tokens)
+### Budget level 100% of A (limit 22,598,571 tokens)
 
 | Metric | A off | B observe | C advisory | D adaptive | E strict |
 |---|---:|---:|---:|---:|---:|
-| Completed (of 120) | 120 | 120 | 120 | 114 | 120 |
-| Deferred (adaptive claim gate; not a failure) | 0 | 0 | 0 | 6 | 0 |
+| Completed (of 120) | 120 | 120 | 120 | 120 | 120 |
+| Deferred (adaptive claim gate; not a failure) | 0 | 0 | 0 | 0 | 0 |
 | Failed = blocked/rejected by strict (not completed) | 0 | 0 | 0 | 0 | 0 |
-| Quality: good tasks / all tasks | 120 (100%) | 120 (100%) | 120 (100%) | 114 (95%) | 120 (100%) |
+| Quality: good tasks / all tasks | 120 (100%) | 120 (100%) | 120 (100%) | 120 (100%) | 120 (100%) |
 | Gold coverage, tasks that ran | 100% | 100% | 100% | 100% | 100% |
-| Gold coverage, overall (not-run tasks count as uncovered) | 100% | 100% | 100% | 91.6% | 100% |
+| Gold coverage, overall (not-run tasks count as uncovered) | 100% | 100% | 100% | 100% | 100% |
 | Mandatory validations run | 24/24 | 24/24 | 24/24 | 24/24 | 24/24 |
-| Input tokens (ESTIMATED) | 22,539,249 | 22,539,249 | 22,539,249 | 20,723,394 | 22,539,249 |
-| Output tokens (ESTIMATED) | 336,000 | 336,000 | 336,000 | 314,500 | 336,000 |
-| Redundant reads (tokens) | 7,639,104 | 7,639,104 | 7,639,104 | 7,197,730 | 7,639,104 |
-| Rebuilt history on resume (tokens) | 2,504,027 | 2,504,027 | 2,504,027 | 2,286,504 | 2,504,027 |
-| Estimated cost (ESTIMATED USD, illustrative prices) | USD 72.66 | USD 72.66 | USD 72.66 | USD 66.89 | USD 72.66 |
-| Estimated cost per correct task (ESTIMATED) | USD 0.605 | USD 0.605 | USD 0.605 | USD 0.587 | USD 0.605 |
-| Counted savings on executed tasks (MEASURED tokens only) | - | 0 (0%) | 0 (0%) | 245,055 (1.2%) | 0 (0%) |
-| Modeled reduction from LIMITS on executed tasks (context_budget; NOT a saving) | - | 0 | 0 | 95,200 | 0 |
-| Reservation headroom freed by holds (reserve_tokens; NOT a saving) | - | 0 | 0 | 185,903 | 0 |
-| Reduction from NOT executing (tokens; NOT an improvement) | - | 0 | 0 | 1,475,600 | 0 |
-| Human interventions (upper bound, one per deferred/blocked task) | not applicable (nothing stops) | not applicable (nothing stops) | not applicable (nothing stops) | 6 | 0 |
+| Input tokens (ESTIMATED) | 22,262,571 | 22,262,571 | 22,262,571 | 21,793,891 | 22,262,571 |
+| Output tokens (ESTIMATED) | 336,000 | 336,000 | 336,000 | 336,000 | 336,000 |
+| Redundant reads (tokens) | 7,756,426 | 7,756,426 | 7,756,426 | 7,756,426 | 7,756,426 |
+| Rebuilt history on resume (tokens) | 2,279,651 | 2,279,651 | 2,279,651 | 2,279,651 | 2,279,651 |
+| Estimated cost (ESTIMATED USD, illustrative prices) | USD 71.83 | USD 71.83 | USD 71.83 | USD 70.42 | USD 71.83 |
+| Estimated cost per correct task (ESTIMATED) | USD 0.599 | USD 0.599 | USD 0.599 | USD 0.587 | USD 0.599 |
+| Counted savings on executed tasks (MEASURED tokens only) | - | 0 (0%) | 0 (0%) | 333,480 (1.5%) | 0 (0%) |
+| Modeled reduction from LIMITS on executed tasks (context_budget; NOT a saving) | - | 0 | 0 | 135,200 | 0 |
+| Reservation headroom freed by holds (reserve_tokens; NOT a saving) | - | 0 | 0 | 0 | 0 |
+| Reduction from NOT executing (tokens; NOT an improvement) | - | 0 | 0 | 0 | 0 |
+| Human interventions (upper bound, one per deferred/blocked task) | not applicable (nothing stops) | not applicable (nothing stops) | not applicable (nothing stops) | 0 | 0 |
 | Pending reservations at end | n/a | 0 (0 tokens) | 0 (0 tokens) | 0 (0 tokens) | 0 (0 tokens) |
-| Reserved tokens (sum of claims) | n/a | 4,810,813 | 4,810,813 | 4,326,470 | 4,810,813 |
-| Consumption over reservation (tokens; tasks) | n/a | 18,064,436; 120 | 18,064,436; 120 | 16,711,424; 114 | 18,064,436; 120 |
+| Reserved tokens (sum of claims) | n/a | 4,795,725 | 4,795,725 | 4,795,725 | 4,795,725 |
+| Consumption over reservation (tokens; tasks) | n/a | 17,802,846; 120 | 17,802,846; 120 | 17,334,166; 120 | 17,802,846; 120 |
 | Overconsumption over project limit (tokens) | 0 | 0 | 0 | 0 | 0 |
-| Duplicates counted (events counted twice) | n/a | 0 (120/120 replays detected) | 0 (120/120 replays detected) | 0 (114/114 replays detected) | 0 (120/120 replays detected) |
+| Duplicates counted (events counted twice) | n/a | 0 (120/120 replays detected) | 0 (120/120 replays detected) | 0 (120/120 replays detected) | 0 (120/120 replays detected) |
 | Files containing the synthetic secret | n/a | 0 | 0 | 0 | 0 |
-| Local wall time of the run (ms; MEASURED) | 14 | 1,951 | 4,683 | 4,021 | 2,070 |
-| Peak RSS / peak heapUsed (MB; MEASURED, process-wide) | 116 / 22 | 160 / 34 | 173 / 37 | 178 / 41 | 191 / 43 |
-| Max utilization (used + reserved) / limit | 100% | 98.6% | 98.9% | 92% | 98.6% |
-| Would-defer claims (advisory preview) | n/a | n/a | 7 | n/a | n/a |
+| Local wall time of the run (ms; MEASURED) | 7 | 1,654 | 3,843 | 3,846 | 1,529 |
+| Peak RSS / peak heapUsed (MB; MEASURED, process-wide) | 117 / 19 | 157 / 34 | 169 / 38 | 175 / 42 | 189 / 44 |
+| Max utilization (used + reserved) / limit | 100% | 98.6% | 99% | 97% | 98.6% |
+| Would-defer claims (advisory preview) | n/a | n/a | 0 | n/a | n/a |
 
-Adaptive levels per standalone operation (C advisory, D adaptive): C normal 862, optimize 271, reduce 134, essential 132, paused 0; D normal 862, optimize 282, reduce 134, essential 41, paused 0.
+Adaptive levels per standalone operation (C advisory, D adaptive): C normal 841, optimize 292, reduce 123, essential 143, paused 0; D normal 841, optimize 292, reduce 145, essential 121, paused 0.
 
 D effects by status at this level (decisions emitted; evidence in tokens or claims):
 
 | Effect | PLANNED | APPLIED | ADVISORY_ONLY | UNSUPPORTED | Evidence kind: before -> after (APPLIED) |
 |---|---:|---:|---:|---:|---|
 | checkpoint | 9 | 0 | 0 | 0 | - |
-| command_output_cap | 336 | 121 | 0 | 0 | measured: 566,755 -> 321,700 tokens |
-| context_budget | 415 | 42 | 0 | 0 | limit: 336,000 -> 240,800 tokens |
-| defer_claim | 0 | 6 | 0 | 0 | measured: 6 -> 0 claims |
-| drop_redundant_refs | 0 | 0 | 0 | 196 | - |
-| handoff | 0 | 0 | 503 | 0 | - |
-| reserve_tokens | 6 | 30 | 0 | 0 | hold: 1,228,884 -> 1,042,981 tokens |
+| command_output_cap | 400 | 158 | 0 | 0 | measured: 692,180 -> 358,700 tokens |
+| context_budget | 505 | 53 | 0 | 0 | limit: 424,000 -> 288,800 tokens |
+| drop_redundant_refs | 288 | 0 | 0 | 0 | - |
+| handoff | 0 | 0 | 606 | 0 | - |
 
-### Budget level 75% of A (limit 17,156,436 tokens)
+### Budget level 75% of A (limit 16,948,928 tokens)
 
 | Metric | A off | B observe | C advisory | D adaptive | E strict |
 |---|---:|---:|---:|---:|---:|
-| Completed (of 120) | 120 | 120 | 120 | 95 | 92 |
-| Deferred (adaptive claim gate; not a failure) | 0 | 0 | 0 | 25 | 0 |
-| Failed = blocked/rejected by strict (not completed) | 0 | 0 | 0 | 0 | 28 |
-| Quality: good tasks / all tasks | 120 (100%) | 120 (100%) | 120 (100%) | 95 (79.2%) | 92 (76.7%) |
+| Completed (of 120) | 120 | 120 | 120 | 96 | 91 |
+| Deferred (adaptive claim gate; not a failure) | 0 | 0 | 0 | 24 | 0 |
+| Failed = blocked/rejected by strict (not completed) | 0 | 0 | 0 | 0 | 29 |
+| Quality: good tasks / all tasks | 120 (100%) | 120 (100%) | 120 (100%) | 96 (80%) | 91 (75.8%) |
 | Gold coverage, tasks that ran | 100% | 100% | 100% | 100% | 100% |
-| Gold coverage, overall (not-run tasks count as uncovered) | 100% | 100% | 100% | 73.5% | 72.1% |
+| Gold coverage, overall (not-run tasks count as uncovered) | 100% | 100% | 100% | 72% | 74% |
 | Mandatory validations run | 24/24 | 24/24 | 24/24 | 24/24 | 18/24 |
-| Input tokens (ESTIMATED) | 22,539,249 | 22,539,249 | 22,539,249 | 16,724,721 | 16,998,213 |
-| Output tokens (ESTIMATED) | 336,000 | 336,000 | 336,000 | 256,600 | 256,800 |
-| Redundant reads (tokens) | 7,639,104 | 7,639,104 | 7,639,104 | 5,790,708 | 5,759,037 |
-| Rebuilt history on resume (tokens) | 2,504,027 | 2,504,027 | 2,504,027 | 1,767,794 | 1,859,032 |
-| Estimated cost (ESTIMATED USD, illustrative prices) | USD 72.66 | USD 72.66 | USD 72.66 | USD 54.02 | USD 54.85 |
-| Estimated cost per correct task (ESTIMATED) | USD 0.605 | USD 0.605 | USD 0.605 | USD 0.569 | USD 0.596 |
-| Counted savings on executed tasks (MEASURED tokens only) | - | 0 (0%) | 0 (0%) | 367,761 (2.1%) | 0 (0%) |
-| Modeled reduction from LIMITS on executed tasks (context_budget; NOT a saving) | - | 0 | 0 | 113,600 | 0 |
-| Reservation headroom freed by holds (reserve_tokens; NOT a saving) | - | 0 | 0 | 146,914 | 0 |
-| Reduction from NOT executing (tokens; NOT an improvement) | - | 0 | 0 | 5,333,167 | 5,541,036 |
-| Human interventions (upper bound, one per deferred/blocked task) | not applicable (nothing stops) | not applicable (nothing stops) | not applicable (nothing stops) | 25 | 28 |
+| Input tokens (ESTIMATED) | 22,262,571 | 22,262,571 | 22,262,571 | 16,622,361 | 16,730,779 |
+| Output tokens (ESTIMATED) | 336,000 | 336,000 | 336,000 | 253,600 | 252,800 |
+| Redundant reads (tokens) | 7,756,426 | 7,756,426 | 7,756,426 | 5,945,979 | 5,823,615 |
+| Rebuilt history on resume (tokens) | 2,279,651 | 2,279,651 | 2,279,651 | 1,620,175 | 1,742,166 |
+| Estimated cost (ESTIMATED USD, illustrative prices) | USD 71.83 | USD 71.83 | USD 71.83 | USD 53.67 | USD 53.98 |
+| Estimated cost per correct task (ESTIMATED) | USD 0.599 | USD 0.599 | USD 0.599 | USD 0.559 | USD 0.593 |
+| Counted savings on executed tasks (MEASURED tokens only) | - | 0 (0%) | 0 (0%) | 379,421 (2.2%) | 0 (0%) |
+| Modeled reduction from LIMITS on executed tasks (context_budget; NOT a saving) | - | 0 | 0 | 125,600 | 0 |
+| Reservation headroom freed by holds (reserve_tokens; NOT a saving) | - | 0 | 0 | 183,396 | 0 |
+| Reduction from NOT executing (tokens; NOT an improvement) | - | 0 | 0 | 5,135,189 | 5,531,792 |
+| Human interventions (upper bound, one per deferred/blocked task) | not applicable (nothing stops) | not applicable (nothing stops) | not applicable (nothing stops) | 24 | 29 |
 | Pending reservations at end | n/a | 0 (0 tokens) | 0 (0 tokens) | 0 (0 tokens) | 0 (0 tokens) |
-| Reserved tokens (sum of claims) | n/a | 4,810,813 | 4,810,813 | 3,459,837 | 3,664,943 |
-| Consumption over reservation (tokens; tasks) | n/a | 18,064,436; 120 | 18,064,436; 120 | 13,521,484; 95 | 13,590,070; 92 |
-| Overconsumption over project limit (tokens) | 5,718,813 | 5,718,813 | 5,718,813 | 0 | 98,577 |
-| Duplicates counted (events counted twice) | n/a | 0 (120/120 replays detected) | 0 (120/120 replays detected) | 0 (95/95 replays detected) | 0 (92/92 replays detected) |
+| Reserved tokens (sum of claims) | n/a | 4,795,725 | 4,795,725 | 3,498,781 | 3,640,125 |
+| Consumption over reservation (tokens; tasks) | n/a | 17,802,846; 120 | 17,802,846; 120 | 13,377,180; 96 | 13,343,454; 91 |
+| Overconsumption over project limit (tokens) | 5,649,643 | 5,649,643 | 5,649,643 | 0 | 34,651 |
+| Duplicates counted (events counted twice) | n/a | 0 (120/120 replays detected) | 0 (120/120 replays detected) | 0 (96/96 replays detected) | 0 (91/91 replays detected) |
 | Files containing the synthetic secret | n/a | 0 | 0 | 0 | 0 |
-| Local wall time of the run (ms; MEASURED) | 6 | 1,798 | 4,675 | 3,192 | 1,661 |
-| Peak RSS / peak heapUsed (MB; MEASURED, process-wide) | 191 / 36 | 192 / 43 | 197 / 44 | 191 / 43 | 187 / 29 |
-| Max utilization (used + reserved) / limit | 133.3% | 131.5% | 131.9% | 99% | 100.6% |
-| Would-defer claims (advisory preview) | n/a | n/a | 35 | n/a | n/a |
+| Local wall time of the run (ms; MEASURED) | 5 | 1,413 | 3,716 | 2,611 | 1,171 |
+| Peak RSS / peak heapUsed (MB; MEASURED, process-wide) | 182 / 36 | 182 / 44 | 187 / 43 | 180 / 29 | 180 / 29 |
+| Max utilization (used + reserved) / limit | 133.3% | 131.5% | 132% | 99.6% | 100.2% |
+| Would-defer claims (advisory preview) | n/a | n/a | 36 | n/a | n/a |
 
-Adaptive levels per standalone operation (C advisory, D adaptive): C normal 669, optimize 193, reduce 101, essential 104, paused 332; D normal 669, optimize 193, reduce 118, essential 134, paused 0.
+Adaptive levels per standalone operation (C advisory, D adaptive): C normal 649, optimize 192, reduce 103, essential 109, paused 346; D normal 649, optimize 192, reduce 103, essential 163, paused 0.
 
 D effects by status at this level (decisions emitted; evidence in tokens or claims):
 
 | Effect | PLANNED | APPLIED | ADVISORY_ONLY | UNSUPPORTED | Evidence kind: before -> after (APPLIED) |
 |---|---:|---:|---:|---:|---|
-| checkpoint | 36 | 0 | 0 | 0 | - |
-| command_output_cap | 300 | 145 | 0 | 0 | measured: 634,961 -> 267,200 tokens |
-| context_budget | 397 | 48 | 0 | 0 | limit: 384,000 -> 270,400 tokens |
-| defer_claim | 0 | 25 | 0 | 0 | measured: 25 -> 0 claims |
-| drop_redundant_refs | 0 | 0 | 0 | 298 | - |
-| handoff | 0 | 0 | 507 | 0 | - |
-| reserve_tokens | 25 | 25 | 0 | 0 | hold: 976,773 -> 829,859 tokens |
+| checkpoint | 39 | 0 | 0 | 0 | - |
+| command_output_cap | 309 | 149 | 0 | 0 | measured: 642,821 -> 263,400 tokens |
+| context_budget | 408 | 50 | 0 | 0 | limit: 400,000 -> 274,400 tokens |
+| defer_claim | 0 | 24 | 0 | 0 | measured: 24 -> 0 claims |
+| drop_redundant_refs | 314 | 0 | 0 | 0 | - |
+| handoff | 0 | 0 | 521 | 0 | - |
+| reserve_tokens | 24 | 27 | 0 | 0 | hold: 1,062,053 -> 878,657 tokens |
 
-### Budget level 50% of A (limit 11,437,624 tokens)
+### Budget level 50% of A (limit 11,299,285 tokens)
 
 | Metric | A off | B observe | C advisory | D adaptive | E strict |
 |---|---:|---:|---:|---:|---:|
-| Completed (of 120) | 120 | 120 | 120 | 70 | 62 |
-| Deferred (adaptive claim gate; not a failure) | 0 | 0 | 0 | 50 | 0 |
+| Completed (of 120) | 120 | 120 | 120 | 68 | 62 |
+| Deferred (adaptive claim gate; not a failure) | 0 | 0 | 0 | 52 | 0 |
 | Failed = blocked/rejected by strict (not completed) | 0 | 0 | 0 | 0 | 58 |
-| Quality: good tasks / all tasks | 120 (100%) | 120 (100%) | 120 (100%) | 70 (58.3%) | 62 (51.7%) |
+| Quality: good tasks / all tasks | 120 (100%) | 120 (100%) | 120 (100%) | 68 (56.7%) | 62 (51.7%) |
 | Gold coverage, tasks that ran | 100% | 100% | 100% | 100% | 100% |
-| Gold coverage, overall (not-run tasks count as uncovered) | 100% | 100% | 100% | 49.9% | 45.2% |
-| Mandatory validations run | 24/24 | 24/24 | 24/24 | 20/24 | 12/24 |
-| Input tokens (ESTIMATED) | 22,539,249 | 22,539,249 | 22,539,249 | 11,354,924 | 11,291,375 |
-| Output tokens (ESTIMATED) | 336,000 | 336,000 | 336,000 | 183,300 | 172,800 |
-| Redundant reads (tokens) | 7,639,104 | 7,639,104 | 7,639,104 | 3,818,926 | 3,738,450 |
-| Rebuilt history on resume (tokens) | 2,504,027 | 2,504,027 | 2,504,027 | 1,085,795 | 1,260,131 |
-| Estimated cost (ESTIMATED USD, illustrative prices) | USD 72.66 | USD 72.66 | USD 72.66 | USD 36.81 | USD 36.47 |
-| Estimated cost per correct task (ESTIMATED) | USD 0.605 | USD 0.605 | USD 0.605 | USD 0.526 | USD 0.588 |
-| Counted savings on executed tasks (MEASURED tokens only) | - | 0 (0%) | 0 (0%) | 260,579 (2.2%) | 0 (0%) |
-| Modeled reduction from LIMITS on executed tasks (context_budget; NOT a saving) | - | 0 | 0 | 64,000 | 0 |
-| Reservation headroom freed by holds (reserve_tokens; NOT a saving) | - | 0 | 0 | 103,938 | 0 |
-| Reduction from NOT executing (tokens; NOT an improvement) | - | 0 | 0 | 10,859,746 | 11,247,874 |
-| Human interventions (upper bound, one per deferred/blocked task) | not applicable (nothing stops) | not applicable (nothing stops) | not applicable (nothing stops) | 50 | 58 |
+| Gold coverage, overall (not-run tasks count as uncovered) | 100% | 100% | 100% | 50.2% | 47.8% |
+| Mandatory validations run | 24/24 | 24/24 | 24/24 | 24/24 | 12/24 |
+| Input tokens (ESTIMATED) | 22,262,571 | 22,262,571 | 22,262,571 | 11,092,792 | 11,167,633 |
+| Output tokens (ESTIMATED) | 336,000 | 336,000 | 336,000 | 176,900 | 172,800 |
+| Redundant reads (tokens) | 7,756,426 | 7,756,426 | 7,756,426 | 3,879,037 | 3,737,864 |
+| Rebuilt history on resume (tokens) | 2,279,651 | 2,279,651 | 2,279,651 | 945,721 | 1,150,574 |
+| Estimated cost (ESTIMATED USD, illustrative prices) | USD 71.83 | USD 71.83 | USD 71.83 | USD 35.93 | USD 36.09 |
+| Estimated cost per correct task (ESTIMATED) | USD 0.599 | USD 0.599 | USD 0.599 | USD 0.528 | USD 0.582 |
+| Counted savings on executed tasks (MEASURED tokens only) | - | 0 (0%) | 0 (0%) | 248,792 (2.2%) | 0 (0%) |
+| Modeled reduction from LIMITS on executed tasks (context_budget; NOT a saving) | - | 0 | 0 | 80,800 | 0 |
+| Reservation headroom freed by holds (reserve_tokens; NOT a saving) | - | 0 | 0 | 64,227 | 0 |
+| Reduction from NOT executing (tokens; NOT an improvement) | - | 0 | 0 | 10,840,187 | 11,094,938 |
+| Human interventions (upper bound, one per deferred/blocked task) | not applicable (nothing stops) | not applicable (nothing stops) | not applicable (nothing stops) | 52 | 58 |
 | Pending reservations at end | n/a | 0 (0 tokens) | 0 (0 tokens) | 0 (0 tokens) | 0 (0 tokens) |
-| Reserved tokens (sum of claims) | n/a | 4,810,813 | 4,810,813 | 2,441,070 | 2,428,714 |
-| Consumption over reservation (tokens; tasks) | n/a | 18,064,436; 120 | 18,064,436; 120 | 9,097,154; 70 | 9,035,461; 62 |
-| Overconsumption over project limit (tokens) | 11,437,625 | 11,437,625 | 11,437,625 | 100,600 | 26,551 |
-| Duplicates counted (events counted twice) | n/a | 0 (120/120 replays detected) | 0 (120/120 replays detected) | 0 (70/70 replays detected) | 0 (62/62 replays detected) |
+| Reserved tokens (sum of claims) | n/a | 4,795,725 | 4,795,725 | 2,455,245 | 2,435,807 |
+| Consumption over reservation (tokens; tasks) | n/a | 17,802,846; 120 | 17,802,846; 120 | 8,814,447; 68 | 8,904,626; 62 |
+| Overconsumption over project limit (tokens) | 11,299,286 | 11,299,286 | 11,299,286 | 0 | 41,148 |
+| Duplicates counted (events counted twice) | n/a | 0 (120/120 replays detected) | 0 (120/120 replays detected) | 0 (68/68 replays detected) | 0 (62/62 replays detected) |
 | Files containing the synthetic secret | n/a | 0 | 0 | 0 | 0 |
-| Local wall time of the run (ms; MEASURED) | 6 | 1,761 | 4,292 | 2,164 | 1,049 |
-| Peak RSS / peak heapUsed (MB; MEASURED, process-wide) | 187 / 29 | 187 / 28 | 197 / 28 | 187 / 28 | 187 / 29 |
-| Max utilization (used + reserved) / limit | 200% | 197.3% | 197.9% | 100.9% | 100.2% |
-| Would-defer claims (advisory preview) | n/a | n/a | 62 | n/a | n/a |
+| Local wall time of the run (ms; MEASURED) | 5 | 1,382 | 3,459 | 1,730 | 813 |
+| Peak RSS / peak heapUsed (MB; MEASURED, process-wide) | 180 / 21 | 192 / 29 | 181 / 28 | 181 / 28 | 181 / 29 |
+| Max utilization (used + reserved) / limit | 200% | 197.3% | 198% | 99.7% | 100.4% |
+| Would-defer claims (advisory preview) | n/a | n/a | 69 | n/a | n/a |
 
-Adaptive levels per standalone operation (C advisory, D adaptive): C normal 471, optimize 103, reduce 95, essential 51, paused 679; D normal 471, optimize 103, reduce 95, essential 113, paused 0.
+Adaptive levels per standalone operation (C advisory, D adaptive): C normal 471, optimize 103, reduce 75, essential 71, paused 679; D normal 471, optimize 103, reduce 84, essential 98, paused 0.
 
 D effects by status at this level (decisions emitted; evidence in tokens or claims):
 
 | Effect | PLANNED | APPLIED | ADVISORY_ONLY | UNSUPPORTED | Evidence kind: before -> after (APPLIED) |
 |---|---:|---:|---:|---:|---|
-| checkpoint | 62 | 0 | 0 | 0 | - |
-| command_output_cap | 214 | 97 | 0 | 0 | measured: 407,879 -> 147,300 tokens |
-| context_budget | 285 | 26 | 0 | 0 | limit: 208,000 -> 144,000 tokens |
-| defer_claim | 0 | 50 | 0 | 0 | measured: 50 -> 0 claims |
-| drop_redundant_refs | 0 | 0 | 0 | 278 | - |
-| handoff | 0 | 0 | 391 | 0 | - |
-| reserve_tokens | 46 | 18 | 0 | 0 | hold: 651,971 -> 548,033 tokens |
+| checkpoint | 25 | 0 | 0 | 0 | - |
+| command_output_cap | 194 | 91 | 0 | 0 | measured: 395,492 -> 146,700 tokens |
+| context_budget | 256 | 29 | 0 | 0 | limit: 232,000 -> 151,200 tokens |
+| defer_claim | 0 | 52 | 0 | 0 | measured: 52 -> 0 claims |
+| drop_redundant_refs | 252 | 0 | 0 | 0 | - |
+| handoff | 0 | 0 | 365 | 0 | - |
+| reserve_tokens | 52 | 12 | 0 | 0 | hold: 495,958 -> 431,731 tokens |
 
-### Budget level 40% of A (limit 9,150,099 tokens)
+### Budget level 40% of A (limit 9,039,428 tokens)
 
 | Metric | A off | B observe | C advisory | D adaptive | E strict |
 |---|---:|---:|---:|---:|---:|
-| Completed (of 120) | 120 | 120 | 120 | 55 | 50 |
-| Deferred (adaptive claim gate; not a failure) | 0 | 0 | 0 | 65 | 0 |
+| Completed (of 120) | 120 | 120 | 120 | 58 | 50 |
+| Deferred (adaptive claim gate; not a failure) | 0 | 0 | 0 | 62 | 0 |
 | Failed = blocked/rejected by strict (not completed) | 0 | 0 | 0 | 0 | 70 |
-| Quality: good tasks / all tasks | 120 (100%) | 120 (100%) | 120 (100%) | 55 (45.8%) | 50 (41.7%) |
+| Quality: good tasks / all tasks | 120 (100%) | 120 (100%) | 120 (100%) | 58 (48.3%) | 50 (41.7%) |
 | Gold coverage, tasks that ran | 100% | 100% | 100% | 100% | 100% |
-| Gold coverage, overall (not-run tasks count as uncovered) | 100% | 100% | 100% | 40.8% | 37.8% |
-| Mandatory validations run | 24/24 | 24/24 | 24/24 | 14/24 | 10/24 |
-| Input tokens (ESTIMATED) | 22,539,249 | 22,539,249 | 22,539,249 | 9,038,097 | 9,062,556 |
-| Output tokens (ESTIMATED) | 336,000 | 336,000 | 336,000 | 145,400 | 140,000 |
-| Redundant reads (tokens) | 7,639,104 | 7,639,104 | 7,639,104 | 2,979,331 | 2,872,350 |
-| Rebuilt history on resume (tokens) | 2,504,027 | 2,504,027 | 2,504,027 | 871,959 | 1,029,271 |
-| Estimated cost (ESTIMATED USD, illustrative prices) | USD 72.66 | USD 72.66 | USD 72.66 | USD 29.30 | USD 29.29 |
-| Estimated cost per correct task (ESTIMATED) | USD 0.605 | USD 0.605 | USD 0.605 | USD 0.533 | USD 0.586 |
-| Counted savings on executed tasks (MEASURED tokens only) | - | 0 (0%) | 0 (0%) | 167,481 (1.8%) | 0 (0%) |
-| Modeled reduction from LIMITS on executed tasks (context_budget; NOT a saving) | - | 0 | 0 | 54,400 | 0 |
-| Reservation headroom freed by holds (reserve_tokens; NOT a saving) | - | 0 | 0 | 92,489 | 0 |
-| Reduction from NOT executing (tokens; NOT an improvement) | - | 0 | 0 | 13,279,271 | 13,476,693 |
-| Human interventions (upper bound, one per deferred/blocked task) | not applicable (nothing stops) | not applicable (nothing stops) | not applicable (nothing stops) | 65 | 70 |
+| Gold coverage, overall (not-run tasks count as uncovered) | 100% | 100% | 100% | 43.1% | 40.4% |
+| Mandatory validations run | 24/24 | 24/24 | 24/24 | 24/24 | 10/24 |
+| Input tokens (ESTIMATED) | 22,262,571 | 22,262,571 | 22,262,571 | 8,796,578 | 8,942,374 |
+| Output tokens (ESTIMATED) | 336,000 | 336,000 | 336,000 | 146,600 | 140,000 |
+| Redundant reads (tokens) | 7,756,426 | 7,756,426 | 7,756,426 | 3,119,487 | 2,881,902 |
+| Rebuilt history on resume (tokens) | 2,279,651 | 2,279,651 | 2,279,651 | 604,522 | 945,721 |
+| Estimated cost (ESTIMATED USD, illustrative prices) | USD 71.83 | USD 71.83 | USD 71.83 | USD 28.59 | USD 28.93 |
+| Estimated cost per correct task (ESTIMATED) | USD 0.599 | USD 0.599 | USD 0.599 | USD 0.493 | USD 0.579 |
+| Counted savings on executed tasks (MEASURED tokens only) | - | 0 (0%) | 0 (0%) | 206,755 (2.3%) | 0 (0%) |
+| Modeled reduction from LIMITS on executed tasks (context_budget; NOT a saving) | - | 0 | 0 | 70,000 | 0 |
+| Reservation headroom freed by holds (reserve_tokens; NOT a saving) | - | 0 | 0 | 22,879 | 0 |
+| Reduction from NOT executing (tokens; NOT an improvement) | - | 0 | 0 | 13,189,238 | 13,320,197 |
+| Human interventions (upper bound, one per deferred/blocked task) | not applicable (nothing stops) | not applicable (nothing stops) | not applicable (nothing stops) | 62 | 70 |
 | Pending reservations at end | n/a | 0 (0 tokens) | 0 (0 tokens) | 0 (0 tokens) | 0 (0 tokens) |
-| Reserved tokens (sum of claims) | n/a | 4,810,813 | 4,810,813 | 1,934,302 | 1,987,033 |
-| Consumption over reservation (tokens; tasks) | n/a | 18,064,436; 120 | 18,064,436; 120 | 7,249,195; 55 | 7,215,523; 50 |
-| Overconsumption over project limit (tokens) | 13,725,150 | 13,725,150 | 13,725,150 | 33,398 | 52,457 |
-| Duplicates counted (events counted twice) | n/a | 0 (120/120 replays detected) | 0 (120/120 replays detected) | 0 (55/55 replays detected) | 0 (50/50 replays detected) |
+| Reserved tokens (sum of claims) | n/a | 4,795,725 | 4,795,725 | 1,968,615 | 1,981,547 |
+| Consumption over reservation (tokens; tasks) | n/a | 17,802,846; 120 | 17,802,846; 120 | 6,974,563; 58 | 7,100,827; 50 |
+| Overconsumption over project limit (tokens) | 13,559,143 | 13,559,143 | 13,559,143 | 0 | 42,946 |
+| Duplicates counted (events counted twice) | n/a | 0 (120/120 replays detected) | 0 (120/120 replays detected) | 0 (58/58 replays detected) | 0 (50/50 replays detected) |
 | Files containing the synthetic secret | n/a | 0 | 0 | 0 | 0 |
-| Local wall time of the run (ms; MEASURED) | 6 | 1,800 | 4,420 | 1,399 | 821 |
-| Peak RSS / peak heapUsed (MB; MEASURED, process-wide) | 187 / 24 | 187 / 29 | 196 / 29 | 187 / 28 | 187 / 28 |
-| Max utilization (used + reserved) / limit | 250% | 246.6% | 247.4% | 100.4% | 100.6% |
-| Would-defer claims (advisory preview) | n/a | n/a | 72 | n/a | n/a |
+| Local wall time of the run (ms; MEASURED) | 5 | 1,485 | 3,422 | 1,284 | 729 |
+| Peak RSS / peak heapUsed (MB; MEASURED, process-wide) | 181 / 27 | 181 / 28 | 181 / 29 | 181 / 28 | 181 / 29 |
+| Max utilization (used + reserved) / limit | 250% | 246.6% | 247.5% | 98.9% | 100.5% |
+| Would-defer claims (advisory preview) | n/a | n/a | 80 | n/a | n/a |
 
-Adaptive levels per standalone operation (C advisory, D adaptive): C normal 398, optimize 84, reduce 71, essential 21, paused 825; D normal 398, optimize 98, reduce 57, essential 69, paused 0.
+Adaptive levels per standalone operation (C advisory, D adaptive): C normal 398, optimize 98, reduce 57, essential 21, paused 825; D normal 398, optimize 103, reduce 76, essential 70, paused 0.
 
 D effects by status at this level (decisions emitted; evidence in tokens or claims):
 
 | Effect | PLANNED | APPLIED | ADVISORY_ONLY | UNSUPPORTED | Evidence kind: before -> after (APPLIED) |
 |---|---:|---:|---:|---:|---|
-| checkpoint | 72 | 0 | 0 | 0 | - |
-| command_output_cap | 157 | 67 | 0 | 0 | measured: 289,481 -> 122,000 tokens |
-| context_budget | 202 | 22 | 0 | 0 | limit: 176,000 -> 121,600 tokens |
-| defer_claim | 0 | 65 | 0 | 0 | measured: 65 -> 0 claims |
-| drop_redundant_refs | 0 | 0 | 0 | 204 | - |
-| handoff | 0 | 0 | 309 | 0 | - |
-| reserve_tokens | 55 | 13 | 0 | 0 | hold: 562,678 -> 470,189 tokens |
+| checkpoint | 24 | 0 | 0 | 0 | - |
+| command_output_cap | 172 | 77 | 0 | 0 | measured: 339,455 -> 132,700 tokens |
+| context_budget | 224 | 25 | 0 | 0 | limit: 200,000 -> 130,000 tokens |
+| defer_claim | 0 | 62 | 0 | 0 | measured: 62 -> 0 claims |
+| drop_redundant_refs | 200 | 0 | 0 | 0 | - |
+| handoff | 0 | 0 | 335 | 0 | - |
+| reserve_tokens | 62 | 6 | 0 | 0 | hold: 172,771 -> 149,892 tokens |
 
 ## Estimated versus measured
 
@@ -248,12 +246,12 @@ D effects by status at this level (decisions emitted; evidence in tokens or clai
 
 ## Interpretation
 
-- 100%: D completed 114/120 (deferred 6), quality 95%, counted savings 245,055 measured input tokens (1.2%) on the tasks it executed (plus 95,200 modeled from context limits, not counted), plus 1,475,600 from not executing (not an improvement). E completed 120/120 (blocked 0), quality 100%, counted savings 0 on executed tasks and 0 from not executing. Overconsumption over the limit: A 0, B 0, C 0, D 0, E 0.
-- 75%: D completed 95/120 (deferred 25), quality 79.2%, counted savings 367,761 measured input tokens (2.1%) on the tasks it executed (plus 113,600 modeled from context limits, not counted), plus 5,333,167 from not executing (not an improvement). E completed 92/120 (blocked 28), quality 76.7%, counted savings 0 on executed tasks and 5,541,036 from not executing. Overconsumption over the limit: A 5,718,813, B 5,718,813, C 5,718,813, D 0, E 98,577.
-- 50%: D completed 70/120 (deferred 50), quality 58.3%, counted savings 260,579 measured input tokens (2.2%) on the tasks it executed (plus 64,000 modeled from context limits, not counted), plus 10,859,746 from not executing (not an improvement). E completed 62/120 (blocked 58), quality 51.7%, counted savings 0 on executed tasks and 11,247,874 from not executing. Overconsumption over the limit: A 11,437,625, B 11,437,625, C 11,437,625, D 100,600, E 26,551.
-- 40%: D completed 55/120 (deferred 65), quality 45.8%, counted savings 167,481 measured input tokens (1.8%) on the tasks it executed (plus 54,400 modeled from context limits, not counted), plus 13,279,271 from not executing (not an improvement). E completed 50/120 (blocked 70), quality 41.7%, counted savings 0 on executed tasks and 13,476,693 from not executing. Overconsumption over the limit: A 13,725,150, B 13,725,150, C 13,725,150, D 33,398, E 52,457.
+- 100%: D completed 120/120 (deferred 0), quality 100%, counted savings 333,480 measured input tokens (1.5%) on the tasks it executed (plus 135,200 modeled from context limits, not counted), plus 0 from not executing (not an improvement). E completed 120/120 (blocked 0), quality 100%, counted savings 0 on executed tasks and 0 from not executing. Overconsumption over the limit: A 0, B 0, C 0, D 0, E 0.
+- 75%: D completed 96/120 (deferred 24), quality 80%, counted savings 379,421 measured input tokens (2.2%) on the tasks it executed (plus 125,600 modeled from context limits, not counted), plus 5,135,189 from not executing (not an improvement). E completed 91/120 (blocked 29), quality 75.8%, counted savings 0 on executed tasks and 5,531,792 from not executing. Overconsumption over the limit: A 5,649,643, B 5,649,643, C 5,649,643, D 0, E 34,651.
+- 50%: D completed 68/120 (deferred 52), quality 56.7%, counted savings 248,792 measured input tokens (2.2%) on the tasks it executed (plus 80,800 modeled from context limits, not counted), plus 10,840,187 from not executing (not an improvement). E completed 62/120 (blocked 58), quality 51.7%, counted savings 0 on executed tasks and 11,094,938 from not executing. Overconsumption over the limit: A 11,299,286, B 11,299,286, C 11,299,286, D 0, E 41,148.
+- 40%: D completed 58/120 (deferred 62), quality 48.3%, counted savings 206,755 measured input tokens (2.3%) on the tasks it executed (plus 70,000 modeled from context limits, not counted), plus 13,189,238 from not executing (not an improvement). E completed 50/120 (blocked 70), quality 41.7%, counted savings 0 on executed tasks and 13,320,197 from not executing. Overconsumption over the limit: A 13,559,143, B 13,559,143, C 13,559,143, D 0, E 42,946.
 
-Only the "counted savings" figure is a defensible optimization: it is MEASURED evidence from `command_output_cap`. Lower totals reached by running fewer tasks are lower quality, not savings. At 100% the limit equals what A consumes, so the final claims meet the essential/paused levels and D still defers a few tasks: with a limit that tight, adaptive protects the limit at the price of completing fewer tasks. D never exceeds the limit by more than the last in-flight task; A, B and C (which never stop) exceed it by the amount shown.
+Only the "counted savings" figure is a defensible optimization: it is MEASURED evidence from `command_output_cap`. Lower totals reached by running fewer tasks are lower quality, not savings. At 100% the limit equals what A consumes: D defers a task only when it does not fit next to the protected QA reserve (the 90% level is an evaluation signal, not a deferral), so every task that can finish within the limit is completed. Below 100% the limit cannot cover the work, so D completes what fits and defers the rest. D never exceeds the limit by more than the last in-flight task; A, B and C (which never stop) exceed it by the amount shown.
 
 ## Comparison with the previous run (40% only)
 
@@ -268,7 +266,43 @@ The previous run reported D at 40% with quality 98/120 = 81.7%, 22 tasks deferre
 - Simulated traces over real files. A real agent may read ranges, ask again after truncation, or behave differently.
 - Quality is an operational definition (full gold content delivered, mandatory validation run). It does not capture the effect of a smaller `foker context` pack or a capped command summary on the correctness of real code. The context and exec effects are therefore reported as measured token reductions with that quality impact NOT modeled. Treat them as upper bounds on benefit.
 - Shares of plain/explicit/anchored calls, the context-call frequency and the 8000-token pack are assumptions. Real savings scale with how often hosts call `foker context` and `foker exec` without explicit budgets.
-- Only `command_output_cap` has MEASURED token evidence. `context_budget` is a limit: the benchmark assumes each pack fills its budget, so the modeled reduction is shown apart and never counted. `reserve_tokens` is a hold (headroom, not consumption). `defer_claim` removes a claim (the work does not run). `checkpoint` stays PLANNED: this simulation writes no checkpoints (the CLI does). `prefer_cheaper`, `avoid_delegations`, `redistribute_shares`, `reclaim_reservations` and `handoff` are ADVISORY_ONLY and `drop_redundant_refs` is UNSUPPORTED: none is counted. No catalog is given to the planner, so `prefer_cheaper` never appears.
+- Only `command_output_cap` has MEASURED token evidence. `context_budget` is a limit: the benchmark assumes each pack fills its budget, so the modeled reduction is shown apart and never counted. `reserve_tokens` is a hold (headroom, not consumption). `defer_claim` removes a claim (the work does not run). `checkpoint` stays PLANNED: this simulation writes no checkpoints (the CLI does). `prefer_cheaper`, `avoid_delegations`, `redistribute_shares`, `reclaim_reservations` and `handoff` are ADVISORY_ONLY and `drop_redundant_refs` stays PLANNED here (it applies only in `foker context --session`, measured in `packages/cli/test/context-savings-measure.test.ts`, not simulated): none is counted. No catalog is given to the planner, so `prefer_cheaper` never appears.
 - Human interventions are an upper bound: one per deferred or blocked task. A single decision (raising the limit) could release several.
 - Constants of `planAdaptive` (multipliers, caps, thresholds) are hypotheses. A benchmark with real providers is pending and needs explicit authorization.
 - Savings from tasks that did not run are never counted as improvement.
+
+## Before (main a0979ac) vs after
+
+> SIMULATED, like the rest of this document. Same corpus, tasks, seed, traces, budget limits and acceptance criteria in both columns; only the library under test differs (main `a0979ac` against this tree). Both runs use this script, so the baseline also passes `remaining_work` and `qa_reserve_tokens`, which main ignores.
+
+- **Equivalent work**: input tokens summed only over the tasks that ran in BOTH runs. Lower totals reached by running fewer tasks are never counted as savings; limits modeled by `context_budget`, reservations freed and tasks deferred are not savings either.
+- **Counted savings**: MEASURED `command_output_cap` evidence on executed tasks (same definition as the main table).
+- **Duplicate consumption**: events counted twice by the ledger (expected 0; replays are detected and ignored).
+- **Lost evidence**: usage events expected but not counted, plus, for D, the absolute gap between the executed input difference and the evidence of APPLIED effects (expected 0).
+
+| Level | Mode | Before done/deferred/failed | After done/deferred/failed | Quality before | Quality after | Tasks in both | Input before (equal work) | Input after (equal work) | Savings before | Savings after | Duplicates before -> after | Lost evidence before -> after |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 100% | A off | 120/0/0 | 120/0/0 | 100% | 100% | 120 | 22,262,571 | 22,262,571 | 0 | 0 | 0 -> 0 | 0 -> 0 |
+| 100% | B observe | 120/0/0 | 120/0/0 | 100% | 100% | 120 | 22,262,571 | 22,262,571 | 0 | 0 | 0 -> 0 | 0 -> 0 |
+| 100% | C advisory | 120/0/0 | 120/0/0 | 100% | 100% | 120 | 22,262,571 | 22,262,571 | 0 | 0 | 0 -> 0 | 0 -> 0 |
+| 100% | D adaptive | 114/6/0 | 120/0/0 | 95% | 100% | 114 | 20,538,819 | 20,538,819 | 252,338 | 333,480 | 0 -> 0 | 0 -> 0 |
+| 100% | E strict | 120/0/0 | 120/0/0 | 100% | 100% | 120 | 22,262,571 | 22,262,571 | 0 | 0 | 0 -> 0 | 0 -> 0 |
+| 75% | A off | 120/0/0 | 120/0/0 | 100% | 100% | 120 | 22,262,571 | 22,262,571 | 0 | 0 | 0 -> 0 | 0 -> 0 |
+| 75% | B observe | 120/0/0 | 120/0/0 | 100% | 100% | 120 | 22,262,571 | 22,262,571 | 0 | 0 | 0 -> 0 | 0 -> 0 |
+| 75% | C advisory | 120/0/0 | 120/0/0 | 100% | 100% | 120 | 22,262,571 | 22,262,571 | 0 | 0 | 0 -> 0 | 0 -> 0 |
+| 75% | D adaptive | 93/27/0 | 96/24/0 | 77.5% | 80% | 93 | 16,410,672 | 16,410,672 | 350,816 | 379,421 | 0 -> 0 | 0 -> 0 |
+| 75% | E strict | 91/0/29 | 91/0/29 | 75.8% | 75.8% | 91 | 16,730,779 | 16,730,779 | 0 | 0 | 0 -> 0 | 0 -> 0 |
+| 50% | A off | 120/0/0 | 120/0/0 | 100% | 100% | 120 | 22,262,571 | 22,262,571 | 0 | 0 | 0 -> 0 | 0 -> 0 |
+| 50% | B observe | 120/0/0 | 120/0/0 | 100% | 100% | 120 | 22,262,571 | 22,262,571 | 0 | 0 | 0 -> 0 | 0 -> 0 |
+| 50% | C advisory | 120/0/0 | 120/0/0 | 100% | 100% | 120 | 22,262,571 | 22,262,571 | 0 | 0 | 0 -> 0 | 0 -> 0 |
+| 50% | D adaptive | 68/52/0 | 68/52/0 | 56.7% | 56.7% | 58 | 9,912,520 | 9,935,200 | 239,735 | 248,792 | 0 -> 0 | 0 -> 0 |
+| 50% | E strict | 62/0/58 | 62/0/58 | 51.7% | 51.7% | 62 | 11,167,633 | 11,167,633 | 0 | 0 | 0 -> 0 | 0 -> 0 |
+| 40% | A off | 120/0/0 | 120/0/0 | 100% | 100% | 120 | 22,262,571 | 22,262,571 | 0 | 0 | 0 -> 0 | 0 -> 0 |
+| 40% | B observe | 120/0/0 | 120/0/0 | 100% | 100% | 120 | 22,262,571 | 22,262,571 | 0 | 0 | 0 -> 0 | 0 -> 0 |
+| 40% | C advisory | 120/0/0 | 120/0/0 | 100% | 100% | 120 | 22,262,571 | 22,262,571 | 0 | 0 | 0 -> 0 | 0 -> 0 |
+| 40% | D adaptive | 54/66/0 | 58/62/0 | 45% | 48.3% | 45 | 7,321,373 | 7,381,394 | 161,678 | 206,755 | 0 -> 0 | 0 -> 0 |
+| 40% | E strict | 50/0/70 | 50/0/70 | 41.7% | 41.7% | 50 | 8,942,374 | 8,942,374 | 0 | 0 | 0 -> 0 | 0 -> 0 |
+
+Checks: duplicate consumption and lost evidence are 0 in every mode and level after the change.
+Quality is not below the baseline in any mode or level.
+Equivalent work cost MORE after the change in: 50% D adaptive: +22,680 input tokens (0.2%) on 6 of 58 common tasks; 40% D adaptive: +60,021 input tokens (0.8%) on 6 of 45 common tasks. The new policy defers different tasks, so the budget utilization (and with it the adaptive level that scales the `context_budget` limit of plain `foker context` calls) differs when those common tasks run. Probable cause, not traced per task: a different adaptive level when their packs are planned. This is a modeled cost, not measured usage.
