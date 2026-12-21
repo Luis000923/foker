@@ -5,9 +5,10 @@
 // Uso: node scripts/generate.mjs [--check]
 // Con --check no escribe: sale con código 1 si algún archivo generado está desactualizado.
 
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import './gen-config-docs.mjs';
 import { compile } from 'json-schema-to-typescript';
+import { generateValidators } from './gen-validators.mjs';
 
 const pkgDir = new URL('../', import.meta.url);
 const schemasDir = new URL('schemas/', pkgDir);
@@ -288,12 +289,29 @@ const errorTable = [
   '',
 ].join('\n');
 
+const validatorOutputs = generateValidators(files);
 const outputs = [
   [new URL('src/generated/types.ts', pkgDir), types.replace(/[ \t]+$/gm, '')],
   [new URL('../core/src/error-codes.generated.ts', pkgDir), errorTable],
+  ...validatorOutputs,
 ];
 
 let stale = 0;
+// Validator modules without a matching ref are leftovers of a removed ref: stale too.
+const validatorsDir = new URL('src/generated/validators/', pkgDir);
+const expected = new Set(validatorOutputs.map(([url]) => url.pathname));
+mkdirSync(validatorsDir, { recursive: true });
+for (const entry of readdirSync(validatorsDir)) {
+  const url = new URL(entry, validatorsDir);
+  if (expected.has(url.pathname)) continue;
+  if (check) {
+    console.error(`desactualizado (huérfano): ${url.pathname}`);
+    stale++;
+  } else {
+    rmSync(url);
+    console.log(`eliminado: ${url.pathname}`);
+  }
+}
 for (const [url, content] of outputs) {
   let current = '';
   try {

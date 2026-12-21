@@ -2,8 +2,6 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { type ParseArgsConfig, parseArgs } from 'node:util';
 import { FokerError } from '@foker/core';
-import { drainGitWarnings } from '@foker/engine';
-import { errorCode } from '@foker/schemas';
 import { commands, globalFlags, groupHelp, help, isGroup, overview, suggest, topLevelNames } from './registry.js';
 import { findProjectRoot } from './root.js';
 import type { Message, Result } from './types.js';
@@ -31,6 +29,11 @@ function systemHint(error: unknown): string | undefined {
 }
 /** Comandos que crean un proyecto o fijan su raíz explícitamente: usan el directorio actual tal cual. */
 const ROOTLESS = new Set(['init', 'spec', 'autofoker', 'mcp']);
+/**
+ * Git warnings live in a light engine entry point (no engine barrel): it loads only when a command is about to
+ * run; the schema catalogue loads only when an error needs its exit code. Never for --version or --help.
+ */
+const loadGitWarnings = () => import('@foker/engine/git');
 const version = (createRequire(import.meta.url)('../package.json') as { version: string }).version;
 export async function main(argv: string[], env: NodeJS.ProcessEnv, io: IO): Promise<number> {
   const start = performance.now();
@@ -64,6 +67,7 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv, io: IO): Prom
   let result: Result = { data: null, warnings: [], exitCode: 0 };
   const errors: Message[] = [];
   let human: string | undefined;
+  let drainGitWarnings: (() => string[]) | undefined;
   try {
     if (danglingSeparator)
       throw new FokerError('FKR-INP-001', 'El separador -- debe ir seguido de al menos un argumento posicional.');
@@ -140,6 +144,7 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv, io: IO): Prom
         const value = parsed.values[f.name] ?? f.default;
         flags[f.name] = Array.isArray(value) ? value.map(String) : value;
       }
+      drainGitWarnings = (await loadGitWarnings()).drainGitWarnings;
       drainGitWarnings(); // descarta avisos de ejecuciones previas en el mismo proceso
       result = await command.run({
         env,
@@ -171,13 +176,13 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv, io: IO): Prom
         : error instanceof Error && 'code' in error && typeof error.code === 'string' && error.code.startsWith('FKR-')
           ? new FokerError(error.code as ConstructorParameters<typeof FokerError>[0], error.message)
           : new FokerError('FKR-INT-001', error instanceof Error ? error.message : String(error));
-    result.exitCode = errorCode(failure.code)?.exit ?? 10;
+    result.exitCode = (await import('@foker/schemas')).errorCode(failure.code)?.exit ?? 10;
     const hint = (error as { hint?: unknown }).hint ?? systemHint(error);
     errors.push({ code: failure.code, message: failure.message, ...(typeof hint === 'string' ? { hint } : {}) });
     if (debug && !mcpMode) io.stderr(`${failure.stack ?? failure.message}\n`);
   }
   // Modo degradado: `git` ausente no rompe el comando, pero el aviso debe verse.
-  for (const message of drainGitWarnings())
+  for (const message of drainGitWarnings?.() ?? [])
     result.warnings.push({ code: 'FKR-MAP-001', message, hint: 'foker doctor' });
   errors.push(...(result.errors ?? []));
   const duration = Math.max(0, Math.round(performance.now() - start));

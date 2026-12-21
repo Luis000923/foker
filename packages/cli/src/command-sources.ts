@@ -1,0 +1,65 @@
+import { agentCommands } from './commands/agent.js';
+import { attributionCommand } from './commands/attribution.js';
+import { authCommands } from './commands/auth.js';
+import { autofokerCommand } from './commands/autofoker.js';
+import { budgetCommands } from './commands/budget.js';
+import { contextCommand } from './commands/context.js';
+import { checkDepsCommand } from './commands/deps.js';
+import { devCommand } from './commands/dev.js';
+import { doctorCommand } from './commands/doctor.js';
+import { execCommand, logCommand } from './commands/exec.js';
+import { gitSanitizerCommand } from './commands/git-sanitizer.js';
+import { initCommand } from './commands/init.js';
+import { languageCommand } from './commands/language.js';
+import { mapCommand } from './commands/map.js';
+import { mcpCommand } from './commands/mcp.js';
+import { pendingCommands } from './commands/pending.js';
+import { policyCheckCommand } from './commands/policy.js';
+import { requirementsCommand } from './commands/requirements.js';
+import { resolveCommands } from './commands/resolve.js';
+import { checkSecurityCommand } from './commands/security.js';
+import { skillCommands, skillInstallCommand } from './commands/skills.js';
+import { snapshotCommand } from './commands/snapshot.js';
+import { specCommand } from './commands/spec.js';
+import { syncCommand } from './commands/sync.js';
+import { commitVerifyCommand, recoverCommand, taskCommands, validateCommand } from './commands/tasks.js';
+import { trustCommand } from './commands/trust.js';
+import type { Command } from './types.js';
+/**
+ * Eager command list: every command object, with its implementation module loaded.
+ * Only the manifest generator and the drift test import this file; the CLI start-up path uses the lazy registry.
+ */
+export const eagerCommands: Command[] = [
+  initCommand,
+  specCommand,
+  requirementsCommand,
+  autofokerCommand,
+  ...budgetCommands,
+  devCommand,
+  gitSanitizerCommand,
+  attributionCommand,
+  mapCommand,
+  contextCommand,
+  mcpCommand,
+  ...pendingCommands
+    .filter((c) => c.name !== 'validate' && !c.name.startsWith('task') && !c.name.startsWith('skill'))
+    .map((c) => (c.name === 'trust' ? trustCommand : c)),
+  validateCommand,
+  ...taskCommands,
+  ...resolveCommands,
+  commitVerifyCommand,
+  recoverCommand,
+  ...skillCommands,
+  skillInstallCommand,
+  checkSecurityCommand,
+  checkDepsCommand,
+  syncCommand,
+  languageCommand,
+  policyCheckCommand,
+  doctorCommand,
+  execCommand,
+  logCommand,
+  snapshotCommand,
+  ...authCommands,
+  ...agentCommands,
+];
