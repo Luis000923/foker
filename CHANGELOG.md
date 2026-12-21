@@ -42,6 +42,12 @@ El detalle de cada versión, con evidencias y límites, está en [docs/versions/
   `pnpm verify:formal:full` (exhaustivo), con modelos independientes de reservas concurrentes del mismo
   agente con la puerta adaptive (`BudgetMulti.tla`) y de exportación/importación con conservación de
   tokens y dinero (`BudgetImport.tla`). Benchmark de 120 tareas con presupuestos del 100/75/50/40 %.
+- Issue #26 · optimización de contexto medida: `foker context --session` sustituye también entradas L1/L2 sin
+  cambios y cuenta solo el ahorro neto realmente escrito; `--run <id>` comparte entregas sin cambios entre
+  agentes de un mismo run (solo metadatos y hashes, nunca entre proyectos); `drop_redundant_refs` pasa a
+  `APPLIED` solo con evidencia medida. Modelo TLA+ `BudgetFeasible.tla` de la política de claims (sin
+  sobrerreservas, consumo conservado, idempotencia, reserva de QA, aplazar/reanudar, progreso con equidad
+  débil) con controles negativos de la regla anterior y de una política sin reserva de QA.
 - Issue #23 · Paquete `@foker/install` (sin publicar; [ADR-053](docs/adr/ADR-053-instalador-zero-config.md),
   [docs/install.md](docs/install.md)): `npx @foker/install` (o `pnpm dlx`, `yarn dlx`, `bunx`) añade
   `@foker/install` y `@foker/cli` como devDependencies exactas con el gestor del proyecto, sin scripts de ciclo
@@ -108,6 +114,14 @@ El detalle de cada versión, con evidencias y límites, está en [docs/versions/
 
 ### Corregido
 
+- Issue #26 · `adaptive` ya no aplaza trabajo solo por alcanzar el 90 %: el umbral es una señal de
+  evaluación y un claim se aplaza únicamente si no es viable (necesidad conservadora frente a lo que queda
+  menos la reserva de testing/review; en el nivel esencial, recorrido por prioridad y dependencias). Testing
+  y review nunca se aplazan y ningún presupuesto se amplía sin una persona. Benchmark simulado frente a
+  main `a0979ac`: adaptive completa 120/120 al 100 % (antes 114) y no pierde calidad en ningún nivel.
+- Verificación formal · `--fetch` descarga el jar de TLC con `curl` a un directorio temporal privado,
+  comprueba el sha256 fijado en el código y lo publica con un `rename` atómico (alertas CodeQL de flujo
+  red↔archivo); una descarga interrumpida o corrupta nunca se publica.
 - Autofoker · Una tarea cancelada en el ledger (por ejemplo, por el hook de parada) ya no aparece como «en curso»
   en el handoff ni en `--status`, y no se reasigna automáticamente: el elemento pasa a `paused` hasta
   `foker autofoker unpause`. `cancel` rechaza tareas ya COMPLETED. Fuente de verdad por estado documentada en

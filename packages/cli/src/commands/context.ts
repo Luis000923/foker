@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { applyEffect, ContextLedger, msg, planForOperation, recordFokerActivity } from '@foker/autofoker';
-import { type ContextRequest, FokerError, openEngine } from '@foker/core';
+import { type ContextRequest, estimateTokens, FokerError, openEngine } from '@foker/core';
 import { gatherContextInputs, loadConfig, TaskStore } from '@foker/engine';
 import { type Command, flag } from '../types.js';
 
@@ -18,6 +18,11 @@ export const contextCommand: Command = {
     ...['intent', 'budget', 'skill', 'task', 'format'].map((name) => flag(name, 'string', name)),
     flag('explain', 'boolean', 'Explica selección'),
     flag('session', 'string', 'Sesión: no reenvía archivos ya entregados y sin cambios'),
+    flag(
+      'run',
+      'string',
+      'Con --session: comparte entregas con otras sesiones del mismo run (solo si comparten contexto)',
+    ),
   ],
   async run(ctx) {
     // --task enlaza el pack con una tarea del ledger: añade su alcance como anclas débiles (§9.5).
@@ -110,9 +115,17 @@ export const contextCommand: Command = {
         human += `\n${msg('adaptive.footer.context', { before: scaledFrom, after: effectiveBudget })}\n`;
     }
     const session = sessionFlag;
+    const run = ctx.flags['run'] ? String(ctx.flags['run']) : undefined;
+    if (run !== undefined && session === undefined) throw new FokerError('FKR-INP-001', '--run requiere --session.');
     if (session !== undefined) {
-      const applied = await applySession(ctx.cwd, session, data, human, record?.task_id ?? null);
+      const applied = await applySession(ctx.cwd, session, data, human, record?.task_id ?? null, run);
       human = applied.human;
+      if (plan && applied.removed)
+        await applyEffect(ctx.cwd, plan, 'drop_redundant_refs', applied.removed, {
+          session_id: session,
+          task_id: record?.task_id ?? null,
+          agent: 'cli',
+        });
     }
     if (plan)
       (data as PackJson & { adaptive?: unknown }).adaptive = {
@@ -135,6 +148,7 @@ interface PackFile {
   tokens: number;
   hash?: string;
   reasons: string[];
+  level?: string;
   unchanged?: true;
 }
 
@@ -143,21 +157,54 @@ interface PackJson {
   rendered?: string;
   session_cache?: {
     session: string;
-    reused: { path: string; content_hash: string; tokens: number; at: string }[];
+    reused: { path: string; content_hash: string; tokens: number; at: string; source?: string; by?: string }[];
     invalidated: { path: string; previous: string; current: string }[];
     sent: number;
     tokens_saved: number;
+    /** Reuse from other sessions of the same run (`--run`). */
+    shared?: number;
   };
 }
 
 /** Files that carry rules, the task contract or core context are never replaced by a reference. */
 const ESSENTIAL_REASONS = /^(CORE|TASK_SCOPE|SKILL_CONTEXT)$/;
+/** L3 blocks and L1/L2 grouped entries have a delimiter that can be swapped for a reference (L0 never). */
+const REPLACEABLE_LEVELS = new Set(['L1', 'L2', 'L3']);
 
 const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
- * Replaces files already delivered unchanged in this session by a reference line.
+ * Swaps one delivered entry for `line`: a whole `<foker:file>` block (L3) or one entry of a grouped
+ * `<foker:files level="L1|L2">` section (its path line plus the indented lines below it). Returns null when the
+ * entry is not found, so the caller never counts a saving for something it did not remove.
+ */
+function replaceEntry(input: string, path: string, level: string, line: string): string | null {
+  const id = escapeRegExp(path);
+  // Full-text entries (L3, and L2 when it carries a body) have their own wrapper.
+  const block = new RegExp(`<foker:file id="${id}"[^>]*>[\\s\\S]*?</foker:file>`);
+  if (block.test(input)) return input.replace(block, () => line);
+  if (level !== 'L1' && level !== 'L2') return null;
+  const group = new RegExp(`(<foker:files level="${level}"[^>]*>\\n)([\\s\\S]*?)(</foker:files>)`);
+  const found = group.exec(input);
+  if (!found) return null;
+  const entry = new RegExp(`^${id}\\n(?:  .*\\n)*`, 'm');
+  const inner = found[2] ?? '';
+  if (!entry.test(inner)) return null;
+  const replaced = inner.replace(entry, () => `${line}\n`);
+  return (
+    input.slice(0, found.index) +
+    (found[1] ?? '') +
+    replaced +
+    (found[3] ?? '') +
+    input.slice(found.index + found[0].length)
+  );
+}
+
+/**
+ * Replaces files already delivered unchanged in this session (or run) by a reference line.
  * Only metadata (paths, hashes, token counts) is stored; the pack itself is never persisted.
+ * Saved tokens are NET and only counted for blocks that were really replaced: tokens of the removed
+ * block minus tokens of the reference line (same estimator, same request).
  */
 async function applySession(
   cwd: string,
@@ -165,7 +212,8 @@ async function applySession(
   data: PackJson,
   rendered: string,
   taskId: string | null,
-): Promise<{ human: string }> {
+  run?: string,
+): Promise<{ human: string; removed: { before: number; after: number; unit: 'tokens'; kind: 'measured' } | null }> {
   const ledger = new ContextLedger(cwd);
   const items = data.files
     .filter((file): file is PackFile & { hash: string } => typeof file.hash === 'string')
@@ -173,26 +221,57 @@ async function applySession(
       path: file.id,
       content_hash: file.hash,
       tokens: file.tokens,
-      essential: file.reasons.some((reason) => ESSENTIAL_REASONS.test(reason)),
+      // The engine hash covers the rendered text, so a different level is a different hash. L0 entries are one
+      // line each and are always sent.
+      essential:
+        file.reasons.some((reason) => ESSENTIAL_REASONS.test(reason)) || !REPLACEABLE_LEVELS.has(file.level ?? ''),
     }));
-  const plan = await ledger.plan(session, items);
+  const plan = await ledger.plan(session, items, run);
   let text = rendered;
   let body = data.rendered ?? rendered;
+  const replaced: typeof plan.reuse = [];
+  let before = 0;
+  let after = 0;
   for (const ref of plan.reuse) {
-    const line = `[unchanged since ${ref.at}: ${ref.path}@${ref.content_hash.slice(0, 8)} — reuse earlier copy]`;
-    const block = new RegExp(`<foker:file id="${escapeRegExp(ref.path)}"[^>]*>[\\s\\S]*?</foker:file>`);
-    text = text.replace(block, () => line);
-    body = body.replace(block, () => line);
+    const hash8 = ref.content_hash.slice(0, 8);
+    const line =
+      ref.source === 'run'
+        ? `[unchanged in run ${run}, sent by ${ref.by ?? 'another session'} at ${ref.at}: ${ref.path}@${hash8} — reuse shared copy]`
+        : `[unchanged since ${ref.at}: ${ref.path}@${hash8} — reuse earlier copy]`;
+    const level = data.files.find((entry) => entry.id === ref.path)?.level ?? '';
+    // A reference that costs as much as the entry is no saving: keep the entry and send it.
+    if (estimateTokens(line) >= ref.tokens) {
+      plan.send.push({ path: ref.path, content_hash: ref.content_hash, tokens: ref.tokens });
+      continue;
+    }
+    const swap = (input: string): string | null => replaceEntry(input, ref.path, level, line);
+    const nextText = swap(text);
+    if (nextText === null) {
+      // Never claim a saving for something that was not removed: send it and let the ledger refresh it.
+      plan.send.push({ path: ref.path, content_hash: ref.content_hash, tokens: ref.tokens });
+      continue;
+    }
+    text = nextText;
+    body = swap(body) ?? body;
     const file = data.files.find((entry) => entry.id === ref.path);
     if (file) file.unchanged = true;
+    before += ref.tokens;
+    after += estimateTokens(line);
+    replaced.push(ref);
   }
-  await ledger.commit(session, plan.send);
+  plan.reuse = replaced;
+  plan.tokens_saved = Math.max(0, before - after);
+  await ledger.commit(session, plan.send, {
+    ...(run !== undefined ? { run } : {}),
+    adopted: replaced.filter((ref) => ref.source === 'run'),
+  });
   data.session_cache = {
     session,
     reused: plan.reuse,
     invalidated: plan.invalidated,
     sent: plan.send.length,
     tokens_saved: plan.tokens_saved,
+    ...(run !== undefined ? { shared: replaced.filter((ref) => ref.source === 'run').length } : {}),
   };
   if (data.rendered !== undefined) data.rendered = body;
   text += `\n[session ${session}: ${plan.reuse.length} reused, ${plan.send.length} sent, ${plan.tokens_saved} tokens saved]\n`;
@@ -218,5 +297,9 @@ async function applySession(
     tokens_saved: plan.tokens_saved,
     refs: plan.reuse.length,
   });
-  return { human: text };
+  const removed =
+    replaced.length > 0 && after < before
+      ? { before, after, unit: 'tokens' as const, kind: 'measured' as const }
+      : null;
+  return { human: text, removed };
 }

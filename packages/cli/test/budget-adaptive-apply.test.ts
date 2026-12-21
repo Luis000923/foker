@@ -124,6 +124,35 @@ describe('foker context at 92% utilization', () => {
   }, 60_000);
 });
 
+describe('drop_redundant_refs (foker context --session)', () => {
+  const pack = async (...extra: string[]) =>
+    (await foker('context', 'fix a', '--anchor', 'src/a.ts', '--json', '--session', 's1', ...extra)).json['data'];
+
+  it('is APPLIED with measured tokens only when a reference replaced something', async () => {
+    await seed('adaptive', 92);
+    const first = await pack();
+    // Nothing was delivered before: nothing removed, nothing applied, no event.
+    expect(effect(first, 'drop_redundant_refs')).toMatchObject({ status: 'PLANNED', evidence: null });
+    expect((await adaptiveEvents()).filter((e) => e.effect === 'drop_redundant_refs')).toEqual([]);
+    const second = await pack();
+    const e = effect(second, 'drop_redundant_refs') ?? {};
+    expect(e['status']).toBe('APPLIED');
+    expect(e['evidence']).toMatchObject({ unit: 'tokens', kind: 'measured' });
+    expect(e['evidence'].before).toBeGreaterThan(e['evidence'].after);
+    expect(e['evidence'].before - e['evidence'].after).toBe(second['session_cache'].tokens_saved);
+    expect((await adaptiveEvents()).filter((x) => x.effect === 'drop_redundant_refs')).toHaveLength(1);
+  }, 120_000);
+
+  it('is not applied outside adaptive mode', async () => {
+    await seed('advisory', 92);
+    await pack();
+    const second = await pack();
+    expect(effect(second, 'drop_redundant_refs')?.['status']).toBe('ADVISORY_ONLY');
+    expect(second['session_cache'].tokens_saved).toBeGreaterThan(0);
+    expect((await adaptiveEvents()).filter((x) => x.effect === 'drop_redundant_refs')).toEqual([]);
+  }, 120_000);
+});
+
 describe('foker exec at 92% utilization', () => {
   // `audit-pass` exits 0 (cap allowed); `audit` exits 2 (failure summaries are never capped).
   const summary = async (check: string, ...extra: string[]) =>

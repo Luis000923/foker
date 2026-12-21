@@ -628,6 +628,10 @@ export const MESSAGES = {
     es: 'Token Budget (adaptive): en este nivel solo se reclama trabajo esencial o de validación; {kind} se aplaza, no falla.',
     en: 'Token Budget (adaptive): only essential or validation work is claimed at this level; {kind} is deferred, not failed.',
   },
+  'adaptive.deferInfeasible': {
+    es: 'Token Budget (adaptive): {kind} se aplaza, no falla: no es viable (necesita {needed} tokens, disponibles {available}).',
+    en: 'Token Budget (adaptive): {kind} is deferred, not failed: not feasible (needs {needed} tokens, available {available}).',
+  },
   'adaptive.deferPaused': {
     es: 'Token Budget (adaptive): en pausa, {requested} tokens no caben en los {remaining} restantes; checkpoint solicitado.',
     en: 'Token Budget (adaptive): paused, {requested} tokens do not fit in the {remaining} remaining; checkpoint requested.',
@@ -663,6 +667,10 @@ export const MESSAGES = {
   'adaptive.note.dropRefs': {
     es: 'La reutilización por referencia de --session es incondicional; no existe una pasada más agresiva.',
     en: 'Session reference reuse (--session) is unconditional; there is no more aggressive pass.',
+  },
+  'adaptive.note.dropRefsSession': {
+    es: 'Con --session, los archivos sin cambios ya entregados se sustituyen por una referencia; solo se aplica si quitó algo.',
+    en: 'With --session, unchanged files already delivered are replaced by a reference; it applies only if it removed something.',
   },
   'adaptive.note.explicitBudget': {
     es: '--budget explícito: gana sobre el plan adaptativo.',

@@ -7,7 +7,8 @@
 //   pnpm verify:formal:full            EXHAUSTIVE profile (schedule, manual, before releases)
 //   pnpm verify:formal -- --profile extended   larger bounds that have not finished yet (hours)
 //   (--full is kept as an alias of --profile exhaustive)
-//   pnpm verify:formal -- --fetch      download the pinned jar first (sha256-verified) if missing
+//   pnpm verify:formal -- --fetch      download the pinned jar first (sha256-verified) if missing;
+//                                      needs curl (dev only), publishes atomically, never a bad file
 //   pnpm verify:formal -- --only Budget.cfg
 //   pnpm verify:formal -- --optional   missing tools print NOT_VERIFIED and exit 0 (local hooks)
 //
@@ -21,6 +22,14 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+// The pin lives in code: the download URL never comes from file data. formal/tlc.lock.json documents
+// it for humans and tools and must match exactly (checked below and in tests).
+const PIN = Object.freeze({
+  version: '1.8.0',
+  url: 'https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar',
+  sha256: 'b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7',
+  java_min: 11,
+});
 const lock = JSON.parse(readFileSync(join(root, 'formal', 'tlc.lock.json'), 'utf8'));
 const modelDir = join(root, 'formal', 'budget');
 const suite = JSON.parse(readFileSync(join(modelDir, 'checks.json'), 'utf8'));
@@ -29,7 +38,7 @@ const has = (/** @type {string} */ f) => args.includes(f);
 const flagValue = (/** @type {string} */ f) => (args.includes(f) ? args[args.indexOf(f) + 1] : undefined);
 const optional = has('--optional');
 const jar =
-  process.env['TLA2TOOLS_JAR'] || join(homedir(), '.cache', 'foker-tools', 'tla', `v${lock.version}`, 'tla2tools.jar');
+  process.env['TLA2TOOLS_JAR'] || join(homedir(), '.cache', 'foker-tools', 'tla', `v${PIN.version}`, 'tla2tools.jar');
 
 /** @param {string} reason @param {string} [help] @returns {never} */
 function notVerified(reason, help) {
@@ -40,48 +49,92 @@ function notVerified(reason, help) {
 
 const sha256 = (/** @type {string} */ file) => createHash('sha256').update(readFileSync(file)).digest('hex');
 
-// Downloads come only from the official tlaplus release assets; the pinned URL must match.
-const OFFICIAL = 'https://github.com/tlaplus/tlaplus/releases/download/';
+if (['version', 'url', 'sha256', 'java_min'].some((k) => lock[k] !== PIN[/** @type {keyof typeof PIN} */ (k)]))
+  notVerified('formal/tlc.lock.json does not match the pin in scripts/verify-formal.mjs; update both together.');
 
-async function fetchJar() {
-  if (typeof lock.url !== 'string' || !lock.url.startsWith(OFFICIAL) || !/^[0-9a-f]{64}$/.test(lock.sha256))
-    notVerified('formal/tlc.lock.json must pin an official tlaplus release URL and a sha256.');
-  console.log(`Downloading ${lock.url}`);
-  const res = await fetch(lock.url, { redirect: 'follow' });
-  if (!res.ok) notVerified(`download failed: HTTP ${res.status}`);
-  // Verify in memory: nothing unverified is ever written to disk.
-  const bytes = Buffer.from(await res.arrayBuffer());
-  const got = createHash('sha256').update(bytes).digest('hex');
-  if (got !== lock.sha256) {
-    console.error(`TLC_INTEGRITY_FAILED: sha256 ${got} != pinned ${lock.sha256}; nothing was written.`);
-    process.exit(4);
-  }
+/**
+ * Downloads the pinned jar with curl into a private temporary directory next to the destination,
+ * checks its sha256 and publishes it with an atomic rename. Network bytes never pass through this
+ * process. An interrupted, truncated or corrupted download is never published; the temporary
+ * directory is always removed. Concurrent fetches each use their own directory and publish the same
+ * verified bytes, so the last rename wins harmlessly.
+ * @returns {{ code: 0 | 3 | 4, message?: string }}
+ */
+function fetchJar() {
   mkdirSync(dirname(jar), { recursive: true });
-  const part = `${jar}.part`;
-  writeFileSync(part, bytes);
-  renameSync(part, jar);
+  const dir = mkdtempSync(join(dirname(jar), '.fetch-'));
+  const part = join(dir, 'tla2tools.jar');
+  try {
+    console.log(`Downloading ${PIN.url}`);
+    const curl = spawnSync(
+      'curl',
+      [
+        '--fail',
+        '--silent',
+        '--show-error',
+        '--location',
+        '--proto',
+        '=https',
+        '--proto-redir',
+        '=https',
+        '--tlsv1.2',
+        '--retry',
+        '2',
+        '--max-time',
+        '900',
+        '--output',
+        part,
+        PIN.url,
+      ],
+      { stdio: ['ignore', 'inherit', 'inherit'] },
+    );
+    if (curl.error) return { code: 3, message: 'curl was not found: install curl (dev only) or set TLA2TOOLS_JAR.' };
+    if (curl.status !== 0 || !existsSync(part))
+      return { code: 3, message: `download failed (curl exit ${curl.status ?? curl.signal}); nothing was published.` };
+    const got = sha256(part);
+    if (got !== PIN.sha256)
+      return {
+        code: 4,
+        message: `TLC_INTEGRITY_FAILED: download has sha256 ${got}, pinned ${PIN.sha256}; nothing was published.`,
+      };
+    try {
+      renameSync(part, jar);
+    } catch (error) {
+      // Windows refuses to replace a jar that another process has open: accept it if it is the pin.
+      if (!existsSync(jar) || sha256(jar) !== PIN.sha256) throw error;
+    }
+    return { code: 0 };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
-// 1. Java
-const java = spawnSync('java', ['-version'], { encoding: 'utf8' });
-if (java.error) notVerified('java was not found.', `Install a JDK ${lock.java_min}+ (dev only) and retry.`);
-const major = Number(/version "(\d+)/.exec(java.stderr)?.[1] ?? 0);
-if (major < lock.java_min) notVerified(`java ${major} is older than ${lock.java_min}.`);
-
-// 2. Jar: pinned version and checksum
+// 1. Jar: pinned version and checksum
 if (!existsSync(jar)) {
-  if (has('--fetch')) await fetchJar();
-  else
+  if (has('--fetch')) {
+    const fetched = fetchJar();
+    if (fetched.code === 4) {
+      console.error(fetched.message);
+      process.exit(4);
+    }
+    if (fetched.code === 3) notVerified(fetched.message ?? 'download failed.');
+  } else
     notVerified(
       `no tla2tools.jar at ${jar}.`,
-      `Run "pnpm verify:formal -- --fetch" (downloads v${lock.version} from the official release and checks sha256 ${lock.sha256}), or set TLA2TOOLS_JAR.`,
+      `Run "pnpm verify:formal -- --fetch" (downloads v${PIN.version} from the official release and checks sha256 ${PIN.sha256}), or set TLA2TOOLS_JAR.`,
     );
 }
 const digest = sha256(jar);
-if (digest !== lock.sha256) {
-  console.error(`TLC_INTEGRITY_FAILED: ${jar} has sha256 ${digest}; formal/tlc.lock.json pins ${lock.sha256}.`);
+if (digest !== PIN.sha256) {
+  console.error(`TLC_INTEGRITY_FAILED: ${jar} has sha256 ${digest}; the pin is ${PIN.sha256}.`);
   process.exit(4);
 }
+
+// 2. Java
+const java = spawnSync('java', ['-version'], { encoding: 'utf8' });
+if (java.error) notVerified('java was not found.', `Install a JDK ${PIN.java_min}+ (dev only) and retry.`);
+const major = Number(/version "(\d+)/.exec(java.stderr)?.[1] ?? 0);
+if (major < PIN.java_min) notVerified(`java ${major} is older than ${PIN.java_min}.`);
 
 // 3. Checks
 const xmx = process.env['FOKER_TLC_XMX'] || '4g';
@@ -204,12 +257,12 @@ const report = flagValue('--json');
 if (report)
   writeFileSync(
     report,
-    `${JSON.stringify({ tool: lock, profile: only ? null : profile, xmx, workers, results }, null, 2)}\n`,
+    `${JSON.stringify({ tool: PIN, profile: only ? null : profile, xmx, workers, results }, null, 2)}\n`,
   );
 if (failed) {
   console.error(`FORMAL_CHECK_FAILED: ${failed} of ${checks.length} check(s).`);
   process.exit(1);
 }
 console.log(
-  `FORMALLY_CHECKED_MODEL (${only ? only : profile}): ${checks.length} check(s) as expected with TLC ${results[0]?.tlc ?? lock.version}. Bounded model checking of formal/budget, not a proof of the TypeScript code.`,
+  `FORMALLY_CHECKED_MODEL (${only ? only : profile}): ${checks.length} check(s) as expected with TLC ${results[0]?.tlc ?? PIN.version}. Bounded model checking of formal/budget, not a proof of the TypeScript code.`,
 );

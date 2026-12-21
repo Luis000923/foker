@@ -451,10 +451,16 @@ export async function buildHandoff(
       : []),
   ];
   const focus = focusItem(state);
+  // The task id is a long opaque token. When the `foker context --task <id>` line carries it, the contract line
+  // does not repeat it (no information is lost: the id stays once, inside the command that needs it).
+  const contextLine =
+    focus?.task_id && !input.nextAction.includes('foker context')
+      ? `- Context: foker context --task ${focus.task_id}`
+      : null;
   const contract = focus
     ? [
         '## Task contract',
-        `- ${focus.id} [${focus.agent} · ${focus.kind}] ${oneLine(focus.title)}${focus.task_id ? ` · task ${focus.task_id}` : ''}`,
+        `- ${focus.id} [${focus.agent} · ${focus.kind}] ${oneLine(focus.title)}${focus.task_id && !contextLine ? ` · task ${focus.task_id}` : ''}`,
         `- Scope: ${focus.scope.join(', ')}`,
         ...(focus.deps.length ? [`- After: ${focus.deps.join(', ')}`] : []),
         ...(focus.acceptance?.length ? focus.acceptance.map((a) => `- Accept: ${oneLine(a)}`) : []),
@@ -473,9 +479,7 @@ export async function buildHandoff(
     '- Edit only the task scope; claim work only with `foker autofoker claim`; only COMPLETED counts as done.',
     ...withHeader('## Files and validation', [
       // The next action already names `foker context` for the item in flight.
-      ...(focus?.task_id && !input.nextAction.includes('foker context')
-        ? [`- Context: foker context --task ${focus.task_id}`]
-        : []),
+      ...(contextLine ? [contextLine] : []),
       ...files.slice(0, 10).map((f) => `- ${f}`),
       ...state.items
         .filter((i) => i.status === 'done' && i.evidence_hash && !i.evidence_stale)

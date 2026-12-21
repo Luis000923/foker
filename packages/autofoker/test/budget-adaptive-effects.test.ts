@@ -30,13 +30,20 @@ const input = (over: Partial<AdaptiveInput> = {}): AdaptiveInput => ({
   ...over,
 });
 
+/** 1M leaves room for the plan's QA reserve; at 92% the budget must really be short to defer. */
+const limitFor = (pct: number) => (pct >= 90 ? 100_000 : 1_000_000);
+
 async function scenario(mode: BudgetMode, pct: number) {
   const env = await project();
   await planned(env.root, 'full');
   const ledger = new BudgetLedger(env.root);
   await ledger.configure({ mode }, human);
-  await ledger.setLimit('project', { tokens: 100000 }, human);
-  await ledger.record({ event_id: 'seed', agent: 'foker-dev', usage: { input: pct * 1000, output: 0 } });
+  await ledger.setLimit('project', { tokens: limitFor(pct) }, human);
+  await ledger.record({
+    event_id: 'seed',
+    agent: 'foker-dev',
+    usage: { input: (pct * limitFor(pct)) / 100, output: 0 },
+  });
   return { env, ledger };
 }
 
@@ -81,7 +88,11 @@ describe('effect statuses by mode', () => {
     for (const id of ['prefer_cheaper', 'avoid_delegations', 'handoff', 'redistribute_shares'])
       expect(by(id)).toMatchObject({ status: 'ADVISORY_ONLY', evidence: null });
     for (const id of ['prefer_cheaper', 'avoid_delegations', 'handoff']) expect(by(id)?.note).toBeTruthy();
-    expect(by('drop_redundant_refs')).toMatchObject({ status: 'UNSUPPORTED' });
+    expect(by('drop_redundant_refs')).toMatchObject({
+      status: 'PLANNED',
+      operation: 'foker.context.session',
+      evidence: null,
+    });
     expect(d.effects.some((e) => e.status === 'APPLIED')).toBe(false);
   });
 
@@ -198,7 +209,7 @@ describe('observe, advisory, adaptive and strict at 92% on the same project', ()
   it('never raises the limit and keeps the QA reserve', async () => {
     const { ledger, brief } = await claimAt('adaptive', 92);
     const snap = await ledger.snapshot();
-    expect(snap.state.limits['project']).toEqual({ tokens: 100000 });
+    expect(snap.state.limits['project']).toEqual({ tokens: 100_000 });
     const keep = brief.decision.adaptive?.strategies.find((s) => s.id === 'keep_qa_reserve');
     expect(keep?.params['protected_phases']).toEqual(['review', 'testing']);
   }, 120_000);
@@ -249,7 +260,8 @@ describe('operation plan and report', () => {
     const advReport = await buildReport(adv.env.root);
     expect(advReport.adaptive.applied_events).toBe(0);
     expect(summarizeEffects(adv.brief.decision.adaptive?.effects ?? [])).toMatchObject({ APPLIED: 0, PLANNED: 0 });
-    expect(summarizeEffects(ada.brief.decision.adaptive?.effects ?? [])).toMatchObject({ APPLIED: 1, PLANNED: 2 });
+    // context_budget, command_output_cap and drop_redundant_refs stay PLANNED: a claim applies none of them.
+    expect(summarizeEffects(ada.brief.decision.adaptive?.effects ?? [])).toMatchObject({ APPLIED: 1, PLANNED: 3 });
   }, 120_000);
 });
 

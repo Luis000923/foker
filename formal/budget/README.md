@@ -15,7 +15,7 @@ pnpm verify:formal:fast            # FAST: local development (target under 60 s)
 pnpm verify:formal                 # STANDARD: related pull requests (target under 10 min)
 pnpm verify:formal:full            # EXHAUSTIVE: schedule, manual, before releases
 pnpm verify:formal -- --profile extended   # larger bounds that have not finished yet (hours)
-pnpm verify:formal -- --fetch      # first time: download the pinned jar, verify sha256
+pnpm verify:formal -- --fetch      # first time: download the pinned jar with curl, verify sha256, publish atomically
 pnpm verify:formal -- --only BudgetCore.cfg --json report.json
 ```
 
@@ -37,6 +37,7 @@ EXHAUSTIVE (or the profile chosen on dispatch).
 | --- | --- |
 | `Budget.tla` | the ledger: lock, two-step reserve, record, torn record, settle, human release, TTL, crash/recover, compaction, older compaction + migration, provider/session switch, shares, limits |
 | `BudgetMulti.tla` | several concurrent reservations of one agent (project + agent scopes) and the adaptive claim gate, planned outside the lock as in `reserveClaim()` |
+| `BudgetFeasible.tla` | the adaptive claim policy of one run: work items with conservative estimates, dependencies and QA items; deferral only when not feasible (single item below the threshold, priority walk at or above it), QA reserve, defer and resume, idempotent completion with evidence |
 | `BudgetImport.tla` | export/import between ledgers with compaction; token and money totals, unknown costs, limits that only narrow (the report cost split is tested in TypeScript) |
 
 The three modules have different domains: a result of one is not a result of another.
@@ -56,6 +57,12 @@ The three modules have different domains: a result of one is not a result of ano
 | `BudgetImport.cfg` | BudgetImport | no error | | | x | 2 ledgers, 3 events |
 | `BudgetMulti.cfg` | BudgetMulti | no error | | x | x | 3 operations of one agent (1 QA), 2 events, strict |
 | `BudgetMultiAdaptive.cfg` | BudgetMulti | no error | | x | x | same agent, adaptive gate, 1 event |
+| `BudgetFeasibleFast.cfg` | BudgetFeasible | no error | x | x | | 3 items (1 QA), costs 1..3, limits {3, 5, 9} |
+| `BudgetFeasible.cfg` | BudgetFeasible | no error | | x | x | 4 items (1 QA), costs 1..4, limits {5, 9, 10, 16} |
+| `BudgetFeasibleWide.cfg` | BudgetFeasible | no error | | | x | 5 items (2 QA), costs 1..3, limits {6, 10, 14} |
+| `BudgetFeasibleLive.cfg` | BudgetFeasible | no error | x | x | x | progress under weak fairness: 3 items, costs 1..2 |
+| `BudgetFeasibleThreshold.cfg` | BudgetFeasible | violates `NoPrematureDefer` | x | x | x | the previous rule: deferral at 90 % even when everything fits |
+| `BudgetFeasibleNoReserve.cfg` | BudgetFeasible | violates `QAReserveKept` | x | x | x | a policy that ignores the QA reserve |
 | `BudgetPreFix.cfg` | Budget | violates `UnknownStaysUnknown` | x | x | x | regression: the compaction bug TLC found |
 | `BudgetNoLock.cfg` | Budget | violates `GrantFits` | x | x | x | without the lock two agents reserve the same budget |
 | `BudgetMultiNoLock.cfg` | BudgetMulti | violates `NoOverbook` | x | x | x | without the lock one agent's workers overbook |
@@ -110,6 +117,12 @@ ghost step labels (`act`, `actor`) from the fingerprint; TLC still checks every 
 | 12 | compaction keeps the accounting | `CompactionPreservesAccounting`, `NoDoubleConsume` |
 | 13 | a real overrun stays recorded | `OverrunRecorded`, `OverrunPersists` |
 | 14 | QA shares are not removed without authorization | `QASharesProtected` |
+| 15 | no over-reservation by the claim policy | `NoOverReserve` (`BudgetFeasible`) |
+| 16 | usage is conserved and recorded once, with its evidence | `Conservation`, `Idempotent`, `EvidenceKept` (`BudgetFeasible`) |
+| 17 | testing and review are protected | `QANeverDeferred`, `QAReserveKept` (`BudgetFeasible`) |
+| 18 | the 90 % threshold alone never defers work that fits | `NoPrematureDefer` (`BudgetFeasible`) |
+| 19 | deferral and resumption are coherent | `ResumeCoherent` (`BudgetFeasible`) |
+| 20 | no permanent block when the plan fits; the run always settles | `AllDoneWhenFits`, `Settles` (`BudgetFeasibleLive.cfg`, weak fairness) |
 | — | progress | `ReserveFinishes`, `CrashRecovered` (`LiveSpec`, weak/strong fairness) |
 
 ## Counterexamples found
@@ -143,4 +156,9 @@ ghost step labels (`act`, `actor`) from the fingerprint; TLC still checks every 
 - In adaptive mode the plan is read outside the lock: `BudgetMulti.tla` confirms the gate's own
   guarantees (QA never deferred or shrunk, never grows) but adaptive is not an enforcement mode;
   only strict refuses a reservation that does not fit.
-- Combining the three modules into one model, and larger bounds (`extended` profile).
+- `BudgetFeasible.tla` assumes actual usage never exceeds the conservative estimate (overruns are
+  modelled in `Budget.tla`, not here), a fixed budget, one run, and priority by dependents then id
+  (the code also orders essential kinds and declared priority first, and judges `fix`/`security` items alone on their conservative need instead of the walk; both checks keep the QA reserve). The cumulative walk uses the
+  same `max(expected, conservative)` need as the code only through `cons`; uncertainty beyond that
+  bound is not modelled. Progress (`AllDoneWhenFits`) is checked only on the small live domain.
+- Combining the four modules into one model, and larger bounds (`extended` profile).

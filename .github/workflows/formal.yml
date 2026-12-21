@@ -60,7 +60,7 @@ jobs:
       - name: Java 17 (Debian bookworm)
         run: |
           apt-get update -qq
-          apt-get install -y -qq --no-install-recommends openjdk-17-jre-headless
+          apt-get install -y -qq --no-install-recommends openjdk-17-jre-headless curl ca-certificates
           java -version
       - name: Select profile
         id: profile

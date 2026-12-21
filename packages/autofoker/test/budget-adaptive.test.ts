@@ -31,14 +31,14 @@ const input = (over: Partial<AdaptiveInput> = {}): AdaptiveInput => ({
   ...over,
 });
 
-/** Project with a 100k project limit already `pct`% used, in the given mode. */
+/** Project with a 1M project limit (the QA reserve of the plan must fit under it) already `pct`% used, in the given mode. */
 async function scenario(mode: BudgetMode, pct: number) {
   const env = await project();
   await planned(env.root, 'full');
   const ledger = new BudgetLedger(env.root);
   await ledger.configure({ mode }, human);
-  await ledger.setLimit('project', { tokens: 100000 }, human);
-  await ledger.record({ event_id: 'seed', agent: 'foker-dev', usage: { input: pct * 1000, output: 0 } });
+  await ledger.setLimit('project', { tokens: 1_000_000 }, human);
+  await ledger.record({ event_id: 'seed', agent: 'foker-dev', usage: { input: pct * 10_000, output: 0 } });
   return { env, ledger };
 }
 
@@ -138,10 +138,15 @@ describe('planAdaptive', () => {
     }
   });
 
-  it('essential defers non essential kinds but keeps validation and repair', () => {
+  it('essential defers only work that does not fit; validation is never deferred by the gate', () => {
     const kinds = ['docs', 'feature', 'test', 'fix', 'security'];
-    const allowed = kinds.filter((kind) => planAdaptive(input({ utilization: 0.95, item: { kind } })).claim.allowed);
-    expect(allowed).toEqual(['test', 'fix', 'security']);
+    // Policy (issue #26): the 90% level is a signal. With 5000 tokens left and a conservative need of 20000, a
+    // non-QA item does not fit and is deferred; test items draw from the protected QA reserve.
+    const tight = (kind: string) => planAdaptive(input({ utilization: 0.95, remaining_tokens: 5000, item: { kind } }));
+    expect(kinds.filter((kind) => tight(kind).claim.allowed)).toEqual(['test']);
+    // With enough budget nothing is deferred, whatever the kind.
+    const roomy = (kind: string) => planAdaptive(input({ utilization: 0.95, item: { kind } }));
+    expect(kinds.filter((kind) => roomy(kind).claim.allowed)).toEqual(kinds);
   });
 
   it('paused claims nothing that exceeds the remaining authorized tokens and asks for a checkpoint', () => {
@@ -281,6 +286,6 @@ describe('advisory vs adaptive on the same situation', () => {
     await claimItem(env.root, 'P01');
     const snap = await ledger.snapshot();
     expect(snap.state.reservations['uncertain']?.status).toBe('pending_reconciliation');
-    expect(snap.state.limits['project']).toEqual({ tokens: 100000 });
+    expect(snap.state.limits['project']).toEqual({ tokens: 1_000_000 });
   }, 120_000);
 });

@@ -803,6 +803,12 @@ export const MANIFEST: ManifestEntry[] = [
         description: 'Sesión: no reenvía archivos ya entregados y sin cambios',
         default: '',
       },
+      {
+        name: 'run',
+        type: 'string',
+        description: 'Con --session: comparte entregas con otras sesiones del mismo run (solo si comparten contexto)',
+        default: '',
+      },
     ],
     maxArgs: 1,
     exportName: 'contextCommand',

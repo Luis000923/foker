@@ -30,7 +30,19 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 const repo = resolve(fileURLToPath(new URL('..', import.meta.url)));
-const lib = await import(join(repo, 'packages/autofoker/dist/index.js'));
+// --lib DIR loads the library under test from another build (e.g. main) while the corpus, tasks and
+// criteria stay those of this checkout, so a before/after comparison changes only the library.
+// (Read before parseArgs because the import must happen first; both `--lib DIR` and `--lib=DIR` work.)
+const libArg = process.argv.findIndex((a) => a === '--lib' || a.startsWith('--lib='));
+const libValue =
+  libArg < 0
+    ? undefined
+    : process.argv[libArg]?.startsWith('--lib=')
+      ? process.argv[libArg]?.slice(6)
+      : process.argv[libArg + 1];
+if (libArg >= 0 && !libValue) throw new Error('--lib needs a directory');
+const libRoot = libValue ? resolve(libValue) : repo;
+const lib = await import(join(libRoot, 'packages/autofoker/dist/index.js'));
 const {
   BudgetLedger,
   HANDOFF_BUDGETS,
@@ -49,6 +61,8 @@ const { values } = parseArgs({
     levels: { type: 'string', default: '1,0.75,0.5,0.4' },
     out: { type: 'string' },
     json: { type: 'string' },
+    compare: { type: 'string' },
+    lib: { type: 'string' },
   },
 });
 const TASKS = Math.max(10, Number(values.tasks));
@@ -505,7 +519,7 @@ async function runConfig(cfg: Cfg, limit: number | null): Promise<ConfigResult> 
     return plan;
   };
 
-  for (const task of tasks) {
+  for (const [taskIndex, task] of tasks.entries()) {
     const { sc } = task;
     by_scenario[sc.name] = by_scenario[sc.name] ?? { ...zero(), tasks: 0 };
     const sa = by_scenario[sc.name] as Agg & { tasks: number };
@@ -541,7 +555,11 @@ async function runConfig(cfg: Cfg, limit: number | null): Promise<ConfigResult> 
           binding_scope: l.scope,
           remaining_tokens: l.remaining,
           phase: task.kind === 'test' ? 'testing' : null,
-          item: { kind: task.kind },
+          item: { kind: task.kind, id: `t${task.t}` },
+          // Same inputs as reserveClaim() in workflow.ts: the pending tasks (this one and the later ones; a
+          // deferred task is not retried in this simulation) and the QA reserve of the pending test/review work.
+          remaining_work: remainingWork(taskIndex),
+          qa_reserve_tokens: qaReserve(taskIndex),
           retries: 0,
           requested_tokens: requested,
           estimate: task.estimate,
@@ -792,6 +810,20 @@ async function runConfig(cfg: Cfg, limit: number | null): Promise<ConfigResult> 
 }
 
 // ---- Run: A first (also sets estimates and the limits), then B..E at each level. ----------------------
+const remainingWork = (from: number) =>
+  tasks.slice(from).map((x) => ({
+    id: `t${x.t}`,
+    kind: x.kind,
+    expected: x.estimate.expected,
+    conservative: x.estimate.conservative,
+    priority: x.t,
+    unblocks: 0,
+  }));
+const qaReserve = (from: number) =>
+  tasks
+    .slice(from)
+    .filter((x) => x.kind === 'test' || x.kind === 'review')
+    .reduce((n, x) => n + Math.max(x.estimate.expected, x.estimate.conservative), 0);
 const BENCH_T0 = performance.now();
 const A0 = await runConfig('A', null);
 for (const task of tasks) {
@@ -1031,7 +1063,7 @@ const md = [
   '- Simulated traces over real files. A real agent may read ranges, ask again after truncation, or behave differently.',
   '- Quality is an operational definition (full gold content delivered, mandatory validation run). It does not capture the effect of a smaller `foker context` pack or a capped command summary on the correctness of real code. The context and exec effects are therefore reported as measured token reductions with that quality impact NOT modeled. Treat them as upper bounds on benefit.',
   '- Shares of plain/explicit/anchored calls, the context-call frequency and the 8000-token pack are assumptions. Real savings scale with how often hosts call `foker context` and `foker exec` without explicit budgets.',
-  '- Only `command_output_cap` has MEASURED token evidence. `context_budget` is a limit: the benchmark assumes each pack fills its budget, so the modeled reduction is shown apart and never counted. `reserve_tokens` is a hold (headroom, not consumption). `defer_claim` removes a claim (the work does not run). `checkpoint` stays PLANNED: this simulation writes no checkpoints (the CLI does). `prefer_cheaper`, `avoid_delegations`, `redistribute_shares`, `reclaim_reservations` and `handoff` are ADVISORY_ONLY and `drop_redundant_refs` is UNSUPPORTED: none is counted. No catalog is given to the planner, so `prefer_cheaper` never appears.',
+  '- Only `command_output_cap` has MEASURED token evidence. `context_budget` is a limit: the benchmark assumes each pack fills its budget, so the modeled reduction is shown apart and never counted. `reserve_tokens` is a hold (headroom, not consumption). `defer_claim` removes a claim (the work does not run). `checkpoint` stays PLANNED: this simulation writes no checkpoints (the CLI does). `prefer_cheaper`, `avoid_delegations`, `redistribute_shares`, `reclaim_reservations` and `handoff` are ADVISORY_ONLY and `drop_redundant_refs` stays PLANNED here (it applies only in `foker context --session`, measured in `packages/cli/test/context-savings-measure.test.ts`, not simulated): none is counted. No catalog is given to the planner, so `prefer_cheaper` never appears.',
   '- Human interventions are an upper bound: one per deferred or blocked task. A single decision (raising the limit) could release several.',
   '- Constants of `planAdaptive` (multipliers, caps, thresholds) are hypotheses. A benchmark with real providers is pending and needs explicit authorization.',
   '- Savings from tasks that did not run are never counted as improvement.',
@@ -1052,17 +1084,37 @@ function interpretation(): string[] {
   }
   out.push(
     '',
-    'Only the "counted savings" figure is a defensible optimization: it is MEASURED evidence from `command_output_cap`. Lower totals reached by running fewer tasks are lower quality, not savings. At 100% the limit equals what A consumes, so the final claims meet the essential/paused levels and D still defers a few tasks: with a limit that tight, adaptive protects the limit at the price of completing fewer tasks. D never exceeds the limit by more than the last in-flight task; A, B and C (which never stop) exceed it by the amount shown.',
+    'Only the "counted savings" figure is a defensible optimization: it is MEASURED evidence from `command_output_cap`. Lower totals reached by running fewer tasks are lower quality, not savings. At 100% the limit equals what A consumes: D defers a task only when it does not fit next to the protected QA reserve (the 90% level is an evaluation signal, not a deferral), so every task that can finish within the limit is completed. Below 100% the limit cannot cover the work, so D completes what fits and defers the rest. D never exceeds the limit by more than the last in-flight task; A, B and C (which never stop) exceed it by the amount shown.',
   );
   return out;
 }
 
+// Acceptance criteria, traces and the operation mix live in this script: its own hash pins them.
+const CRITERIA_VERSION = createHash('sha256')
+  .update(readFileSync(fileURLToPath(import.meta.url)))
+  .digest('hex');
+const INPUTS_FINGERPRINT = createHash('sha256')
+  .update(
+    JSON.stringify({
+      corpus: files.map((f) => [f.path, f.hash]),
+      tasks: TASKS,
+      seed: Number(values.seed),
+      levels: LEVELS,
+      limits: LEVELS.map((f) => Math.floor(A_TOTAL * f)),
+      estimator: 'bytes-lf/3.2@1',
+      criteria: CRITERIA_VERSION,
+    }),
+  )
+  .digest('hex');
 const json = {
   kind: 'SIMULATED',
   provider_measurements: 'none',
   seed: Number(values.seed),
   tasks: TASKS,
   corpus_files: files.length,
+  // Everything a fair comparison must share: corpus paths and contents, tasks, seed, levels, limits,
+  // estimator and acceptance criteria. Only the library under test may differ.
+  inputs_fingerprint: INPUTS_FINGERPRINT,
   estimator: 'bytes-lf/3.2@1',
   prices_estimated_usd_per_mtok: PRICE,
   a_total_tokens: A_TOTAL,
@@ -1090,10 +1142,105 @@ const json = {
     ),
     estimated_cost_usd: Object.fromEntries(CFGS.map((c) => [c, cost(l.set[c])])),
     cost_per_correct_task_usd: Object.fromEntries(CFGS.map((c) => [c, costPerGood(l.set[c])])),
+    // Which tasks ran and the estimated input tokens each consumed: lets two runs be compared on equal work.
+    per_task: Object.fromEntries(CFGS.map((c) => [c, { ran: l.set[c].ran, input: l.set[c].per_task_input }])),
   })),
   consistency_d: consistency,
 };
-const slim = JSON.stringify(json, (k, v) => (k === 'per_task_input' || k === 'ran' ? undefined : v), 2);
-if (values.out) writeFileSync(resolve(values.out), md);
+const slim = JSON.stringify(
+  json,
+  function (this: object, k: string, v: unknown) {
+    // Per-config arrays stay out of `results` (they live in `per_task`).
+    if (k === 'per_task_input' || (k === 'ran' && 'per_task_input' in this)) return undefined;
+    return v;
+  },
+  2,
+);
+
+/**
+ * "Before vs after": this run against a baseline JSON produced by this same script over the same corpus,
+ * tasks and seed with the baseline's library. Tokens are compared only on tasks that ran in BOTH runs.
+ * Duplicate consumption = events counted twice by the ledger (replayed events must be detected and ignored).
+ * Lost evidence = usage events that were expected but not counted, plus, for D, the gap between the executed
+ * input difference and the evidence of APPLIED effects (a saving or hold must always carry its evidence).
+ */
+function compareSection(basePath: string): string {
+  const base = JSON.parse(readFileSync(resolve(basePath), 'utf8'));
+  if (base.inputs_fingerprint !== INPUTS_FINGERPRINT)
+    throw new Error(
+      'baseline differs in corpus, tasks, seed, levels, limits, estimator or criteria: not comparable (rerun it with --lib)',
+    );
+  const rows: string[] = [];
+  const bad: string[] = [];
+  const dropped: string[] = [];
+  const costlier: string[] = [];
+  json.levels.forEach((l, i) => {
+    const b = base.levels[i];
+    for (const c of CFGS) {
+      const nr = l.results[c] as ConfigResult;
+      const br = b.results[c];
+      const qn = l.quality[c] as { good: number };
+      const sn = l.savings[c] as { executed_saving: number };
+      const nt = l.per_task[c] as { ran: boolean[]; input: number[] };
+      const bt = b.per_task[c];
+      let both = 0;
+      let nb = 0;
+      let bb = 0;
+      let higher = 0;
+      for (let t = 0; t < TASKS; t++)
+        if (nt.ran[t] && bt.ran[t]) {
+          both += 1;
+          nb += nt.input[t] ?? 0;
+          bb += bt.input[t] ?? 0;
+          if ((nt.input[t] ?? 0) > (bt.input[t] ?? 0)) higher += 1;
+        }
+      if (nb > bb)
+        costlier.push(
+          `${Math.round(l.fraction * 100)}% ${NAME[c as Cfg]}: +${n(nb - bb)} input tokens (${pct1((nb - bb) / bb)}) on ${higher} of ${both} common tasks`,
+        );
+      const lostOf = (r: typeof nr, cons: { executed_input_difference: number; applied_evidence: number } | null) =>
+        r.confirmed_usage_lost + (cons ? Math.abs(cons.executed_input_difference - cons.applied_evidence) : 0);
+      const consNew = c === 'D' ? (json.consistency_d[i] ?? null) : null;
+      const consBase = c === 'D' ? base.consistency_d[i] : null;
+      const f = (r: ConfigResult) => `${r.total.tasks_run}/${r.deferred}/${r.blocked}`;
+      rows.push(
+        `| ${Math.round(l.fraction * 100)}% | ${NAME[c as Cfg]} | ${f(br)} | ${f(nr)} | ${pct1(b.quality[c].good / TASKS)} | ${pct1(qn.good / TASKS)} | ${both} | ${n(bb)} | ${n(nb)} | ${n(b.savings[c].executed_saving)} | ${n(sn.executed_saving)} | ${br.duplicate_events_counted} -> ${nr.duplicate_events_counted} | ${lostOf(br, consBase)} -> ${lostOf(nr, consNew)} |`,
+      );
+      if (nr.duplicate_events_counted !== 0 || lostOf(nr, consNew) !== 0) bad.push(`${l.fraction}/${c}`);
+      if (qn.good < b.quality[c].good)
+        dropped.push(
+          `${Math.round(l.fraction * 100)}% ${NAME[c as Cfg]} (${b.quality[c].good} -> ${qn.good} good tasks)`,
+        );
+    }
+  });
+  return [
+    '',
+    '## Before (main a0979ac) vs after',
+    '',
+    '> SIMULATED, like the rest of this document. Same corpus, tasks, seed, traces, budget limits and acceptance criteria in both columns; only the library under test differs (main `a0979ac` against this tree). Both runs use this script, so the baseline also passes `remaining_work` and `qa_reserve_tokens`, which main ignores.',
+    '',
+    '- **Equivalent work**: input tokens summed only over the tasks that ran in BOTH runs. Lower totals reached by running fewer tasks are never counted as savings; limits modeled by `context_budget`, reservations freed and tasks deferred are not savings either.',
+    '- **Counted savings**: MEASURED `command_output_cap` evidence on executed tasks (same definition as the main table).',
+    '- **Duplicate consumption**: events counted twice by the ledger (expected 0; replays are detected and ignored).',
+    '- **Lost evidence**: usage events expected but not counted, plus, for D, the absolute gap between the executed input difference and the evidence of APPLIED effects (expected 0).',
+    '',
+    '| Level | Mode | Before done/deferred/failed | After done/deferred/failed | Quality before | Quality after | Tasks in both | Input before (equal work) | Input after (equal work) | Savings before | Savings after | Duplicates before -> after | Lost evidence before -> after |',
+    '|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|',
+    ...rows,
+    '',
+    bad.length
+      ? `Checks FAILED (duplicates or lost evidence not 0) in: ${bad.join(', ')}.`
+      : 'Checks: duplicate consumption and lost evidence are 0 in every mode and level after the change.',
+    dropped.length
+      ? `Quality below the baseline in: ${dropped.join('; ')}.`
+      : 'Quality is not below the baseline in any mode or level.',
+    costlier.length
+      ? `Equivalent work cost MORE after the change in: ${costlier.join('; ')}. The new policy defers different tasks, so the budget utilization (and with it the adaptive level that scales the \`context_budget\` limit of plain \`foker context\` calls) differs when those common tasks run. Probable cause, not traced per task: a different adaptive level when their packs are planned. This is a modeled cost, not measured usage.`
+      : 'Equivalent work never cost more after the change.',
+    '',
+  ].join('\n');
+}
+const mdFinal = values.compare ? `${md}${compareSection(values.compare)}` : md;
+if (values.out) writeFileSync(resolve(values.out), mdFinal);
 if (values.json) writeFileSync(resolve(values.json), `${slim}\n`);
-process.stdout.write(`${md}\n`);
+process.stdout.write(`${mdFinal}\n`);

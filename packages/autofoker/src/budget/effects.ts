@@ -149,9 +149,16 @@ export function buildEffects(input: EffectPlanInput): AdaptiveEffect[] {
       msg('adaptive.note.reclaim'),
     );
   push('handoff', null, ADAPTIVE_OPERATIONS.handoff, 'advisory', msg('adaptive.note.handoff'));
-  // No aggressive pass exists beyond the unconditional session reference reuse.
+  // `foker context --session` replaces unchanged, non-essential files already delivered by a reference. The
+  // effect is APPLIED only when that removed something, with the measured delivered tokens before and after.
   if (input.strategies.has('drop_redundant_refs'))
-    push('drop_redundant_refs', 'drop_redundant_refs', null, 'unsupported', msg('adaptive.note.dropRefs'));
+    push(
+      'drop_redundant_refs',
+      'drop_redundant_refs',
+      ADAPTIVE_OPERATIONS.session,
+      'plan',
+      msg('adaptive.note.dropRefsSession'),
+    );
   return out;
 }
 
@@ -163,6 +170,7 @@ export const EFFECT_EVIDENCE: Partial<
   defer_claim: { unit: 'claims', kinds: ['measured'] },
   context_budget: { unit: 'tokens', kinds: ['limit'] },
   command_output_cap: { unit: 'tokens', kinds: ['limit', 'measured'] },
+  drop_redundant_refs: { unit: 'tokens', kinds: ['measured'] },
   checkpoint: { unit: 'checkpoints', kinds: ['measured'], ref: true },
 };
 

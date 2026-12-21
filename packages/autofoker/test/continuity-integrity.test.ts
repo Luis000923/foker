@@ -5,6 +5,7 @@
  */
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { estimateTokens } from '@foker/core';
 import { TaskStore } from '@foker/engine';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -130,5 +131,53 @@ describe('handoff integrity after compaction', () => {
     expect(handoff.text).toMatch(
       new RegExp(`… \\d+ more \\(see ${PATHS.decisions.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\)`),
     );
+  });
+
+  it('compaction drops only the repeated task id: every decision, evidence reference, criterion and step survives', async () => {
+    const { root } = await project();
+    await addTasks(
+      root,
+      [
+        { title: 'Build api', scope: ['api/**'], acceptance: ['Returns 200 on /health', 'Logs each request'] },
+        { title: 'Write docs', scope: ['docs/**'] },
+      ],
+      { defaultScope: ['src/**'], objective: 'Ship the MVP to staging' },
+    );
+    const decisions = [];
+    for (let i = 1; i <= 5; i++) decisions.push(await recordDecision(root, { text: `Keep API v${i} stable` }));
+    await claimItem(root, 'U01', { host: 'claude-code' });
+    await new StateStore(root).update((s) => {
+      const docs = s.items[1];
+      if (docs) {
+        docs.status = 'done';
+        docs.task_id = 'tsk_01HZZZZZZZZZZZZZZZZZZZZZZZ';
+        docs.evidence_hash = 'd'.repeat(64);
+      }
+    });
+    await writeCheckpoint(root, 'manual', { host: 'claude-code' });
+    const { report, state } = await validateContinuity(root);
+    const handoff = await buildHandoff(root, {
+      state: state as NonNullable<typeof state>,
+      report,
+      host: 'codex',
+      nextAction: 'Continue U01',
+    });
+    const text = handoff.text;
+    const live = (await new StateStore(root).load()).items.find((i) => i.id === 'U01');
+    // Structured fields, compared one by one against the source of truth.
+    for (const d of decisions) expect(text).toContain(`${d.id}: ${d.text}`);
+    for (const a of live?.acceptance ?? []) expect(text).toContain(`Accept: ${a}`);
+    expect(text).toContain('Objective: Ship the MVP to staging');
+    expect(text).toContain(`evidence ${'d'.repeat(12)}`);
+    expect(text).toContain('In flight (continue, do not restart): U01');
+    expect(text).toContain('Continue U01');
+    expect(text).toContain('Scope: api/**');
+    // The task id is kept exactly once (inside the command that needs it), not twice.
+    const taskId = live?.task_id as string;
+    expect(text.split(taskId)).toHaveLength(2);
+    expect(text).toContain(`foker context --task ${taskId}`);
+    // Local measurement of the saving against the previous layout (same estimator).
+    const legacy = text.replace(/(\n- U01 [^\n]*)/, `$1 · task ${taskId}`);
+    expect(estimateTokens(text)).toBeLessThan(estimateTokens(legacy));
   });
 });

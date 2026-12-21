@@ -13,6 +13,14 @@ export interface DeliveredRef {
   content_hash: string;
   tokens: number;
   at: string;
+  /** Session that delivered it; only set on a shared run scope (a session id, never content). */
+  by?: string;
+}
+
+/** Where a reusable delivery was found: the caller's own session or a shared run scope. */
+export type ReuseSource = 'session' | 'run';
+export interface ReusedRef extends DeliveredRef {
+  source: ReuseSource;
 }
 
 export interface ContextItem {
@@ -25,13 +33,14 @@ export interface ContextItem {
 
 export interface ContextPlan {
   send: { path: string; content_hash: string; tokens: number }[];
-  reuse: DeliveredRef[];
+  reuse: ReusedRef[];
   invalidated: { path: string; previous: string; current: string }[];
   tokens_saved: number;
 }
 
 interface SessionFile {
   schema: 'foker.budget.context/1';
+  /** Session id, or `run~<id>` for a shared run scope (the `~` can never be part of a session id). */
   session: string;
   entries: Record<string, DeliveredRef>;
 }
@@ -39,6 +48,12 @@ interface SessionFile {
 export const CONTEXT_CACHE_DIR = `${BUDGET_PATHS.dir}/context`;
 export const MAX_CONTEXT_ENTRIES = 5000;
 const SESSION_ID = /^[A-Za-z0-9._-]{1,64}$/;
+
+const RUN_PREFIX = 'run~';
+
+export function runKey(run: string): string {
+  return `${RUN_PREFIX}${checkedSession(run)}`;
+}
 
 function checkedSession(session: string): string {
   if (!SESSION_ID.test(session) || session === '.' || session === '..')
@@ -53,7 +68,8 @@ export class ContextLedger {
   ) {}
 
   private file(session: string): string {
-    return join(this.root, CONTEXT_CACHE_DIR, `${checkedSession(session)}.json`);
+    // `session` is already a validated id or a `run~<id>` key built by `runKey`.
+    return join(this.root, CONTEXT_CACHE_DIR, `${session}.json`);
   }
 
   private async load(session: string): Promise<SessionFile> {
@@ -87,35 +103,82 @@ export class ContextLedger {
     await atomicJson(this.file(data.session), data);
   }
 
-  async plan(session: string, items: ContextItem[]): Promise<ContextPlan> {
+  /**
+   * Splits items into send / reuse. An item is reused only when its content hash equals the one delivered
+   * earlier (selective invalidation: a changed hash invalidates just that path) and it is not essential.
+   * With `run`, a delivery made by another session of the same run (same project, same hash) also counts:
+   * use it only when those agents share the delivered context, because the reference points at that copy.
+   */
+  async plan(session: string, items: ContextItem[], run?: string): Promise<ContextPlan> {
+    checkedSession(session);
     const { entries } = await this.load(session);
+    const shared = run === undefined ? {} : (await this.load(runKey(run))).entries;
     const plan: ContextPlan = { send: [], reuse: [], invalidated: [], tokens_saved: 0 };
+    const seen = new Set<string>();
     for (const item of items) {
+      const key = `${item.path}@${item.content_hash}`;
+      // The same path and hash twice in one pack is delivered once.
+      if (seen.has(key) && item.essential !== true) continue;
+      seen.add(key);
       const sent = { path: item.path, content_hash: item.content_hash, tokens: item.tokens };
-      const prior = Object.hasOwn(entries, item.path) ? entries[item.path] : undefined;
-      if (prior && prior.content_hash !== item.content_hash)
+      const own = Object.hasOwn(entries, item.path) ? entries[item.path] : undefined;
+      const common = Object.hasOwn(shared, item.path) ? shared[item.path] : undefined;
+      const hit: ReusedRef | undefined =
+        own && own.content_hash === item.content_hash
+          ? { ...own, source: 'session' }
+          : common && common.content_hash === item.content_hash
+            ? { ...common, source: 'run' }
+            : undefined;
+      const prior = own ?? common;
+      if (!hit && prior && prior.content_hash !== item.content_hash)
         plan.invalidated.push({ path: item.path, previous: prior.content_hash, current: item.content_hash });
-      if (prior && prior.content_hash === item.content_hash && item.essential !== true) {
-        plan.reuse.push(prior);
+      if (hit && item.essential !== true) {
+        plan.reuse.push(hit);
         plan.tokens_saved += item.tokens;
       } else plan.send.push(sent);
     }
     return plan;
   }
 
-  async commit(session: string, sent: { path: string; content_hash: string; tokens: number }[]): Promise<void> {
-    if (sent.length === 0) return;
-    const data = await this.load(session);
+  /** Records what was delivered. `adopted` are run-scope references the session now holds too. */
+  async commit(
+    session: string,
+    sent: { path: string; content_hash: string; tokens: number }[],
+    options: { run?: string; adopted?: DeliveredRef[] } = {},
+  ): Promise<void> {
+    checkedSession(session);
+    const adopted = options.adopted ?? [];
+    if (sent.length === 0 && adopted.length === 0) return;
     const at = new Date(this.clock()).toISOString();
+    const own = await this.load(session);
     for (const item of sent) {
       if (item.path === '__proto__') continue;
-      data.entries[item.path] = { path: item.path, content_hash: item.content_hash, tokens: item.tokens, at };
+      own.entries[item.path] = { path: item.path, content_hash: item.content_hash, tokens: item.tokens, at };
     }
-    await this.save(data);
+    for (const ref of adopted) {
+      if (ref.path === '__proto__') continue;
+      own.entries[ref.path] = { path: ref.path, content_hash: ref.content_hash, tokens: ref.tokens, at };
+    }
+    await this.save(own);
+    if (options.run !== undefined && sent.length > 0) {
+      const common = await this.load(runKey(options.run));
+      for (const item of sent) {
+        if (item.path === '__proto__') continue;
+        common.entries[item.path] = {
+          path: item.path,
+          content_hash: item.content_hash,
+          tokens: item.tokens,
+          at,
+          by: session,
+        };
+      }
+      await this.save(common);
+    }
   }
 
   /** Forgets paths so they are sent again. Returns how many were known. */
   async invalidate(session: string, paths: string[]): Promise<number> {
+    checkedSession(session);
     const data = await this.load(session);
     let removed = 0;
     for (const path of paths) {
@@ -129,6 +192,7 @@ export class ContextLedger {
   }
 
   async clear(session: string): Promise<void> {
+    checkedSession(session);
     const data = await this.load(session);
     data.entries = {};
     await this.save(data);
