@@ -14,6 +14,7 @@ import {
   reconcile,
   runStatus,
   StateStore,
+  unpauseItem,
 } from '../src/index.js';
 import { ANSWERS, planned, project, TARGET, work } from './helpers.js';
 
@@ -136,7 +137,7 @@ describe('Escenario 5: recuperación', () => {
     expect((await state(env.root)).items.find((i) => i.id === 'P01')?.status).toBe('done');
   });
 
-  it('CANCELLED vuelve a pending y un nuevo claim crea otra tarea', async () => {
+  it('CANCELLED deja el elemento en pausa y tras unpause un nuevo claim crea otra tarea', async () => {
     const env = await project();
     await planned(env.root, 'full');
     await claimItem(env.root, 'P01');
@@ -144,7 +145,9 @@ describe('Escenario 5: recuperación', () => {
     await new TaskStore(env.root).cancel(first);
     await reconcile(env.root);
     const item = (await state(env.root)).items.find((i) => i.id === 'P01');
-    expect(item?.status).toBe('pending');
+    expect(item?.status).toBe('paused');
+    await expect(claimItem(env.root, 'P01')).rejects.toThrow(/no está listo/);
+    await unpauseItem(env.root, 'P01');
     await claimItem(env.root, 'P01');
     expect((await state(env.root)).items.find((i) => i.id === 'P01')?.task_id).not.toBe(first);
   });

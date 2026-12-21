@@ -60,6 +60,19 @@ El detalle de cada versión, con evidencias y límites, está en [docs/versions/
 - `tools/list` omite `pattern` y `additionalProperties: false` en los `outputSchema` publicados (solo
   restringían; el servidor valida el esquema completo): 8.999 → 7.907 tokens.
 
+### Corregido
+
+- Autofoker · Una tarea cancelada en el ledger (por ejemplo, por el hook de parada) ya no aparece como «en curso»
+  en el handoff ni en `--status`, y no se reasigna automáticamente: el elemento pasa a `paused` hasta
+  `foker autofoker unpause`. `cancel` rechaza tareas ya COMPLETED. Fuente de verdad por estado documentada en
+  ADR-054.
+- Autofoker · `foker autofoker verify` separa la integridad de la evidencia histórica de su vigencia: un HEAD
+  posterior ya no la invalida por sí solo; cambios en archivos del alcance, dependencias, configuración, policy,
+  comandos o alcance declarado, o una independencia no demostrable, exigen nueva validación. El modo enforced
+  exige coincidencia exacta.
+- Autofoker · `--tasks` separa el texto con un tokenizador lineal (comillas atómicas, conjunciones solo con
+  evidencia), detección de `node --test` sin leer contenido y `--host human` como etiqueta sin privilegios.
+
 ## [0.1.5] - 2026-12-14
 
 Publicada en npm con las etiquetas `latest` y `beta`. Salta 0.1.4: reúne todo lo integrado desde 0.1.3.

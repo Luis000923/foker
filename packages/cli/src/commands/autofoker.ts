@@ -4,7 +4,9 @@ import { userInfo } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import {
   addTasks,
+  agentEnvPresent,
   agentFloors,
+  analyzeTaskText,
   applyPlan,
   approveDesign,
   audit,
@@ -18,8 +20,10 @@ import {
   continuityStatus,
   cooldownModel,
   costReport,
+  deriveNextAction,
   designGate,
   type HostTarget,
+  HUMAN_SESSION_KIND,
   loadModels,
   loadProject,
   type Mode,
@@ -29,7 +33,6 @@ import {
   PATHS,
   type ProjectRecognition,
   parseTaskFile,
-  parseTaskText,
   pauseItem,
   planProject,
   proposeScopes,
@@ -50,6 +53,7 @@ import {
   StateStore,
   scanUnprotected,
   spentSoFar,
+  type TaskInput,
   unpauseItem,
   verifyStaleItem,
   withSessionWriter,
@@ -57,6 +61,7 @@ import {
 } from '@foker/autofoker';
 import { ATTRIBUTION_PROJECT_FILE, FokerError, redactSecrets } from '@foker/engine';
 import type { AutofokerItem } from '@foker/schemas';
+import { Document, isNode } from 'yaml';
 import { type Command, type Context, flag, type Message, type Result } from '../types.js';
 import { lifecycleAttribution } from './attribution.js';
 import { interview, readAnswersFile, specTarget, writeSpec } from './spec.js';
@@ -89,15 +94,41 @@ const text = (ctx: Context, name: string) => String(ctx.flags[name] ?? '');
 const int = (ctx: Context, name: string) => {
   const raw = text(ctx, name);
   if (!raw) return 0;
-  if (!/^\d+$/.test(raw)) throw new FokerError('FKR-INP-001', `--${name} debe ser un entero`);
+  if (!/^\d+$/.test(raw)) throw new FokerError('FKR-INP-001', msg('cli.intInvalid', { name }));
   return Number(raw);
 };
 
-function host(ctx: Context): HostTarget | undefined {
+/** Session kind: an integration target, or `human` (a label for a person's terminal, never an identity). */
+type SessionHost = HostTarget | typeof HUMAN_SESSION_KIND;
+
+function host(ctx: Context): SessionHost | undefined {
   const value = text(ctx, 'host');
   if (!value) return undefined;
-  if (!HOSTS.includes(value as HostTarget)) throw new FokerError('FKR-INP-001', `--host debe ser ${HOSTS.join('|')}`);
+  if (value === HUMAN_SESSION_KIND) return value;
+  if (!HOSTS.includes(value as HostTarget))
+    throw new FokerError('FKR-INP-001', msg('cli.hostInvalid', { hosts: [...HOSTS, HUMAN_SESSION_KIND].join('|') }));
   return value as HostTarget;
+}
+
+/** Host where an integration target is required (model routing, usage provider): `human` is rejected. */
+function integrationHost(ctx: Context, action: string): HostTarget | undefined {
+  const value = host(ctx);
+  if (value === HUMAN_SESSION_KIND)
+    throw new FokerError('FKR-INP-001', msg('cli.host.needsIntegration', { action, hosts: HOSTS.join('|') }));
+  return value;
+}
+
+/** Integration target when one was given; a human session routes like an unspecified host. */
+function routingHost(ctx: Context): HostTarget | undefined {
+  const value = host(ctx);
+  return value === HUMAN_SESSION_KIND ? undefined : value;
+}
+
+/** Warning when `--host human` runs inside an agent environment: the label is declared, not verified. */
+function humanLabelWarnings(ctx: Context): Message[] {
+  if (host(ctx) !== HUMAN_SESSION_KIND) return [];
+  const vars = agentEnvPresent();
+  return vars.length ? [{ code: 'FKR-INP-001', message: msg('cli.host.agentEnv', { vars: vars.join(', ') }) }] : [];
 }
 
 /** Tasks that `next` hands out together: `execution.mode: single` means one at a time (ADR-054). */
@@ -303,6 +334,13 @@ async function plan(ctx: Context, root: string, mode: Mode) {
   };
 }
 
+/** Header of `--resume --host human`: what the label means, pending tasks and the manual next steps. */
+function humanResumeText(session: string | null, state: Awaited<ReturnType<StateStore['load']>>): string {
+  const pending = state.items.filter((i) => i.status !== 'done' && i.status !== 'cancelled');
+  const lines = pending.map((i) => `  ${i.id} [${i.status}] ${i.title}`);
+  return `${msg('cli.resume.human', { session: session ?? '—' })}\n${msg('cli.resume.humanPending')}\n${lines.join('\n') || '  —'}\n${deriveNextAction(state, HUMAN_SESSION_KIND)}\n`;
+}
+
 function formatNext(next: ReturnType<typeof nextItems>): string {
   const lines = [`Fase: ${next.phase}`];
   if (next.ready.length)
@@ -342,7 +380,7 @@ async function action(ctx: Context, root: string, name: string, id: string | und
     }
     case 'claim': {
       const brief = await claimItem(root, need(), {
-        ...(host(ctx) ? { host: host(ctx) as HostTarget } : {}),
+        ...(routingHost(ctx) ? { host: routingHost(ctx) as HostTarget } : {}),
         actor: `cli:${userInfo().username}`,
       });
       const warnings = await checkpointAfter(ctx, root, brief.decision.blocked ? 'blocked' : 'task.started');
@@ -362,7 +400,7 @@ async function action(ctx: Context, root: string, name: string, id: string | und
         config: await loadModels(root),
         features: classifyTask(item, floors[item.agent] ?? 'economy'),
         agent: item.agent,
-        ...(host(ctx) ? { host: host(ctx) as HostTarget } : {}),
+        ...(routingHost(ctx) ? { host: routingHost(ctx) as HostTarget } : {}),
         cooldowns: state.cooldowns,
         spent: await spentSoFar(root),
       });
@@ -383,7 +421,7 @@ async function action(ctx: Context, root: string, name: string, id: string | und
           config: models,
           features: classifyTask(item, floors[item.agent] ?? 'economy'),
           agent: item.agent,
-          ...(host(ctx) ? { host: host(ctx) as HostTarget } : {}),
+          ...(integrationHost(ctx, 'route') ? { host: integrationHost(ctx, 'route') as HostTarget } : {}),
           cooldowns: state.cooldowns,
           spent,
         }),
@@ -445,7 +483,7 @@ async function action(ctx: Context, root: string, name: string, id: string | und
           ...(text(ctx, 'item') ? { item: text(ctx, 'item') } : {}),
           ...(text(ctx, 'task') ? { task_id: text(ctx, 'task') } : {}),
           ...(text(ctx, 'model') ? { model: text(ctx, 'model') } : {}),
-          ...(text(ctx, 'host') ? { host: text(ctx, 'host') } : {}),
+          ...(integrationHost(ctx, 'usage') ? { host: text(ctx, 'host') } : {}),
           ...(text(ctx, 'amount') ? { cost: Number(text(ctx, 'amount')) } : {}),
           ...(text(ctx, 'currency') ? { currency: text(ctx, 'currency') } : {}),
         },
@@ -537,7 +575,15 @@ async function action(ctx: Context, root: string, name: string, id: string | und
       const result = await verifyStaleItem(root, need(), ctx.trustBaseDir ? { trustBaseDir: ctx.trustBaseDir } : {});
       return ok(
         result,
-        `${id}: ${result.matches ? msg('cli.verify.ok') : msg('cli.verify.mismatch')}\n`,
+        `${id}: ${
+          result.currency === 'current'
+            ? msg('cli.verify.ok')
+            : result.currency === 'current_independent'
+              ? msg('cli.verify.independent', { files: result.changes.independent.slice(0, 5).join(', ') })
+              : result.currency === 'invalid'
+                ? msg('cli.verify.mismatch')
+                : msg('cli.verify.revalidate', { integrity: result.integrity, reasons: result.reasons.join(', ') })
+        }\n`,
         result.matches ? 0 : 1,
         await checkpointAfter(ctx, root, 'validation'),
       );
@@ -552,7 +598,7 @@ async function action(ctx: Context, root: string, name: string, id: string | und
       );
     }
     case 'continuity': {
-      const status = await continuityStatus(root, { host: host(ctx) ?? null });
+      const status = await continuityStatus(root, { host: host(ctx) ?? null, sessionId: sessionOf(ctx) });
       return ok(
         status,
         `${msg('cli.continuity', { status: status.report.status })}\n${status.report.checks.map((c) => `  ${c.ok ? '✓' : '✗'} ${c.name}: ${c.detail}`).join('\n')}\n`,
@@ -581,7 +627,11 @@ export const autofokerCommand: Command = {
     flag('answers', 'string', 'Respuestas de descubrimiento (autofoker-project/v1, JSON o YAML)'),
     flag('force', 'boolean', 'Sobrescribe documentos existentes (copia en .foker/backups/)'),
     flag('skip-attribution', 'boolean', 'No aplica Foker Attribution al crear el proyecto'),
-    flag('host', 'string', 'Anfitrión: claude-code|codex|opencode|antigravity|devin'),
+    flag(
+      'host',
+      'string',
+      'Anfitrión: claude-code|codex|opencode|antigravity|devin; human: terminal de una persona (etiqueta, sin privilegios)',
+    ),
     flag('limit', 'string', 'Máximo de tareas listas en next (default 4)'),
     flag('gate', 'boolean', 'approve-design: aprueba solo con el gate determinista (modo --full)'),
     flag('checks', 'boolean', '--audit: ejecuta también el perfil default (requiere trust)'),
@@ -594,32 +644,76 @@ export const autofokerCommand: Command = {
     flag('output-tokens', 'string', 'usage: tokens de salida informados por el anfitrión'),
     flag('amount', 'string', 'usage: coste informado por el proveedor'),
     flag('currency', 'string', 'usage: moneda ISO del coste'),
-    flag('cache-read-tokens', 'string', 'usage: cache read tokens reported by the host'),
-    flag('cache-write-tokens', 'string', 'usage: cache write tokens reported by the host'),
-    flag('event-id', 'string', 'usage: provider request id; a repeated id is counted once'),
-    flag('budget', 'string', 'Token budget for this Autofoker run (session scope; see foker budget)'),
-    flag('tasks', 'string', 'Adds tasks from natural language: "auth, dashboard and tests" (ADR-054)'),
-    flag('tasks-file', 'string', 'Adds tasks from a YAML/JSON list (title, deps, scope, acceptance, priority)'),
-    flag('scope', 'string', '--tasks: default scope globs, comma-separated (default: detected source modules)'),
-    flag('objective', 'string', '--tasks: objective of the run'),
-    flag('analyze', 'boolean', 'Read-only recognition of the existing project (languages, frameworks, tests, git)'),
-    flag('accept-changes', 'boolean', '--resume: continue although branch or history changed since the checkpoint'),
-    flag('takeover', 'boolean', '--resume: take over a run whose previous session still looks active'),
-    flag('session', 'string', 'Your session id from --resume (or FOKER_SESSION): only the owning session may write'),
-    flag('note', 'string', 'pause/checkpoint: short note'),
-    flag('refs', 'string', 'decide: file or task references, comma-separated'),
-    flag('supersedes', 'string', 'decide: id of the decision it replaces'),
-    flag('apply', 'boolean', 'protect: rewrite unredacted local logs (originals kept in .foker/backups/)'),
+    flag('cache-read-tokens', 'string', 'usage: tokens de lectura de caché informados por el anfitrión'),
+    flag('cache-write-tokens', 'string', 'usage: tokens de escritura de caché informados por el anfitrión'),
+    flag('event-id', 'string', 'usage: id de la petición del proveedor; un id repetido se cuenta una vez'),
+    flag(
+      'budget',
+      'string',
+      'Presupuesto de tokens de esta ejecución de Autofoker (ámbito de sesión; ver foker budget)',
+    ),
+    flag('tasks', 'string', 'Añade tareas desde lenguaje natural: "auth, dashboard y pruebas" (ADR-054)'),
+    flag('tasks-file', 'string', 'Añade tareas desde una lista YAML/JSON (title, deps, scope, acceptance, priority)'),
+    flag(
+      'preview',
+      'boolean',
+      '--tasks/--tasks-file: muestra la lista como YAML editable sin escribir nada; exclusivo',
+    ),
+    flag(
+      'scope',
+      'string',
+      '--tasks: globs de alcance por defecto, separados por comas (por defecto: módulos fuente detectados)',
+    ),
+    flag('objective', 'string', '--tasks: objetivo de la ejecución'),
+    flag(
+      'analyze',
+      'boolean',
+      'Reconocimiento de solo lectura del proyecto existente (lenguajes, frameworks, pruebas, git)',
+    ),
+    flag(
+      'accept-changes',
+      'boolean',
+      '--resume: continúa aunque la rama o el historial hayan cambiado desde el checkpoint',
+    ),
+    flag('takeover', 'boolean', '--resume: toma el relevo de una ejecución cuya sesión anterior parece activa'),
+    flag(
+      'session',
+      'string',
+      'Tu id de sesión de --resume (o FOKER_SESSION): solo la sesión propietaria puede escribir',
+    ),
+    flag('note', 'string', 'pause/checkpoint: nota breve'),
+    flag('refs', 'string', 'decide: referencias a archivos o tareas, separadas por comas'),
+    flag('supersedes', 'string', 'decide: id de la decisión que reemplaza'),
+    flag('apply', 'boolean', 'protect: reescribe los logs locales sin redactar (originales en .foker/backups/)'),
   ],
   async run(ctx) {
     const [verb] = ctx.args;
     // Before the fence: its refusals are user-facing too.
     await applyUiLanguage(resolve(ctx.cwd));
+    // --preview is exclusive: an action or any other mode never rides along (checked before any fence or state).
+    if (ctx.flags['preview']) {
+      const allowed = new Set(['preview', 'tasks', 'tasks-file', 'scope', 'objective', 'host', 'session']);
+      const extra = [
+        ...ctx.args,
+        ...autofokerCommand.flags.filter((f) => !allowed.has(f.name) && ctx.flags[f.name]).map((f) => `--${f.name}`),
+      ];
+      if (extra.length)
+        throw new FokerError('FKR-INP-001', msg('cli.tasks.previewExclusive', { extra: extra.join(' ') }));
+    }
     // Commands that only read run unfenced; every other one writes under the session lease (ADR-054).
     // Same precedence as the dispatch below: any writing mode in the call makes the whole call a writer.
-    const writes = ['tasks', 'tasks-file', 'plan', 'full', 'design', 'audit', 'fix', 'answers', 'force'].some((f) =>
-      Boolean(ctx.flags[f]),
-    );
+    // --preview with a task list only parses: it takes no fence and writes no state.
+    const preview = Boolean(ctx.flags['preview']) && Boolean(text(ctx, 'tasks') || text(ctx, 'tasks-file'));
+    const writes = [
+      ...(preview ? [] : ['tasks', 'tasks-file']),
+      'plan',
+      'full',
+      'design',
+      'audit',
+      'fix',
+      'answers',
+      'force',
+    ].some((f) => Boolean(ctx.flags[f]));
     const stateExists = existsSync(join(resolve(ctx.cwd), PATHS.state));
     const readOnly =
       verb !== undefined
@@ -628,19 +722,24 @@ export const autofokerCommand: Command = {
           (READ_ACTIONS as readonly string[]).includes(verb) ||
           !(ACTIONS as readonly string[]).includes(verb) ||
           (verb === 'protect' && !ctx.flags['apply']) // a dry run only reads
-        : !writes &&
-          Boolean(
-            // --resume holds its own session lock; without a run it falls through to planning (a write).
-            (ctx.flags['resume'] && stateExists) ||
-              ctx.flags['status'] ||
-              ctx.flags['cost'] === true ||
-              ctx.flags['analyze'],
-          );
+        : preview ||
+          (!writes &&
+            Boolean(
+              // --resume holds its own session lock; without a run it falls through to planning (a write).
+              (ctx.flags['resume'] && stateExists) ||
+                ctx.flags['status'] ||
+                ctx.flags['cost'] === true ||
+                ctx.flags['analyze'],
+            ));
     // Export boundary: data, human text, warnings and error messages leave the command redacted (ADR-054 rev. 2).
     try {
-      const result = readOnly
+      const labelWarnings = humanLabelWarnings(ctx);
+      const raw = readOnly
         ? await runAutofoker(ctx)
-        : await withSessionWriter(resolve(ctx.cwd), { sessionId: sessionOf(ctx) }, () => runAutofoker(ctx));
+        : await withSessionWriter(resolve(ctx.cwd), { sessionId: sessionOf(ctx), host: host(ctx) ?? null }, () =>
+            runAutofoker(ctx),
+          );
+      const result = labelWarnings.length ? { ...raw, warnings: [...labelWarnings, ...raw.warnings] } : raw;
       if (text(ctx, 'budget')) result.warnings.push(...(await applyRunBudget(ctx, resolve(ctx.cwd))));
       return protectDeep(result);
     } catch (error) {
@@ -674,24 +773,55 @@ async function runAutofoker(ctx: Context): Promise<Result> {
       const support = recognition.technologies.map((t) => `${t.id}:${t.support}`).join(', ') || '—';
       return {
         data: recognition,
-        warnings: recognition.limitations.map((message) => ({ code: 'FKR-INP-001', message })),
+        warnings: [
+          ...recognition.limitations,
+          ...(recognition.tests.length > 0 ? [msg('cli.analyze.testsNotVerified')] : []),
+        ].map((message) => ({ code: 'FKR-INP-001', message })),
         exitCode: 0,
         human: msg('cli.analyze', {
           cached: recognition.cached ? msg('cli.cached') : '',
           languages: recognition.languages.map((l) => `${l.name} ${l.files}`).join(', ') || '—',
           technologies: support,
-          tests: recognition.tests.map((x) => x.framework).join(', ') || '—',
+          tests:
+            recognition.tests
+              .map((x) =>
+                x.script
+                  ? `${x.framework} (${msg('cli.analyze.configured')}: ${x.script})`
+                  : `${x.framework} (${msg(`cli.analyze.${x.status}`)})`,
+              )
+              .join(', ') || '—',
+          notVerified: msg('cli.analyze.notVerified'),
           workspaces: recognition.workspaces.map((w) => `${w.tool}(${w.members.length})`).join(', ') || '—',
           branch: recognition.git.branch ?? '—',
           dirty: recognition.git.dirty,
         }),
       };
     }
+    if (ctx.flags['preview'] && !text(ctx, 'tasks') && !text(ctx, 'tasks-file'))
+      throw new FokerError('FKR-INP-001', msg('cli.tasks.previewNone'));
     if (text(ctx, 'tasks') || text(ctx, 'tasks-file')) {
       const file = text(ctx, 'tasks-file');
+      const analyzed = file ? [] : analyzeTaskText(text(ctx, 'tasks'));
       const inputs = file
         ? parseTaskFile(await readFile(resolve(ctx.cwd, file), 'utf8'))
-        : parseTaskText(text(ctx, 'tasks'));
+        : analyzed.map((t): TaskInput => ({ title: t.title }));
+      if (ctx.flags['preview']) {
+        if (inputs.length === 0) throw new FokerError('FKR-INP-001', msg('tasks.none'));
+        const doc = new Document({ tasks: inputs });
+        analyzed.forEach((t, i) => {
+          const node = doc.getIn(['tasks', i], true);
+          if (t.ambiguous && isNode(node)) node.commentBefore = msg('cli.tasks.ambiguousComment');
+        });
+        const yaml = doc.toString();
+        const count = analyzed.filter((t) => t.ambiguous).length;
+        return {
+          data: { tasks: file ? inputs.map((t) => ({ title: t.title })) : analyzed, yaml },
+          warnings: [],
+          exitCode: 0,
+          human: `${msg('cli.tasks.previewHeader', { count })}${yaml}`,
+        };
+      }
+      const ambiguous = analyzed.filter((t) => t.ambiguous).map((t) => `"${t.title}"`);
       const recognition = await recognizeProject(root).catch(() => null);
       const authorized = defaultScope(ctx, recognition);
       // Narrower scopes only where the Project Map proves independence; never wider than `authorized`.
@@ -709,7 +839,7 @@ async function runAutofoker(ctx: Context): Promise<Result> {
       const result = await addTasks(root, scoped, {
         defaultScope: authorized,
         ...(text(ctx, 'objective') ? { objective: text(ctx, 'objective') } : {}),
-        ...(host(ctx) ? { provider: host(ctx) as string } : {}),
+        ...(routingHost(ctx) ? { provider: routingHost(ctx) as string } : {}),
       });
       const warnings = await checkpointAfter(ctx, root, 'tasks.added');
       const state = await store.load();
@@ -728,6 +858,9 @@ async function runAutofoker(ctx: Context): Promise<Result> {
                 ? msg('cli.tasks.duplicate', { title: s.title, of: s.duplicate_of ?? '' })
                 : msg('cli.tasks.empty'),
           })),
+          ...(ambiguous.length
+            ? [{ code: 'FKR-INP-001', message: msg('cli.tasks.ambiguous', { titles: ambiguous.join(', ') }) }]
+            : []),
           ...warnings,
         ],
         exitCode: 0,
@@ -774,7 +907,7 @@ async function runAutofoker(ctx: Context): Promise<Result> {
         ],
         exitCode: result.resumed ? 0 : 6,
         human: result.resumed
-          ? `${result.handoff?.text ?? ''}\n${msg('cli.resume.saved', { tokens: result.handoff?.tokens ?? 0, ms: result.elapsed_ms, path: PATHS.handoff })}\n`
+          ? `${host(ctx) === HUMAN_SESSION_KIND ? humanResumeText(result.session_id, state) : ''}${result.handoff?.text ?? ''}\n${msg('cli.resume.saved', { tokens: result.handoff?.tokens ?? 0, ms: result.elapsed_ms, path: PATHS.handoff })}\n`
           : `${msg('cli.resume.needsDecision', { status: result.report.status, checkpoint: result.checkpoint ?? '—' })}\n${failed.map((c) => `  ✗ ${c.name}: ${c.detail}`).join('\n')}\n${result.report.decisions_needed.map((d) => `  → ${d}`).join('\n')}\n`,
       };
     }

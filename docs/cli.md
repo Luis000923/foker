@@ -85,7 +85,7 @@ Autofoker: de la idea al MVP con agentes especializados. Sin acción: descubre y
 | --answers | string | "" | Respuestas de descubrimiento (autofoker-project/v1, JSON o YAML) |
 | --force | boolean | false | Sobrescribe documentos existentes (copia en .foker/backups/) |
 | --skip-attribution | boolean | false | No aplica Foker Attribution al crear el proyecto |
-| --host | string | "" | Anfitrión: claude-code|codex|opencode|antigravity|devin |
+| --host | string | "" | Anfitrión: claude-code|codex|opencode|antigravity|devin; human: terminal de una persona (etiqueta, sin privilegios) |
 | --limit | string | "" | Máximo de tareas listas en next (default 4) |
 | --gate | boolean | false | approve-design: aprueba solo con el gate determinista (modo --full) |
 | --checks | boolean | false | --audit: ejecuta también el perfil default (requiere trust) |
@@ -98,22 +98,23 @@ Autofoker: de la idea al MVP con agentes especializados. Sin acción: descubre y
 | --output-tokens | string | "" | usage: tokens de salida informados por el anfitrión |
 | --amount | string | "" | usage: coste informado por el proveedor |
 | --currency | string | "" | usage: moneda ISO del coste |
-| --cache-read-tokens | string | "" | usage: cache read tokens reported by the host |
-| --cache-write-tokens | string | "" | usage: cache write tokens reported by the host |
-| --event-id | string | "" | usage: provider request id; a repeated id is counted once |
-| --budget | string | "" | Token budget for this Autofoker run (session scope; see foker budget) |
-| --tasks | string | "" | Adds tasks from natural language: "auth, dashboard and tests" (ADR-054) |
-| --tasks-file | string | "" | Adds tasks from a YAML/JSON list (title, deps, scope, acceptance, priority) |
-| --scope | string | "" | --tasks: default scope globs, comma-separated (default: detected source modules) |
-| --objective | string | "" | --tasks: objective of the run |
-| --analyze | boolean | false | Read-only recognition of the existing project (languages, frameworks, tests, git) |
-| --accept-changes | boolean | false | --resume: continue although branch or history changed since the checkpoint |
-| --takeover | boolean | false | --resume: take over a run whose previous session still looks active |
-| --session | string | "" | Your session id from --resume (or FOKER_SESSION): only the owning session may write |
-| --note | string | "" | pause/checkpoint: short note |
-| --refs | string | "" | decide: file or task references, comma-separated |
-| --supersedes | string | "" | decide: id of the decision it replaces |
-| --apply | boolean | false | protect: rewrite unredacted local logs (originals kept in .foker/backups/) |
+| --cache-read-tokens | string | "" | usage: tokens de lectura de caché informados por el anfitrión |
+| --cache-write-tokens | string | "" | usage: tokens de escritura de caché informados por el anfitrión |
+| --event-id | string | "" | usage: id de la petición del proveedor; un id repetido se cuenta una vez |
+| --budget | string | "" | Presupuesto de tokens de esta ejecución de Autofoker (ámbito de sesión; ver foker budget) |
+| --tasks | string | "" | Añade tareas desde lenguaje natural: "auth, dashboard y pruebas" (ADR-054) |
+| --tasks-file | string | "" | Añade tareas desde una lista YAML/JSON (title, deps, scope, acceptance, priority) |
+| --preview | boolean | false | --tasks/--tasks-file: muestra la lista como YAML editable sin escribir nada; exclusivo |
+| --scope | string | "" | --tasks: globs de alcance por defecto, separados por comas (por defecto: módulos fuente detectados) |
+| --objective | string | "" | --tasks: objetivo de la ejecución |
+| --analyze | boolean | false | Reconocimiento de solo lectura del proyecto existente (lenguajes, frameworks, pruebas, git) |
+| --accept-changes | boolean | false | --resume: continúa aunque la rama o el historial hayan cambiado desde el checkpoint |
+| --takeover | boolean | false | --resume: toma el relevo de una ejecución cuya sesión anterior parece activa |
+| --session | string | "" | Tu id de sesión de --resume (o FOKER_SESSION): solo la sesión propietaria puede escribir |
+| --note | string | "" | pause/checkpoint: nota breve |
+| --refs | string | "" | decide: referencias a archivos o tareas, separadas por comas |
+| --supersedes | string | "" | decide: id de la decisión que reemplaza |
+| --apply | boolean | false | protect: reescribe los logs locales sin redactar (originales en .foker/backups/) |
 
 ## foker budget status
 

@@ -1,9 +1,19 @@
 import { estimateTokens } from '@foker/core';
-import { FokerError, gitRead, isTrusted, loadConfig, matchGlobs, verifyTask, writeFileAtomic } from '@foker/engine';
+import {
+  FokerError,
+  gitRead,
+  isTrusted,
+  loadConfig,
+  matchGlobs,
+  TaskStore,
+  verifyTask,
+  writeFileAtomic,
+} from '@foker/engine';
 import type { AutofokerCheckpoint, AutofokerItem, AutofokerState } from '@foker/schemas';
 import { openBudget } from './budget/project.js';
 import {
   activeDecisions,
+  bindsExplicitlyOnly,
   canonicalJson,
   deriveNextAction,
   latestCheckpoint,
@@ -18,10 +28,11 @@ import {
   withSessionLock,
   writeCheckpoint,
 } from './checkpoint.js';
+import { assessEvidence } from './evidence.js';
 import { msg } from './messages.js';
 import { redact } from './protect.js';
 import { PATHS, readInside, StateStore } from './store.js';
-import { computePhase, reconcile, runBudgetScope } from './workflow.js';
+import { computePhase, ledgerTerminalClaims, reconcile, runBudgetScope } from './workflow.js';
 
 /**
  * Continuity validation and handoff for `foker autofoker --resume` (issue #20, ADR-054). Before another host
@@ -48,12 +59,20 @@ export interface ContinuityReport {
   changed_files: string[];
   /** Done items whose scope intersects files changed after the checkpoint: verify, do not re-run. */
   stale_evidence: { id: string; task_id: string | null; files: string[] }[];
-  /** Claimed items with an open task: continue them, never start them again. */
+  /** Claimed items whose ledger task is still open: continue them, never start them again. */
   in_flight: { id: string; task_id: string | null }[];
+  /**
+   * Claimed items whose ledger task already ended (CANCELLED, FAILED, COMPLETED): the next reconcile settles them
+   * (cancelled -> paused, failed -> retry, completed -> done). They are not in flight and are never continued.
+   */
+  released: { id: string; task_id: string | null; task_state: string; to?: string }[];
   trusted: boolean | null;
 }
 
 const short = (sha: string | null) => (sha ? sha.slice(0, 12) : '—');
+
+/** Ledger states after which a task never continues. */
+const TERMINAL_TASK = new Set(['COMPLETED', 'FAILED', 'CANCELLED']);
 
 const COMMIT_ID = /^[0-9a-f]{40,64}$/;
 
@@ -103,6 +122,7 @@ export async function validateContinuity(
     changed_files: [],
     stale_evidence: [],
     in_flight: [],
+    released: [],
     trusted: null,
   };
   const check = (name: string, ok: boolean, detail: string) => report.checks.push({ name, ok, detail });
@@ -222,12 +242,29 @@ export async function validateContinuity(
       ? msg('continuity.evidenceStale', { count: report.stale_evidence.length })
       : msg('continuity.evidenceFresh'),
   );
-  report.in_flight = state.items.filter((i) => i.status === 'claimed').map((i) => ({ id: i.id, task_id: i.task_id }));
+  // Source of truth for a claimed item is its ledger task (read-only here): checkpoints and state.json alone
+  // would show a cancelled task as in flight until the next reconcile.
+  const ledger = new TaskStore(root);
+  for (const item of state.items) {
+    if (item.status !== 'claimed') continue;
+    let taskState: string | null = null;
+    if (item.task_id)
+      try {
+        taskState = (await ledger.get(item.task_id)).state;
+      } catch {
+        taskState = null; // unreadable ledger entry: stay conservative and keep it in flight
+      }
+    if (taskState && TERMINAL_TASK.has(taskState))
+      report.released.push({ id: item.id, task_id: item.task_id, task_state: taskState });
+    else report.in_flight.push({ id: item.id, task_id: item.task_id });
+  }
   // Session: a live lease of another session (any host, also the same one) keeps the run until it stops or the
   // person chooses to take over. The caller's own lease (same session id) is a rejoin.
   const session = await readSession(root);
   const own =
-    session && (session.session_id === options.sessionId || (!options.sessionId && ownsByHostSession(session)));
+    session &&
+    (session.session_id === options.sessionId ||
+      (!options.sessionId && ownsByHostSession(session, process.env, bindsExplicitlyOnly(options.host))));
   if (session && !own && sessionIsLive(session, now)) {
     check(
       'session',
@@ -359,6 +396,16 @@ export async function buildHandoff(
     ...(await budgetLine(root, state)),
     ...(report.in_flight.length
       ? [`- In flight (continue, do not restart): ${report.in_flight.map((i) => i.id).join(', ')}`]
+      : []),
+    ...(report.released.length
+      ? [
+          `- Released by the ledger, do not continue: ${report.released
+            .map(
+              (r) =>
+                `${r.id} (task ${r.task_state}${r.to ? ` -> ${r.to}${r.to === 'paused' ? `; run foker autofoker unpause ${r.id} to retry` : ''}` : ''})`,
+            )
+            .join('; ')}`,
+        ]
       : []),
     ...(report.stale_evidence.length
       ? [
@@ -495,6 +542,8 @@ export async function resumeRun(root: string, options: ResumeOptions = {}): Prom
       },
       options.clock?.() ?? Date.now(),
     );
+    // Task ids before reconcile clears them: the report needs them for the released items.
+    const before = new Map((await store.load()).items.map((i) => [i.id, i.task_id]));
     const reconciled = await reconcile(root, {
       ...(options.clock ? { clock: options.clock } : {}),
       ...(options.grantsBaseDir ? { grantsBaseDir: options.grantsBaseDir } : {}),
@@ -511,7 +560,32 @@ export async function resumeRun(root: string, options: ResumeOptions = {}): Prom
         }
       });
     const state = await store.load();
-    const nextAction = deriveNextAction(state, options.host);
+    // The pre-lock report predates reconcile: rebuild in_flight and released from the reconciled state.
+    const settled = reconciled.changes
+      .filter((c) => c.from === 'claimed' && TERMINAL_TASK.has(c.task_state))
+      .map((c) => ({ id: c.id, task_id: before.get(c.id) ?? null, task_state: c.task_state, to: c.to }));
+    // A `foker task cancel` from another process (no session lock) may land after reconcile: the ledger wins.
+    const late = (await ledgerTerminalClaims(root, state.items)).filter((l) => !settled.some((s) => s.id === l.id));
+    const ended = new Set([...settled, ...late].map((s) => s.id));
+    const finalReport: ContinuityReport = {
+      ...report,
+      in_flight: state.items
+        .filter((i) => i.status === 'claimed' && !ended.has(i.id))
+        .map((i) => ({ id: i.id, task_id: i.task_id })),
+      released: [
+        ...report.released.filter((r) => !settled.some((s) => s.id === r.id) && !late.some((l) => l.id === r.id)),
+        ...settled,
+        ...late,
+      ],
+    };
+    // Handoff view: a late-ended claim is neither the focus nor the next action (as reconcile would pause it).
+    const view: AutofokerState = {
+      ...state,
+      items: state.items.map((i) =>
+        i.status === 'claimed' && late.some((l) => l.id === i.id) ? { ...i, status: 'paused' as const } : i,
+      ),
+    };
+    const nextAction = deriveNextAction(view, options.host);
     const written = await writeCheckpoint(root, 'resume', {
       host: options.host ?? null,
       actor: options.actor ?? null,
@@ -520,8 +594,8 @@ export async function resumeRun(root: string, options: ResumeOptions = {}): Prom
       ...(options.takeover ? { takeover: true } : {}),
     });
     const handoff = await buildHandoff(root, {
-      state,
-      report,
+      state: view,
+      report: finalReport,
       host: options.host ?? null,
       nextAction,
       sessionId: session.session_id,
@@ -538,7 +612,7 @@ export async function resumeRun(root: string, options: ResumeOptions = {}): Prom
     await writeFileAtomic(root, PATHS.handoff, handoff.text);
     return {
       resumed: true,
-      report,
+      report: finalReport,
       reconciled: reconciled.changes,
       checkpoint: written.checkpoint.id,
       session_id: session.session_id,
@@ -550,7 +624,10 @@ export async function resumeRun(root: string, options: ResumeOptions = {}): Prom
 }
 
 /** Status of continuity without changing anything (for `--status` and hosts that only read). */
-export async function continuityStatus(root: string, options: { host?: string | null } = {}) {
+export async function continuityStatus(
+  root: string,
+  options: { host?: string | null; sessionId?: string | null } = {},
+) {
   const [{ report }, latest] = await Promise.all([validateContinuity(root, options), latestCheckpoint(root)]);
   return {
     report,
@@ -572,21 +649,85 @@ export async function verifyStaleItem(
   const item = (await store.load()).items.find((i) => i.id === id);
   if (!item) throw new FokerError('FKR-INP-001', msg('tasks.unknownItem', { id }));
   if (item.status !== 'done' || !item.task_id) throw new FokerError('FKR-TSK-002', msg('resume.notDoneItem', { id }));
-  const record = await verifyTask(
+  let record: Awaited<ReturnType<typeof verifyTask>>;
+  try {
+    record = await verifyTask(root, item.task_id, options.trustBaseDir ? { trustBaseDir: options.trustBaseDir } : {});
+  } catch (error) {
+    // Policy refusals (trust, locks) keep their meaning; unreadable or corrupt evidence fails closed as invalid.
+    if (error instanceof FokerError) throw error;
+    const taskId = item.task_id;
+    await store.update((state) => {
+      const current = state.items.find((i) => i.id === id);
+      if (!current || current.task_id !== taskId) return;
+      current.evidence_stale = true;
+      current.next_action = `Evidence of ${taskId} failed its integrity check: investigate before continuing`;
+    });
+    await store.event('item.verified', {
+      id,
+      task_id: taskId,
+      integrity: 'failed',
+      currency: 'invalid',
+      reasons: ['evidence_unreadable'],
+      engine_matches: false,
+    });
+    return {
+      id,
+      task_id: taskId,
+      matches: false,
+      evidence_stale: true,
+      integrity: 'failed' as const,
+      currency: 'invalid' as const,
+      reasons: ['evidence_unreadable'],
+      changes: { related: [], dependency: [], policy: [], config: [], unknown: [], independent: [] },
+      record: null,
+    };
+  }
+  // Integrity of the historical evidence and currency on the current tree are separate questions: a later HEAD
+  // alone never invalidates the evidence, but changed relevant inputs (or unproven independence) require a new
+  // validation.
+  const assessment = await assessEvidence(
     root,
-    item.task_id,
+    item,
+    record,
     options.trustBaseDir ? { trustBaseDir: options.trustBaseDir } : {},
   );
-  const matches = Boolean(record.matches);
-  await store.update((state) => {
+  const matches = assessment.currency === 'current' || assessment.currency === 'current_independent';
+  const sig = (i: AutofokerItem) => JSON.stringify([i.task_id, i.evidence_hash ?? null, i.status, [...i.scope].sort()]);
+  const captured = sig(item);
+  // The verify ran outside the lock: apply it only when the item is still the one that was verified.
+  const applied = await store.update((state) => {
     const current = state.items.find((i) => i.id === id);
-    if (!current) return;
+    if (!current || sig(current) !== captured) return false;
     current.evidence_stale = !matches;
     current.next_action = matches
       ? null
-      : `Evidence of ${current.task_id} no longer matches: investigate before continuing`;
+      : assessment.currency === 'invalid'
+        ? `Evidence of ${current.task_id} failed its integrity check: investigate before continuing`
+        : `Evidence of ${current.task_id} is intact but not current (${assessment.reasons.slice(0, 4).join(', ')}): validate again before relying on it`;
+    return true;
   });
-  return { id, task_id: item.task_id, matches, evidence_stale: !matches };
+  const reasons = applied ? assessment.reasons : ['item_changed_during_verify'];
+  const currency = applied ? assessment.currency : 'revalidation_required';
+  await store.event('item.verified', {
+    id,
+    task_id: item.task_id,
+    integrity: assessment.integrity,
+    currency,
+    reasons,
+    applied,
+    engine_matches: Boolean(record.matches),
+  });
+  return {
+    id,
+    task_id: item.task_id,
+    matches: applied && matches,
+    evidence_stale: applied ? !matches : true,
+    integrity: assessment.integrity,
+    currency,
+    reasons,
+    changes: assessment.changes,
+    record: record.record,
+  };
 }
 
 /** One handoff line with the run budget, or nothing when no budget data exists. Never throws. */

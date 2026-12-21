@@ -187,9 +187,10 @@ function conversationRef(name: string, value: string): string {
 }
 
 /** Hash of the current host conversation id, or null when the host exposes none or is ambiguous. */
-export function hostSessionRef(env: NodeJS.ProcessEnv = process.env): string | null {
+export function hostSessionRef(env: NodeJS.ProcessEnv = process.env, explicitOnly = false): string | null {
   const explicit = env['FOKER_HOST_SESSION'];
   if (usable(explicit)) return conversationRef('FOKER_HOST_SESSION', explicit);
+  if (explicitOnly) return null;
   const found = HOST_SESSION_ENV.slice(1).filter((name) => usable(env[name]));
   if (found.length !== 1) return null;
   const name = found[0] as string;
@@ -197,9 +198,29 @@ export function hostSessionRef(env: NodeJS.ProcessEnv = process.env): string | n
 }
 
 /** True when the lease was opened by the same host conversation as the current process. */
-export function ownsByHostSession(lease: SessionRecord | null, env: NodeJS.ProcessEnv = process.env): boolean {
-  const ref = hostSessionRef(env);
+export function ownsByHostSession(
+  lease: SessionRecord | null,
+  env: NodeJS.ProcessEnv = process.env,
+  explicitOnly = false,
+): boolean {
+  const ref = hostSessionRef(env, explicitOnly);
   return Boolean(lease?.host_session && ref && lease.host_session === ref);
+}
+
+/**
+ * Session-kind label of a terminal used directly by a person. It is only a label: it is never evidence of a
+ * human identity and grants no trust, approval, authorization or takeover. Its only effect is to NARROW
+ * ownership: a human session is not recognised through agent conversation ids (CLAUDE_CODE_SESSION_ID,
+ * CODEX_THREAD_ID), only through --session or FOKER_HOST_SESSION.
+ */
+export const HUMAN_SESSION_KIND = 'human';
+
+/** True when the declared session kind must not bind or rejoin through agent conversation env vars. */
+export const bindsExplicitlyOnly = (host: string | null | undefined): boolean => host === HUMAN_SESSION_KIND;
+
+/** Agent conversation env vars present in this process (names only, never values). */
+export function agentEnvPresent(env: NodeJS.ProcessEnv = process.env): string[] {
+  return ['CLAUDE_CODE_SESSION_ID', 'CODEX_THREAD_ID', 'CLAUDECODE'].filter((name) => Boolean(env[name]));
 }
 
 const machineId = () => sha256(`machine:${hostname()}`).slice(0, 16);
@@ -274,7 +295,7 @@ export async function openSessionLocked(root: string, options: SessionOptions, n
   if (
     previous &&
     ((options.sessionId && previous.session_id === options.sessionId) ||
-      (!options.sessionId && ownsByHostSession(previous)))
+      (!options.sessionId && ownsByHostSession(previous, process.env, bindsExplicitlyOnly(options.host))))
   ) {
     const session: SessionRecord = { ...previous, pid: process.pid, heartbeat_at: iso };
     await atomicJson(join(root, PATHS.session), session);
@@ -292,7 +313,9 @@ export async function openSessionLocked(root: string, options: SessionOptions, n
     heartbeat_at: iso,
     epoch: (previous?.epoch ?? 0) + 1,
     worktree: sha256(await realpath(root)),
-    ...(hostSessionRef() ? { host_session: hostSessionRef() as string } : {}),
+    ...(hostSessionRef(process.env, bindsExplicitlyOnly(options.host))
+      ? { host_session: hostSessionRef(process.env, bindsExplicitlyOnly(options.host)) as string }
+      : {}),
   };
   await atomicJson(join(root, PATHS.session), session);
   return { session, previous, takeover: live };
@@ -322,7 +345,7 @@ export async function withSessionLock<T>(root: string, body: () => Promise<T>): 
  */
 export async function withSessionWriter<T>(
   root: string,
-  options: { sessionId?: string | null; clock?: () => number },
+  options: { sessionId?: string | null; host?: string | null; clock?: () => number },
   body: () => Promise<T>,
 ): Promise<T> {
   if (options.sessionId && !isSessionId(options.sessionId))
@@ -332,7 +355,9 @@ export async function withSessionWriter<T>(
   return withLock(join(root, PATHS.sessionLock), async () => {
     const now = options.clock?.() ?? Date.now();
     const lease = await readSession(root);
-    const sessionId = options.sessionId || (ownsByHostSession(lease) ? (lease?.session_id ?? null) : null);
+    const sessionId =
+      options.sessionId ||
+      (ownsByHostSession(lease, process.env, bindsExplicitlyOnly(options.host)) ? (lease?.session_id ?? null) : null);
     if (sessionId) {
       if (!lease || lease.session_id !== sessionId) throw lostError(sessionId, lease);
       await atomicJson(join(root, PATHS.session), { ...lease, heartbeat_at: new Date(now).toISOString() });
@@ -493,6 +518,7 @@ export async function recordDecision(
 
 /** Next action derived from the backlog; deterministic and host-neutral. */
 export function deriveNextAction(state: AutofokerState, host?: string | null): string {
+  if (host === HUMAN_SESSION_KIND) return humanNextAction(state);
   const next = nextItems(state, 1);
   const claimed = state.items.find((i) => i.status === 'claimed');
   if (claimed)
@@ -503,7 +529,25 @@ export function deriveNextAction(state: AutofokerState, host?: string | null): s
   if (next.blocked.length)
     return `Resolve blocked ${next.blocked.map((b) => b.id).join(', ')}: foker autofoker reconcile`;
   if (computePhase(state.items) === 'done') return 'Nothing left: the run is done';
+  const paused = state.items.filter((i) => i.status === 'paused').map((i) => i.id);
+  if (paused.length)
+    return `No ready item: paused ${paused.join(', ')} (foker autofoker unpause <id> to retry), or check foker autofoker --status`;
   return 'No ready item: check paused or failed items with foker autofoker --status';
+}
+
+/** Manual steps for a terminal used directly by a person: plain localized text, no privilege implied. */
+function humanNextAction(state: AutofokerState): string {
+  const claimed = state.items.find((i) => i.status === 'claimed');
+  const ready = nextItems(state, 1).ready[0];
+  const head = claimed
+    ? msg('human.next.continue', { id: claimed.id, task: claimed.task_id ?? '<id>' })
+    : ready
+      ? msg('human.next.claim', { id: ready.id })
+      : msg('human.next.none');
+  const paused = state.items.filter((i) => i.status === 'paused').map((i) => i.id);
+  if (!claimed && !ready && paused.length)
+    return `${msg('human.next.paused', { ids: paused.join(', ') })} ${msg('human.next.tail')}`.slice(0, 500);
+  return `${head} ${msg('human.next.tail')}`.slice(0, 500);
 }
 
 export interface CheckpointOptions {
