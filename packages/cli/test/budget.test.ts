@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { closeSync, existsSync, fstatSync, openSync, readFileSync } from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -174,10 +174,16 @@ describe('foker budget', () => {
     await foker(['budget', 'record', '--agent', 'dev', '--input', '5', '--output', '5', '--event-id', 'e1']);
     const file = join(root, 'bundle.json');
     expect((await foker(['budget', 'export', '--out', file])).code).toBe(0);
-    expect(statSync(file).mode & 0o777).toBe(0o600);
     expect((await foker(['budget', 'export', '--out', file])).code).toBe(2);
     expect((await foker(['budget', 'export', '--out', file, '--force'])).code).toBe(0);
-    expect(JSON.parse(readFileSync(file, 'utf8')).schema).toBe('foker.budget.export/1');
+    // One descriptor for stat and read: no check-then-use window on the path.
+    const fd = openSync(file, 'r');
+    try {
+      expect(fstatSync(fd).mode & 0o777).toBe(0o600);
+      expect(JSON.parse(readFileSync(fd, 'utf8')).schema).toBe('foker.budget.export/1');
+    } finally {
+      closeSync(fd);
+    }
     const again = await foker(['budget', 'import', file]);
     expect(again.out.data).toMatchObject({ added: 0, skipped: 1 });
     await rm(join(root, '.foker'), { recursive: true });

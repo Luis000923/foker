@@ -40,19 +40,25 @@ function notVerified(reason, help) {
 
 const sha256 = (/** @type {string} */ file) => createHash('sha256').update(readFileSync(file)).digest('hex');
 
+// Downloads come only from the official tlaplus release assets; the pinned URL must match.
+const OFFICIAL = 'https://github.com/tlaplus/tlaplus/releases/download/';
+
 async function fetchJar() {
-  mkdirSync(dirname(jar), { recursive: true });
-  const part = `${jar}.part`;
+  if (typeof lock.url !== 'string' || !lock.url.startsWith(OFFICIAL) || !/^[0-9a-f]{64}$/.test(lock.sha256))
+    notVerified('formal/tlc.lock.json must pin an official tlaplus release URL and a sha256.');
   console.log(`Downloading ${lock.url}`);
   const res = await fetch(lock.url, { redirect: 'follow' });
   if (!res.ok) notVerified(`download failed: HTTP ${res.status}`);
-  writeFileSync(part, Buffer.from(await res.arrayBuffer()));
-  const got = sha256(part);
+  // Verify in memory: nothing unverified is ever written to disk.
+  const bytes = Buffer.from(await res.arrayBuffer());
+  const got = createHash('sha256').update(bytes).digest('hex');
   if (got !== lock.sha256) {
-    rmSync(part, { force: true });
-    console.error(`TLC_INTEGRITY_FAILED: sha256 ${got} != pinned ${lock.sha256}; file deleted.`);
+    console.error(`TLC_INTEGRITY_FAILED: sha256 ${got} != pinned ${lock.sha256}; nothing was written.`);
     process.exit(4);
   }
+  mkdirSync(dirname(jar), { recursive: true });
+  const part = `${jar}.part`;
+  writeFileSync(part, bytes);
   renameSync(part, jar);
 }
 

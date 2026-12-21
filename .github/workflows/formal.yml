@@ -44,6 +44,9 @@ jobs:
   tlc:
     name: tlc
     runs-on: ubuntu-24.04
+    # CI isolation policy (scripts/check-ci-sandbox.mjs): Linux jobs run in the pinned Rust image.
+    container:
+      image: rust:1.98.0-bookworm
     # The exhaustive core took 22 min on 16 local cores; a 4-vCPU runner needs several times longer.
     timeout-minutes: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 300 || 60 }}
     steps:
@@ -53,9 +56,12 @@ jobs:
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 22.14.0
-      # ubuntu-24.04 ships Temurin 21 (JAVA_HOME_21_X64): no extra action needed.
-      - name: Java 21 from the runner image
-        run: echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+      # Java for TLC from the signed Debian bookworm archive (dev tool only, not a product dependency).
+      - name: Java 17 (Debian bookworm)
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends openjdk-17-jre-headless
+          java -version
       - name: Select profile
         id: profile
         env:

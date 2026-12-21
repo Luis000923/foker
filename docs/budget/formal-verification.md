@@ -11,7 +11,7 @@ model actions to code: [formal/budget/README.md](../../formal/budget/README.md).
 | TLC | `tla2tools.jar` v1.8.0, TLC2 Version 2026.12.16.022133 (rev 7c00e6c) |
 | Source | official release <https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0>, published 2026-12-16 |
 | Integrity | sha256 `b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7` (GitHub asset digest), pinned in `formal/tlc.lock.json`; no SLSA attestation published for the asset |
-| Java | OpenJDK 27.0.1.1 (local), Temurin 21 (CI runner) |
+| Java | OpenJDK 27.0.1.1 (local), OpenJDK 17 from Debian bookworm inside the pinned `rust:1.98.0-bookworm` CI container |
 | Machine | 16 cores, `-Xmx6g`, `-XX:+UseParallelGC`, BFS, `-workers auto` |
 | Date | 2026-12-21 (profiles run one after another on an otherwise idle machine) |
 
