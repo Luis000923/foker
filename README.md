@@ -63,6 +63,7 @@ Para desarrolladores y equipos pequeños que usan agentes en monorepos TypeScrip
 - **MCP y `foker sync`**: la misma configuración, skills y roles en los cuatro anfitriones.
 - **Seguridad por defecto**: `foker trust`, escáner de secretos, `check-security` y `check-deps`.
 - **Autofoker**: de la idea a un MVP con agentes especializados (`/autofoker --full`).
+- **Token Budget**: presupuestos por proyecto, sesión, tarea y agente, reservas y consumo normalizado entre proveedores (`foker budget`).
 - **Integridad**: aprobaciones firmadas con SSHSIG, commits atestados y recuperación transaccional.
 
 ## Inicio rápido
@@ -120,6 +121,7 @@ Metodología y resultados completos: [benchmarks](docs/benchmarks/README.md).
 | [Primeros pasos](docs/getting-started.md) | [Integración con IA](docs/ai-integration.md) |
 | [Arquitectura](docs/architecture.md) | [CLI](docs/cli.md) |
 | [Autofoker](docs/autofoker/README.md) | [Benchmarks](docs/benchmarks/README.md) |
+| [Token Budget](docs/budget/README.md) | [Capacidades por proveedor](docs/budget/provider-capabilities.md) |
 | [Historial de versiones](docs/versions/README.md) | [Roadmap](docs/roadmap.md) |
 
 Índice completo: [docs/README.md](docs/README.md).

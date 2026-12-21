@@ -25,6 +25,7 @@ import {
   type Mode,
   msg,
   nextItems,
+  openBudget,
   PATHS,
   type ProjectRecognition,
   parseTaskFile,
@@ -44,6 +45,7 @@ import {
   redact,
   resumeRun,
   route,
+  runBudgetScope,
   runStatus,
   StateStore,
   scanUnprotected,
@@ -434,8 +436,12 @@ async function action(ctx: Context, root: string, name: string, id: string | und
         root,
         {
           agent: text(ctx, 'agent'),
-          input_tokens: int(ctx, 'input-tokens'),
-          output_tokens: int(ctx, 'output-tokens'),
+          // An omitted count is unknown, never zero (ADR-055).
+          ...(text(ctx, 'input-tokens') ? { input_tokens: int(ctx, 'input-tokens') } : {}),
+          ...(text(ctx, 'output-tokens') ? { output_tokens: int(ctx, 'output-tokens') } : {}),
+          ...(text(ctx, 'cache-read-tokens') ? { cache_read_tokens: int(ctx, 'cache-read-tokens') } : {}),
+          ...(text(ctx, 'cache-write-tokens') ? { cache_write_tokens: int(ctx, 'cache-write-tokens') } : {}),
+          ...(text(ctx, 'event-id') ? { event_id: text(ctx, 'event-id') } : {}),
           ...(text(ctx, 'item') ? { item: text(ctx, 'item') } : {}),
           ...(text(ctx, 'task') ? { task_id: text(ctx, 'task') } : {}),
           ...(text(ctx, 'model') ? { model: text(ctx, 'model') } : {}),
@@ -447,7 +453,7 @@ async function action(ctx: Context, root: string, name: string, id: string | und
       );
       return ok(
         record,
-        `Consumo registrado: ${record.input_tokens}+${record.output_tokens} tokens (${record.cost_source}).\n`,
+        `Consumo registrado: ${record.input_tokens ?? '?'}+${record.output_tokens ?? '?'} tokens (${record.cost_source}).\n`,
       );
     }
     case 'bench': {
@@ -588,6 +594,10 @@ export const autofokerCommand: Command = {
     flag('output-tokens', 'string', 'usage: tokens de salida informados por el anfitrión'),
     flag('amount', 'string', 'usage: coste informado por el proveedor'),
     flag('currency', 'string', 'usage: moneda ISO del coste'),
+    flag('cache-read-tokens', 'string', 'usage: cache read tokens reported by the host'),
+    flag('cache-write-tokens', 'string', 'usage: cache write tokens reported by the host'),
+    flag('event-id', 'string', 'usage: provider request id; a repeated id is counted once'),
+    flag('budget', 'string', 'Token budget for this Autofoker run (session scope; see foker budget)'),
     flag('tasks', 'string', 'Adds tasks from natural language: "auth, dashboard and tests" (ADR-054)'),
     flag('tasks-file', 'string', 'Adds tasks from a YAML/JSON list (title, deps, scope, acceptance, priority)'),
     flag('scope', 'string', '--tasks: default scope globs, comma-separated (default: detected source modules)'),
@@ -631,6 +641,7 @@ export const autofokerCommand: Command = {
       const result = readOnly
         ? await runAutofoker(ctx)
         : await withSessionWriter(resolve(ctx.cwd), { sessionId: sessionOf(ctx) }, () => runAutofoker(ctx));
+      if (text(ctx, 'budget')) result.warnings.push(...(await applyRunBudget(ctx, resolve(ctx.cwd))));
       return protectDeep(result);
     } catch (error) {
       if (error instanceof FokerError) throw new FokerError(error.code, redact(error.message));
@@ -863,4 +874,43 @@ async function runAutofoker(ctx: Context): Promise<Result> {
       human: formatNext(next),
     };
   }
+}
+
+/**
+ * `/autofoker --budget N`: limit of the run scope (ADR-055). A first limit or a lower one is set
+ * directly; raising an existing one needs a person (interactive confirmation). An `observe` ledger
+ * becomes `strict` so the run really stops at the budget; `off` is the person's choice and stays.
+ */
+async function applyRunBudget(ctx: Context, root: string): Promise<{ code: string; message: string }[]> {
+  const raw = text(ctx, 'budget');
+  if (!/^\d{1,12}$/.test(raw) || Number(raw) < 1)
+    throw new FokerError('FKR-INP-001', '--budget debe ser un entero positivo de tokens');
+  const store = new StateStore(root);
+  if (!(await store.exists())) return [{ code: 'BUDGET', message: '--budget: no Autofoker run yet; nothing to limit' }];
+  const scope = `session:${runBudgetScope(await store.load())}`;
+  const { ledger } = await openBudget(root);
+  const actor = `cli:${userInfo().username}`;
+  const limit = { tokens: Number(raw) };
+  try {
+    await ledger.setLimit(scope, limit, { human: false, actor });
+  } catch (error) {
+    if (!(error instanceof FokerError) || error.code !== 'FKR-BUD-003') throw error;
+    const human =
+      !ctx.nonInteractive &&
+      !!ctx.confirm &&
+      (await ctx.confirm(`Raise the run budget (${scope}) to ${raw} tokens? [y/N] `));
+    if (!human) throw error;
+    await ledger.setLimit(scope, limit, { human: true, actor });
+  }
+  const { state } = await ledger.snapshot();
+  const warnings = [{ code: 'BUDGET', message: `Run budget ${raw} tokens on ${scope}` }];
+  if (state.mode === 'observe') {
+    await ledger.configure({ mode: 'strict' }, { human: false, actor });
+    warnings.push({
+      code: 'BUDGET',
+      message: 'Budget mode observe → strict for this project (foker budget set --mode to change)',
+    });
+  } else if (state.mode === 'off')
+    warnings.push({ code: 'BUDGET', message: 'Budget is off: the limit is recorded but not applied' });
+  return warnings;
 }

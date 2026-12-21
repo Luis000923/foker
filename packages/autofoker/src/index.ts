@@ -2,6 +2,7 @@
 export const PACKAGE_NAME = '@foker/autofoker';
 
 export * from './bench.js';
+export * from './budget/index.js';
 export * from './checkpoint.js';
 export * from './continuity.js';
 export * from './design.js';

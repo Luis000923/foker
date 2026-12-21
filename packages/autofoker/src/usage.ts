@@ -1,11 +1,16 @@
 import { FokerError } from '@foker/engine';
 import type { AutofokerModels } from '@foker/schemas';
-import { PATHS, StateStore } from './store.js';
+import { BUDGET_PATHS, countedOf } from './budget/ledger.js';
+import { formatMoney, parseMoney } from './budget/money.js';
+import { catalogPrices, openBudget } from './budget/project.js';
+import type { Billing, RawFormat, UsageEvent } from './budget/types.js';
 
 /**
- * Consumo informado por el anfitrión (ADR-043 §11). Foker no observa las llamadas al proveedor:
- * registra lo que el anfitrión reporta. El coste solo es «real» si viene del proveedor; si se
- * calcula con el precio del catálogo se marca como estimado.
+ * Consumo informado por el anfitrión (ADR-043 §11, ADR-055). Foker no observa las llamadas al
+ * proveedor: registra lo que el anfitrión reporta. Desde ADR-055 la única fuente es el ledger de
+ * presupuesto (`.foker/budget/usage.jsonl`); los registros antiguos de `.foker/autofoker/usage.jsonl`
+ * se leen como eventos heredados. El coste solo es «real» si viene del proveedor; con el precio del
+ * catálogo se marca como estimado.
  */
 export interface UsageRecord {
   at: string;
@@ -14,11 +19,13 @@ export interface UsageRecord {
   agent: string;
   model: string | null;
   host: string | null;
-  input_tokens: number;
-  output_tokens: number;
+  /** `null`: the host did not report it (unknown, not zero). */
+  input_tokens: number | null;
+  output_tokens: number | null;
   cost: number | null;
   currency: string | null;
   cost_source: 'provider' | 'catalog-estimate' | 'unknown';
+  event_id: string;
 }
 
 export interface UsageInput {
@@ -27,16 +34,48 @@ export interface UsageInput {
   agent: string;
   model?: string;
   host?: string;
-  input_tokens: number;
-  output_tokens: number;
+  input_tokens?: number;
+  output_tokens?: number;
+  cache_read_tokens?: number;
+  cache_write_tokens?: number;
   cost?: number;
   currency?: string;
+  event_id?: string;
+  session_id?: string;
+  operation_id?: string;
+  billing?: Billing;
+  /** Raw provider usage object instead of the counts above. */
+  raw?: { format: RawFormat; usage: unknown };
 }
 
-const count = (value: number, name: string) => {
+const count = (value: number | undefined, name: string) => {
+  if (value === undefined) return null;
   if (!Number.isInteger(value) || value < 0 || value > 1e12) throw new FokerError('FKR-INP-001', `${name} inválido`);
   return value;
 };
+
+function toRecord(e: UsageEvent): UsageRecord {
+  return {
+    at: e.at,
+    item: e.item,
+    task_id: e.task_id,
+    agent: e.agent,
+    model: e.model,
+    host: e.provider,
+    input_tokens:
+      e.tokens.input === null ? null : e.tokens.input + (e.tokens.cache_read ?? 0) + (e.tokens.cache_write ?? 0),
+    output_tokens: e.tokens.output,
+    cost: e.cost.amount === null ? null : Number(e.cost.amount),
+    currency: e.cost.currency,
+    cost_source:
+      e.cost.source === 'PROVIDER_REPORTED'
+        ? 'provider'
+        : e.cost.source === 'ESTIMATED'
+          ? 'catalog-estimate'
+          : 'unknown',
+    event_id: e.event_id,
+  };
+}
 
 export async function recordUsage(
   root: string,
@@ -45,50 +84,65 @@ export async function recordUsage(
   clock?: () => number,
 ): Promise<UsageRecord> {
   if (!/^foker-[a-z0-9-]+$/.test(input.agent)) throw new FokerError('FKR-INP-001', 'agent inválido');
+  if (input.cost !== undefined && !(input.cost >= 0)) throw new FokerError('FKR-INP-001', 'cost inválido');
+  const { ledger } = await openBudget(root, { models, ...(clock ? { clock } : {}) });
   const model = input.model ? models?.models?.find((m) => m.id === input.model) : undefined;
-  let cost: number | null = null;
-  let source: UsageRecord['cost_source'] = 'unknown';
-  if (input.cost !== undefined) {
-    if (!(input.cost >= 0)) throw new FokerError('FKR-INP-001', 'cost inválido');
-    cost = input.cost;
-    source = 'provider';
-  } else if (model?.cost?.input_per_mtok !== undefined || model?.cost?.output_per_mtok !== undefined) {
-    cost =
-      (input.input_tokens / 1e6) * (model.cost?.input_per_mtok ?? 0) +
-      (input.output_tokens / 1e6) * (model.cost?.output_per_mtok ?? 0);
-    source = 'catalog-estimate';
+  // A claim reserves `claim-<task_id>`: usage reported for that task settles against it.
+  let operation = input.operation_id;
+  let session = input.session_id;
+  if (!operation && input.task_id) {
+    const { state } = await ledger.snapshot();
+    const claim = state.reservations[`claim-${input.task_id}`];
+    if (claim) {
+      operation = claim.operation_id;
+      // Usage counts toward the same run scope the claim reserved against.
+      session ??= claim.scopes.find((k) => k.startsWith('session:'))?.slice('session:'.length);
+    }
   }
-  const store = new StateStore(root, clock);
-  const record: UsageRecord = {
-    at: store.now(),
-    item: input.item ?? null,
-    task_id: input.task_id ?? null,
+  const result = await ledger.record({
     agent: input.agent,
-    model: input.model ?? null,
-    host: input.host ?? null,
-    input_tokens: count(input.input_tokens, 'input_tokens'),
-    output_tokens: count(input.output_tokens, 'output_tokens'),
-    cost,
-    currency: input.currency ?? model?.cost?.currency ?? null,
-    cost_source: source,
-  };
-  await store.append(PATHS.usage, record as unknown as Record<string, unknown>);
-  return record;
+    ...(input.event_id ? { event_id: input.event_id } : {}),
+    ...(input.item ? { item: input.item } : {}),
+    ...(input.task_id ? { task_id: input.task_id } : {}),
+    ...(session ? { session_id: session } : {}),
+    ...(operation ? { operation_id: operation } : {}),
+    ...(input.model ? { model: input.model } : {}),
+    ...(model?.provider ? { provider: model.provider } : input.host ? { provider: input.host } : {}),
+    format: input.raw?.format ?? 'normalized',
+    usage: input.raw?.usage ?? {
+      input: count(input.input_tokens, 'input_tokens'),
+      output: count(input.output_tokens, 'output_tokens'),
+      cache_read: count(input.cache_read_tokens, 'cache_read_tokens'),
+      cache_write: count(input.cache_write_tokens, 'cache_write_tokens'),
+    },
+    ...(input.cost !== undefined
+      ? { cost: { amount: input.cost, currency: input.currency ?? model?.cost?.currency ?? 'USD' } }
+      : {}),
+    billing: input.billing ?? 'unknown',
+    prices: catalogPrices(models, input.model),
+  });
+  return toRecord(result.event);
 }
 
 export async function readUsage(root: string): Promise<UsageRecord[]> {
-  return new StateStore(root).readLog<UsageRecord>(PATHS.usage);
+  const { ledger } = await openBudget(root, { models: null });
+  return (await ledger.readLog()).events.map(toRecord);
 }
 
-/** Gasto acumulado para el control de presupuesto del router. */
+/** Gasto acumulado para el control de presupuesto del router (una sola fuente: el ledger). */
 export async function spentSoFar(
   root: string,
-  _models?: AutofokerModels | null,
+  models?: AutofokerModels | null,
 ): Promise<{ tokens: number; cost: number }> {
-  const records = await readUsage(root);
+  const { ledger } = await openBudget(root, models === undefined ? {} : { models });
+  const { state, totals } = await ledger.snapshot();
+  const project = totals.get('project');
+  if (!project) return { tokens: 0, cost: 0 };
+  const currency = models?.models?.find((m) => m.cost?.currency)?.cost?.currency;
+  const costs = currency ? [project.cost[currency] ?? '0'] : Object.values(project.cost);
   return {
-    tokens: records.reduce((s, r) => s + r.input_tokens + r.output_tokens, 0),
-    cost: records.reduce((s, r) => s + (r.cost ?? 0), 0),
+    tokens: countedOf(project, state.settings.cache_reads),
+    cost: Number(formatMoney(costs.reduce((s, v) => s + parseMoney(v), 0n))),
   };
 }
 
@@ -105,22 +159,31 @@ export async function costReport(root: string, models: AutofokerModels | null) {
       const bucket = out[k] ?? empty();
       out[k] = bucket;
       bucket.calls += 1;
-      bucket.input_tokens += r.input_tokens;
-      bucket.output_tokens += r.output_tokens;
+      bucket.input_tokens += r.input_tokens ?? 0;
+      bucket.output_tokens += r.output_tokens ?? 0;
       if (r.cost === null) bucket.cost_unknown += 1;
       else bucket.cost += r.cost;
     }
     return out;
   };
   const total = group(() => 'total')['total'] ?? empty();
+  const sum = (source: UsageRecord['cost_source']) =>
+    Number(
+      formatMoney(
+        records
+          .filter((r) => r.cost_source === source && r.cost !== null)
+          .reduce((s, r) => s + parseMoney(r.cost as number), 0n),
+      ),
+    );
   return {
     total,
     by_agent: group((r) => r.agent),
     by_item: group((r) => r.item ?? '(sin tarea)'),
     by_model: group((r) => r.model ?? '(modelo del anfitrión)'),
-    provider_cost: records.filter((r) => r.cost_source === 'provider').reduce((s, r) => s + (r.cost ?? 0), 0),
-    estimated_cost: records.filter((r) => r.cost_source === 'catalog-estimate').reduce((s, r) => s + (r.cost ?? 0), 0),
+    provider_cost: sum('provider'),
+    estimated_cost: sum('catalog-estimate'),
     budget: models?.budget ?? null,
-    note: 'Tokens y costes informados por el anfitrión; "catalog-estimate" usa los precios de models.yaml.',
+    source: BUDGET_PATHS.usage,
+    note: 'Tokens y costes informados por el anfitrión; "catalog-estimate" usa los precios de models.yaml. Detalle: foker budget report.',
   };
 }

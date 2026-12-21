@@ -1,6 +1,7 @@
 import { estimateTokens } from '@foker/core';
 import { FokerError, gitRead, isTrusted, loadConfig, matchGlobs, verifyTask, writeFileAtomic } from '@foker/engine';
 import type { AutofokerCheckpoint, AutofokerItem, AutofokerState } from '@foker/schemas';
+import { openBudget } from './budget/project.js';
 import {
   activeDecisions,
   canonicalJson,
@@ -20,7 +21,7 @@ import {
 import { msg } from './messages.js';
 import { redact } from './protect.js';
 import { PATHS, readInside, StateStore } from './store.js';
-import { computePhase, reconcile } from './workflow.js';
+import { computePhase, reconcile, runBudgetScope } from './workflow.js';
 
 /**
  * Continuity validation and handoff for `foker autofoker --resume` (issue #20, ADR-054). Before another host
@@ -354,6 +355,8 @@ export async function buildHandoff(
     `- Continuity: ${[report.status, ...report.checks.filter((c) => !c.ok).map((c) => `${c.name}: ${c.detail}`)].join(
       '; ',
     )}`,
+    // ADR-055: the budget travels with the run; a new host or provider continues it, never resets it.
+    ...(await budgetLine(root, state)),
     ...(report.in_flight.length
       ? [`- In flight (continue, do not restart): ${report.in_flight.map((i) => i.id).join(', ')}`]
       : []),
@@ -584,4 +587,22 @@ export async function verifyStaleItem(
       : `Evidence of ${current.task_id} no longer matches: investigate before continuing`;
   });
   return { id, task_id: item.task_id, matches, evidence_stale: !matches };
+}
+
+/** One handoff line with the run budget, or nothing when no budget data exists. Never throws. */
+async function budgetLine(root: string, state: AutofokerState): Promise<string[]> {
+  try {
+    const { ledger } = await openBudget(root);
+    const { state: budget, totals, log } = await ledger.snapshot();
+    if (budget.mode === 'off' || (!log.events.length && !Object.keys(budget.limits).length)) return [];
+    const run = ledger.view(budget, totals, `session:${runBudgetScope(state)}`);
+    const project = ledger.view(budget, totals, 'project');
+    const pending = Object.values(budget.reservations).filter((r) => r.status === 'pending_reconciliation').length;
+    const fmt = (v: typeof run) => `${v.used_tokens}${v.limit?.tokens !== undefined ? `/${v.limit.tokens}` : ''}`;
+    return [
+      `- Budget (${budget.mode}): run ${fmt(run)} · project ${fmt(project)} tokens${pending ? ` · ${pending} pending reconciliation` : ''}; continue it, do not reset (foker budget status)`,
+    ];
+  } catch {
+    return [];
+  }
 }

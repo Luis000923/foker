@@ -18,10 +18,13 @@ import {
 import { loadRoles, type ModelTier } from '@foker/integrations';
 import type { AutofokerItem, AutofokerModels, AutofokerPhase, AutofokerProject, AutofokerState } from '@foker/schemas';
 import { stringify } from 'yaml';
+import { estimateTask, featuresFromItem, historyFromReservations } from './budget/estimate.js';
+import { costOfTokens, formatMoney } from './budget/money.js';
+import { catalogPrices, openBudget } from './budget/project.js';
 import { designGate, prototypeFiles } from './design.js';
 import { type AgentFloors, DEFAULT_FLOORS, planItems, renderBacklog, renderPlan, topoOrder } from './planner.js';
 import { PROJECT_MARKER, projectSections, renderArchitecture, renderProject, resolveProject } from './project.js';
-import { classifyTask, type HostTarget, type RouteDecision, route } from './router.js';
+import { classifyTask, type HostTarget, type RouteDecision, retryRatesFromItems, route } from './router.js';
 import { loadModels, PATHS, readInside, StateStore, validateProject } from './store.js';
 import { spentSoFar } from './usage.js';
 
@@ -342,6 +345,7 @@ export async function claimItem(root: string, id: string, options: ClaimOptions 
       cooldowns: state.cooldowns,
       now: options.clock?.() ?? Date.now(),
       spent,
+      retryRates: retryRatesFromItems(state.items),
     });
     await store.append(PATHS.router, { at: store.now(), item: id, agent: item.agent, ...decision });
     if (decision.blocked) {
@@ -364,6 +368,20 @@ export async function claimItem(root: string, id: string, options: ClaimOptions 
       // uno nuevo tras CANCELLED no recibe la tarea cancelada.
       client_token: `autofoker-${id}-${item.escalations}-${item.attempts}`,
     });
+    // ADR-055: reserve the task's estimated budget before work starts. In strict mode a missing
+    // budget blocks the item (the task is cancelled, nothing ran); other modes only warn.
+    const budget = await reserveClaim(root, item, task.task_id, decision, runBudgetScope(state), options.clock);
+    if (budget.rejected) {
+      await new TaskStore(root, { actor: options.actor ?? 'foker' }).cancel(task.task_id);
+      item.status = 'blocked';
+      item.blocked_reason = `Token Budget: ${budget.rejected}`.slice(0, 500);
+      await store.event('item.blocked', { id, reason: item.blocked_reason });
+      return buildBrief(root, item, {
+        ...decision,
+        blocked: 'budget',
+        reasons: [...decision.reasons, budget.rejected],
+      });
+    }
     item.task_id = task.task_id;
     item.status = 'claimed';
     item.tier = decision.tier;
@@ -454,11 +472,13 @@ export async function reconcile(
           item.blocked_reason = 'COMPLETED sin evidencia en el ledger';
         } else {
           item.status = 'done';
+          await settleClaim(root, item.task_id, options.clock);
           item.evidence_hash = hash;
           item.blocked_reason = null;
           await store.event('item.done', { id: item.id, task_id: item.task_id, evidence_hash: hash });
         }
       } else if (task.state === 'FAILED') {
+        await settleClaim(root, item.task_id, options.clock);
         item.attempts += task.attempt;
         if (item.escalations < maxEscalations) {
           item.escalations += 1;
@@ -577,4 +597,67 @@ export async function runStatus(root: string) {
     claimed: next.claimed,
     failed: state.items.filter((i) => i.status === 'failed').map((i) => i.id),
   };
+}
+
+/** Reserves `claim-<task_id>` for a claimed item. Returns the rejection reason in strict mode. */
+async function reserveClaim(
+  root: string,
+  item: AutofokerItem,
+  taskId: string,
+  decision: RouteDecision,
+  session: string,
+  clock?: () => number,
+): Promise<{ rejected: string | null }> {
+  const { ledger, models } = await openBudget(root, clock ? { clock } : {});
+  const { state } = await ledger.snapshot();
+  if (state.mode === 'off') return { rejected: null };
+  const prices = catalogPrices(models, decision.model);
+  const estimate = estimateTask(featuresFromItem(item), historyFromReservations(Object.values(state.reservations)));
+  // The router's per-task estimate (models.yaml) wins when declared; otherwise the expected estimate.
+  const tokens = decision.estimated_tokens ?? estimate.expected;
+  try {
+    await ledger.reserve({
+      operation_id: `claim-${taskId}`,
+      agent: item.agent,
+      task_id: taskId,
+      session_id: session,
+      tokens,
+      ...(decision.provider ? { provider: decision.provider } : {}),
+      ...(decision.model ? { model: decision.model } : {}),
+      estimate: { optimistic: estimate.optimistic, expected: estimate.expected, conservative: estimate.conservative },
+      // Conservative price: every reserved token at the dearer of the catalog input/output prices.
+      ...(prices
+        ? {
+            cost: {
+              amount: formatMoney(
+                costOfTokens(tokens, Math.max(prices.input_per_mtok ?? 0, prices.output_per_mtok ?? 0)),
+              ),
+              currency: prices.currency ?? 'USD',
+            },
+          }
+        : {}),
+      note: item.kind,
+    });
+    return { rejected: null };
+  } catch (error) {
+    if (error instanceof FokerError && error.code === 'FKR-BUD-001') return { rejected: error.message };
+    throw error;
+  }
+}
+
+/** Closes the claim reservation: reconciled when usage was reported, pending otherwise (never freed blindly). */
+async function settleClaim(root: string, taskId: string, clock?: () => number): Promise<void> {
+  const { ledger } = await openBudget(root, clock ? { clock } : {});
+  const { state } = await ledger.snapshot();
+  const r = state.reservations[`claim-${taskId}`];
+  if (r?.status !== 'active') return;
+  await ledger.settle(r.operation_id, { usage: r.consumed_tokens > 0 ? 'reported' : 'unknown' });
+}
+
+/**
+ * Budget scope of an Autofoker run (`/autofoker --budget`). Derived from the run's creation time, so
+ * it survives host, provider and session switches and never resets when a new session resumes.
+ */
+export function runBudgetScope(state: Pick<AutofokerState, 'created_at'>): string {
+  return `autofoker-${state.created_at.replace(/\D/g, '').slice(0, 17)}`;
 }

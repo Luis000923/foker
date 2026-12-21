@@ -10,6 +10,19 @@ El detalle de cada versión, con evidencias y límites, está en [docs/versions/
 
 ### Añadido
 
+- Issue #26 · Foker Token Budget ([ADR-055](docs/adr/ADR-055-token-budget.md), [docs/budget/](docs/budget/README.md)):
+  presupuestos jerárquicos (proyecto, sesión, tarea, agente, proveedor, modelo y fase) en tokens y en dinero con
+  decimales exactos; reservas bajo lock (estimar, comprobar, reservar, registrar, conciliar, liberar) con estado
+  `pending_reconciliation` cuando el consumo es incierto y excesos registrados completos; eventos de uso
+  normalizados e idempotentes (`.foker/budget/usage.jsonl`, única fuente; el `usage.jsonl` de Autofoker se lee como
+  histórico) con adaptadores Anthropic, OpenAI, Codex y Gemini sin doble conteo de caché ni razonamiento y valores
+  desconocidos como `null`; modos `off`/`observe` (por defecto)/`advisory`/`adaptive`/`strict`; ampliar límites,
+  relajar el modo o liberar reservas inciertas exige una persona (FKR-BUD-003); estimador local con calibración,
+  reparto por fases con testing/review protegidos, detección de desperdicio, `foker context --session` con
+  referencias a contenido sin cambios, router por coste efectivo esperado, presupuesto del run en el handoff,
+  `foker budget status|set|report|estimate|history|explain|export|import|record|reserve|settle|release|recover|compact|request|approve|reject`
+  y `foker autofoker --budget N`. Piloto TLA+ en `formal/budget/` (TLC sin ejecutar: NOT_VERIFIED) y benchmark
+  simulado `pnpm bench:budget` ([resultado](docs/benchmarks/token-budget.md)). Códigos FKR-BUD-001..003.
 - Issue #23 · Paquete `@foker/install` (sin publicar; [ADR-053](docs/adr/ADR-053-instalador-zero-config.md),
   [docs/install.md](docs/install.md)): `npx @foker/install` (o `pnpm dlx`, `yarn dlx`, `bunx`) añade
   `@foker/install` y `@foker/cli` como devDependencies exactas con el gestor del proyecto, sin scripts de ciclo
