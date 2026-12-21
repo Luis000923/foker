@@ -11,11 +11,10 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { TrustStore } from '@foker/policy';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { builtPath } from '../../../scripts/lib/built.mjs';
 import { AuthorizationError } from '../src/authz/model.js';
-import { loadConfig } from '../src/config.js';
+import { approveLegacyTrust } from '../src/authz/trust.js';
 import { canonicalDigest, canonicalJson } from '../src/integrity/canonical.js';
 import { NOTES_REF, publishedNote, publishNote } from '../src/integrity/notes.js';
 import { verifyCommit } from '../src/integrity/verify-commit.js';
@@ -256,8 +255,7 @@ async function taskRepo() {
   git(root, 'config', 'commit.gpgsign', 'false');
   git(root, 'add', '-A');
   git(root, 'commit', '-q', '-m', 'base');
-  const loaded = await loadConfig(root);
-  await new TrustStore(trustBaseDir).approve(root, loaded.commandsHash, 'test');
+  await approveLegacyTrust(root, { trustBaseDir: trustBaseDir, approvedBy: 'test' });
   const store = new TaskStore(root);
   const validated = async () => {
     const id = (

@@ -505,6 +505,20 @@
               "trust": {
                 "enum": ["trusted", "untrusted"]
               },
+              "trust_status": {
+                "enum": [
+                  "trusted",
+                  "missing",
+                  "revoked",
+                  "binding_changed",
+                  "binding_missing",
+                  "binding_unverifiable",
+                  "invalid_signature",
+                  "commands_changed",
+                  "not_applicable",
+                  "invalid"
+                ]
+              },
               "diagnostics": {
                 "$ref": "#/$defs/diagnostics"
               }

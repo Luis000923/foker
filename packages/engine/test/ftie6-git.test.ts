@@ -17,9 +17,8 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { TrustStore } from '@foker/policy';
 import { afterEach, describe, expect, it } from 'vitest';
-import { loadConfig } from '../src/config.js';
+import { approveLegacyTrust } from '../src/authz/trust.js';
 import { NOTES_REF } from '../src/integrity/commit.js';
 import { verifyCommit } from '../src/integrity/verify-commit.js';
 import { TaskStore } from '../src/tasks/index.js';
@@ -58,7 +57,7 @@ async function repo(root = temp('ftie6-git-'), trust = temp('ftie6-git-trust-'),
     git(root, 'add', '-A');
     git(root, 'commit', '-q', '-m', 'base');
   }
-  await new TrustStore(trust).approve(root, (await loadConfig(root)).commandsHash, 'test');
+  await approveLegacyTrust(root, { trustBaseDir: trust, approvedBy: 'test' });
   const store = new TaskStore(root);
   const validated = async (edit: () => void) => {
     const { task_id } = await store.begin({ description: 'git', scope: { paths: ['**'] } }, undefined, {
@@ -132,7 +131,7 @@ describe('FTIE-6 · integridad Git de task.commit', () => {
     git(r.root, 'config', 'filter.evil.clean', 'sed s/SAFE/EVIL/');
     git(r.root, 'config', 'filter.evil.smudge', 'cat');
     // El trust se aprobó antes del commit de attrs; se reaprueba para la configuración actual.
-    await new TrustStore(r.trust).approve(r.root, (await loadConfig(r.root)).commandsHash, 'test');
+    await approveLegacyTrust(r.root, { trustBaseDir: r.trust, approvedBy: 'test' });
     const id = await r.validated(() => r.write('src/a.ts', 'export const a = "SAFE";\n'));
     await r.store.commit(id, { message: 'git: filtro' });
     expect(git(r.root, 'cat-file', 'blob', 'HEAD:src/a.ts')).toBe('export const a = "SAFE";');

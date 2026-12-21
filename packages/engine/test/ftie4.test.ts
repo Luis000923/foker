@@ -6,11 +6,10 @@ import { execFileSync } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { TrustStore } from '@foker/policy';
 import type { SealedEvidence, TaskEvidence } from '@foker/schemas';
 import { afterEach, describe, expect, it } from 'vitest';
 import { AuthorizationError } from '../src/authz/model.js';
-import { loadConfig } from '../src/config.js';
+import { approveLegacyTrust } from '../src/authz/trust.js';
 import { checkCandidateIntegrity } from '../src/integrity/approval.js';
 import { createVerifiedCommit, NOTES_REF } from '../src/integrity/commit.js';
 import { loadSealed } from '../src/integrity/evidence.js';
@@ -63,8 +62,7 @@ async function repo() {
   git(root, 'config', 'commit.gpgsign', 'false');
   git(root, 'add', '-A');
   git(root, 'commit', '-q', '-m', 'base');
-  const loaded = await loadConfig(root);
-  await new TrustStore(trustBaseDir).approve(root, loaded.commandsHash, 'test');
+  await approveLegacyTrust(root, { trustBaseDir: trustBaseDir, approvedBy: 'test' });
   const store = new TaskStore(root);
   const begin = async (paths: [string, ...string[]] = ['src/**', 'docs/**'], commit_required = false) =>
     (await store.begin({ description: 'ftie4', scope: { paths } }, undefined, { commit_required })).task_id;

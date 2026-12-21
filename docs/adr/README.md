@@ -58,3 +58,4 @@ Copia de `spec/adr/`. Una decisión nueva o modificada exige un ADR nuevo con n�
 | [ADR-053](ADR-053-instalador-zero-config.md) | Instalador zero-config `@foker/install` | Propuesta |
 | [ADR-054](ADR-054-proyectos-existentes-tareas-y-continuidad.md) | Proyectos existentes, listas de tareas y continuidad entre proveedores | Propuesta |
 | [ADR-055](ADR-055-token-budget.md) | Token Budget: presupuestos jerárquicos, reservas y consumo normalizado | Propuesta |
+| [ADR-056](ADR-056-trust-bound-to-effective-commands.md) | Confianza ligada a los comandos de validación efectivos | Propuesta |

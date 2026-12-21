@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { GrantStore, loadConfig, submitTask, TaskStore, TrustStore } from '@foker/engine';
+import { approveLegacyTrust, GrantStore, loadConfig, submitTask, TaskStore } from '@foker/engine';
 import { Client } from '@modelcontextprotocol/client';
 import { InMemoryTransport } from '@modelcontextprotocol/server';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -88,8 +88,7 @@ async function fixture() {
   git(root, 'add', '-A');
   git(root, 'commit', '-q', '-m', 'base');
   const trust = async () => {
-    const loaded = await loadConfig(root);
-    await new TrustStore(base).approve(root, loaded.commandsHash, 'test');
+    await approveLegacyTrust(root, { trustBaseDir: base, approvedBy: 'test' });
   };
   await trust();
   const store = new TaskStore(root, { authzBaseDir: base });

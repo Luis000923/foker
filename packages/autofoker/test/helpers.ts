@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { loadConfig, submitTask, TrustStore } from '@foker/engine';
+import { approveLegacyTrust, submitTask } from '@foker/engine';
 import { applyPlan, type Mode, planProject } from '../src/index.js';
 
 export const ANSWERS = {
@@ -41,8 +41,7 @@ export async function project(): Promise<{
   git(root, 'init', '-q');
   git(root, 'add', '-A');
   git(root, 'commit', '-qm', 'base');
-  const loaded = await loadConfig(root);
-  await new TrustStore(trustBaseDir).approve(root, loaded.commandsHash, 'test');
+  await approveLegacyTrust(root, { trustBaseDir: trustBaseDir, approvedBy: 'test' });
   return { root, trustBaseDir, write };
 }
 

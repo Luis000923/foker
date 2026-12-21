@@ -71,6 +71,17 @@ Trust está fuera del repo: `$XDG_CONFIG_HOME/foker/trust.json` o `~/.config/fok
 en Windows usa APPDATA. Une realpath del root y hash BLAKE3 canónico de validation + env_allowlist.
 Cambiar checks, perfiles, network o allowlist invalida esa entrada. `foker trust` muestra argv y
 exige confirmación en TTY; `--yes` exige `--ci` explícito y `CI=true`. MCP nunca concede trust.
+`foker trust --revoke` retira el registro de la raíz sin necesitar TTY.
+
+[ADR-056](adr/ADR-056-trust-bound-to-effective-commands.md): el registro guarda además el digest del *binding* de los
+comandos efectivos. Para `npm run test` cubre el cuerpo de `scripts.test`, sus `pre`/`post` (según la semántica de
+cada gestor), los scripts que invoca, el gestor y el tipo de lockfile (no su contenido), las claves de `.npmrc`/
+`.yarnrc.yml` que afectan a la ejecución (solo digests de valores) y, con `-r`/`--filter`/`-w`, los scripts de los
+workspaces afectados; para `make`/`just` y archivos locales, el digest del archivo. Un cambio en esas entradas
+(`binding_changed`) o un registro anterior sin binding (`binding_missing`) deja el workspace sin confianza hasta
+renovarla; no hay migración automática. No cubre dependencias transitivas ni el contenido del lockfile, binarios de
+`PATH`, valores de entorno, archivos que leen las pruebas ni la red; los checks con cobertura `partial` (referencias
+dinámicas, `argv` sin script, `npx`/`pnpm dlx` y similares) se muestran como tales al confiar. Los archivos que ejecuta un script (`node scripts/x.js`) y la configuración del directorio destino (`--prefix`, `-C`, `--cwd`, `cwd`) y de sus ancestros hasta la raíz forman parte del binding. Si una entrada no se puede leer por un error de E/S (permisos, EIO), el binding es no verificable: se deniega con `binding_unverifiable` y no se concede confianza hasta corregirlo. Tampoco se cubre la configuración del gestor fuera del repositorio ni las versiones que resuelven el lockfile o el registro. En enforced el sujeto firmado incluye `binding_digest`.
 
 Dependencias, lockfiles y rutas de aprobación llevan a AWAITING_APPROVAL si los demás gates pasan;
 los cambios de dependencias pasan antes por `dependency-security` (ver abajo).

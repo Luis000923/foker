@@ -22,8 +22,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
-const { TrustStore } = await import(join(repoRoot, 'packages/policy/dist/index.js'));
-const { loadConfig } = await import(join(repoRoot, 'packages/engine/dist/config.js'));
+const { approveLegacyTrust } = await import(join(repoRoot, 'packages/engine/dist/authz/trust.js'));
 const { TaskStore } = await import(join(repoRoot, 'packages/engine/dist/tasks/index.js'));
 const { submitTask } = await import(join(repoRoot, 'packages/engine/dist/tasks/transaction.js'));
 const { verifyCommit } = await import(join(repoRoot, 'packages/engine/dist/integrity/verify-commit.js'));
@@ -76,7 +75,7 @@ async function setup(root, trust, init) {
     git(root, 'add', '-A');
     git(root, 'commit', '-q', '-m', 'base');
   }
-  await new TrustStore(trust).approve(root, (await loadConfig(root)).commandsHash, 'fpc002');
+  await approveLegacyTrust(root, { trustBaseDir: trust, approvedBy: 'fpc002' });
   const store = new TaskStore(root);
   const validated = async (content) => {
     const { task_id } = await store.begin({ description: 'fpc002', scope: { paths: ['**'] } }, undefined, {

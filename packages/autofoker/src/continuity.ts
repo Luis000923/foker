@@ -2,10 +2,14 @@ import { estimateTokens } from '@foker/core';
 import {
   FokerError,
   gitRead,
-  isTrusted,
+  hasRunChecks,
+  isPositiveTrust,
   loadConfig,
   matchGlobs,
   TaskStore,
+  type TrustStatus,
+  trustState,
+  trustStatus,
   verifyTask,
   writeFileAtomic,
 } from '@foker/engine';
@@ -68,6 +72,8 @@ export interface ContinuityReport {
    */
   released: { id: string; task_id: string | null; task_state: string; to?: string }[];
   trusted: boolean | null;
+  /** Shared trust classification (see `trustStatus` in the engine); null when trust was not evaluated. */
+  trust_status: TrustStatus | null;
 }
 
 const short = (sha: string | null) => (sha ? sha.slice(0, 12) : '—');
@@ -125,8 +131,44 @@ export async function validateContinuity(
     in_flight: [],
     released: [],
     trusted: null,
+    trust_status: null,
   };
   const check = (name: string, ok: boolean, detail: string) => report.checks.push({ name, ok, detail });
+  // Trust and approvals are read, never granted: the checkpoint has no say in them.
+  const checkTrust = async (): Promise<void> => {
+    try {
+      const loaded = await loadConfig(root);
+      const trust = await trustState(
+        root,
+        loaded.commandsHash,
+        options.trustBaseDir ? { trustBaseDir: options.trustBaseDir } : {},
+      );
+      const status = trustStatus(trust, hasRunChecks(loaded.config.validation));
+      // Same effective status as trust_status: nothing to authorize reads as trusted, never a contradiction.
+      report.trusted = isPositiveTrust(status);
+      report.trust_status = status;
+      const changed = [
+        ...(trust.binding?.changed ?? []),
+        ...(trust.binding?.added ?? []),
+        ...(trust.binding?.removed ?? []),
+      ];
+      const sources = (list: string[]) => list.slice(0, 4).join(', ') || '-';
+      // Only a trust that is in effect (or not needed) shows as ok; every other status renders as a failed line.
+      check(
+        'trust',
+        isPositiveTrust(status),
+        status === 'binding_changed'
+          ? msg('continuity.trust.binding_changed', { sources: sources(changed) })
+          : status === 'binding_unverifiable'
+            ? msg('continuity.trust.binding_unverifiable', { sources: sources(trust.unverifiable ?? []) })
+            : msg(`continuity.trust.${status}`),
+      );
+    } catch {
+      report.trusted = false;
+      report.trust_status = 'invalid';
+      check('trust', false, msg('continuity.trust.invalid'));
+    }
+  };
   if (corrupt.length)
     check(
       'checkpoint_integrity',
@@ -136,6 +178,7 @@ export async function validateContinuity(
   if (!state) {
     report.status = 'no_checkpoint';
     check('state', false, msg('continuity.noRun'));
+    await checkTrust();
     return { report, checkpoint, state };
   }
   if (!checkpoint) {
@@ -288,14 +331,7 @@ export async function validateContinuity(
         ? msg('continuity.sessionPrevious', { host: session.host ?? msg('host.unknown') })
         : msg('continuity.sessionNone'),
     );
-  // Trust and approvals are read, never granted: the checkpoint has no say in them.
-  try {
-    const loaded = await loadConfig(root);
-    report.trusted = await isTrusted(root, loaded.commandsHash, options.trustBaseDir);
-    check('trust', true, report.trusted ? msg('continuity.trusted') : msg('continuity.untrusted'));
-  } catch {
-    check('trust', true, msg('continuity.noConfig'));
-  }
+  await checkTrust();
   if (report.status === 'ok' && report.decisions_needed.length) report.status = 'needs_decision';
   return { report, checkpoint, state };
 }
@@ -638,7 +674,7 @@ export async function resumeRun(root: string, options: ResumeOptions = {}): Prom
 /** Status of continuity without changing anything (for `--status` and hosts that only read). */
 export async function continuityStatus(
   root: string,
-  options: { host?: string | null; sessionId?: string | null } = {},
+  options: { host?: string | null; sessionId?: string | null; trustBaseDir?: string } = {},
 ) {
   const [{ report }, latest] = await Promise.all([validateContinuity(root, options), latestCheckpoint(root)]);
   return {

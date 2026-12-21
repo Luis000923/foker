@@ -598,7 +598,11 @@ async function action(ctx: Context, root: string, name: string, id: string | und
       );
     }
     case 'continuity': {
-      const status = await continuityStatus(root, { host: host(ctx) ?? null, sessionId: sessionOf(ctx) });
+      const status = await continuityStatus(root, {
+        host: host(ctx) ?? null,
+        sessionId: sessionOf(ctx),
+        ...(ctx.trustBaseDir ? { trustBaseDir: ctx.trustBaseDir } : {}),
+      });
       return ok(
         status,
         `${msg('cli.continuity', { status: status.report.status })}\n${status.report.checks.map((c) => `  ${c.ok ? '✓' : '✗'} ${c.name}: ${c.detail}`).join('\n')}\n`,

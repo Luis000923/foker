@@ -235,6 +235,7 @@ task_id: TaskId
 state: TaskState
 }[]
 trust: ("trusted" | "untrusted")
+trust_status?: ("trusted" | "missing" | "revoked" | "binding_changed" | "binding_missing" | "binding_unverifiable" | "invalid_signature" | "commands_changed" | "not_applicable" | "invalid")
 diagnostics?: Diagnostics
 } | McpToolError)
 export type FokerTaskBeginOutput = ({
