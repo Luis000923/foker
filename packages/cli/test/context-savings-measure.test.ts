@@ -1,7 +1,7 @@
 /**
  * Reproducible local measurement of delivered context tokens with the real context engine and CLI.
  * Numbers are Foker token ESTIMATES of the delivered pack (bytes-lf estimator), not provider-reported usage.
- * Output: $TMPDIR/context-savings.json (or the OS temp dir).
+ * Output: set FOKER_CONTEXT_SAVINGS_OUT=<file> to write the numbers as JSON; nothing is written otherwise.
  */
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
