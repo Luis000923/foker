@@ -117,11 +117,9 @@ describe('delivered-token measurement (local estimates)', () => {
       shared_refs: withRun['session_cache'].shared,
     };
 
-    mkdirSync(process.env['TMPDIR'] ?? tmpdir(), { recursive: true });
-    writeFileSync(
-      join(process.env['TMPDIR'] ?? tmpdir(), 'context-savings.json'),
-      `${JSON.stringify(results, null, 2)}\n`,
-    );
+    // The numbers are written only on request (FOKER_CONTEXT_SAVINGS_OUT=<file>), never to a fixed temp path.
+    const out = process.env['FOKER_CONTEXT_SAVINGS_OUT'];
+    if (out) writeFileSync(out, `${JSON.stringify(results, null, 2)}\n`);
     expect(results['repeat_same_session'].after).toBeLessThan(results['repeat_same_session'].before);
     expect(results['one_file_changed'].after).toBeLessThan(results['one_file_changed'].before);
     expect(results['one_file_changed'].invalidated).toContain('src/mod5.ts');

@@ -10,7 +10,6 @@ import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const script = resolve(__dirname, '../../../scripts/verify-formal.mjs');
-const hasJava = !spawnSync('java', ['-version']).error;
 const run = (env: Record<string, string>, args: string[] = []) =>
   spawnSync(process.execPath, [script, ...args], { env: { ...process.env, ...env }, encoding: 'utf8' });
 
@@ -19,8 +18,8 @@ describe('verify-formal runner', () => {
     const dir = mkdtempSync(join(tmpdir(), 'foker-formal-'));
     const fake = join(dir, 'tla2tools.jar');
     writeFileSync(fake, 'not the real jar');
+    // The jar is checked before Java, so a tampered jar is refused even where Java is missing.
     const r = run({ TLA2TOOLS_JAR: fake });
-    if (!hasJava) return expect(r.status).toBe(3);
     expect(r.status).toBe(4);
     expect(r.stderr).toContain('TLC_INTEGRITY_FAILED');
   });
