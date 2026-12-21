@@ -1,5 +1,5 @@
 import { FokerError } from '@foker/core';
-import { type ExecMode, execCheck, execExitCode, readLog, readLogMeta } from '@foker/engine';
+import { type ExecMode, execCheck, execExitCode, readLog, readLogMeta } from '@foker/engine/exec';
 import { type Command, flag } from '../types.js';
 
 const MODES = ['compact', 'adaptive', 'standard', 'full'] as const;

@@ -1,62 +1,27 @@
-import { agentCommands } from './commands/agent.js';
-import { attributionCommand } from './commands/attribution.js';
-import { authCommands } from './commands/auth.js';
-import { autofokerCommand } from './commands/autofoker.js';
-import { contextCommand } from './commands/context.js';
-import { checkDepsCommand } from './commands/deps.js';
-import { devCommand } from './commands/dev.js';
-import { doctorCommand } from './commands/doctor.js';
-import { execCommand, logCommand } from './commands/exec.js';
-import { gitSanitizerCommand } from './commands/git-sanitizer.js';
-import { initCommand } from './commands/init.js';
-import { languageCommand } from './commands/language.js';
-import { mapCommand } from './commands/map.js';
-import { mcpCommand } from './commands/mcp.js';
-import { pendingCommands } from './commands/pending.js';
-import { policyCheckCommand } from './commands/policy.js';
-import { requirementsCommand } from './commands/requirements.js';
-import { resolveCommands } from './commands/resolve.js';
-import { checkSecurityCommand } from './commands/security.js';
-import { skillCommands, skillInstallCommand } from './commands/skills.js';
-import { snapshotCommand } from './commands/snapshot.js';
-import { specCommand } from './commands/spec.js';
-import { syncCommand } from './commands/sync.js';
-import { commitVerifyCommand, recoverCommand, taskCommands, validateCommand } from './commands/tasks.js';
-import { trustCommand } from './commands/trust.js';
-import { flag } from './types.js';
-export const commands = [
-  initCommand,
-  specCommand,
-  requirementsCommand,
-  autofokerCommand,
-  devCommand,
-  gitSanitizerCommand,
-  attributionCommand,
-  mapCommand,
-  contextCommand,
-  mcpCommand,
-  ...pendingCommands
-    .filter((c) => c.name !== 'validate' && !c.name.startsWith('task') && !c.name.startsWith('skill'))
-    .map((c) => (c.name === 'trust' ? trustCommand : c)),
-  validateCommand,
-  ...taskCommands,
-  ...resolveCommands,
-  commitVerifyCommand,
-  recoverCommand,
-  ...skillCommands,
-  skillInstallCommand,
-  checkSecurityCommand,
-  checkDepsCommand,
-  syncCommand,
-  languageCommand,
-  policyCheckCommand,
-  doctorCommand,
-  execCommand,
-  logCommand,
-  snapshotCommand,
-  ...authCommands,
-  ...agentCommands,
-];
+import { MANIFEST, type ManifestEntry } from './command-manifest.generated.js';
+import { type Command, flag } from './types.js';
+
+/**
+ * A command whose metadata comes from the generated manifest. Its implementation module is imported only when
+ * `run` is called, so help, version and usage errors never load the engine, policy, autofoker or schema stacks.
+ */
+function lazyCommand(entry: ManifestEntry): Command {
+  return {
+    name: entry.name,
+    description: entry.description,
+    flags: entry.flags,
+    maxArgs: entry.maxArgs,
+    async run(ctx) {
+      const exported = (await entry.load())[entry.exportName] as Command | Command[] | undefined;
+      const command = Array.isArray(exported) ? exported.find((c) => c.name === entry.name) : exported;
+      if (!command || command.name !== entry.name)
+        throw new Error(`Command module does not export "${entry.name}" as ${entry.exportName}`);
+      return command.run(ctx);
+    },
+  };
+}
+
+export const commands: Command[] = MANIFEST.map(lazyCommand);
 export const globalFlags = [
   flag('dry-run', 'boolean', 'Previsualiza archivos sin escribir'),
   flag('cwd', 'string', 'Raíz del proyecto; por defecto, el directorio más cercano hacia arriba con foker.config.yaml'),

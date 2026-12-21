@@ -33,6 +33,16 @@
       "@foker/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./exec": {
+      "@foker/source": "./src/exec/index.ts",
+      "types": "./dist/exec/index.d.ts",
+      "default": "./dist/exec/index.js"
+    },
+    "./git": {
+      "@foker/source": "./src/git.ts",
+      "types": "./dist/git.d.ts",
+      "default": "./dist/git.js"
     }
   },
   "files": [

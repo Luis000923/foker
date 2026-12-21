@@ -6,7 +6,12 @@ const packagesDir = fileURLToPath(new URL('./packages/', import.meta.url));
 export default defineConfig({
   resolve: {
     // Los tests consumen el código fuente de los paquetes del workspace, sin compilar.
-    alias: [{ find: /^@foker\/([a-z-]+)$/, replacement: `${packagesDir}$1/src/index.ts` }],
+    alias: [
+      // Narrow entry points published in package.json "exports" to keep CLI start-up light.
+      { find: /^@foker\/engine\/exec$/, replacement: `${packagesDir}engine/src/exec/index.ts` },
+      { find: /^@foker\/engine\/git$/, replacement: `${packagesDir}engine/src/git.ts` },
+      { find: /^@foker\/([a-z-]+)$/, replacement: `${packagesDir}$1/src/index.ts` },
+    ],
   },
   test: {
     include: ['packages/*/src/**/*.test.ts', 'packages/*/test/**/*.test.ts'],

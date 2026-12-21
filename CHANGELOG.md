@@ -42,6 +42,12 @@ El detalle de cada versión, con evidencias y límites, está en [docs/versions/
 
 ### Cambiado
 
+- Arranque del CLI: los comandos se registran desde un manifiesto generado y cada uno carga su módulo solo al
+  ejecutarse; `--version` y `--help` ya no cargan el motor. `@foker/schemas` usa validadores Ajv precompilados
+  (standalone, mismas opciones y errores; `generate:check` detecta los desactualizados) y carga Ajv solo para
+  refs sin precompilar. `@foker/engine` exporta `@foker/engine/exec` y `@foker/engine/git` para que `foker exec`
+  no cargue el barril completo. Con el comando trivial de referencia, el sobrecoste de `foker exec` baja un ~50 %
+  y su RSS de ~105 a ~84 MB; las comprobaciones de confianza, vinculación y política no cambian.
 - El hook `PreToolUse` de Claude Code deniega leer por shell archivos de `secret_globs` (`cat .env`,
   `source .env`, `< .env`…).
 - `tools/list` omite `pattern` y `additionalProperties: false` en los `outputSchema` publicados (solo

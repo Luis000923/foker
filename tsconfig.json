@@ -7,6 +7,8 @@
     "allowJs": true,
     "checkJs": true,
     "paths": {
+      "@foker/engine/exec": ["./packages/engine/src/exec/index.ts"],
+      "@foker/engine/git": ["./packages/engine/src/git.ts"],
       "@foker/*": ["./packages/*/src/index.ts"]
     }
   },

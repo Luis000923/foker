@@ -24,6 +24,7 @@ Resumen de FOKER-SPEC §7.7 y §19.
 | `pnpm build:native` | Compila el addon `foker-napi` para la plataforma local (`packages/core/*.node`) |
 | `pnpm clean` | Borra `dist/` y `target/` |
 | `pnpm smoke:install` | Empaqueta con `pack-local`, instala `@foker/cli` con npm fuera del monorepo y ejecuta el binario instalado (requiere `pnpm build` y `pnpm build:native`) |
+| `pnpm --filter @foker/cli run manifest` | Regenera `packages/cli/src/command-manifest.generated.ts` (metadatos de comandos para el registro perezoso) tras `pnpm build`; `test/command-manifest.test.ts` falla si queda desactualizado |
 | `pnpm verify` | Todo lo que exige la Definition of Done: fmt, clippy, Biome, tsc, regla de dependencias, generados y tests |
 
 ## Organización del código TS
@@ -66,7 +67,9 @@ Resumen de FOKER-SPEC §7.7 y §19.
 pnpm --filter @foker/schemas run generate   # src/generated/types.ts y packages/core/src/error-codes.generated.ts
 ```
 
-CI falla si los generados están desactualizados (`generate:check`). Los ejemplos de `examples/`
+El mismo comando regenera los validadores precompilados de `src/generated/validators/` (Ajv standalone, una
+ref por archivo; las refs se declaran en `scripts/gen-validators.mjs`). CI falla si los generados están
+desactualizados (`generate:check`). Los ejemplos de `examples/`
 reproducen los de FOKER-SPEC y se validan en los tests. `mcpTools()` publica los esquemas de las
 herramientas MCP autocontenidos (sin `$ref`), como exigen los clientes.
 
