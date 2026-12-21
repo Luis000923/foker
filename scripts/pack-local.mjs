@@ -72,6 +72,8 @@ export function packLocal(out = join(root, 'dist-local'), { scope = '' } = {}) {
         throw new Error(`falta ${source}/dist: compila TypeScript antes de empaquetar`);
       mkdirSync(stage);
       for (const file of pkg.files) {
+        // A negated entry (`!dist/x.*`) excludes files: npm pack applies it to the staged copy below.
+        if (file.startsWith('!')) continue;
         if (!existsSync(join(source, file))) throw new Error(`falta el artefacto ${source}/${file}`);
         cpSync(join(source, file), join(stage, file), { recursive: true });
       }
