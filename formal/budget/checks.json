@@ -1,0 +1,48 @@
+{
+  "spec": "Budget.tla",
+  "checks": [
+    {
+      "cfg": "BudgetCore.cfg",
+      "expect": "pass",
+      "profile": "ci",
+      "about": "core bounds: every invariant and action property, exhaustive"
+    },
+    {
+      "cfg": "BudgetShares.cfg",
+      "expect": "pass",
+      "profile": "ci",
+      "about": "phase shares (independent group): conservation and QA protection"
+    },
+    {
+      "cfg": "BudgetLive.cfg",
+      "expect": "pass",
+      "profile": "ci",
+      "about": "progress under fairness (small bounds, no symmetry)"
+    },
+    {
+      "cfg": "BudgetPreFix.cfg",
+      "expect": "violation",
+      "property": "UnknownStaysUnknown",
+      "profile": "ci",
+      "about": "regression: relink before the compaction fix loses folded usage"
+    },
+    {
+      "cfg": "BudgetNoLock.cfg",
+      "expect": "violation",
+      "profile": "ci",
+      "about": "sanity: without the ledger lock two agents can reserve the same budget"
+    },
+    {
+      "cfg": "Budget.cfg",
+      "expect": "pass",
+      "profile": "full",
+      "about": "standard bounds (2 providers, 2 share units)"
+    },
+    {
+      "cfg": "BudgetWide.cfg",
+      "expect": "pass",
+      "profile": "full",
+      "about": "wide bounds (limits up to 3); may need hours"
+    }
+  ]
+}

@@ -29,7 +29,8 @@
     "bench:charts": "node scripts/bench-charts.ts",
     "bench:exec": "node scripts/bench-exec.ts",
     "bench:exec:corpus": "node scripts/exec-corpus.ts",
-    "bench:budget": "node scripts/bench-token-budget.ts"
+    "bench:budget": "node scripts/bench-token-budget.ts",
+    "verify:formal": "node scripts/verify-formal.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.15",

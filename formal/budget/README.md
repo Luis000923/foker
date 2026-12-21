@@ -1,61 +1,99 @@
 # Token Budget model (issue #26)
 
-Bounded TLA+ abstraction of `BudgetLedger` (`packages/autofoker/src/budget/ledger.ts`).
-It is a design aid. It does not prove the TypeScript code.
+Bounded TLA+ model of `BudgetLedger` (`packages/autofoker/src/budget/ledger.ts`), checked with TLC.
+It is a development tool: neither Java nor TLC is a dependency of Foker or of its npm packages.
 
-## Status
+Bounded model checking explores every reachable state for the constants in the `.cfg` files. It
+is **not** a proof of the TypeScript code: the model abstracts the code, and only the bounds below
+were explored. Conformance tests (`packages/autofoker/test/budget-model.test.ts`) run the same
+operations against the real ledger.
 
-`NOT_VERIFIED` unless TLC was run. Run it with `node scripts/check-budget-model.mjs`;
-the script prints `NOT_VERIFIED` (exit 0) when no TLA+ tools jar is available and never downloads one.
-Passing TLC would mean `FORMALLY_CHECKED_MODEL` for the bounded constants in `Budget.cfg` only.
-
-## Run TLC
+## Run
 
 ```sh
-# jar from TLA2TOOLS_JAR, else ~/.cache/tla/tla2tools.jar
-TLA2TOOLS_JAR=/path/to/tla2tools.jar node scripts/check-budget-model.mjs
-# or directly
-cd formal/budget && java -cp /path/to/tla2tools.jar tlc2.TLC -config Budget.cfg Budget.tla
+pnpm verify:formal                 # every check in checks.json
+pnpm verify:formal -- --fetch      # first time: download the pinned jar, verify sha256
+pnpm verify:formal -- --only Budget.cfg --json report.json
 ```
 
-Constants: 2 ops (one per agent run), 2 events, 2 providers, 2 sessions, `MaxLimit` 3, `MaxTok` 2.
+`scripts/verify-formal.mjs` needs Java 11+ and `tla2tools.jar` v1.8.0 pinned in
+`formal/tlc.lock.json` (official GitHub release asset, sha256 from the release digest). The jar is
+looked up in `TLA2TOOLS_JAR`, then `~/.cache/foker-tools/tla/v1.8.0/tla2tools.jar`. A jar with
+another checksum is refused (exit 4); missing tools exit 3 with instructions (`--optional`: exit 0
+and print `NOT_VERIFIED`). Limits: `FOKER_TLC_XMX` (heap, default 4g), `FOKER_TLC_TIMEOUT`
+(seconds per check, default 1800), `FOKER_TLC_WORKERS`.
 
-## Actions
+CI (`.github/workflows/formal.yml`) runs it only when the model, the ledger or the script change.
 
-Reserve, Record (idempotent by event id), Settle (known or unknown), HumanRelease, Expire, Crash,
-Recover, Redistribute (phase shares), HumanSetLimit, AgentSetLimit (raises are rejected),
-Switch (provider or session), Import (union of events, minimum of limits).
+## Checks
 
-## Properties
-
-| Name | Kind | Meaning |
+| Config | Expected | Purpose |
 | --- | --- | --- |
-| NoDoubleConsume | invariant | op consumption equals the sum of its distinct linked events |
-| StrictNoOverbook | invariant | consumed + held <= limit while no breach is recorded |
-| OverrunRecorded | invariant | `overrun = max(0, consumed - tokens)` on every reservation |
-| RedistributionConservesTotal | invariant | phase shares always sum to the limit |
-| RecoverIdempotent | invariant | after Recover no active op is expired, so a second Recover is a no-op |
-| DuplicateEventNoEffect | action | a recorded event is never changed; replays have no effect |
-| ConsumedOnlyByNewEvents | action | consumption changes only when a new event is recorded |
-| NoSelfRaise | action | the limit rises only on a human step |
-| SessionSwitchPreservesConsumed | action | provider or session switch leaves usage, limit and holds untouched |
-| UncertainNeverAutoReleased | action | a hold becomes released only on a human step |
-| PendingClosesOnlyWhenKnown | action | pending becomes reconciled only with complete known usage |
-| SharesTotalOnlyWithLimit | action | the share total changes only with the limit |
+| `Budget.cfg` | no error | the fixed ledger with the lock: every invariant and action property |
+| `BudgetLive.cfg` | no error | progress under fairness (smaller bounds, no symmetry) |
+| `BudgetPreFix.cfg` | violates `UnknownStaysUnknown` | regression: the compaction bug TLC found |
+| `BudgetNoLock.cfg` | a violation | sanity: without the lock two agents reserve the same budget |
 
-## What Foker controls and what it can only record
+A check that should fail and passes (`MISSED_VIOLATION`) fails the run: the model must keep
+detecting the bugs it was built to detect.
 
-Foker controls: grants (strict mode refuses a reserve that does not fit), idempotency, who may raise
-limits or release uncertain holds, recovery, and conservation of shares.
+## Bounds
 
-Foker cannot prevent: usage a provider reports above a reservation (`overrun`), usage recorded
-without a reservation, or a limit lowered by a person below what is already consumed. These are
-recorded (`overrun_tokens`, used > limit in `view`) and modelled by the ghost variable `breach`.
-`StrictNoOverbook` therefore holds only while `breach` is false.
+See the constants in each `.cfg`; results, state counts and times are in
+[docs/budget/formal-verification.md](../../docs/budget/formal-verification.md). `View` drops the
+ghost step labels (`act`, `actor`) from the fingerprint; TLC still checks every transition.
 
-## Abstractions
+## Correspondence with the code
 
-- One project scope; session, task, agent and model scopes are not modelled. Conformance tests cover them.
-- Cost limits, TTL clocks, torn log tails, compaction and file locking are not modelled
-  (`Expire` is a nondeterministic TTL; the lock is atomic steps).
-- Import does not link events to reservations, as in the code.
+| Model | TypeScript |
+| --- | --- |
+| atomic actions, `lock` | `BudgetLedger.locked()` → engine `withLock` on `.foker/budget/budget.lock` |
+| `Begin` + `Commit` | `reserve()`: limits of the scope chain, strict grant, relink of earlier usage |
+| `Record` | `record()`: idempotent by event id, compacted ids are duplicates, overrun recorded |
+| `RecordTorn` | crash between the log append and `saveState` in `record()` |
+| `Relink` | `relink()`: consumption from log events plus `state.compacted.ops` |
+| `Settle` | `settle()` |
+| `HumanRelease` | `release({ human: true })`; the CLI asks a person (`FKR-BUD-003` otherwise) |
+| `Expire`, `Crash`, `Recover` | reservation TTL, stale lock break, `recover()` |
+| `Compact` | `compact()`: folds events into totals and per-operation tallies |
+| `Switch` | provider or session change, Autofoker handoff and resume (no ledger write) |
+| `Redistribute`, `HumanAllocate` | `configure()` with `reducesProtection` |
+| `SetLimit` | `setLimit()`: effective-limit comparison, human for raises |
+
+## Properties and the requested invariants
+
+| # | Requirement | Property |
+| --- | --- | --- |
+| 1 | a reservation is not consumed twice | `NoDoubleConsume` |
+| 2 | a repeated event adds nothing | `DuplicateEventNoEffect`, `UsedOnlyGrowsByNewEvents` |
+| 3 | two agents cannot reserve the same budget | `GrantFits`, `NoOverbook`, `MutualExclusion` |
+| 4 | redistribution keeps the authorized total | `RedistributionConservesTotal` |
+| 5 | a child respects its parents | `ChildWithinParent`, `GrantFits` |
+| 6 | no agent raises its own limits | `NoSelfRaise` |
+| 7 | switching provider keeps usage | `SwitchPreservesBudget` |
+| 8 | resuming a session does not reset the budget | `SwitchPreservesBudget`, `RecoverPreservesBudget` |
+| 9 | reconciliation is idempotent | `SettleIdempotent`, `RecoverIdempotent` |
+| 10 | unknown usage never becomes zero | `UnknownStaysUnknown`, `PendingNeedsEvidenceOrPerson` |
+| 11 | a pending reservation needs evidence or a person | `PendingNeedsEvidenceOrPerson` |
+| 12 | compaction keeps the accounting | `CompactionPreservesAccounting`, `NoDoubleConsume` |
+| 13 | a real overrun stays recorded | `OverrunRecorded`, `OverrunPersists` |
+| 14 | QA shares are not removed without authorization | `QASharesProtected` |
+| — | progress | `ReserveFinishes`, `CrashRecovered` (`LiveSpec`, weak/strong fairness) |
+
+## Counterexamples found
+
+1. The first pilot model did not parse (it had never been run). Rewritten.
+2. Implementation bug (`BudgetPreFix.cfg`): usage with unknown counts reported before its
+   reservation (out of order) and then compacted was forgotten by `relink`, so the reservation
+   looked known and could reconcile; an open reservation also lost compacted consumption, which
+   enlarged its hold. Fixed with per-operation compacted tallies (`state.compacted.ops`); regression
+   tests in `budget-ledger.test.ts` ("TLC counterexamples") fail without the fix.
+3. Model error: `GrantFits` first required no overbooking in any scope after a grant. A person
+   lowering another session's limit makes that false without any fault in the grant. The property
+   now checks the grant's own chain.
+
+## Not modelled
+
+Cost limits and money, task/agent/model scopes (conformance tests cover them), real TTL clocks,
+torn log tails and checksums, export/import bundles, more than one reservation per agent, adaptive
+planning. Larger bounds were not explored.

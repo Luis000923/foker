@@ -1,0 +1,52 @@
+name: Formal (TLA+)
+
+# Bounded model checking of the Token Budget ledger (issue #26). Runs only when the model, the
+# ledger or the runner change. TLC is a dev tool: the pinned jar is downloaded and checked against
+# the sha256 in formal/tlc.lock.json; nothing is added to the product or its packages.
+on:
+  pull_request:
+    paths:
+      - formal/**
+      - scripts/verify-formal.mjs
+      - packages/autofoker/src/budget/ledger.ts
+      - .github/workflows/formal.yml
+  push:
+    branches: [main]
+    paths:
+      - formal/**
+      - scripts/verify-formal.mjs
+      - packages/autofoker/src/budget/ledger.ts
+      - .github/workflows/formal.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: formal-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  tlc:
+    name: tlc
+    runs-on: ubuntu-24.04
+    # BudgetCore.cfg took 23 min on 16 cores locally; a 4-vCPU runner needs longer.
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22.14.0
+      # ubuntu-24.04 ships Temurin 21 (JAVA_HOME_21_X64): no extra action needed.
+      - name: Java 21 from the runner image
+        run: echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+      - name: TLC (pinned, sha256-verified)
+        env:
+          TLA2TOOLS_JAR: ${{ runner.temp }}/tla/tla2tools.jar
+          FOKER_TLC_XMX: 5g
+          FOKER_TLC_TIMEOUT: '12000'
+        run: node scripts/verify-formal.mjs --fetch --json "$RUNNER_TEMP/formal.json"
+      - name: Results
+        if: always()
+        run: cat "$RUNNER_TEMP/formal.json" || true
