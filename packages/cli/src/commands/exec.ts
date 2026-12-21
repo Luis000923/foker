@@ -1,9 +1,31 @@
-import { applyEffect, msg, planForOperation } from '@foker/autofoker';
+import { lstat } from 'node:fs/promises';
+import { join } from 'node:path';
 import { FokerError } from '@foker/core';
-import { type ExecMode, execCheck, execExitCode, readLog, readLogMeta } from '@foker/engine';
+import { type ExecMode, execCheck, execExitCode, readLog, readLogMeta } from '@foker/engine/exec';
 import { type Command, flag } from '../types.js';
 
 const MODES = ['compact', 'adaptive', 'standard', 'full'] as const;
+
+/** Token Budget state file; without it the ledger uses its default state (mode `observe`). */
+const BUDGET_STATE = join('.foker', 'budget', 'state.json');
+
+/**
+ * Token Budget adaptive plan for this run, with the module that applies it. @foker/autofoker (and through it
+ * the whole engine) loads only when the project has a budget state file: without one, `planForOperation`
+ * always returns null because the default state is in `observe` mode (pinned by test/exec-budget-gate.test.ts).
+ * Any other lstat outcome, including errors other than "missing", takes the full path.
+ */
+async function adaptivePlan(root: string) {
+  try {
+    await lstat(join(root, BUDGET_STATE));
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT' || code === 'ENOTDIR') return null;
+  }
+  const budget = await import('@foker/autofoker');
+  const plan = await budget.planForOperation(root);
+  return plan ? { plan, budget } : null;
+}
 
 function positiveInt(value: unknown, name: string): number | undefined {
   if (value === '' || value === undefined || value === false) return undefined;
@@ -34,13 +56,14 @@ export const execCommand: Command = {
       throw new FokerError('FKR-INP-001', `--mode debe ser ${MODES.join(', ')}`);
     const budget = positiveInt(ctx.flags['budget'], 'budget');
     // Token Budget adaptive: cap the command-output summary. An explicit --budget or --mode full always wins.
-    const plan = await planForOperation(ctx.cwd);
+    const adaptive = await adaptivePlan(ctx.cwd);
+    const plan = adaptive?.plan;
     const capEffect = plan?.effects.find((e) => e.effect === 'command_output_cap');
     const cap = plan?.mode === 'adaptive' ? plan.adjustments.max_tool_result_tokens : null;
     let capped = false;
-    if (capEffect && plan?.mode === 'adaptive') {
-      if (budget !== undefined) capEffect.note = msg('adaptive.note.explicitBudget');
-      else if (mode === 'full') capEffect.note = msg('adaptive.note.modeFull');
+    if (adaptive && capEffect && plan?.mode === 'adaptive') {
+      if (budget !== undefined) capEffect.note = adaptive.budget.msg('adaptive.note.explicitBudget');
+      else if (mode === 'full') capEffect.note = adaptive.budget.msg('adaptive.note.modeFull');
       else capped = cap !== null;
     }
     const result = await execCheck(ctx.cwd, name, {
@@ -52,15 +75,15 @@ export const execCommand: Command = {
       env: ctx.env,
       ...(ctx.flags['tee'] ? { onLine: (_stream, line) => ctx.display(`${line}\n`) } : {}),
     });
-    if (plan && capEffect && capped) {
+    if (adaptive && plan && capEffect && capped) {
       const sm = result.summary;
       if (sm.cap_skipped)
-        capEffect.note = msg(
+        capEffect.note = adaptive.budget.msg(
           sm.cap_skipped === 'command_not_passed' ? 'adaptive.note.commandFailed' : 'adaptive.note.logTruncated',
         );
       else if (sm.uncapped_summary_tokens !== undefined) {
         // Measured evidence: the same digest rendered without and with the cap. No difference, no APPLIED.
-        const outcome = await applyEffect(
+        const outcome = await adaptive.budget.applyEffect(
           ctx.cwd,
           plan,
           'command_output_cap',
@@ -74,7 +97,7 @@ export const execCommand: Command = {
           },
           { agent: 'cli' },
         );
-        if (!outcome.applied) capEffect.note = msg('adaptive.note.noMeasuredGain');
+        if (!outcome.applied) capEffect.note = adaptive.budget.msg('adaptive.note.noMeasuredGain');
       }
     }
     let human = result.summary.text;

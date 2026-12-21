@@ -48,13 +48,16 @@
   },
   "files": [
     "dist",
+    "!dist/command-sources.*",
     "templates"
   ],
   "engines": {
     "node": ">=22.14.0"
   },
   "scripts": {
-    "build": "node ../../scripts/copy-data.mjs templates packages/cli/templates && tsc -p tsconfig.json"
+    "build": "node ../../scripts/copy-data.mjs templates packages/cli/templates && tsc -p tsconfig.json",
+    "manifest": "node scripts/generate-command-manifest.mjs",
+    "manifest:check": "node scripts/generate-command-manifest.mjs --check"
   },
   "dependencies": {
     "@foker/autofoker": "workspace:*",
