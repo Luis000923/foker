@@ -2,9 +2,10 @@
  * scripts/verify-formal.mjs (issue #26): it must refuse a jar whose checksum differs from the pin,
  * explain missing tools, and never pass silently. TLC itself is not run here.
  */
-import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -47,6 +48,87 @@ describe('verify-formal runner', () => {
   });
 });
 
+// --fetch is exercised with a stub curl on PATH: no network, no real download. POSIX only (the stub
+// is a shell script); the runner itself is platform-neutral.
+const lockFile = JSON.parse(readFileSync(resolve(__dirname, '../../../formal/tlc.lock.json'), 'utf8'));
+const realJar = join(homedir(), '.cache', 'foker-tools', 'tla', `v${lockFile.version}`, 'tla2tools.jar');
+const posix = process.platform !== 'win32';
+
+function stubCurl(mode: 'fail-partial' | 'corrupt' | 'copy', source = ''): string {
+  const bin = mkdtempSync(join(tmpdir(), 'foker-curl-'));
+  const body =
+    mode === 'fail-partial'
+      ? 'printf partial > "$out"; exit 18'
+      : mode === 'corrupt'
+        ? 'printf corrupt > "$out"; exit 0'
+        : `sleep 0.2; cp "${source}" "$out"; exit 0`;
+  writeFileSync(
+    join(bin, 'curl'),
+    `#!/bin/sh\nout=""\nwhile [ $# -gt 0 ]; do if [ "$1" = "--output" ]; then out="$2"; shift; fi; shift; done\n${body}\n`,
+  );
+  chmodSync(join(bin, 'curl'), 0o755);
+  return bin;
+}
+
+const fetchEnv = (bin: string, jar: string) => ({
+  PATH: `${bin}:${process.env['PATH'] ?? ''}`,
+  TLA2TOOLS_JAR: jar,
+});
+
+describe.skipIf(!posix)('verify-formal --fetch (stub curl, no network)', () => {
+  it('keeps formal/tlc.lock.json identical to the pin in the runner', () => {
+    const src = readFileSync(script, 'utf8');
+    for (const key of ['version', 'url', 'sha256'] as const) expect(src).toContain(`${key}: '${lockFile[key]}'`);
+    expect(src).toContain(`java_min: ${lockFile.java_min}`);
+    expect(lockFile.url.startsWith('https://github.com/tlaplus/tlaplus/releases/download/')).toBe(true);
+  });
+
+  it('publishes nothing when the download is interrupted', () => {
+    const dest = mkdtempSync(join(tmpdir(), 'foker-fetch-'));
+    const jar = join(dest, 'tla2tools.jar');
+    const r = run(fetchEnv(stubCurl('fail-partial'), jar), ['--fetch']);
+    expect(r.status).toBe(3);
+    expect(r.stderr).toContain('nothing was published');
+    expect(existsSync(jar)).toBe(false);
+    expect(readdirSync(dest)).toEqual([]);
+  });
+
+  it('publishes nothing when the download is corrupted', () => {
+    const dest = mkdtempSync(join(tmpdir(), 'foker-fetch-'));
+    const jar = join(dest, 'tla2tools.jar');
+    const r = run(fetchEnv(stubCurl('corrupt'), jar), ['--fetch']);
+    expect(r.status).toBe(4);
+    expect(r.stderr).toContain('TLC_INTEGRITY_FAILED');
+    expect(existsSync(jar)).toBe(false);
+    expect(readdirSync(dest)).toEqual([]);
+  });
+
+  it.skipIf(!existsSync(realJar))(
+    'concurrent fetches publish one verified jar and leave no temporary files',
+    async () => {
+      const dest = join(mkdtempSync(join(tmpdir(), 'foker-fetch-')), 'nested');
+      mkdirSync(dest);
+      const jar = join(dest, 'tla2tools.jar');
+      const env = { ...process.env, ...fetchEnv(stubCurl('copy', realJar), jar) };
+      const codes = await Promise.all(
+        [0, 1, 2, 3].map(
+          () =>
+            new Promise<number | null>((done) => {
+              const child = spawn(process.execPath, [script, '--fetch', '--only', 'Nope.cfg', '--optional'], {
+                env,
+                stdio: 'ignore',
+              });
+              child.on('exit', (code) => done(code));
+            }),
+        ),
+      );
+      expect(codes).toEqual([0, 0, 0, 0]);
+      expect(createHash('sha256').update(readFileSync(jar)).digest('hex')).toBe(lockFile.sha256);
+      expect(readdirSync(dest)).toEqual(['tla2tools.jar']);
+    },
+  );
+});
+
 describe('formal profiles (formal/budget/checks.json)', () => {
   const dir = resolve(__dirname, '../../../formal/budget');
   const suite = JSON.parse(readFileSync(join(dir, 'checks.json'), 'utf8')) as {
@@ -76,6 +158,8 @@ describe('formal profiles (formal/budget/checks.json)', () => {
       .map((c) => c.cfg)
       .sort();
     expect(controls).toEqual([
+      'BudgetFeasibleNoReserve.cfg',
+      'BudgetFeasibleThreshold.cfg',
       'BudgetImportNoCheck.cfg',
       'BudgetMultiNoLock.cfg',
       'BudgetNoLock.cfg',

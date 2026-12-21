@@ -118,6 +118,50 @@
       "expect": "pass",
       "profiles": ["exhaustive"],
       "about": "export/import with compaction; tokens and money conserved (2 ledgers, 3 events)"
+    },
+    {
+      "cfg": "BudgetFeasibleFast.cfg",
+      "spec": "BudgetFeasible.tla",
+      "expect": "pass",
+      "profiles": ["fast", "standard"],
+      "about": "adaptive claim policy: deferral only when not feasible; QA reserve, idempotence, conservation (3 items, costs up to 3)"
+    },
+    {
+      "cfg": "BudgetFeasibleThreshold.cfg",
+      "spec": "BudgetFeasible.tla",
+      "expect": "violation",
+      "property": "NoPrematureDefer",
+      "profiles": ["fast", "standard", "exhaustive"],
+      "about": "negative control: the previous 90 % rule defers work that fits"
+    },
+    {
+      "cfg": "BudgetFeasibleNoReserve.cfg",
+      "spec": "BudgetFeasible.tla",
+      "expect": "violation",
+      "property": "QAReserveKept",
+      "profiles": ["fast", "standard", "exhaustive"],
+      "about": "negative control: a policy that ignores the QA reserve lets other work consume it"
+    },
+    {
+      "cfg": "BudgetFeasibleLive.cfg",
+      "spec": "BudgetFeasible.tla",
+      "expect": "pass",
+      "profiles": ["fast", "standard", "exhaustive"],
+      "about": "progress under weak fairness: all work finishes when the plan fits; the run always settles"
+    },
+    {
+      "cfg": "BudgetFeasible.cfg",
+      "spec": "BudgetFeasible.tla",
+      "expect": "pass",
+      "profiles": ["standard", "exhaustive"],
+      "about": "adaptive claim policy, 4 items (1 QA), costs up to 4"
+    },
+    {
+      "cfg": "BudgetFeasibleWide.cfg",
+      "spec": "BudgetFeasible.tla",
+      "expect": "pass",
+      "profiles": ["exhaustive"],
+      "about": "adaptive claim policy, 5 items (2 QA), costs up to 3"
     }
   ]
 }
