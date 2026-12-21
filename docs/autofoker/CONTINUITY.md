@@ -54,6 +54,14 @@ foker autofoker --tasks "Crear autenticación, dashboard, gestión de usuarios y
   U04 [foker-qa] Crear pruebas ← U01, U02, U03
 ```
 
+Splitting is deterministic and linear (no model). Lines, list markers, `;` and `,` separate tasks; quoted
+spans (`"…"`, `'…'`, `«…»`, `“…”`) are atomic. A conjunction (`y`, `e`, `and`) splits only with evidence:
+both sides start with a verb and have two or more words ("Crear login y documentar la API"), or it closes a
+comma enumeration of non-verb items ("Crear login, dashboard y reportes"). Otherwise the text stays whole
+("Implementar descuentos e impuestos", "Crear API de ventas y compras") and `--tasks` warns about it.
+`--preview` (with `--tasks` or `--tasks-file`) writes nothing, takes no session lease and prints the list as
+YAML; edit it and pass it back with `--tasks-file`. In JSON, `data.tasks[].ambiguous` marks the kept-whole items.
+
 Structured lists use `--tasks-file tasks.yaml` (`title`, `description`, `priority` 0–9, `deps` by id or
 title, `scope`, `acceptance`, `files`, `agent`, `kind`). Duplicates of open or finished items are skipped
 with a warning; a cycle or an unknown dependency rejects the whole list before any write. Tasks without
@@ -71,13 +79,64 @@ foker autofoker --resume --host codex             # on the next host
 Checks before anything changes: project identity, branch, HEAD ancestry, worktree, uncommitted files
 since the checkpoint, backlog drift, live session lease, trust. Branch change or rewritten history → exit 6
 with the decision to take (`--accept-changes`); a live lease of another session → `--takeover`.
-A done item whose evidence went stale is marked `evidence_stale` until `foker autofoker verify <id>` re-runs
-its validation and the result matches.
+A done item whose evidence went stale is marked `evidence_stale` until `foker autofoker verify <id>` shows the
+evidence is intact and its result is still current (see «Evidence: integrity and currency»).
 Then: reconcile with the ledger, mark done items whose scope covers changed files for
 `foker task verify` (they are not re-run), write a `resume` checkpoint and print the handoff:
 session summary (≤500 tokens), task contract (≤300), decisions (≤300), constraints, file references,
 validation and the next action — about 1500 estimated tokens in total, more only for essential data.
 `foker autofoker continuity` shows the checks without changing anything.
+
+## Source of truth per state
+
+| What | Source of truth | Notes |
+| --- | --- | --- |
+| State of a Foker task (RUNNING, CANCELLED, COMPLETED…) | Task ledger (`.foker/tasks`) | Only the engine writes it. |
+| Item status and user intent (paused, cancelled) | `state.json` | `claimed` and `done` are derived from the ledger by `reconcile`. |
+| History | Checkpoints | Snapshots only. Never restored into item status: a checkpoint older than a cancellation cannot make the item active again. |
+| Who may write | Session lease (`session.json`) | Not task state. |
+| Handoff, `--status`, `continuity` | Derived views | `--resume` builds them after `reconcile`; `--status` and `continuity` read state plus ledger without writing. |
+
+An item counts as **in flight** only if it is `claimed` and its ledger task is not terminal. A claimed item whose
+task is already CANCELLED, FAILED or COMPLETED is reported as **released** (`report.released`): the next
+reconcile settles it and it is never continued. A ledger CANCELLED moves the item to `paused` (with
+`paused_from: pending`, no task id, `attempts + 1`) and the event log keeps `item.released` with the cancelled
+task id. The item is not offered by `next` and `claim` refuses it until `foker autofoker unpause <id>`, which
+then creates a new task. FAILED keeps its retry/escalation behaviour. `foker autofoker cancel <id>` refuses an
+item whose task is already COMPLETED: reconcile it instead.
+
+A `foker task cancel` from another process does not take the Autofoker session lock, so a handoff is a
+snapshot: a cancellation that lands after its last ledger read still shows the item in flight until the next
+`--status` or `--resume`. The engine refuses to submit a CANCELLED task, so no cancelled work can be completed
+or approved through that window.
+
+## Evidence: integrity and currency
+
+`foker autofoker verify <id>` answers two separate questions about a done item:
+
+- **Integrity** of the historical evidence (`ok`, `failed`, `legacy`, `missing`): the sealed evidence matches
+  the ledger hash and its manifest. A later HEAD alone never changes it. Unreadable or tampered evidence is
+  `failed` and the item asks to investigate.
+- **Currency** of its result on the current tree:
+  - `current`: same content tree, or a snapshot re-run with equal results, and no input changed.
+  - `current_independent`: the only later changes are inert documentation outside the scope (`.md`, `.markdown`,
+    `.rst`, `.adoc`, and the exact names `LICENSE`, `NOTICE`, `AUTHORS`, `CHANGELOG` with an optional text
+    extension), not under a test or fixture directory, and no tracked or untracked (not ignored)
+    non-documentation text file (Foker run data aside; a document with a shebang or an executable bit counts as
+    code and is never inert) mentions their path, name, any ancestor directory or an extension pattern such as
+    `*.md`. This is a conservative static proof: a program that enumerates the repository root without naming
+    anything, or an interpreter run on a document without a shebang or executable bit, can still escape it,
+    which is why enforced mode requires an exact match.
+  - `revalidation_required`: files in the scope changed, dependency manifests or lockfiles, build/test/CI
+    config, the Foker policy file, the policy, config, commands or scope digests sealed with the evidence (they
+    are recomputed exactly like the seal, including the baseline policy floor), any other file outside the
+    scope (independence cannot be proven), or a digest that cannot be read. Enforced authorization mode
+    always requires an exact match, so `current_independent` becomes `revalidation_required` there.
+  - `invalid`: the integrity check failed.
+
+Only `current` and `current_independent` clear `evidence_stale`; verify grants no approval and never
+re-runs the item. The result is applied only if the item still has the same task, evidence, status and scope
+it had when verification started, and every run appends an `item.verified` event.
 
 ## Sessions and writers
 
@@ -108,6 +167,28 @@ concurrent writers, it is not authentication against a process that copies the i
 - The task ledger adds its own guard: a claimed item cannot be claimed twice.
 - Tested with real concurrent processes (`packages/cli/test/autofoker-sessions.test.ts`): Claude/Claude,
   Codex/Codex, Claude/Codex and two plain terminals.
+
+## Human terminal
+
+`foker autofoker --resume --host human` resumes from a terminal a person uses directly: status, pending
+tasks, manual next steps (claim, edit, run the project tests, `foker task submit`, `foker autofoker decide`) and
+the hand-off command (`foker autofoker --resume --host <claude-code|codex> --takeover`). `human` is accepted by
+`--resume`, `--status`, `continuity`, `next`, `brief`, `claim`, `checkpoint`, `checkpoints`, `decide`, `pause`,
+`unpause`, `cancel` and the task-writing flags; `route` and `usage` need an integration target and reject it.
+
+Guarantees:
+
+- It is a session-kind label only. It is never evidence of a human identity and grants no trust, no approval,
+  no authorization and no takeover. A process that declares `--host human` gets exactly what any other
+  session gets; no code path compares the host with `human` to relax a check.
+- `foker trust` still needs a TTY confirmation (or CI L0 in legacy mode); `approve-design` and the
+  authorization registry (`enforced` mode) are unchanged.
+- Leases, epochs, heartbeats and fencing are unchanged: a human session needs `--takeover` to replace a live
+  agent lease, and an agent needs `--takeover` to replace a human lease.
+- The one difference narrows ownership: a human session does not bind to, or rejoin through,
+  `CLAUDE_CODE_SESSION_ID` or `CODEX_THREAD_ID`. Only `--session ses_...`, `FOKER_SESSION` or
+  `FOKER_HOST_SESSION` count.
+- With an agent environment present the command warns that the label is declared, not verified.
 
 ## Protected data
 
@@ -147,6 +228,14 @@ agents: { foker-reviewer: my-reviewer-model }
 `single` gives every task to one agent with the session model, one at a time. `multi` (experimental)
 routes each item to its role and model tier; a missing model falls back to inheritance. Foker never
 switches provider or spends on a model the person did not authorize.
+
+## Test detection
+
+`foker autofoker --analyze` reads manifests and file names only, never test or source file contents; it never runs scripts, package managers or project code. Each entry in `tests` carries `status`, `evidence` (relative paths, at most 5) and `verified`:
+
+- `configured`: a `package.json` script (root or workspace member) runs the framework, for example `node --test` in any documented form (flags before or after `--test`, env prefixes, `npx`, chained commands). `script` names it.
+- `detected`: only dependency or file-name evidence exists. For `node-test`, files matching Node's default patterns (`*.test.{js,mjs,cjs}`, `*-test.*`, `*_test.*`, `test-*.*`, `test.*`, files under `test/`) count only when no other JS test framework (vitest, jest, mocha, playwright, cypress, ava, tap, uvu) is a dependency or configured script. `.ts` variants count only with an evident TS loader (`--import tsx`, `--experimental-strip-types`, `tsx` in dependencies).
+- `verified` is always `false` in recognition. Tests count as verified only after Foker validation (`task submit`).
 
 ## Limits
 

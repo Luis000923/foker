@@ -1,5 +1,14 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -42,7 +51,15 @@ describe('recognizeProject', () => {
     expect(tech(result, 'react')).toMatchObject({ kind: 'framework', support: 'verifiable' });
     expect(tech(result, 'react')?.evidence).toEqual(['package.json:dependencies.react']);
     expect(tech(result, 'vite')?.kind).toBe('build');
-    expect(result.tests).toEqual([{ framework: 'vitest', script: 'test' }]);
+    expect(result.tests).toEqual([
+      {
+        framework: 'vitest',
+        script: 'test',
+        status: 'configured',
+        evidence: ['package.json:scripts.test', 'package.json:devDependencies.vitest'],
+        verified: false,
+      },
+    ]);
     expect(result.package_managers).toEqual(['pnpm']);
     expect(result.languages).toEqual([{ name: 'TypeScript', files: 3 }]);
     expect(result.entry_points).toContain('src/main.tsx');
@@ -76,7 +93,15 @@ describe('recognizeProject', () => {
     });
     const result = await recognizeProject(root);
     expect(tech(result, 'nestjs')?.support).toBe('verifiable');
-    expect(result.tests).toEqual([{ framework: 'jest', script: 'test' }]);
+    expect(result.tests).toEqual([
+      {
+        framework: 'jest',
+        script: 'test',
+        status: 'configured',
+        evidence: ['package.json:scripts.test', 'package.json:devDependencies.jest'],
+        verified: false,
+      },
+    ]);
     expect(result.configs).toContain('nest-cli.json');
   });
 
@@ -95,7 +120,15 @@ describe('recognizeProject', () => {
     expect(result.persistence).toContain('eloquent');
     expect(result.package_managers).toContain('composer');
     expect(result.entry_points).toEqual(expect.arrayContaining(['artisan', 'app']));
-    expect(result.tests).toEqual([{ framework: 'phpunit', script: null }]);
+    expect(result.tests).toEqual([
+      {
+        framework: 'phpunit',
+        script: null,
+        status: 'detected',
+        evidence: ['composer.json:require-dev.phpunit/phpunit'],
+        verified: false,
+      },
+    ]);
     expect(result.limitations.some((item) => item.startsWith('PHP detected'))).toBe(true);
   });
 
@@ -130,7 +163,15 @@ describe('recognizeProject', () => {
     expect(tech(result, 'rust')?.support).toBe('verifiable');
     expect(tech(result, 'axum')).toMatchObject({ kind: 'library', support: 'verifiable' });
     expect(tech(result, 'tokio')).toBeDefined();
-    expect(result.tests).toEqual([{ framework: 'cargo-test', script: null }]);
+    expect(result.tests).toEqual([
+      {
+        framework: 'cargo-test',
+        script: null,
+        status: 'detected',
+        evidence: ['Cargo.toml', 'crates/a/Cargo.toml'],
+        verified: false,
+      },
+    ]);
     expect(result.modules).toEqual(expect.arrayContaining(['crates', 'crates/a', 'crates/b']));
     expect(result.package_managers).toEqual(['cargo']);
   });
@@ -244,5 +285,220 @@ describe('recognizeProject', () => {
     symlinkSync(join(outside, 'package.json'), join(root, 'package.json'));
     const result = await recognizeProject(root);
     expect(result.technologies).toEqual([]);
+  });
+});
+
+describe('node:test recognition', () => {
+  const importLine = "import test from 'node:test';\n";
+  const nodeTest = (result: ProjectRecognition) => result.tests.find((item) => item.framework === 'node-test');
+
+  it('recognizes plain `node --test` as configured and never verified', async () => {
+    const root = fixture({
+      'package.json': pkg({ scripts: { test: 'node --test' } }),
+      'test/cart.test.js': importLine,
+    });
+    const result = await recognizeProject(root);
+    expect(nodeTest(result)).toEqual({
+      framework: 'node-test',
+      script: 'test',
+      status: 'configured',
+      evidence: ['package.json:scripts.test', 'test/cart.test.js'],
+      verified: false,
+    });
+  });
+
+  it.each([
+    'node --test test/',
+    "node --test 'src/**/*.test.ts'",
+    'node --test --test-reporter=spec',
+    'node --test-reporter spec --test',
+    'node --experimental-test-coverage --test',
+    'node --import tsx --test',
+    'node --loader x --test',
+    'node --watch --test',
+    'node --test-only --test',
+    'node --test-name-pattern=x --test',
+    'NODE_OPTIONS=--no-warnings node --test',
+    'cross-env A=1 node --test',
+    'npx node --test',
+    'npm exec -- node --test',
+    'pnpm exec node --test',
+    'yarn node --test',
+    'bunx node --test',
+    'npm run build && node --test',
+    'echo a || node --test',
+    'echo a; node --test',
+    'echo a | node --test',
+  ])('counts script %s', async (command) => {
+    const result = await recognizeProject(fixture({ 'package.json': pkg({ scripts: { check: command } }) }));
+    expect(nodeTest(result)).toMatchObject({ script: 'check', status: 'configured' });
+  });
+
+  it.each([
+    'npm run node --test',
+    'pnpm run node --test',
+    'yarn run node --test',
+    'npm test',
+    'nodemon --test',
+    'node-dev --test',
+    'node app.js --test',
+    'echo "node --test"',
+    'node --test-only',
+  ])('does not count script %s', async (command) => {
+    const result = await recognizeProject(fixture({ 'package.json': pkg({ scripts: { test: command } }) }));
+    expect(nodeTest(result)).toBeUndefined();
+  });
+
+  it('sees TypeScript test files only when a TS loader is evident', async () => {
+    const files = { 'src/cart.test.ts': importLine };
+    const plain = await recognizeProject(
+      fixture({ ...files, 'package.json': pkg({ scripts: { test: 'node --test' } }) }),
+    );
+    expect(nodeTest(plain)?.evidence).toEqual(['package.json:scripts.test']);
+    const tsx = await recognizeProject(
+      fixture({ ...files, 'package.json': pkg({ scripts: { test: "node --import tsx --test 'src/**/*.test.ts'" } }) }),
+    );
+    expect(nodeTest(tsx)?.evidence).toEqual(['package.json:scripts.test', 'src/cart.test.ts']);
+    const strip = await recognizeProject(
+      fixture({ ...files, 'package.json': pkg({ scripts: { test: 'node --experimental-strip-types --test' } }) }),
+    );
+    expect(nodeTest(strip)?.evidence).toContain('src/cart.test.ts');
+  });
+
+  it('recognizes a workspace member that uses node:test', async () => {
+    const root = fixture({
+      'package.json': pkg({ workspaces: ['packages/*'] }),
+      'packages/a/package.json': pkg({ scripts: { test: 'node --test' } }),
+      'packages/a/test/a.js': importLine,
+    });
+    expect(nodeTest(await recognizeProject(root))).toMatchObject({
+      script: 'test',
+      status: 'configured',
+      evidence: ['packages/a/package.json:scripts.test', 'packages/a/test/a.js'],
+    });
+  });
+
+  it('reports Node default test file names without a script as detected', async () => {
+    const root = fixture({
+      'package.json': pkg({}),
+      'lib/util.test.mjs': 'export {};\n',
+      'lib/other-test.js': 'export {};\n',
+      'lib/plain.js': 'export {};\n',
+    });
+    expect(nodeTest(await recognizeProject(root))).toEqual({
+      framework: 'node-test',
+      script: null,
+      status: 'detected',
+      evidence: ['lib/other-test.js', 'lib/util.test.mjs'],
+      verified: false,
+    });
+  });
+
+  it('does not report node-test for test files when another JS framework is present', async () => {
+    const dep = await recognizeProject(
+      fixture({ 'package.json': pkg({ devDependencies: { vitest: '^1' } }), 'src/a.test.js': 'export {};\n' }),
+    );
+    expect(nodeTest(dep)).toBeUndefined();
+    const ava = await recognizeProject(
+      fixture({ 'package.json': pkg({ devDependencies: { ava: '^6' } }), 'src/a.test.js': 'export {};\n' }),
+    );
+    expect(nodeTest(ava)).toBeUndefined();
+    const script = await recognizeProject(
+      fixture({ 'package.json': pkg({ scripts: { test: 'jest' } }), 'src/a.test.js': 'export {};\n' }),
+    );
+    expect(nodeTest(script)).toBeUndefined();
+  });
+
+  it.skipIf(process.platform === 'win32')('opens no test file: an unreadable one still yields detected', async () => {
+    const root = fixture({ 'package.json': pkg({}), 'test/locked.js': "import 'node:test';\n" });
+    chmodSync(join(root, 'test/locked.js'), 0o000);
+    const result = await recognizeProject(root);
+    expect(nodeTest(result)).toMatchObject({ status: 'detected', evidence: ['test/locked.js'] });
+  });
+
+  it('keeps vitest and node:test side by side', async () => {
+    const root = fixture({
+      'package.json': pkg({
+        scripts: { test: 'vitest run', 'test:node': 'node --test' },
+        devDependencies: { vitest: '^1' },
+      }),
+    });
+    const result = await recognizeProject(root);
+    expect(result.tests.map((item) => [item.framework, item.script, item.status])).toEqual([
+      ['vitest', 'test', 'configured'],
+      ['node-test', 'test:node', 'configured'],
+    ]);
+  });
+
+  it('marks node-test as a JS test runner for the verifiable level', async () => {
+    const root = fixture({
+      'package.json': pkg({ scripts: { test: 'node --test' }, dependencies: { express: '^4' } }),
+    });
+    expect(tech(await recognizeProject(root), 'express')?.support).toBe('verifiable');
+  });
+
+  it('never executes the script and finds the runner in a chained command', async () => {
+    const root = fixture({ 'package.json': pkg({ scripts: { test: 'node --test && touch PWNED' } }) });
+    const result = await recognizeProject(root);
+    expect(nodeTest(result)).toMatchObject({ script: 'test', status: 'configured' });
+    expect(existsSync(join(root, 'PWNED'))).toBe(false);
+  });
+
+  it('tokenizes a 200 KB scripts value in linear time', async () => {
+    const command = `${'echo a && '.repeat(20000)}node --test`;
+    const root = fixture({ 'package.json': pkg({ scripts: { test: command, other: `${'a '.repeat(100000)}` } }) });
+    const started = performance.now();
+    const result = await recognizeProject(root);
+    expect(performance.now() - started).toBeLessThan(2000);
+    expect(nodeTest(result)?.script).toBe('test');
+  });
+
+  it('loads old cached data without the new fields', async () => {
+    const root = fixture({ 'package.json': pkg({ scripts: { test: 'vitest run' } }) });
+    const first = await recognizeProject(root);
+    const path = join(root, RECOGNITION_PATH);
+    const old = JSON.parse(readFileSync(path, 'utf8'));
+    old.tests = [{ framework: 'vitest', script: 'test' }];
+    writeFileSync(path, JSON.stringify(old));
+    const second = await recognizeProject(root);
+    expect(second.cached).toBe(true);
+    expect(second.tests[0]).toMatchObject({ status: 'configured', verified: false, evidence: [] });
+    expect(first.tests[0]?.verified).toBe(false);
+  });
+});
+
+describe('framework script invocation', () => {
+  const find = (result: ProjectRecognition, framework: string) => result.tests.find((t) => t.framework === framework);
+
+  it.each([
+    ['vitest run', 'vitest'],
+    ['npx jest --ci', 'jest'],
+    ['pnpm exec vitest', 'vitest'],
+    ['playwright test', 'playwright'],
+    ['CI=1 cross-env A=1 ./node_modules/.bin/mocha', 'mocha'],
+    ['cypress run', 'cypress'],
+    ['npx vitest run', 'vitest'],
+    ['pnpm vitest', 'vitest'],
+    ['yarn jest', 'jest'],
+  ])('script %s configures %s', async (command, framework) => {
+    const result = await recognizeProject(fixture({ 'package.json': pkg({ scripts: { t: command } }) }));
+    expect(find(result, framework)).toMatchObject({ script: 't', status: 'configured' });
+  });
+
+  it.each([
+    ['echo vitest', 'vitest'],
+    ['node scripts/check-jest.js', 'jest'],
+    ['cat jest.config.js', 'jest'],
+    ['playwright install', 'playwright'],
+    ['yarn run vitest', 'vitest'],
+    ['npm run vitest', 'vitest'],
+    ['pnpm run jest', 'jest'],
+  ])('script %s does not configure %s; the dependency only detects it', async (command, framework) => {
+    const result = await recognizeProject(
+      fixture({ 'package.json': pkg({ scripts: { t: command }, devDependencies: { [framework]: '^1' } }) }),
+    );
+    expect(find(result, framework)).toMatchObject({ script: null, status: 'detected' });
+    const alone = await recognizeProject(fixture({ 'package.json': pkg({ scripts: { t: command } }) }));
+    expect(find(alone, framework)).toBeUndefined();
   });
 });

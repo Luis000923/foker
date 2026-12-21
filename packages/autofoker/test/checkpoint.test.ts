@@ -290,6 +290,23 @@ describe('decisions and next action', () => {
     expect(checkpoint.decisions).toEqual(['DEC-002']);
   });
 
+  it("deriveNextAction('human') gives localized manual steps and no host flag", async () => {
+    const { root } = await run();
+    const state = await new StateStore(root).load();
+    const text = deriveNextAction(state, 'human');
+    expect(text).toMatch(/claim U01/);
+    expect(text).toMatch(/foker task submit/);
+    expect(text).toMatch(/foker autofoker decide/);
+    expect(text).toMatch(/--resume --host <claude-code\|codex> --takeover/);
+    expect(text).not.toMatch(/--host human/);
+    expect(text.length).toBeLessThanOrEqual(500);
+    const first = state.items[0] as (typeof state.items)[number];
+    first.status = 'claimed';
+    first.task_id = 'tsk_X';
+    expect(deriveNextAction(state, 'human')).toMatch(/foker task submit tsk_X/);
+    expect(deriveNextAction(state, 'human').length).toBeLessThanOrEqual(500);
+  });
+
   it('deriveNextAction follows claimed, ready, blocked and done states', async () => {
     const { root } = await run();
     const state = await new StateStore(root).load();

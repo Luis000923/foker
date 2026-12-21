@@ -50,6 +50,7 @@ import {
   type Options,
   profileChecks,
   skillFor,
+  withFloor,
 } from './gates.js';
 import { TaskStore } from './index.js';
 
@@ -610,6 +611,33 @@ async function writeVerifyRecord(dir: string, record: VerifyRecord): Promise<str
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
     }
+  }
+}
+
+/**
+ * Read-only: digests of the current inputs, computed as `runTransaction` seals them (policy with the
+ * baseline floor, validation config, commands hash, scope digest). Null parts when the config is unreadable.
+ */
+export async function currentEvidenceInputs(
+  root: string,
+  task: { baseline: { git_head: string | null }; scope: { paths: string[] }; skill?: string | null },
+  options: { configPath?: string } = {},
+) {
+  const scope_digest = canonicalDigest({ paths: task.scope.paths, skill: task.skill ?? null });
+  try {
+    const cfg = options.configPath ? { configPath: options.configPath } : {};
+    const loaded = withFloor(
+      await loadConfig(root, cfg),
+      await policyFloor(root, task.baseline.git_head, options.configPath),
+    );
+    return {
+      scope_digest,
+      policy_digest: canonicalDigest(loaded.policy),
+      config_digest: canonicalDigest(loaded.config.validation),
+      commands_hash: loaded.commandsHash,
+    };
+  } catch {
+    return { scope_digest, policy_digest: null, config_digest: null, commands_hash: null };
   }
 }
 

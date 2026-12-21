@@ -62,6 +62,10 @@ export const MESSAGES = {
     es: '{id} está terminada: el trabajo completado no se cancela',
     en: '{id} is done: completed work is not cancelled',
   },
+  'tasks.cancelCompletedTask': {
+    es: '{id}: su tarea Foker ya está COMPLETED y el trabajo no se cancela; ejecuta `foker autofoker reconcile` (o --status)',
+    en: '{id}: its Foker task is already COMPLETED and finished work is not cancelled; run `foker autofoker reconcile` (or --status)',
+  },
   'tasks.cancelApproval': { es: '{id} es una puerta de aprobación', en: '{id} is an approval gate' },
 
   // Sessions and checkpoints.
@@ -221,16 +225,79 @@ export const MESSAGES = {
   'cli.none': { es: 'ninguno', en: 'none' },
   'cli.cached': { es: '(en caché) ', en: '(cached) ' },
   'cli.analyze': {
-    es: '{cached}Lenguajes: {languages}\nTecnologías: {technologies}\nPruebas: {tests} · Workspaces: {workspaces}\nGit: {branch} · {dirty} sin confirmar\n',
-    en: '{cached}Languages: {languages}\nTechnologies: {technologies}\nTests: {tests} · Workspaces: {workspaces}\nGit: {branch} · {dirty} uncommitted\n',
+    es: '{cached}Lenguajes: {languages}\nTecnologías: {technologies}\nPruebas: {tests} ({notVerified}) · Workspaces: {workspaces}\nGit: {branch} · {dirty} sin confirmar\n',
+    en: '{cached}Languages: {languages}\nTechnologies: {technologies}\nTests: {tests} ({notVerified}) · Workspaces: {workspaces}\nGit: {branch} · {dirty} uncommitted\n',
   },
   'cli.tasks.duplicate': {
     es: 'Duplicada omitida: "{title}" (= {of})',
     en: 'Duplicate skipped: "{title}" (= {of})',
   },
+  'cli.analyze.testsNotVerified': {
+    es: 'El reconocimiento de pruebas no las ejecuta ni verifica resultados; la verificación ocurre en la validación de Foker (task submit).',
+    en: 'Test recognition does not run tests or verify results; verification happens through Foker validation (task submit).',
+  },
+  'cli.hostInvalid': { es: '--host debe ser {hosts}', en: '--host must be one of {hosts}' },
+  'cli.intInvalid': { es: '--{name} debe ser un entero', en: '--{name} must be an integer' },
+  'cli.analyze.configured': { es: 'configurado', en: 'configured' },
+  'cli.analyze.detected': { es: 'detectado', en: 'detected' },
+  'cli.analyze.notVerified': { es: 'sin verificar', en: 'not verified' },
   'cli.tasks.empty': { es: 'Tarea vacía omitida', en: 'Empty task skipped' },
   'cli.tasks.noneAdded': { es: 'sin tareas nuevas', en: 'no new tasks' },
   'cli.tasks.order': { es: 'Orden: {order}', en: 'Order: {order}' },
+  'cli.tasks.ambiguous': {
+    es: 'Se mantuvo entera, sin dividir por la conjunción: {titles}. Usa --preview para revisarla y editarla.',
+    en: 'Kept whole, not split at the conjunction: {titles}. Use --preview to review and edit it.',
+  },
+  'cli.tasks.previewHeader': {
+    es: '# Vista previa: no se escribió nada. Las tareas ambiguas ({count}) se mantienen enteras.\n# Edita esta lista y pásala con --tasks-file.\n',
+    en: '# Preview: nothing was written. Ambiguous tasks ({count}) are kept whole.\n# Edit this list and pass it with --tasks-file.\n',
+  },
+  'cli.tasks.ambiguousComment': {
+    es: ' ambiguo: se mantuvo entera; divídela aquí si son tareas distintas',
+    en: ' ambiguous: kept whole; split it here if these are separate tasks',
+  },
+  'cli.tasks.previewExclusive': {
+    es: '--preview solo admite --tasks o --tasks-file (y --scope, --objective, --host, --session); sobra: {extra}',
+    en: '--preview only accepts --tasks or --tasks-file (and --scope, --objective, --host, --session); remove: {extra}',
+  },
+  'cli.tasks.previewNone': {
+    es: '--preview necesita --tasks o --tasks-file',
+    en: '--preview needs --tasks or --tasks-file',
+  },
+  // Human terminal (session kind `human`: a label, never an identity or a privilege).
+  'human.next.continue': {
+    es: 'Pasos manuales: edita {id} dentro de su alcance, ejecuta las pruebas del proyecto y entrega con foker task submit {task} y foker autofoker reconcile.',
+    en: 'Manual steps: edit {id} within its scope, run the project tests, then submit with foker task submit {task} and foker autofoker reconcile.',
+  },
+  'human.next.claim': {
+    es: 'Pasos manuales: reclama con foker autofoker claim {id}, edita los archivos dentro de su alcance, ejecuta las pruebas del proyecto y entrega con foker task submit.',
+    en: 'Manual steps: claim with foker autofoker claim {id}, edit files within its scope, run the project tests, then submit with foker task submit.',
+  },
+  'human.next.none': {
+    es: 'Sin tarea lista: revisa foker autofoker --status.',
+    en: 'No ready task: check foker autofoker --status.',
+  },
+  'human.next.paused': {
+    es: 'Sin tarea lista; en pausa (p. ej. tarea cancelada, no se reejecuta sola): {ids}. Para retomar una: foker autofoker unpause <id>.',
+    en: 'No ready task; paused (e.g. cancelled task, never re-run automatically): {ids}. To retry one: foker autofoker unpause <id>.',
+  },
+  'human.next.tail': {
+    es: 'Registra decisiones con foker autofoker decide "texto". Para transferir: foker autofoker --resume --host <claude-code|codex> --takeover.',
+    en: 'Record decisions with foker autofoker decide "text". To hand off: foker autofoker --resume --host <claude-code|codex> --takeover.',
+  },
+  'cli.resume.human': {
+    es: 'Terminal humana: etiqueta de sesión declarada, no verificada; no concede confianza ni permisos. Usa --session {session} (o FOKER_SESSION) en los comandos siguientes.',
+    en: 'Human terminal: declared session label, not verified; it grants no trust or permissions. Pass --session {session} (or FOKER_SESSION) on later commands.',
+  },
+  'cli.resume.humanPending': { es: 'Tareas pendientes:', en: 'Pending tasks:' },
+  'cli.host.agentEnv': {
+    es: 'Se detectó un entorno de agente ({vars}) con --host human: la etiqueta se registra como declarada, no verificada, y no concede confianza ni permisos.',
+    en: 'An agent environment was detected ({vars}) with --host human: the label is recorded as declared, not verified, and grants no trust or permissions.',
+  },
+  'cli.host.needsIntegration': {
+    es: '--host human no es un destino de integración: {action} requiere {hosts}',
+    en: '--host human is not an integration target: {action} requires {hosts}',
+  },
   'cli.checkpointFailed': { es: 'Checkpoint no escrito: {error}', en: 'Checkpoint not written: {error}' },
   'cli.resume.ignored': { es: 'Checkpoint ignorado: {file} ({reason})', en: 'Checkpoint ignored: {file} ({reason})' },
   'cli.resume.unprotectedLogs': {
@@ -275,8 +342,16 @@ export const MESSAGES = {
   'cli.decide.recorded': { es: '{id} registrada', en: '{id} recorded' },
   'cli.verify.ok': { es: 'evidencia verificada de nuevo', en: 'evidence verified again' },
   'cli.verify.mismatch': {
-    es: 'la evidencia NO coincide: investiga',
-    en: 'evidence does NOT match: investigate',
+    es: 'la evidencia NO supera la verificación de integridad: investiga',
+    en: 'evidence FAILED its integrity check: investigate',
+  },
+  'cli.verify.independent': {
+    es: 'evidencia íntegra y vigente: los cambios posteriores son independientes ({files})',
+    en: 'evidence intact and current: later changes are independent ({files})',
+  },
+  'cli.verify.revalidate': {
+    es: 'evidencia histórica íntegra ({integrity}), pero no vigente: valida de nuevo ({reasons})',
+    en: 'historical evidence intact ({integrity}) but not current: validate again ({reasons})',
   },
   'cli.continuity': { es: 'Continuidad: {status}', en: 'Continuity: {status}' },
   'req.usage': {

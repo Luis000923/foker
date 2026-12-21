@@ -5,6 +5,7 @@ export * from './bench.js';
 export * from './checkpoint.js';
 export * from './continuity.js';
 export * from './design.js';
+export * from './evidence.js';
 export * from './lifecycle.js';
 export * from './messages.js';
 export * from './migrate.js';
