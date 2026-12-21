@@ -128,3 +128,40 @@ test('almacén: tope por log cuenta lo descartado', async () => {
   assert.ok(w.truncatedBytes > 0);
   assert.ok(statSync(join(root, '.foker/logs', `${w.id}.log`)).size <= 1000);
 });
+
+const noisy = 'for (let i = 0; i < 400; i++) console.log(`src/f${i}.ts(1,1): error TS${1000 + i}: failure ${i}`);\n';
+
+test('maxBudgetTokens caps a passing summary and measures the uncapped render', async () => {
+  const { root, trustBaseDir } = await setup({ audit: { run: [node, 's.js'] } });
+  writeFileSync(join(root, 's.js'), noisy);
+  const plain = await execCheck(root, 'audit', { trustBaseDir });
+  const capped = await execCheck(root, 'audit', { trustBaseDir, maxBudgetTokens: 800 });
+  assert.equal(plain.summary.budget_tokens, 2000);
+  assert.equal(capped.summary.budget_tokens, 800);
+  assert.equal(capped.summary.budget_uncapped_tokens, 2000);
+  assert.equal(capped.summary.uncapped_summary_tokens, plain.summary.tokens);
+  assert.ok(capped.summary.tokens < (capped.summary.uncapped_summary_tokens as number));
+  assert.equal(capped.summary.cap_skipped, undefined);
+});
+
+test('maxBudgetTokens never caps a failed command nor a log that dropped bytes', async () => {
+  const { root, trustBaseDir } = await setup({ audit: { run: [node, 's.js'] } });
+  writeFileSync(join(root, 's.js'), `${noisy}process.exitCode = 2;\n`);
+  const failed = await execCheck(root, 'audit', { trustBaseDir, maxBudgetTokens: 800 });
+  assert.equal(failed.summary.budget_tokens, 2000);
+  assert.equal(failed.summary.cap_skipped, 'command_not_passed');
+  assert.equal(failed.summary.budget_uncapped_tokens, undefined);
+
+  writeFileSync(join(root, 's.js'), noisy);
+  const truncated = await execCheck(root, 'audit', {
+    trustBaseDir,
+    maxBudgetTokens: 800,
+    limits: { maxLogs: 200, maxTotalBytes: 200 * 1024 * 1024, maxLogBytes: 2048 },
+  });
+  assert.ok(truncated.log.dropped_bytes > 0);
+  assert.equal(truncated.summary.budget_tokens, 2000);
+  assert.equal(truncated.summary.cap_skipped, 'log_truncated');
+
+  const explicit = await execCheck(root, 'audit', { trustBaseDir, budgetTokens: 1900, maxBudgetTokens: 800 });
+  assert.equal(explicit.summary.budget_tokens, 1900);
+});

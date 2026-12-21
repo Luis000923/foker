@@ -38,6 +38,10 @@ const files = {
   'autofoker-checkpoint': 'autofoker-checkpoint.schema.json',
   'dev-command': 'dev-command.schema.json',
   'foker-project': 'foker-project.schema.json',
+  'budget-state': 'budget-state.schema.json',
+  'budget-usage-event': 'budget-usage-event.schema.json',
+  'budget-bundle': 'budget-bundle.schema.json',
+  'budget-report': 'budget-report.schema.json',
 };
 
 /** Nombres TypeScript de cada documento y de los $defs que chocarían con globales (File, Symbol, Event…). */
@@ -136,6 +140,23 @@ const TYPE_NAMES = {
   },
 };
 
+TYPE_NAMES['budget-state'] = {
+  '': 'BudgetStateDocument',
+  mode: 'BudgetModeName',
+  phase: 'BudgetPhaseName',
+  decimal: 'BudgetDecimal',
+  limit: 'BudgetTokenLimit',
+  settings: 'BudgetSettingsDocument',
+  reservation: 'BudgetReservationDocument',
+  increaseRequest: 'BudgetIncreaseRequestDocument',
+  limitChange: 'BudgetLimitChangeDocument',
+  scopeTotals: 'BudgetScopeTotalsDocument',
+  compactedOp: 'BudgetCompactedOpDocument',
+};
+TYPE_NAMES['budget-usage-event'] = { '': 'BudgetUsageEventDocument' };
+TYPE_NAMES['budget-bundle'] = { '': 'BudgetBundleDocument' };
+TYPE_NAMES['budget-report'] = { '': 'BudgetReportDocument' };
+
 const pascal = (/** @type {string} */ key) => key.replace(/(^|[-_])([a-z])/g, (_, __, c) => c.toUpperCase());
 
 /**
@@ -215,6 +236,10 @@ const root = {
     autofokerCheckpoint: ref('autofoker-checkpoint'),
     devCommand: ref('dev-command'),
     fokerProject: ref('foker-project'),
+    budgetState: ref('budget-state'),
+    budgetUsageEvent: ref('budget-usage-event'),
+    budgetBundle: ref('budget-bundle'),
+    budgetReport: ref('budget-report'),
     attributionConfig: ref('foker-project', '#/$defs/attribution'),
     ...Object.fromEntries(
       mcp.tools.flatMap((/** @type {{name: string}} */ tool, /** @type {number} */ i) => [

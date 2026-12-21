@@ -2,6 +2,7 @@ import { agentCommands } from './commands/agent.js';
 import { attributionCommand } from './commands/attribution.js';
 import { authCommands } from './commands/auth.js';
 import { autofokerCommand } from './commands/autofoker.js';
+import { budgetCommands } from './commands/budget.js';
 import { contextCommand } from './commands/context.js';
 import { checkDepsCommand } from './commands/deps.js';
 import { devCommand } from './commands/dev.js';
@@ -33,6 +34,7 @@ export const eagerCommands: Command[] = [
   specCommand,
   requirementsCommand,
   autofokerCommand,
+  ...budgetCommands,
   devCommand,
   gitSanitizerCommand,
   attributionCommand,

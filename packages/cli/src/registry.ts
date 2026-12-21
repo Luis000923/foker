@@ -82,7 +82,7 @@ const SECTIONS: [string, string[]][] = [
   ['Contexto para agentes', ['map', 'context', 'skill']],
   ['Tareas y validación', ['task', 'validate', 'exec', 'log', 'recover', 'snapshot', 'commit']],
   ['Seguridad', ['check-security', 'check-deps', 'policy', 'auth', 'git-sanitizer']],
-  ['Integraciones', ['agent', 'mcp', 'spec', 'dev', 'autofoker', 'attribution']],
+  ['Integraciones', ['agent', 'mcp', 'spec', 'dev', 'autofoker', 'budget', 'attribution']],
 ];
 const GROUP_SUMMARIES: Record<string, string> = {
   task: 'Ciclo de vida de una tarea: begin, submit, status, list...',
@@ -90,6 +90,7 @@ const GROUP_SUMMARIES: Record<string, string> = {
   auth: 'Autorización firmada: status, doctor, challenge, sign...',
   agent: 'Registro MCP por cliente: detect, status, install...',
   commit: 'Verifica la attestation Foker de un commit',
+  budget: 'Presupuesto de tokens: status, set, report, estimate, request...',
   policy: 'Evalúa una acción contra la política (hooks)',
 };
 

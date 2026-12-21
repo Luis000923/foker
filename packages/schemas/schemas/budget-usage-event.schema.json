@@ -1,0 +1,174 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://foker.dev/schemas/budget-usage-event/v1.json",
+  "title": "Budget Usage Event",
+  "description": "One line of `.foker/budget/usage.jsonl` (schema `foker.budget.usage/1`). Token counts are non-negative integers or null (unknown, never zero). Metadata only: no prompts, responses or secrets.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "event_id",
+    "at",
+    "recorded_at",
+    "project_id",
+    "session_id",
+    "task_id",
+    "item",
+    "agent",
+    "provider",
+    "model",
+    "phase",
+    "operation_id",
+    "tokens",
+    "estimated",
+    "cost",
+    "billing",
+    "source",
+    "confidence",
+    "raw_format",
+    "sha"
+  ],
+  "properties": {
+    "schema": {
+      "const": "foker.budget.usage/1"
+    },
+    "event_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "at": {
+      "type": "string"
+    },
+    "recorded_at": {
+      "type": "string"
+    },
+    "project_id": {
+      "type": ["string", "null"]
+    },
+    "session_id": {
+      "type": ["string", "null"]
+    },
+    "task_id": {
+      "type": ["string", "null"]
+    },
+    "item": {
+      "type": ["string", "null"]
+    },
+    "agent": {
+      "type": "string",
+      "minLength": 1
+    },
+    "provider": {
+      "type": ["string", "null"]
+    },
+    "model": {
+      "type": ["string", "null"]
+    },
+    "phase": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "enum": ["exploration", "planning", "implementation", "testing", "review", "contingency"]
+        }
+      ]
+    },
+    "operation_id": {
+      "type": ["string", "null"]
+    },
+    "tokens": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["input", "output", "cache_read", "cache_write", "reasoning"],
+      "properties": {
+        "input": {
+          "type": ["integer", "null"],
+          "minimum": 0
+        },
+        "output": {
+          "type": ["integer", "null"],
+          "minimum": 0
+        },
+        "cache_read": {
+          "type": ["integer", "null"],
+          "minimum": 0
+        },
+        "cache_write": {
+          "type": ["integer", "null"],
+          "minimum": 0
+        },
+        "reasoning": {
+          "type": ["integer", "null"],
+          "minimum": 0
+        }
+      }
+    },
+    "estimated": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["input", "output"],
+          "properties": {
+            "input": {
+              "type": ["integer", "null"],
+              "minimum": 0
+            },
+            "output": {
+              "type": ["integer", "null"],
+              "minimum": 0
+            }
+          }
+        }
+      ]
+    },
+    "cost": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["amount", "currency", "source", "pricing_version"],
+      "properties": {
+        "amount": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "pattern": "^[0-9]{1,15}(\\.[0-9]{1,15})?$"
+            }
+          ]
+        },
+        "currency": {
+          "type": ["string", "null"]
+        },
+        "source": {
+          "enum": ["PROVIDER_REPORTED", "LOCALLY_MEASURED", "ESTIMATED", "UNKNOWN"]
+        },
+        "pricing_version": {
+          "type": ["string", "null"]
+        }
+      }
+    },
+    "billing": {
+      "enum": ["api", "subscription", "unknown"]
+    },
+    "source": {
+      "enum": ["PROVIDER_REPORTED", "LOCALLY_MEASURED", "ESTIMATED", "UNKNOWN"]
+    },
+    "confidence": {
+      "enum": ["high", "medium", "low"]
+    },
+    "raw_format": {
+      "enum": ["anthropic", "openai", "gemini", "codex", "normalized", "legacy"]
+    },
+    "sha": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$"
+    }
+  }
+}

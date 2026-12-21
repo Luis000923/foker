@@ -28,7 +28,11 @@
     "bench:selfdev": "node scripts/bench-selfdev.ts",
     "bench:charts": "node scripts/bench-charts.ts",
     "bench:exec": "node scripts/bench-exec.ts",
-    "bench:exec:corpus": "node scripts/exec-corpus.ts"
+    "bench:exec:corpus": "node scripts/exec-corpus.ts",
+    "bench:budget": "node scripts/bench-token-budget.ts",
+    "verify:formal": "node scripts/verify-formal.mjs",
+    "verify:formal:fast": "node scripts/verify-formal.mjs --profile fast",
+    "verify:formal:full": "node scripts/verify-formal.mjs --profile exhaustive"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.15",

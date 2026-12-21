@@ -1,0 +1,4 @@
+# TLC trace and state artifacts (pnpm verify:formal)
+*_TTrace_*.tla
+*_TTrace_*.bin
+states/

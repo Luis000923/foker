@@ -1,5 +1,6 @@
 import { MODEL_TIERS, type ModelTier } from '@foker/integrations';
 import type { AutofokerItem, AutofokerModel, AutofokerModels } from '@foker/schemas';
+import type { AdaptiveDecision } from './budget/adaptive.js';
 
 /**
  * Model Router (ADR-043 §4). Funciones puras: clasifican la tarea, calculan el nivel requerido y
@@ -122,8 +123,14 @@ export interface RouteInput {
   /** Modelos con enfriamiento activo (error o límite de uso) → ISO de fin. */
   cooldowns?: Record<string, string | undefined>;
   now?: number;
-  /** Consumo ya registrado (usage.jsonl). */
+  /** Consumo ya registrado (ledger de presupuesto, ADR-055). */
   spent?: { tokens: number; cost: number };
+  /**
+   * Observed retry probability per tier (ADR-055). With it, models of a sufficient tier are ranked by
+   * expected effective cost (price × expected attempts), so a cheap model that is retried often does
+   * not win. Never lowers the required tier and never overrides a person's preference.
+   */
+  retryRates?: Partial<Record<ModelTier, number>>;
 }
 
 export interface RouteDecision {
@@ -140,6 +147,8 @@ export interface RouteDecision {
   estimated_tokens: number | null;
   estimated_cost: number | null;
   reasons: string[];
+  /** Token Budget adaptive plan (advisory: preview only; adaptive: applied). Absent when no budget applies. */
+  adaptive?: AdaptiveDecision;
 }
 
 /** Anfitriones cuyo modelo por subagente está documentado (no verificado en ejecución: FKR-070). */
@@ -184,6 +193,50 @@ export function rank(models: AutofokerModel[]): AutofokerModel[] {
   return [...models].sort(
     (a, b) => tierIndex(a.tier) - tierIndex(b.tier) || price(a) - price(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
   );
+}
+
+/** Expected attempts for a retry probability p (geometric): 1 / (1 - p), p capped at 0.9. */
+const attempts = (p: number | undefined) => 1 / (1 - Math.min(0.9, Math.max(0, p ?? 0)));
+
+/**
+ * Like {@link rank}, but when retry rates are known and every candidate has a price, orders by
+ * price × expected attempts (then tier, then id). Without data it is exactly {@link rank}.
+ */
+export function rankEffective(
+  models: AutofokerModel[],
+  retryRates: Partial<Record<ModelTier, number>> | undefined,
+  reasons: string[] = [],
+): AutofokerModel[] {
+  const base = rank(models);
+  if (!retryRates || !Object.keys(retryRates).length || base.some((m) => !Number.isFinite(price(m)))) return base;
+  const effective = (m: AutofokerModel) => price(m) * attempts(retryRates[m.tier]);
+  const ordered = [...base].sort(
+    (a, b) =>
+      effective(a) - effective(b) || tierIndex(a.tier) - tierIndex(b.tier) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+  );
+  if (ordered[0] && base[0] && ordered[0].id !== base[0].id)
+    reasons.push(
+      `coste efectivo esperado: ${ordered[0].id} (${effective(ordered[0]).toFixed(2)}) < ${base[0].id} (${effective(base[0]).toFixed(2)}) por reintentos`,
+    );
+  return ordered;
+}
+
+/** Retry probability per tier from the backlog: items escalated or failed at that tier. Needs ≥ 5 samples. */
+export function retryRatesFromItems(
+  items: { tier?: ModelTier | null; escalations: number; status: string }[],
+  minSamples = 5,
+): Partial<Record<ModelTier, number>> {
+  const counts = new Map<ModelTier, { n: number; retried: number }>();
+  for (const item of items) {
+    if (!item.tier) continue;
+    const c = counts.get(item.tier) ?? { n: 0, retried: 0 };
+    c.n += 1;
+    if (item.escalations > 0 || item.status === 'failed') c.retried += 1;
+    counts.set(item.tier, c);
+  }
+  const out: Partial<Record<ModelTier, number>> = {};
+  for (const [tier, c] of counts) if (c.n >= minSamples) out[tier] = c.retried / c.n;
+  return out;
 }
 
 function estimate(config: AutofokerModels, features: TaskFeatures): number | null {
@@ -257,7 +310,11 @@ export function route(input: RouteInput): RouteDecision {
     }
   }
   if (!chosen) {
-    const candidates = rank(config.models.filter((m) => enough(m)));
+    const candidates = rankEffective(
+      config.models.filter((m) => enough(m)),
+      input.retryRates,
+      reasons,
+    );
     for (const model of candidates) {
       const problem = why(model);
       if (!problem) {

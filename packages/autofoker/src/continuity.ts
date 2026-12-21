@@ -14,6 +14,8 @@ import {
   writeFileAtomic,
 } from '@foker/engine';
 import type { AutofokerCheckpoint, AutofokerItem, AutofokerState } from '@foker/schemas';
+import { activityHash, recordFokerActivity } from './budget/activity-hook.js';
+import { openBudget } from './budget/project.js';
 import {
   activeDecisions,
   bindsExplicitlyOnly,
@@ -35,7 +37,7 @@ import { assessEvidence } from './evidence.js';
 import { msg } from './messages.js';
 import { redact } from './protect.js';
 import { PATHS, readInside, StateStore } from './store.js';
-import { computePhase, ledgerTerminalClaims, reconcile } from './workflow.js';
+import { computePhase, ledgerTerminalClaims, reconcile, runBudgetScope } from './workflow.js';
 
 /**
  * Continuity validation and handoff for `foker autofoker --resume` (issue #20, ADR-054). Before another host
@@ -427,6 +429,8 @@ export async function buildHandoff(
     `- Continuity: ${[report.status, ...report.checks.filter((c) => !c.ok).map((c) => `${c.name}: ${c.detail}`)].join(
       '; ',
     )}`,
+    // ADR-055: the budget travels with the run; a new host or provider continues it, never resets it.
+    ...(await budgetLine(root, state)),
     ...(report.in_flight.length
       ? [`- In flight (continue, do not restart): ${report.in_flight.map((i) => i.id).join(', ')}`]
       : []),
@@ -510,6 +514,17 @@ export async function buildHandoff(
       .join('\n\n')}\n`,
   );
   const total = tokens(text);
+  // Metadata only: a hash of the handoff, its size and section count. The text is never recorded.
+  await recordFokerActivity(root, {
+    kind: 'handoff',
+    ref: focus?.id ?? 'run',
+    session_id: input.sessionId ?? null,
+    task_id: focus?.task_id ?? null,
+    agent: 'foker',
+    content_hash: activityHash(text),
+    tokens: total,
+    refs: sections.length,
+  });
   return { text, tokens: total, budget: HANDOFF_BUDGETS.total, over_budget: total > HANDOFF_BUDGETS.total, sections };
 }
 
@@ -750,6 +765,24 @@ export async function verifyStaleItem(
     applied,
     engine_matches: Boolean(record.matches),
   });
+  // A validation run observed by Foker. tree_hash identifies the working tree so a rerun on an unchanged tree
+  // that already passed is detected as waste. Metadata only.
+  const snapshot = await repoSnapshot(root).catch(() => null);
+  await recordFokerActivity(root, {
+    kind: 'validation',
+    ref: id,
+    task_id: item.task_id,
+    agent: 'foker',
+    outcome: applied && matches ? 'ok' : 'fail',
+    tree_hash: snapshot
+      ? activityHash(
+          `${snapshot.head ?? ''}\n${snapshot.dirty
+            .filter((d) => !d.path.startsWith('.foker/'))
+            .map((d) => `${d.path}@${d.hash ?? ''}`)
+            .join('\n')}`,
+        )
+      : null,
+  });
   return {
     id,
     task_id: item.task_id,
@@ -761,4 +794,22 @@ export async function verifyStaleItem(
     changes: assessment.changes,
     record: record.record,
   };
+}
+
+/** One handoff line with the run budget, or nothing when no budget data exists. Never throws. */
+async function budgetLine(root: string, state: AutofokerState): Promise<string[]> {
+  try {
+    const { ledger } = await openBudget(root);
+    const { state: budget, totals, log } = await ledger.snapshot();
+    if (budget.mode === 'off' || (!log.events.length && !Object.keys(budget.limits).length)) return [];
+    const run = ledger.view(budget, totals, `session:${runBudgetScope(state)}`);
+    const project = ledger.view(budget, totals, 'project');
+    const pending = Object.values(budget.reservations).filter((r) => r.status === 'pending_reconciliation').length;
+    const fmt = (v: typeof run) => `${v.used_tokens}${v.limit?.tokens !== undefined ? `/${v.limit.tokens}` : ''}`;
+    return [
+      `- Budget (${budget.mode}): run ${fmt(run)} · project ${fmt(project)} tokens${pending ? ` · ${pending} pending reconciliation` : ''}; continue it, do not reset (foker budget status)`,
+    ];
+  } catch {
+    return [];
+  }
 }

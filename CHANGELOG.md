@@ -10,6 +10,38 @@ El detalle de cada versión, con evidencias y límites, está en [docs/versions/
 
 ### Añadido
 
+- Issue #26 · Foker Token Budget ([ADR-055](docs/adr/ADR-055-token-budget.md), [docs/budget/](docs/budget/README.md)):
+  presupuestos jerárquicos (proyecto, sesión, tarea, agente, proveedor, modelo y fase) en tokens y en dinero con
+  decimales exactos; reservas bajo lock (estimar, comprobar, reservar, registrar, conciliar, liberar) con estado
+  `pending_reconciliation` cuando el consumo es incierto y excesos registrados completos; eventos de uso
+  normalizados e idempotentes (`.foker/budget/usage.jsonl`, única fuente; el `usage.jsonl` de Autofoker se lee como
+  histórico) con adaptadores Anthropic, OpenAI, Codex y Gemini sin doble conteo de caché ni razonamiento y valores
+  desconocidos como `null`; modos `off`/`observe` (por defecto)/`advisory`/`adaptive`/`strict`; ampliar límites,
+  relajar el modo o liberar reservas inciertas exige una persona (FKR-BUD-003); estimador local con calibración,
+  reparto por fases con testing/review protegidos, detección de desperdicio, `foker context --session` con
+  referencias a contenido sin cambios, router por coste efectivo esperado, presupuesto del run en el handoff,
+  `foker budget status|set|report|estimate|history|explain|export|import|record|reserve|settle|release|recover|compact|request|approve|reject`
+  y `foker autofoker --budget N`. Piloto TLA+ en `formal/budget/` (TLC sin ejecutar: NOT_VERIFIED) y benchmark
+  simulado `pnpm bench:budget` ([resultado](docs/benchmarks/token-budget.md)). Códigos FKR-BUD-001..003.
+- Issue #26 · estabilización de Token Budget: modo `adaptive` real (umbrales configurables 60/80/90/100 %,
+  reservas más pequeñas, aplazamiento de trabajo no esencial, checkpoints; nunca reduce QA, no trunca
+  archivos del alcance, no cambia de proveedor ni amplía presupuestos); actividad observable con
+  procedencia (`foker_managed`, `host_reported`, `external_unobservable`); JSON Schemas versionados de
+  estado, eventos, bundles e informes validados antes de usarlos; `buildReport` reutilizable que separa
+  consumo reportado, estimado y desconocido, coste confirmado y estimado, ahorro simulado y medido;
+  benchmark de cinco modos con calidad medida. Verificación formal con TLA+/TLC (`pnpm verify:formal`,
+  [resultados](docs/budget/formal-verification.md)): TLC encontró un fallo real de compactación
+  (consumo desconocido o compactado olvidado por `relink`), corregido con pruebas de regresión.
+- Issue #26 · integración de Token Budget: los efectos del plan adaptive llevan estado explícito
+  (`PLANNED`, `APPLIED`, `ADVISORY_ONLY`, `UNSUPPORTED`) y solo cuentan como aplicados con evidencia
+  antes/después; `foker context` (sin `--budget`, anclas ni tarea), `foker exec` (sin `--budget` ni
+  `--mode full`, nunca en comandos fallidos ni con log truncado) y los claims de Autofoker aplican el plan;
+  router, delegación, handoff, reparto y recuperación de reservas quedan como avisos. Solo el ahorro
+  medido cuenta como ahorro; topes y reservas reducidas se informan aparte. Mensajes adaptive en el
+  catálogo es/en. Perfiles de TLC `pnpm verify:formal:fast`, `pnpm verify:formal` (estándar) y
+  `pnpm verify:formal:full` (exhaustivo), con modelos independientes de reservas concurrentes del mismo
+  agente con la puerta adaptive (`BudgetMulti.tla`) y de exportación/importación con conservación de
+  tokens y dinero (`BudgetImport.tla`). Benchmark de 120 tareas con presupuestos del 100/75/50/40 %.
 - Issue #23 · Paquete `@foker/install` (sin publicar; [ADR-053](docs/adr/ADR-053-instalador-zero-config.md),
   [docs/install.md](docs/install.md)): `npx @foker/install` (o `pnpm dlx`, `yarn dlx`, `bunx`) añade
   `@foker/install` y `@foker/cli` como devDependencies exactas con el gestor del proyecto, sin scripts de ciclo

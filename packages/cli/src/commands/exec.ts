@@ -1,3 +1,4 @@
+import { applyEffect, msg, planForOperation } from '@foker/autofoker';
 import { FokerError } from '@foker/core';
 import { type ExecMode, execCheck, execExitCode, readLog, readLogMeta } from '@foker/engine/exec';
 import { type Command, flag } from '../types.js';
@@ -32,14 +33,50 @@ export const execCommand: Command = {
     if (!(MODES as readonly string[]).includes(mode))
       throw new FokerError('FKR-INP-001', `--mode debe ser ${MODES.join(', ')}`);
     const budget = positiveInt(ctx.flags['budget'], 'budget');
+    // Token Budget adaptive: cap the command-output summary. An explicit --budget or --mode full always wins.
+    const plan = await planForOperation(ctx.cwd);
+    const capEffect = plan?.effects.find((e) => e.effect === 'command_output_cap');
+    const cap = plan?.mode === 'adaptive' ? plan.adjustments.max_tool_result_tokens : null;
+    let capped = false;
+    if (capEffect && plan?.mode === 'adaptive') {
+      if (budget !== undefined) capEffect.note = msg('adaptive.note.explicitBudget');
+      else if (mode === 'full') capEffect.note = msg('adaptive.note.modeFull');
+      else capped = cap !== null;
+    }
     const result = await execCheck(ctx.cwd, name, {
       ...(ctx.flags['config'] ? { configPath: String(ctx.flags['config']) } : {}),
       ...(ctx.trustBaseDir ? { trustBaseDir: ctx.trustBaseDir } : {}),
       mode: (mode === 'full' ? 'compact' : mode) as ExecMode,
       ...(budget ? { budgetTokens: budget } : {}),
+      ...(capped && cap !== null ? { maxBudgetTokens: cap } : {}),
       env: ctx.env,
       ...(ctx.flags['tee'] ? { onLine: (_stream, line) => ctx.display(`${line}\n`) } : {}),
     });
+    if (plan && capEffect && capped) {
+      const sm = result.summary;
+      if (sm.cap_skipped)
+        capEffect.note = msg(
+          sm.cap_skipped === 'command_not_passed' ? 'adaptive.note.commandFailed' : 'adaptive.note.logTruncated',
+        );
+      else if (sm.uncapped_summary_tokens !== undefined) {
+        // Measured evidence: the same digest rendered without and with the cap. No difference, no APPLIED.
+        const outcome = await applyEffect(
+          ctx.cwd,
+          plan,
+          'command_output_cap',
+          {
+            before: sm.uncapped_summary_tokens,
+            after: sm.tokens,
+            unit: 'tokens',
+            kind: 'measured',
+            observed: sm.tokens,
+            ref: result.ref,
+          },
+          { agent: 'cli' },
+        );
+        if (!outcome.applied) capEffect.note = msg('adaptive.note.noMeasuredGain');
+      }
+    }
     let human = result.summary.text;
     if (mode === 'full') {
       const parts: string[] = [];
@@ -56,6 +93,7 @@ export const execCommand: Command = {
         summary_lines: digest.summary_lines,
         lines: digest.lines,
         lines_by_stream: digest.lines_by_stream,
+        ...(plan ? { adaptive: { level: plan.level, mode: plan.mode, effects: plan.effects } } : {}),
       },
       human,
       warnings: [],

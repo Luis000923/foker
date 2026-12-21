@@ -186,6 +186,30 @@
       "mcp": "isError"
     },
     {
+      "code": "FKR-BUD-001",
+      "description": "Presupuesto insuficiente: reserva rechazada en modo strict",
+      "recoverable": "no",
+      "action": "`foker budget status`; liberar reservas, redistribuir o pedir incremento (`foker budget request`)",
+      "exit": 6,
+      "mcp": "isError"
+    },
+    {
+      "code": "FKR-BUD-002",
+      "description": "Estado de presupuesto dañado o de esquema no soportado",
+      "recoverable": "no",
+      "action": "Restaurar .foker/budget/state.json (copia) o retirarlo; el consumo sigue en usage.jsonl",
+      "exit": 6,
+      "mcp": "isError"
+    },
+    {
+      "code": "FKR-BUD-003",
+      "description": "Ampliar un límite de presupuesto requiere una persona",
+      "recoverable": "no",
+      "action": "Ejecutar `foker budget set`/`approve` en una terminal interactiva (humano)",
+      "exit": 6,
+      "mcp": "isError"
+    },
+    {
       "code": "FKR-VAL-001",
       "description": "Perfil o check inexistente",
       "recoverable": "no",
