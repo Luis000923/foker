@@ -79,6 +79,12 @@ foker autofoker --resume --host codex             # on the next host
 Checks before anything changes: project identity, branch, HEAD ancestry, worktree, uncommitted files
 since the checkpoint, backlog drift, live session lease, trust. Branch change or rewritten history → exit 6
 with the decision to take (`--accept-changes`); a live lease of another session → `--takeover`.
+The trust line shows the shared trust status (also `report.trust_status` in `--json`, `foker doctor --json`,
+the installer status and MCP `foker_status`): `trusted` and `not_applicable` render as ok; `missing`, `revoked`,
+`binding_changed`, `binding_missing`, `binding_unverifiable`, `invalid_signature`, `commands_changed` and `invalid`
+render as failed lines (they do not change the exit code by themselves) and never grant anything. In legacy mode
+`foker trust --revoke` deletes the record, so it reads as `missing`; `revoked` is the enforced state of a
+signing identity that was revoked.
 A done item whose evidence went stale is marked `evidence_stale` until `foker autofoker verify <id>` shows the
 evidence is intact and its result is still current (see «Evidence: integrity and currency»).
 Then: reconcile with the ledger, mark done items whose scope covers changed files for

@@ -4,7 +4,16 @@ import { appendFile, mkdir, readFile, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { estimateTokens, versionInfo } from '@foker/core';
-import { FOKER_GITIGNORE_RULES, FokerError, isTrusted, loadConfig, matchGlobs, windowsExecutable } from '@foker/engine';
+import {
+  FOKER_GITIGNORE_RULES,
+  FokerError,
+  hasRunChecks,
+  loadConfig,
+  matchGlobs,
+  trustState,
+  trustStatus,
+  windowsExecutable,
+} from '@foker/engine';
 import { type HostId, hostBinaries, MANIFEST_PATH } from '@foker/integrations';
 import { externalPath, hostSpawn } from '../host-spawn.js';
 import { type Command, flag } from '../types.js';
@@ -31,6 +40,8 @@ export interface Check {
   status: 'ok' | 'warn' | 'fail';
   message: string;
   hint?: string;
+  /** Shared trust classification; only on the `trust` check. */
+  trust_status?: string;
 }
 
 type Probe = (command: string, args: string[]) => Promise<void>;
@@ -218,17 +229,53 @@ export async function runDoctor(
     for (const target of loaded.config.integrations.targets ?? []) {
       for (const check of await checkHost(target, root, env)) add(check);
     }
-    const trusted = await isTrusted(root, loaded.commandsHash, options.trustBaseDir).catch(() => false);
-    const hasChecks = Object.keys(loaded.config.validation.checks).length > 0;
+    const trust = await trustState(root, loaded.commandsHash, {
+      ...(options.trustBaseDir ? { trustBaseDir: options.trustBaseDir } : {}),
+      ...(options.configPath ? { configPath: options.configPath } : {}),
+    }).catch(() => null);
+    const status = trustStatus(trust, hasRunChecks(loaded.config.validation));
+    const moved = [
+      ...(trust?.binding?.changed ?? []),
+      ...(trust?.binding?.added ?? []),
+      ...(trust?.binding?.removed ?? []),
+    ];
+    const warn = (message: string, hint: string): Check => ({
+      id: 'trust',
+      status: 'warn',
+      message: `Workspace no confiado (FKR-POL-010): ${message}`,
+      hint,
+      trust_status: status,
+    });
+    const renew = 'Revisa los comandos y renueva con foker trust';
     add(
-      trusted || !hasChecks
-        ? { id: 'trust', status: 'ok', message: hasChecks ? 'Workspace confiado' : 'Sin checks que confiar' }
-        : {
-            id: 'trust',
-            status: 'warn',
-            message: 'Workspace no confiado (FKR-POL-010)',
-            hint: 'Revisa los comandos y ejecuta foker trust',
-          },
+      status === 'trusted'
+        ? { id: 'trust', status: 'ok', message: 'Workspace confiado', trust_status: status }
+        : status === 'not_applicable'
+          ? { id: 'trust', status: 'ok', message: 'Sin checks que confiar', trust_status: status }
+          : status === 'binding_missing'
+            ? warn(
+                'la confianza es anterior a la vinculación con los comandos efectivos',
+                'Revisa los comandos y renueva con foker trust (no se migra de forma automática)',
+              )
+            : status === 'binding_unverifiable'
+              ? warn(
+                  `no se pudo leer ${(trust?.unverifiable ?? []).slice(0, 4).join(', ') || 'una entrada de los comandos'}`,
+                  'Corrige los permisos o el error de lectura y vuelve a ejecutar foker doctor',
+                )
+              : status === 'binding_changed'
+                ? warn(
+                    `cambió la definición de los comandos autorizados${moved.length ? ` (${moved.slice(0, 6).join(', ')})` : ''}`,
+                    'Revisa los cambios y renueva con foker trust',
+                  )
+                : status === 'revoked'
+                  ? warn('la identidad que concedió la confianza fue revocada', 'Renueva con una autorización firmada')
+                  : status === 'invalid_signature'
+                    ? warn('la firma de la confianza no es válida', 'Renueva con una autorización firmada')
+                    : status === 'commands_changed'
+                      ? warn('cambiaron los comandos o la configuración de validación', renew)
+                      : status === 'invalid'
+                        ? warn('no se pudo determinar la confianza (registro o configuración no válidos)', renew)
+                        : warn('no hay confianza concedida (o se revocó)', 'Revisa los comandos y ejecuta foker trust'),
     );
     try {
       const { plan } = await runSync(root, { check: true, config: loaded.config });
@@ -349,7 +396,7 @@ export const doctorCommand: Command = {
       .map((c) => `${icon[c.status]} ${c.id}: ${c.message}${c.hint ? ` — ${c.hint}` : ''}`)
       .join('\n')}\n${ctx.flags['dry-run'] && proposed.length ? `Se modificarían: ${proposed.join(', ')}\n` : ''}`;
     return {
-      data: { checks, fixed, proposed },
+      data: { checks, fixed, proposed, trust_status: checks.find((c) => c.id === 'trust')?.trust_status ?? null },
       warnings: [],
       human,
       exitCode: checks.some((c) => c.status === 'fail') ? 1 : 0,

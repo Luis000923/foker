@@ -183,10 +183,45 @@ export const MESSAGES = {
   },
   'continuity.sessionPrevious': { es: 'Sesión anterior: {host}', en: 'Previous session: {host}' },
   'continuity.sessionNone': { es: 'Sin sesión anterior', en: 'No previous session' },
-  'continuity.trusted': { es: 'Comandos del proyecto de confianza', en: 'Project commands trusted' },
-  'continuity.untrusted': {
-    es: 'Comandos sin confianza: la validación pedirá `foker trust`',
-    en: 'Commands not trusted: validation will ask for `foker trust`',
+  'continuity.trust.trusted': {
+    es: 'Confianza vigente en los comandos del proyecto',
+    en: 'Trust in effect for the project commands',
+  },
+  'continuity.trust.not_applicable': {
+    es: 'No aplica: el proyecto no define comandos de validación que confiar',
+    en: 'Not applicable: the project defines no validation commands to trust',
+  },
+  'continuity.trust.missing': {
+    es: 'Sin confianza (no hay registro o se revocó): una persona debe ejecutar `foker trust`',
+    en: 'No trust (no record, or it was revoked): a person must run `foker trust`',
+  },
+  'continuity.trust.revoked': {
+    es: 'Confianza revocada: la identidad que la concedió fue revocada; renueva con una autorización firmada',
+    en: 'Trust revoked: the identity that granted it was revoked; renew with a signed authorization',
+  },
+  'continuity.trust.binding_missing': {
+    es: 'Confianza anterior a la vinculación con los comandos efectivos: no está vigente; renuévala con `foker trust`',
+    en: 'Trust predates the binding to the effective commands: it is not in effect; renew it with `foker trust`',
+  },
+  'continuity.trust.binding_changed': {
+    es: 'Cambió la definición de los comandos autorizados ({sources}): no hay confianza vigente; renuévala con `foker trust`',
+    en: 'The definition of the authorized commands changed ({sources}): trust is not in effect; renew it with `foker trust`',
+  },
+  'continuity.trust.binding_unverifiable': {
+    es: 'No se pudo leer una entrada de los comandos autorizados ({sources}): corrige los permisos; no hay confianza vigente',
+    en: 'An input of the authorized commands cannot be read ({sources}): fix the permissions; trust is not in effect',
+  },
+  'continuity.trust.invalid_signature': {
+    es: 'La firma de la confianza no es válida: no hay confianza vigente; renueva con una autorización firmada',
+    en: 'The trust signature is not valid: trust is not in effect; renew with a signed authorization',
+  },
+  'continuity.trust.commands_changed': {
+    es: 'Cambiaron los comandos o la configuración de validación: no hay confianza vigente; renuévala',
+    en: 'The validation commands or configuration changed: trust is not in effect; renew it',
+  },
+  'continuity.trust.invalid': {
+    es: 'No se pudo determinar la confianza (registro o configuración no válidos): se trata como no confiado',
+    en: 'Trust could not be determined (invalid record or configuration): treated as not trusted',
   },
   'continuity.noConfig': {
     es: 'Sin foker.config.yaml: política por defecto',

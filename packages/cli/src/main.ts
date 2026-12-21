@@ -68,7 +68,10 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv, io: IO): Prom
     if (danglingSeparator)
       throw new FokerError('FKR-INP-001', 'El separador -- debe ir seguido de al menos un argumento posicional.');
     const options: NonNullable<ParseArgsConfig['options']> = {};
-    for (const f of [...globalFlags, ...commands.flatMap((c) => c.flags)]) {
+    // Flags of the selected command go last: two commands may use one name with different types
+    // (`auth --revoke <id>`, `trust --revoke`), and the command being run decides.
+    const selected = commands.filter((c) => c.name.split(' ')[0] === firstPositional).flatMap((c) => c.flags);
+    for (const f of [...commands.flatMap((c) => c.flags), ...globalFlags, ...selected]) {
       options[f.name] = {
         type: f.type === 'boolean' ? 'boolean' : 'string',
         ...(f.type === 'string[]' ? { multiple: true } : {}),

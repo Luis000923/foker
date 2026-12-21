@@ -9,7 +9,7 @@
 import { StringDecoder } from 'node:string_decoder';
 import { FokerError } from '@foker/core';
 import { DEFAULT_POLICY, redact, redactSecrets, runCheck } from '@foker/policy';
-import { isTrustedAuthorized, trustOptions } from '../authz/trust.js';
+import { trustDenialMessage, trustOptions, trustState } from '../authz/trust.js';
 import { loadConfig } from '../config.js';
 import { runDependencyCheck } from '../dependencies.js';
 import { checkSecurity } from '../security.js';
@@ -98,10 +98,15 @@ export async function execCheck(root: string, name: string, options: ExecOptions
   if (options.expectedCommandsHash !== undefined && loaded.commandsHash !== options.expectedCommandsHash)
     throw new FokerError('FKR-POL-010', 'La configuración de ejecución cambió: revisa la integración.');
   assertChecksExist(loaded.config.validation.checks, [{ name, origin: 'foker exec' }]);
-  if (!(await isTrustedAuthorized(root, loaded.commandsHash, trustOptions(options))))
+  const trust = await trustState(root, loaded.commandsHash, trustOptions(options));
+  if (!trust.trusted)
     throw new FokerError(
       'FKR-POL-010',
-      'Workspace no confiado: una persona debe ejecutar «foker trust» en un terminal antes de «foker exec».',
+      trust.reason === 'binding_missing' ||
+        trust.reason === 'binding_changed' ||
+        trust.reason === 'binding_unverifiable'
+        ? trustDenialMessage(trust)
+        : 'Workspace no confiado: una persona debe ejecutar «foker trust» en un terminal antes de «foker exec».',
     );
   const check = loaded.config.validation.checks[name];
   if (!check) throw new FokerError('FKR-VAL-001', `Check inexistente: ${name}`);

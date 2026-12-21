@@ -47,6 +47,25 @@ El detalle de cada versión, con evidencias y límites, está en [docs/versions/
 - `tools/list` omite `pattern` y `additionalProperties: false` en los `outputSchema` publicados (solo
   restringían; el servidor valida el esquema completo): 8.999 → 7.907 tokens.
 
+### Seguridad
+
+- La confianza queda ligada a la definición efectiva de los comandos de validación
+  ([ADR-056](docs/adr/ADR-056-trust-bound-to-effective-commands.md)): además de `commandsHash`, el registro guarda el
+  digest de un *binding* que cubre el cuerpo del script de `package.json` que ejecuta `npm run test` (y sus `pre`/`post`,
+  scripts referenciados, workspaces, gestor de paquetes y configuración relevante de `.npmrc`/`.yarnrc.yml`),
+  `Makefile`/`justfile` y archivos locales ejecutados. Cambiarlos anula la confianza (`binding_changed`);
+  los registros anteriores (`binding_missing`) no se migran: hay que renovar con `foker trust`, que ahora muestra tipo,
+  cobertura y entradas de cada check, qué cambió desde el registro anterior y qué no cubre la confianza. Nuevo
+  `foker trust --revoke` y bloqueo de `trust.json` para que `approve`/`revoke` concurrentes no pierdan escrituras.
+  `foker doctor`, el instalador y la continuidad de Autofoker usan la misma comprobación (en enforced el sujeto firmado
+  incluye `binding_digest`).
+- Estado de confianza único en todas las superficies: `trustStatus` (`trusted`, `missing`, `revoked`,
+  `binding_changed`, `binding_missing`, `binding_unverifiable`, `invalid_signature`, `commands_changed`,
+  `not_applicable`, `invalid`) se muestra igual en `foker autofoker continuity` (texto y JSON `trust_status`),
+  `foker doctor --json`, el estado del instalador y `foker_status` de MCP. La línea de confianza de la continuidad ya
+  no muestra la marca positiva cuando no hay confianza vigente, y también se evalúa sin una ejecución previa; el
+  comando respeta el directorio de confianza configurado. Con enforced, el estado refleja la autorización efectiva.
+
 ### Corregido
 
 - Autofoker · Una tarea cancelada en el ledger (por ejemplo, por el hook de parada) ya no aparece como «en curso»

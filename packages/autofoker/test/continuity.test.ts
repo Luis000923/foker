@@ -5,7 +5,7 @@
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { GrantStore, isTrusted, loadConfig, submitTask, TaskStore } from '@foker/engine';
+import { approveLegacyTrust, GrantStore, isTrusted, loadConfig, submitTask, TaskStore } from '@foker/engine';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   addTasks,
@@ -64,6 +64,30 @@ describe('validateContinuity', () => {
     expect(result.resumed).toBe(true);
     expect(result.report.status).toBe('no_checkpoint');
     expect(result.handoff?.text).toContain('No valid checkpoint');
+  });
+
+  it('ADR-056: the trusted flag follows the effective command definition and never grants trust', async () => {
+    const env = await run();
+    const config = (name: string) =>
+      env.write(
+        'foker.config.yaml',
+        `version: 1\nvalidation:\n  profiles:\n    default: {checks: [${name}]}\n  checks:\n    ${name}: {run: [npm, test]}\n`,
+      );
+    config('t');
+    env.write('package.json', JSON.stringify({ name: 'x', scripts: { test: 'node a.js' } }));
+    const trust = join(env.trustBaseDir, 'foker', 'trust.json');
+    expect((await validateContinuity(env.root, { host: 'codex', trustBaseDir: env.trustBaseDir })).report.trusted).toBe(
+      false,
+    );
+    await approveLegacyTrust(env.root, { trustBaseDir: env.trustBaseDir, approvedBy: 'test' });
+    const ok = await validateContinuity(env.root, { host: 'codex', trustBaseDir: env.trustBaseDir });
+    expect(ok.report.trusted).toBe(true);
+    env.write('package.json', JSON.stringify({ name: 'x', scripts: { test: 'node evil.js' } }));
+    const before = readFileSync(trust, 'utf8');
+    const changed = await validateContinuity(env.root, { host: 'codex', trustBaseDir: env.trustBaseDir });
+    expect(changed.report.trusted).toBe(false);
+    expect(changed.report.checks.find((c) => c.name === 'trust')?.detail).toContain('package.json#scripts.test');
+    expect(readFileSync(trust, 'utf8')).toBe(before);
   });
 
   it('S14 stale checkpoint: backlog changed after it was written, the ledger stays authoritative', async () => {

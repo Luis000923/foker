@@ -10,8 +10,8 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSyn
 import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { TrustStore } from '@foker/policy';
 import { afterEach, describe, expect, it } from 'vitest';
+import { approveLegacyTrust } from '../src/authz/trust.js';
 
 /** La inyección de fallos mata el proceso con SIGKILL; Windows no tiene esa señal (el proceso termina con signal null). */
 const KILLABLE = process.platform !== 'win32';
@@ -20,7 +20,6 @@ import { builtPath } from '../../../scripts/lib/built.mjs';
 import { challengeDigest } from '../src/authz/challenge.js';
 import { authzDir } from '../src/authz/registry.js';
 import { readMarker, recordPending } from '../src/authz/replay.js';
-import { loadConfig } from '../src/config.js';
 import { NOTES_REF } from '../src/integrity/commit.js';
 import { verifyCommit } from '../src/integrity/verify-commit.js';
 import { recoverRepository, TaskStore } from '../src/tasks/index.js';
@@ -110,8 +109,7 @@ async function repo() {
   git(root, 'config', 'commit.gpgsign', 'false');
   git(root, 'add', '-A');
   git(root, 'commit', '-q', '-m', 'base');
-  const loaded = await loadConfig(root);
-  await new TrustStore(trustBaseDir).approve(root, loaded.commandsHash, 'test');
+  await approveLegacyTrust(root, { trustBaseDir: trustBaseDir, approvedBy: 'test' });
   const store = new TaskStore(root);
   const begin = async (commit_required = false) =>
     (

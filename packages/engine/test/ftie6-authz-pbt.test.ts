@@ -11,14 +11,13 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { TrustStore } from '@foker/policy';
 import { afterAll, describe, expect, it } from 'vitest';
 import { rng } from '../../../scripts/lib/ftie6-pbt.js';
 import { applyRegistryChange, genesisChallenge, registryChallenge } from '../src/authz/admin.js';
 import { type AuthzChallenge, challengeBytes } from '../src/authz/challenge.js';
 import { consume } from '../src/authz/replay.js';
 import { signFile } from '../src/authz/sshsig.js';
-import { loadConfig } from '../src/config.js';
+import { approveLegacyTrust } from '../src/authz/trust.js';
 import { TaskStore } from '../src/tasks/index.js';
 import { submitTask } from '../src/tasks/transaction.js';
 
@@ -91,7 +90,7 @@ describe('FTIE-6 · PBT de autorización (mutaciones del desafío)', () => {
     git(root, 'config', 'user.name', 'ftie');
     git(root, 'add', '-A');
     git(root, 'commit', '-q', '-m', 'base');
-    await new TrustStore(base).approve(root, (await loadConfig(root)).commandsHash, 'test');
+    await approveLegacyTrust(root, { trustBaseDir: base, approvedBy: 'test' });
     const store = new TaskStore(root, { authzBaseDir: base });
     const { task_id: id } = await store.begin({ description: 'pbt', scope: { paths: ['**'] } });
     writeFileSync(join(root, 'AGENTS.md'), '# Reglas\n- pbt\n');

@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { reconcile } from '@foker/autofoker';
-import { loadConfig, submitTask, TrustStore } from '@foker/engine';
+import { approveLegacyTrust, submitTask } from '@foker/engine';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { type IO, main } from '../src/main.js';
 
@@ -66,7 +66,7 @@ beforeEach(async () => {
   write('.gitignore', '.foker/\n');
   git('init', '-q');
   commit('base');
-  await new TrustStore(trustDir).approve(root, (await loadConfig(root)).commandsHash, 'test');
+  await approveLegacyTrust(root, { trustBaseDir: trustDir, approvedBy: 'test' });
   expect((await foker('autofoker', '--tasks', 'Build src', '--scope', 'src/**', '--host', 'claude-code')).code).toBe(0);
   const claim = await foker('autofoker', 'claim', 'U01', '--host', 'claude-code');
   expect(claim.code).toBe(0);

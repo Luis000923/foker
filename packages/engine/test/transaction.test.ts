@@ -16,9 +16,9 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { TrustStore } from '@foker/policy';
 import type { SealedEvidence, TaskEvidence } from '@foker/schemas';
 import { afterEach, describe, expect, it } from 'vitest';
+import { approveLegacyTrust } from '../src/authz/trust.js';
 import { loadConfig } from '../src/config.js';
 import { materializeSnapshot, removeSnapshot, SNAPSHOT_PREFIX, verifySnapshot } from '../src/integrity/environment.js';
 import { incompleteRevisions, loadSealed } from '../src/integrity/evidence.js';
@@ -119,8 +119,7 @@ async function fixture(
   git(root, 'add', '-A');
   git(root, 'commit', '-q', '-m', 'base');
   const trust = async () => {
-    const loaded = await loadConfig(root);
-    await new TrustStore(trustBaseDir).approve(root, loaded.commandsHash, 'test');
+    await approveLegacyTrust(root, { trustBaseDir: trustBaseDir, approvedBy: 'test' });
   };
   await trust();
   return { root, trustBaseDir, hs, write, trust };

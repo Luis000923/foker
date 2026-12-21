@@ -6,12 +6,12 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { TrustStore } from '@foker/policy';
 import { afterEach, describe, expect, it } from 'vitest';
 import { applyRegistryChange, genesisChallenge } from '../src/authz/admin.js';
 import type { AuthzChallenge } from '../src/authz/challenge.js';
 import { challengeBytes } from '../src/authz/challenge.js';
 import { signFile, sshCapabilities } from '../src/authz/sshsig.js';
+import { approveLegacyTrust } from '../src/authz/trust.js';
 import { loadConfig } from '../src/config.js';
 import {
   classifyBlockers,
@@ -100,8 +100,7 @@ async function fixture(extraPolicy?: string) {
   git(root, 'add', '-A');
   git(root, 'commit', '-q', '-m', 'base');
   const trust = async () => {
-    const loaded = await loadConfig(root);
-    await new TrustStore(base).approve(root, loaded.commandsHash, 'test');
+    await approveLegacyTrust(root, { trustBaseDir: base, approvedBy: 'test' });
   };
   await trust();
   const store = new TaskStore(root, { authzBaseDir: base });

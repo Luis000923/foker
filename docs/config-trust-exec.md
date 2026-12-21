@@ -13,6 +13,10 @@ La allowlist de entorno del proyecto reemplaza la predeterminada.
 `CI=true`. El almacén externo usa realpath y BLAKE3 de { validation, env_allowlist } efectivos, JSON canónico
 del núcleo; cambiar checks, network, perfiles o la allowlist invalida la confianza. `TrustStore(baseDir)` permite
 inyectar el directorio de configuración, sin introducir variables de política.
+Desde ADR-056 la entrada guarda también `binding_digest` y `binding_sources` (localizador → digest) de los comandos
+efectivos (`resolveCommandBinding`, `@foker/engine`); `TrustStore.put`/`revoke` se serializan con `trust.json.lock`.
+Sin binding, o con un binding distinto, la comprobación devuelve `binding_missing` / `binding_changed`
+(ver [seguridad](security.md#confianza-y-aprobación)).
 
 `runCheck` ejecuta argv sin shell, filtra entorno, limita salida a 1 MiB y devuelve sus últimas
 50 líneas redactadas. Timeout y aborto matan el grupo POSIX o usan taskkill en Windows.
@@ -24,3 +28,21 @@ separarse antes de validar/serializar el fragmento estricto common checkResult.
 La redacción actual solo cubre valores de variables no permitidas; FKR-044 ampliará el escáner.
 El ejecutor no es un sandbox de archivos o red. La comprobación de confianza corresponde
 al orquestador de validación (FKR-048); MCP no puede concederla.
+
+## Estado de confianza presentado
+
+Todas las superficies (gates, `foker exec`, `foker doctor`, estado del instalador, continuidad de Autofoker y MCP
+`foker_status`) usan una sola clasificación, `trustStatus` en `@foker/engine`, sobre el motivo real de `trustState`:
+
+| Estado | Motivos reales | ¿Positivo? |
+| --- | --- | --- |
+| `trusted` | confianza vigente | sí |
+| `not_applicable` | no hay comandos `run` que confiar | sí |
+| `missing` | `untrusted` (sin registro; también tras `foker trust --revoke` en legacy, que borra el registro) | no |
+| `revoked` | `identity_revoked` (enforced) | no |
+| `binding_changed` / `binding_missing` / `binding_unverifiable` | igual nombre | no |
+| `invalid_signature` | `signature_invalid`, `signer_mismatch`, `key_invalid`, `trust_unsigned`, `algorithm_not_allowed`, `namespace_mismatch` | no |
+| `commands_changed` | `commands_changed`, `config_changed` | no |
+| `invalid` | cualquier otro (`trust_foreign`, `identity_unknown`, `registry_*`, `trust_invalid`, error al evaluar) | no |
+
+No existe una marca de «revocado» en legacy: la revocación borra el registro y se lee como `missing`.

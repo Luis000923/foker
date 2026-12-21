@@ -22,7 +22,6 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { TrustStore } from '@foker/policy';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { builtPath } from '../../../scripts/lib/built.mjs';
 import { applyRegistryChange, genesisChallenge, registryChallenge } from '../src/authz/admin.js';
@@ -32,7 +31,7 @@ import { AuthorizationError } from '../src/authz/model.js';
 import { authzDir, readRegistry, withRegistryLock } from '../src/authz/registry.js';
 import { listReplayState } from '../src/authz/replay.js';
 import { signFile } from '../src/authz/sshsig.js';
-import { loadConfig } from '../src/config.js';
+import { approveLegacyTrust } from '../src/authz/trust.js';
 import { recoverRepository, TaskStore } from '../src/tasks/index.js';
 import { acquireLock, heldLocks, lockKey, withLock } from '../src/tasks/storage.js';
 import { submitTask } from '../src/tasks/transaction.js';
@@ -118,7 +117,7 @@ async function fixture(options: { enforced?: boolean; clock?: () => number; lock
   git(root, 'config', 'commit.gpgsign', 'false');
   git(root, 'add', '-A');
   git(root, 'commit', '-q', '-m', 'base');
-  await new TrustStore(base).approve(root, (await loadConfig(root)).commandsHash, 'test');
+  await approveLegacyTrust(root, { trustBaseDir: base, approvedBy: 'test' });
   const store = new TaskStore(root, {
     authzBaseDir: base,
     registryLockWaitMs: options.lockWaitMs ?? 10_000,
