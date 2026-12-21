@@ -121,7 +121,7 @@ describe('trust status across surfaces', () => {
     const p = project('en');
     await p.startRun();
     mkdirSync(join(p.base, 'foker'), { recursive: true });
-    const old = `${JSON.stringify([{ root_realpath: realpathSync(p.root), commands_hash: (await loadConfig(p.root)).commandsHash, approved_at: '2020-01-01T00:00:00.000Z', approved_by: 'x' }])}\n`;
+    const old = `${JSON.stringify([{ root_realpath: realpathSync.native(p.root), commands_hash: (await loadConfig(p.root)).commandsHash, approved_at: '2020-01-01T00:00:00.000Z', approved_by: 'x' }])}\n`;
     writeFileSync(p.trustJson, old);
     expect(await agree(p, 'binding_missing', false)).toMatch(/predates the binding/);
     expect(readFileSync(p.trustJson, 'utf8')).toBe(old);

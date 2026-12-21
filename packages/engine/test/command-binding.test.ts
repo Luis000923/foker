@@ -406,6 +406,13 @@ describe('hardening: unreadable inputs, script-executed files, target config and
       p.write('package.json', '{ "packageManager": "pnpm@9", ');
       expect((await p.binding()).digest).not.toBe(before.digest);
     });
+    it('handles long runs of slashes in prefixes and filters in linear time', async () => {
+      const slashes = '/'.repeat(50_000);
+      const p = project(['pnpm', '--filter', `packages/a${slashes}x`, '--dir', `sub${slashes}x`, 'test']);
+      const started = Date.now();
+      await p.binding();
+      expect(Date.now() - started).toBeLessThan(2000);
+    });
     it('npm binds node-options from .npmrc', async () => {
       const p = project(['npm', 'test']);
       p.write('.npmrc', 'node-options=--no-warnings\n');

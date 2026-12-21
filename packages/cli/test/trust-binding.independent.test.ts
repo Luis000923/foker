@@ -58,7 +58,7 @@ it('does not migrate legacy entries while checking', async () => {
   const old =
     JSON.stringify([
       {
-        root_realpath: realpathSync(f.root),
+        root_realpath: realpathSync.native(f.root),
         commands_hash: hash,
         approved_at: '2020-01-01T00:00:00.000Z',
         approved_by: 'test',

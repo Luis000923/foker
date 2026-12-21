@@ -182,6 +182,13 @@ async function hashHandle(handle: Awaited<ReturnType<typeof open>>, limit: numbe
   }
 }
 
+/** Removes trailing `/` in linear time (a `/\/+$/` replace is quadratic on long runs of slashes). */
+function trimTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === 47) end--;
+  return value.slice(0, end);
+}
+
 /** Per-call file cache: every file is read at most once. */
 class Files {
   private readonly reads = new Map<string, Promise<FileRead>>();
@@ -679,10 +686,10 @@ class CheckAnalysis {
       `${locator(dir, 'package.json')}#workspaces`,
       declared === undefined ? ABSENT_DIGEST : canonicalDigest(declared),
     );
-    const positive = patterns.filter((p) => !p.startsWith('!')).map((p) => p.replace(/^\.\//, '').replace(/\/+$/, ''));
+    const positive = patterns.filter((p) => !p.startsWith('!')).map((p) => trimTrailingSlashes(p.replace(/^\.\//, '')));
     const negative = patterns
       .filter((p) => p.startsWith('!'))
-      .map((p) => globToRegExp(p.slice(1).replace(/^\.\//, '').replace(/\/+$/, '')));
+      .map((p) => globToRegExp(trimTrailingSlashes(p.slice(1).replace(/^\.\//, ''))));
     const found = new Set<string>();
     const walk = async (base: string, segments: string[], depth: number): Promise<void> => {
       if (found.size > MAX_MEMBERS || depth > MAX_SCAN_DEPTH) return;
@@ -726,7 +733,7 @@ class CheckAnalysis {
       this.acc.mark('a --prefix/--dir/--cwd option points outside the root');
       return base;
     }
-    return target === '.' ? '' : target.replace(/\/+$/, '');
+    return target === '.' ? '' : trimTrailingSlashes(target);
   }
 
   /** Package directories an invocation targets. `narrowed` is true when filters selected a subset by name. */
@@ -737,7 +744,7 @@ class CheckAnalysis {
       const chosen = new Set<string>();
       let unresolved = false;
       for (const filter of inv.filters) {
-        const clean = filter.replace(/^\.\//, '').replace(/\/+$/, '');
+        const clean = trimTrailingSlashes(filter.replace(/^\.\//, ''));
         const hit = members.filter((m) => m.name === filter || m.dir === (dir ? `${dir}/${clean}` : clean));
         if (hit.length === 0 || /[*?[\]{}!^]|\.\.\./.test(filter)) unresolved = true;
         for (const m of hit) chosen.add(m.dir);
@@ -991,7 +998,7 @@ async function bindCheck(
   const cwdRaw = typeof check.cwd === 'string' ? check.cwd : '.';
   const cwdNorm = posix.normalize(cwdRaw.replace(/\\/g, '/'));
   const outside = isAbsolute(cwdRaw) || cwdNorm === '..' || cwdNorm.startsWith('../');
-  const cwd = cwdNorm === '.' || outside ? '' : cwdNorm.replace(/\/+$/, '');
+  const cwd = cwdNorm === '.' || outside ? '' : trimTrailingSlashes(cwdNorm);
   const analysis = new CheckAnalysis(files, cwd);
   const head = argv[0] ?? '';
   const base = exeName(head);

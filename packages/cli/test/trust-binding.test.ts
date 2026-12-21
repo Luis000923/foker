@@ -110,7 +110,7 @@ describe('foker trust with command binding', () => {
     const f = fixture();
     const hash = (await loadConfig(f.root)).commandsHash;
     mkdirSync(join(f.base, 'foker'), { recursive: true });
-    const old = `${JSON.stringify([{ root_realpath: realpathSync(f.root), commands_hash: hash, approved_at: '2020-01-01T00:00:00.000Z', approved_by: 'test' }])}\n`;
+    const old = `${JSON.stringify([{ root_realpath: realpathSync.native(f.root), commands_hash: hash, approved_at: '2020-01-01T00:00:00.000Z', approved_by: 'test' }])}\n`;
     writeFileSync(f.path, old);
     expect(await f.state()).toMatchObject({ trusted: false, reason: 'binding_missing' });
     const doctor = await f.run(['doctor']);

@@ -296,7 +296,7 @@ describe('trust status (ADR-056)', () => {
     const root = withChecks('node a.js');
     const base = join(root, '.cfg');
     mkdirSync(join(base, 'foker'), { recursive: true });
-    const old = `${JSON.stringify([{ root_realpath: realpathSync(root), commands_hash: (await loadConfig(root)).commandsHash, approved_at: '2020-01-01T00:00:00.000Z', approved_by: 'x' }])}\n`;
+    const old = `${JSON.stringify([{ root_realpath: realpathSync.native(root), commands_hash: (await loadConfig(root)).commandsHash, approved_at: '2020-01-01T00:00:00.000Z', approved_by: 'x' }])}\n`;
     writeFileSync(join(base, 'foker', 'trust.json'), old);
     const pending = await trustStatus(root, base);
     expect(pending.state).toBe('pending');
