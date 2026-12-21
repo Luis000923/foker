@@ -529,6 +529,26 @@ export class BudgetLedger {
     return { state, log, totals };
   }
 
+  /**
+   * Read-only snapshot whose state and log belong together. Compaction rewrites both while this reads them
+   * without the lock, so the state is read again afterwards and the read is retried when compaction ran in
+   * between. Returns null when it never settled. Still never creates files; a claim reserves under the lock.
+   */
+  async coherentSnapshot(attempts = 3) {
+    for (let i = 0; i < attempts; i++) {
+      const state = await this.loadState();
+      const log = await this.readLog(state);
+      const after = await this.loadState();
+      if (
+        state.compacted.events === after.compacted.events &&
+        state.compacted.ids.length === after.compacted.ids.length &&
+        state.compacted.through === after.compacted.through
+      )
+        return { state, log, totals: this.totals(state, log.events) };
+    }
+    return null;
+  }
+
   private async locked<T>(body: () => Promise<T>): Promise<T> {
     await mkdir(this.abs(BUDGET_PATHS.dir), { recursive: true });
     return withLock(this.abs(BUDGET_PATHS.lock), body, { busy: 'Budget ledger busy' });

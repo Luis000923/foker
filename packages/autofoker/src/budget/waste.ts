@@ -29,7 +29,8 @@ export type ActivityKind =
   | 'handoff'
   | 'validation'
   | 'reconciled'
-  | 'routed';
+  | 'routed'
+  | 'adaptive_applied';
 
 export const ACTIVITY_KINDS: readonly ActivityKind[] = [
   'read',
@@ -51,6 +52,7 @@ export const ACTIVITY_KINDS: readonly ActivityKind[] = [
   'validation',
   'reconciled',
   'routed',
+  'adaptive_applied',
 ];
 
 /**
@@ -86,6 +88,7 @@ const FOKER_INTERNAL_KINDS: ReadonlySet<ActivityKind> = new Set<ActivityKind>([
   'handoff',
   'reconciled',
   'routed',
+  'adaptive_applied',
 ]);
 
 /** Source of an event; an old line without one is classified by its kind. */
@@ -118,9 +121,30 @@ export interface ActivityEvent {
   /** Count of items (references, files...) the event covers. */
   refs?: number | null;
   duration_ms?: number | null;
+  /** `adaptive_applied` only: effect id, Foker operation and the measured before/after (no content). */
+  effect?: string | null;
+  operation?: string | null;
+  before?: number | null;
+  after?: number | null;
+  unit?: 'tokens' | 'claims' | 'checkpoints' | null;
+  /** `limit` and `hold` are never savings; only `measured` tokens are. */
+  evidence_kind?: 'limit' | 'hold' | 'measured' | null;
+  /** Actual tokens the operation delivered, when known. */
+  observed?: number | null;
 }
 
-type OptionalActivityFields = 'source' | 'tokens_saved' | 'refs' | 'duration_ms';
+type OptionalActivityFields =
+  | 'source'
+  | 'tokens_saved'
+  | 'refs'
+  | 'duration_ms'
+  | 'effect'
+  | 'operation'
+  | 'before'
+  | 'after'
+  | 'unit'
+  | 'evidence_kind'
+  | 'observed';
 export type ActivityInput = Omit<ActivityEvent, 'schema' | 'at' | 'key' | OptionalActivityFields> &
   Partial<Pick<ActivityEvent, OptionalActivityFields>> & { at?: string; raw_key: string };
 
@@ -141,6 +165,15 @@ function checkedId(value: string | null, name: string): string | null {
 function checkedHash(value: string | null, name: string): string | null {
   if (value === null) return null;
   if (!HASH_FIELD.test(value)) throw new FokerError('FKR-INP-001', `Invalid activity ${name}.`);
+  return value;
+}
+
+const EFFECT_ID = /^[a-z][a-z0-9_.]{0,63}$/;
+const EFFECT_UNITS = ['tokens', 'claims', 'checkpoints'] as const;
+
+function checkedEffectId(value: string | null | undefined, name: string): string | null {
+  if (value === null || value === undefined) return null;
+  if (!EFFECT_ID.test(value)) throw new FokerError('FKR-INP-001', `Invalid activity ${name}.`);
   return value;
 }
 
@@ -177,6 +210,19 @@ export async function recordActivity(
     refs: checkedTokens(input.refs ?? null),
     duration_ms: checkedTokens(input.duration_ms ?? null),
   };
+  // Adaptive evidence is only stored when present, so older events keep their exact shape.
+  if (input.effect !== undefined && input.effect !== null) {
+    event.effect = checkedEffectId(input.effect, 'effect');
+    event.operation = checkedEffectId(input.operation, 'operation');
+    event.before = checkedTokens(input.before ?? null);
+    event.after = checkedTokens(input.after ?? null);
+    if (input.unit && !EFFECT_UNITS.includes(input.unit)) throw new FokerError('FKR-INP-001', 'Invalid activity unit.');
+    event.unit = input.unit ?? null;
+    if (input.evidence_kind && !['limit', 'hold', 'measured'].includes(input.evidence_kind))
+      throw new FokerError('FKR-INP-001', 'Invalid activity evidence kind.');
+    event.evidence_kind = input.evidence_kind ?? null;
+    event.observed = checkedTokens(input.observed ?? null);
+  }
   if (!ACTIVITY_SOURCES.includes(event.source as ActivitySource))
     throw new FokerError('FKR-INP-001', 'Invalid activity source.');
   const line = `${JSON.stringify(event)}\n`;

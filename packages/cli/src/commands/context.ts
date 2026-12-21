@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { ContextLedger, recordFokerActivity } from '@foker/autofoker';
+import { applyEffect, ContextLedger, msg, planForOperation, recordFokerActivity } from '@foker/autofoker';
 import { type ContextRequest, FokerError, openEngine } from '@foker/core';
 import { gatherContextInputs, loadConfig, TaskStore } from '@foker/engine';
 import { type Command, flag } from '../types.js';
@@ -47,6 +47,25 @@ export const contextCommand: Command = {
       ...(ctx.flags['config'] ? { configPath: String(ctx.flags['config']) } : {}),
     });
     const loaded = await loadConfig(ctx.cwd, ctx.flags['config'] ? { configPath: String(ctx.flags['config']) } : {});
+    // Token Budget adaptive: scale the default context budget. Never over an explicit --budget, and never when
+    // anchors or a task scope exist (the engine may degrade them under a smaller budget, so they are not risked).
+    const defaultBudget = loaded.config.context.default_budget_tokens;
+    const sessionFlag = ctx.flags['session'] ? String(ctx.flags['session']) : undefined;
+    const plan = await planForOperation(ctx.cwd, { session: sessionFlag ?? null });
+    const effect = plan?.effects.find((e) => e.effect === 'context_budget');
+    let effectiveBudget = budget ?? defaultBudget;
+    let scaledFrom: number | null = null;
+    if (plan && effect && plan.mode === 'adaptive') {
+      if (budget !== undefined) effect.note = msg('adaptive.note.explicitBudget');
+      else if (anchors.length > 0 || record) effect.note = msg('adaptive.note.anchors');
+      else {
+        const scaled = Math.max(1000, Math.floor(defaultBudget * plan.adjustments.context_multiplier));
+        if (scaled < defaultBudget) {
+          effectiveBudget = scaled;
+          scaledFrom = defaultBudget;
+        } else effect.note = msg('adaptive.note.noChange');
+      }
+    }
     const engine = await openEngine(ctx.cwd, { ...loaded.mapConfig, readOnly: true });
     const pack = await engine.buildContext({
       task,
@@ -66,17 +85,41 @@ export const contextCommand: Command = {
             },
           }
         : {}),
-      budgetTokens: budget ?? loaded.config.context.default_budget_tokens,
+      budgetTokens: effectiveBudget,
       ...(intent ? { intent: intent as NonNullable<ContextRequest['intent']> } : {}),
       explain: Boolean(ctx.flags['explain']),
     });
     const data = JSON.parse(pack.json) as PackJson;
     let human = pack.rendered;
-    const session = ctx.flags['session'] ? String(ctx.flags['session']) : undefined;
+    if (plan && effect && scaledFrom !== null) {
+      const applied = await applyEffect(
+        ctx.cwd,
+        plan,
+        'context_budget',
+        {
+          before: scaledFrom,
+          after: effectiveBudget,
+          unit: 'tokens',
+          // A lowered limit, not a saving: the pack that was actually returned is kept next to it.
+          kind: 'limit',
+          observed: (data as { budget?: { used?: number } }).budget?.used ?? 0,
+        },
+        { session_id: sessionFlag ?? null, task_id: record?.task_id ?? null, agent: 'cli' },
+      );
+      if (applied.applied && format === 'md')
+        human += `\n${msg('adaptive.footer.context', { before: scaledFrom, after: effectiveBudget })}\n`;
+    }
+    const session = sessionFlag;
     if (session !== undefined) {
       const applied = await applySession(ctx.cwd, session, data, human, record?.task_id ?? null);
       human = applied.human;
     }
+    if (plan)
+      (data as PackJson & { adaptive?: unknown }).adaptive = {
+        level: plan.level,
+        mode: plan.mode,
+        effects: plan.effects,
+      };
     return {
       data,
       human,

@@ -100,6 +100,20 @@ export interface BudgetReport {
   savings: { simulated: Savings; measured: Savings };
   /** Provenance of the recorded activity: who observed each event. */
   activity: { total: number; by_source: Record<ActivitySource, number>; by_kind: Record<string, number> };
+  /**
+   * Adaptive effects with evidence. Only APPLIED effects are recorded as events. Limits (a cap or budget
+   * lowered) and holds (a smaller reservation) are reported apart and are never savings; only `measured`
+   * token evidence (actual comparable output) counts as `savings.tokens_saved`.
+   */
+  adaptive: {
+    applied_events: number;
+    by_effect: Record<string, number>;
+    limits_applied: Record<string, { before: number; after: number; events: number }>;
+    holds_reduced: Record<string, { before: number; after: number; events: number }>;
+    measured: Record<string, { before: number; after: number; events: number }>;
+    savings: { tokens_saved: number | null; reason: string | null };
+    counts_as_savings: 'MEASURED_TOKENS_ONLY';
+  };
   by: Partial<Record<ReportDimension, DimensionRow[]>>;
   waste: {
     activity_events: number;
@@ -233,6 +247,33 @@ export async function buildReport(root: string, options: BudgetReportOptions = {
     byKind[e.kind] = (byKind[e.kind] ?? 0) + 1;
   }
 
+  const adaptiveEvents = activity.filter(
+    (e) =>
+      e.kind === 'adaptive_applied' &&
+      activitySource(e) === 'foker_managed' &&
+      typeof e.effect === 'string' &&
+      typeof e.before === 'number' &&
+      typeof e.after === 'number' &&
+      typeof e.unit === 'string',
+  );
+  const adaptiveByEffect: Record<string, number> = {};
+  type Sum = Record<string, { before: number; after: number; events: number }>;
+  const limitsApplied: Sum = {};
+  const holdsReduced: Sum = {};
+  const measuredEvidence: Sum = {};
+  for (const e of adaptiveEvents) {
+    adaptiveByEffect[e.effect as string] = (adaptiveByEffect[e.effect as string] ?? 0) + 1;
+    // An event without a kind (older line) is treated as a limit: never as a saving.
+    const bucket =
+      e.evidence_kind === 'measured' ? measuredEvidence : e.evidence_kind === 'hold' ? holdsReduced : limitsApplied;
+    const sum = bucket[e.unit as string] ?? { before: 0, after: 0, events: 0 };
+    sum.before += e.before as number;
+    sum.after += e.after as number;
+    sum.events += 1;
+    bucket[e.unit as string] = sum;
+  }
+  const measuredTokens = measuredEvidence['tokens'];
+
   const reservations = Object.values(state.reservations);
   const countBy = (status: Reservation['status']) => reservations.filter((r) => r.status === status).length;
   const open = reservations.filter((r) => r.status === 'active' || r.status === 'pending_reconciliation');
@@ -309,6 +350,17 @@ export async function buildReport(root: string, options: BudgetReportOptions = {
             },
     },
     activity: { total: activity.length, by_source: bySource, by_kind: byKind },
+    adaptive: {
+      applied_events: adaptiveEvents.length,
+      by_effect: adaptiveByEffect,
+      limits_applied: limitsApplied,
+      holds_reduced: holdsReduced,
+      measured: measuredEvidence,
+      savings: measuredTokens
+        ? { tokens_saved: Math.max(0, measuredTokens.before - measuredTokens.after), reason: null }
+        : { tokens_saved: null, reason: 'no measured before/after evidence is recorded' },
+      counts_as_savings: 'MEASURED_TOKENS_ONLY',
+    },
     by,
     waste: {
       activity_events: activity.length,

@@ -24,6 +24,13 @@ export interface FokerActivity {
   tier?: 'economy' | 'standard' | 'advanced' | 'frontier' | null;
   complexity?: 'low' | 'medium' | 'high' | null;
   independent?: boolean;
+  effect?: string | null;
+  operation?: string | null;
+  before?: number | null;
+  after?: number | null;
+  unit?: 'tokens' | 'claims' | 'checkpoints' | null;
+  evidence_kind?: 'limit' | 'hold' | 'measured' | null;
+  observed?: number | null;
 }
 
 export interface ActivityHookOptions {
@@ -65,6 +72,17 @@ export async function recordFokerActivity(
         tokens_saved: event.tokens_saved ?? null,
         refs: event.refs ?? null,
         duration_ms: event.duration_ms ?? null,
+        ...(event.effect
+          ? {
+              effect: event.effect,
+              operation: event.operation ?? null,
+              before: event.before ?? null,
+              after: event.after ?? null,
+              unit: event.unit ?? null,
+              evidence_kind: event.evidence_kind ?? null,
+              observed: event.observed ?? null,
+            }
+          : {}),
       },
       options.clock,
     );

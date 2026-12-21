@@ -64,11 +64,51 @@ default thresholds (`settings.adaptive_thresholds`, hypotheses to tune with evid
 | 90–100 % | `essential` | only essential and validation work is claimed; others are deferred (not failed); checkpoint |
 | ≥ 100 % | `paused` | operations that do not fit are not started; checkpoint requested |
 
-In `adaptive` the plan is applied to Autofoker claims; in `advisory` the same plan is only reported as
-warnings. It never lowers testing or review shares, never truncates file content in the task scope
-(caps apply to command output and logs only), never switches provider, never goes below the required
-model tier, never releases an uncertain reservation (that still needs a person) and never raises a
-budget. Raising a threshold is a loosening and needs a person; lowering is free.
+A calculated limit is a **plan**, not a saving. Every effect carries a status in `decision.effects`:
+
+- `PLANNED`: a Foker-controlled operation will apply it; nothing has changed yet.
+- `APPLIED`: the operation changed something and recorded numeric `before`/`after` evidence with a
+  `kind`. One metadata-only `adaptive_applied` activity event is written per applied effect (effect,
+  operation, before, after, unit, kind, observed; never content). `applyEffect` returns
+  `{ applied, recorded }`: an effect whose event could not be stored is flagged `recorded: false` and is
+  not counted by the report.
+- `ADVISORY_ONLY`: shown to the host or the person. Foker must not, or cannot, apply it by itself.
+- `UNSUPPORTED`: no Foker operation implements it.
+
+Evidence kinds: `limit` (a cap or budget was lowered), `hold` (reservation size) and `measured` (actual
+comparable output, or a counted operation). **Only `measured` token evidence is a saving.**
+`foker budget report` lists `adaptive.limits_applied` and `adaptive.holds_reduced` separately, and
+`adaptive.savings.tokens_saved` comes from `adaptive.measured` alone.
+
+`markApplied` refuses (returns `false`) without numeric evidence of a real change (tokens and claims must
+go down, checkpoints must go up), outside `adaptive` mode, for effects that are not `PLANNED`, and when
+the unit or kind is not the one the effect allows (table below; `checkpoint` also needs a `ref`).
+`observe`, `off` and `strict` produce no effects; `advisory` marks every effect `ADVISORY_ONLY`.
+
+| Effect | Operation | `adaptive` status | Evidence (unit, kind) | Limitation |
+|---|---|---|---|---|
+| `reserve_tokens` | Autofoker claim (`autofoker.claim`) | `APPLIED` once the ledger holds the smaller reservation | requested → reserved (tokens, `hold`) | A smaller hold is headroom, not a saving. Never below the optimistic estimate; testing/review work is never shrunk |
+| `defer_claim` | Autofoker claim | `APPLIED` when the item is deferred (blocked, not failed) | 1 → 0 (claims, `measured`) | Only non-essential kinds at `essential`; at `paused` what does not fit |
+| `context_budget` | `foker context` | `APPLIED` when the default budget is scaled by `context_multiplier` (floor 1000) | default → scaled budget (tokens, `limit`), plus `observed` pack tokens | A lowered limit, not a saving. An explicit `--budget` wins; with anchors or `--task` it is not reduced because the engine may degrade or reject anchors under a smaller budget |
+| `command_output_cap` | `foker exec` | `APPLIED` only when the capped summary is measurably smaller | uncapped summary → capped summary (tokens, `measured`) | Command output only. Skipped when the command did not pass or the log dropped bytes (failure information stays recoverable); `--mode full` and an explicit `--budget` win; no measured difference means not `APPLIED` |
+| `checkpoint` | Autofoker command after the claim (`autofoker.checkpoint`) | `PLANNED` in the library; `APPLIED` when `foker autofoker claim` writes the checkpoint | 0 → 1 (checkpoints, `measured`, with its id as `ref`) | The library cannot write it inside the state lock, so a host that calls `claimItem` directly keeps it `PLANNED` |
+| `prefer_cheaper` | Model Router | `ADVISORY_ONLY` | none | Foker never changes model or provider automatically |
+| `avoid_delegations` | Agent delegation | `ADVISORY_ONLY` | none | The host decides delegation |
+| `redistribute_shares` | Phase allocation | `ADVISORY_ONLY` | none | Needs a person; testing/review shares are never touched |
+| `reclaim_reservations` | `foker budget recover` | `ADVISORY_ONLY` | none | Only a person or an explicit `recover`; uncertain holds stay held |
+| `handoff` | Continuity handoff | `ADVISORY_ONLY` | none | Handoff content is indispensable and is never trimmed |
+| `drop_redundant_refs` | none | `UNSUPPORTED` | none | `--session` reference reuse is unconditional; there is no more aggressive pass |
+
+A standalone plan (`foker context`, `foker exec`) reads the state and log without the ledger lock, retries
+when compaction ran in between and gives up (no plan) when it cannot get a coherent pair. It is a
+point-in-time read and can be stale; claims still reserve under the lock.
+
+`foker context` and `foker exec` read the budget state only (no files are created) and behave exactly as
+before when the project has no budget or its mode is not `advisory`/`adaptive`. The plan never lowers
+testing or review shares, never truncates file content in the task scope (caps apply to command output
+and logs only), never switches provider or model, never goes below the required model tier, never
+releases an uncertain reservation (that still needs a person) and never raises a budget. Raising a
+threshold is a loosening and needs a person; lowering is free.
 
 ## Reservations
 

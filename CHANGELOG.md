@@ -32,6 +32,16 @@ El detalle de cada versión, con evidencias y límites, está en [docs/versions/
   benchmark de cinco modos con calidad medida. Verificación formal con TLA+/TLC (`pnpm verify:formal`,
   [resultados](docs/budget/formal-verification.md)): TLC encontró un fallo real de compactación
   (consumo desconocido o compactado olvidado por `relink`), corregido con pruebas de regresión.
+- Issue #26 · integración de Token Budget: los efectos del plan adaptive llevan estado explícito
+  (`PLANNED`, `APPLIED`, `ADVISORY_ONLY`, `UNSUPPORTED`) y solo cuentan como aplicados con evidencia
+  antes/después; `foker context` (sin `--budget`, anclas ni tarea), `foker exec` (sin `--budget` ni
+  `--mode full`, nunca en comandos fallidos ni con log truncado) y los claims de Autofoker aplican el plan;
+  router, delegación, handoff, reparto y recuperación de reservas quedan como avisos. Solo el ahorro
+  medido cuenta como ahorro; topes y reservas reducidas se informan aparte. Mensajes adaptive en el
+  catálogo es/en. Perfiles de TLC `pnpm verify:formal:fast`, `pnpm verify:formal` (estándar) y
+  `pnpm verify:formal:full` (exhaustivo), con modelos independientes de reservas concurrentes del mismo
+  agente con la puerta adaptive (`BudgetMulti.tla`) y de exportación/importación con conservación de
+  tokens y dinero (`BudgetImport.tla`). Benchmark de 120 tareas con presupuestos del 100/75/50/40 %.
 - Issue #23 · Paquete `@foker/install` (sin publicar; [ADR-053](docs/adr/ADR-053-instalador-zero-config.md),
   [docs/install.md](docs/install.md)): `npx @foker/install` (o `pnpm dlx`, `yarn dlx`, `bunx`) añade
   `@foker/install` y `@foker/cli` como devDependencies exactas con el gestor del proyecto, sin scripts de ciclo

@@ -29,6 +29,7 @@ import {
 import { estimateTask, featuresFromItem, historyFromReservations } from './budget/estimate.js';
 import { scopeKeys } from './budget/ledger.js';
 import { costOfTokens, formatMoney } from './budget/money.js';
+import { applyEffect } from './budget/operations.js';
 import { catalogPrices, openBudget } from './budget/project.js';
 import { designGate, prototypeFiles } from './design.js';
 import { type AgentFloors, DEFAULT_FLOORS, planItems, renderBacklog, renderPlan, topoOrder } from './planner.js';
@@ -726,9 +727,14 @@ async function reserveClaim(
     independent_ready: hints.independentReady ?? 0,
   });
   if (plan.level !== 'normal' && (state.mode === 'adaptive' || state.mode === 'advisory')) decision.adaptive = plan;
+  const who = { session_id: session, task_id: taskId, agent: 'foker' };
+  const requestedTokens = tokens;
   if (plan.applied) {
-    if (!plan.claim.allowed)
+    if (!plan.claim.allowed) {
+      // The claim gate really holds the item back: one claim becomes none.
+      await applyEffect(root, plan, 'defer_claim', { before: 1, after: 0, unit: 'claims' }, who);
       return { ...none, deferred: plan.claim.reason, checkpoint_requested: plan.checkpoint_requested };
+    }
     tokens = plan.adjustments.effective_tokens;
   }
   try {
@@ -754,6 +760,9 @@ async function reserveClaim(
         : {}),
       note: item.kind,
     });
+    // Counted as applied only after the ledger really holds the smaller reservation.
+    if (plan.applied && tokens < requestedTokens)
+      await applyEffect(root, plan, 'reserve_tokens', { before: requestedTokens, after: tokens, unit: 'tokens' }, who);
     return { ...none, checkpoint_requested: plan.applied && plan.checkpoint_requested };
   } catch (error) {
     if (error instanceof FokerError && error.code === 'FKR-BUD-001') return { ...none, rejected: error.message };

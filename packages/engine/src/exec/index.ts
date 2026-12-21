@@ -41,6 +41,13 @@ export interface ExecOptions {
   mode?: ExecMode;
   /** Presupuesto en tokens estimados; por defecto el de {@link EXEC_BUDGETS} según operación y resultado. */
   budgetTokens?: number;
+  /**
+   * Upper bound for the summary budget when `budgetTokens` is not given (Token Budget adaptive cap). It only
+   * lowers the default budget; it never raises it and never applies over an explicit `budgetTokens`.
+   * It is also skipped (`cap_skipped`) when the command did not pass or the log dropped bytes: failure
+   * information must stay as recoverable as without the cap.
+   */
+  maxBudgetTokens?: number;
   affectedPackages?: string[];
   env?: NodeJS.ProcessEnv;
   signal?: AbortSignal;
@@ -60,7 +67,17 @@ export interface ExecResult {
     signal: string | null;
     duration_ms: number;
   };
-  summary: Rendered & { budget_tokens: number; mode: ExecMode; estimator: 'bytes-lf/3.2@1' };
+  summary: Rendered & {
+    budget_tokens: number;
+    /** Budget before `maxBudgetTokens` was applied; present only when a cap was requested. */
+    budget_uncapped_tokens?: number;
+    /** Estimated tokens of the summary rendered with the uncapped budget (measured, only when a cap applied). */
+    uncapped_summary_tokens?: number;
+    /** Why a requested cap was not applied. */
+    cap_skipped?: 'command_not_passed' | 'log_truncated';
+    mode: ExecMode;
+    estimator: 'bytes-lf/3.2@1';
+  };
   digest: DigestSnapshot;
   log: { bytes: number; dropped_bytes: number; pruned: string[]; revision?: string };
   /** Overhead del optimizador (resumen + escritura), medido. */
@@ -211,7 +228,18 @@ export async function execCheck(root: string, name: string, options: ExecOptions
   const snapshot = digest.snapshot();
   const budgets = EXEC_BUDGETS[operation];
   const base = options.budgetTokens ?? (command.status === 'pass' ? budgets.pass : budgets.fail);
-  const budget = mode === 'standard' && options.budgetTokens === undefined ? base * 3 : base;
+  const uncapped = mode === 'standard' && options.budgetTokens === undefined ? base * 3 : base;
+  const capRequested = options.budgetTokens === undefined && options.maxBudgetTokens !== undefined;
+  // Never cap a failure summary, and never when the log already dropped bytes (the omitted part would be gone).
+  const capSkipped: 'command_not_passed' | 'log_truncated' | undefined = !capRequested
+    ? undefined
+    : command.status !== 'pass'
+      ? 'command_not_passed'
+      : writer.truncatedBytes > 0
+        ? 'log_truncated'
+        : undefined;
+  const capped = capRequested && capSkipped === undefined;
+  const budget = capped ? Math.min(uncapped, Math.max(1, Math.floor(options.maxBudgetTokens as number))) : uncapped;
   const rendered = renderDigest({
     ref: writer.id,
     check: name,
@@ -223,6 +251,20 @@ export async function execCheck(root: string, name: string, options: ExecOptions
     digest: snapshot,
     logTruncated: writer.truncatedBytes > 0,
   });
+  // Measured comparison for the adaptive cap: the same digest rendered with the uncapped budget.
+  const uncappedRendered = capped
+    ? renderDigest({
+        ref: writer.id,
+        check: name,
+        status: command.status,
+        exitCode: command.exit_code,
+        signal: command.signal,
+        budgetTokens: uncapped,
+        mode,
+        digest: snapshot,
+        logTruncated: writer.truncatedBytes > 0,
+      })
+    : null;
   overhead += performance.now() - t0;
   let pruned: string[] = [];
   try {
@@ -256,7 +298,15 @@ export async function execCheck(root: string, name: string, options: ExecOptions
     operation,
     argv,
     command,
-    summary: { ...rendered, budget_tokens: budget, mode, estimator: 'bytes-lf/3.2@1' },
+    summary: {
+      ...rendered,
+      budget_tokens: budget,
+      ...(capped ? { budget_uncapped_tokens: uncapped } : {}),
+      ...(uncappedRendered ? { uncapped_summary_tokens: uncappedRendered.tokens } : {}),
+      ...(capSkipped ? { cap_skipped: capSkipped } : {}),
+      mode,
+      estimator: 'bytes-lf/3.2@1',
+    },
     digest: snapshot,
     log: {
       bytes: snapshot.bytes,

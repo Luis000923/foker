@@ -615,6 +615,91 @@ export const MESSAGES = {
     es: 'La aprobación solo eleva el presupuesto; no autoriza cambios de código, comandos ni permisos.',
     en: 'Approval only raises the budget; it does not authorize code changes, commands or permissions.',
   },
+  // Adaptive Token Budget plan (issue #26).
+  'adaptive.level': {
+    es: 'Token Budget {level}: {scope} al {pct}% de su límite.',
+    en: 'Token Budget {level}: {scope} at {pct}% of its limit.',
+  },
+  'adaptive.shrink': {
+    es: 'Reserva {from} -> {to} tokens (x{multiplier}).',
+    en: 'Reservation {from} -> {to} tokens (x{multiplier}).',
+  },
+  'adaptive.deferNonEssential': {
+    es: 'Token Budget (adaptive): en este nivel solo se reclama trabajo esencial o de validación; {kind} se aplaza, no falla.',
+    en: 'Token Budget (adaptive): only essential or validation work is claimed at this level; {kind} is deferred, not failed.',
+  },
+  'adaptive.deferPaused': {
+    es: 'Token Budget (adaptive): en pausa, {requested} tokens no caben en los {remaining} restantes; checkpoint solicitado.',
+    en: 'Token Budget (adaptive): paused, {requested} tokens do not fit in the {remaining} remaining; checkpoint requested.',
+  },
+  'adaptive.note.advisory': {
+    es: 'Modo advisory: el plan es solo una vista previa; nada se aplica.',
+    en: 'Advisory mode: the plan is a preview only; nothing is applied.',
+  },
+  'adaptive.note.checkpoint': {
+    es: 'Lo escribe el comando de Autofoker tras la reclamación; sin esa escritura queda PLANNED.',
+    en: 'Written by the Autofoker command after the claim; stays PLANNED until that write happens.',
+  },
+  'adaptive.note.preferCheaper': {
+    es: 'Foker nunca cambia de modelo ni de proveedor automáticamente: lo decide una persona.',
+    en: 'Foker never switches model or provider automatically: a person decides.',
+  },
+  'adaptive.note.avoidDelegations': {
+    es: 'La delegación la decide el anfitrión; Foker solo lo recomienda.',
+    en: 'The host decides delegation; Foker only recommends it.',
+  },
+  'adaptive.note.redistribute': {
+    es: 'Redistribuir cuotas requiere a una persona; testing y review no se tocan.',
+    en: 'Redistributing shares needs a person; testing and review are never touched.',
+  },
+  'adaptive.note.reclaim': {
+    es: 'Solo una persona o un «recover» explícito libera reservas; las dudosas siguen retenidas.',
+    en: 'Only a person or an explicit "recover" settles reservations; uncertain ones stay held.',
+  },
+  'adaptive.note.handoff': {
+    es: 'El contenido del handoff es indispensable: nunca se recorta.',
+    en: 'Handoff content is indispensable: it is never trimmed.',
+  },
+  'adaptive.note.dropRefs': {
+    es: 'La reutilización por referencia de --session es incondicional; no existe una pasada más agresiva.',
+    en: 'Session reference reuse (--session) is unconditional; there is no more aggressive pass.',
+  },
+  'adaptive.note.explicitBudget': {
+    es: '--budget explícito: gana sobre el plan adaptativo.',
+    en: 'Explicit --budget: it wins over the adaptive plan.',
+  },
+  'adaptive.note.modeFull': {
+    es: '--mode full: gana sobre el plan adaptativo.',
+    en: '--mode full: it wins over the adaptive plan.',
+  },
+  'adaptive.note.anchors': {
+    es: 'Hay anclas o alcance de tarea: el motor podría degradarlas con un presupuesto menor, así que no se reduce.',
+    en: 'Anchors or a task scope are present: the engine could degrade them under a smaller budget, so it is not reduced.',
+  },
+  'adaptive.note.noChange': {
+    es: 'El límite calculado no reduce el presupuesto efectivo; sin cambio.',
+    en: 'The computed limit does not lower the effective budget; no change.',
+  },
+  'adaptive.footer.context': {
+    es: '[adaptive: presupuesto de contexto {before} -> {after} tokens]',
+    en: '[adaptive: context budget {before} -> {after} tokens]',
+  },
+  'budget.reportAdaptive': {
+    es: 'Adaptive: {applied} efectos APPLIED. Límites aplicados: {limits}. Reservas reducidas: {holds}. Medido: {measured}. Solo lo medido cuenta como ahorro; límites y reservas no.',
+    en: 'Adaptive: {applied} APPLIED effects. Limits applied: {limits}. Holds reduced: {holds}. Measured: {measured}. Only measured evidence counts as a saving; limits and holds do not.',
+  },
+  'adaptive.note.commandFailed': {
+    es: 'El comando no pasó: el resumen de un fallo no se recorta.',
+    en: 'The command did not pass: a failure summary is never capped.',
+  },
+  'adaptive.note.logTruncated': {
+    es: 'El log perdió bytes: el resumen no se recorta para no ocultar lo no recuperable.',
+    en: 'The log dropped bytes: the summary is not capped so nothing unrecoverable is hidden.',
+  },
+  'adaptive.note.noMeasuredGain': {
+    es: 'El resumen con tope no es menor que el completo; no se cuenta como aplicado.',
+    en: 'The capped summary is not smaller than the full one; not counted as applied.',
+  },
 } as const satisfies Record<string, Template>;
 
 export type MessageKey = keyof typeof MESSAGES;

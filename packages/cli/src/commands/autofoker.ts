@@ -7,6 +7,7 @@ import {
   agentEnvPresent,
   agentFloors,
   analyzeTaskText,
+  applyEffect,
   applyPlan,
   approveDesign,
   audit,
@@ -169,12 +170,17 @@ async function checkpointAfter(
   root: string,
   reason: Parameters<typeof autoCheckpoint>[1],
   note?: string,
+  outcome?: { id: string | null; written: boolean },
 ): Promise<Message[]> {
   const result = await autoCheckpoint(root, reason, {
     host: host(ctx) ?? null,
     actor: `cli:${userInfo().username}`,
     ...(note ? { note } : {}),
   });
+  if (outcome) {
+    outcome.id = result.id;
+    outcome.written = result.written;
+  }
   return result.error ? [{ code: 'FKR-INP-001', message: msg('cli.checkpointFailed', { error: result.error }) }] : [];
 }
 
@@ -383,7 +389,24 @@ async function action(ctx: Context, root: string, name: string, id: string | und
         ...(routingHost(ctx) ? { host: routingHost(ctx) as HostTarget } : {}),
         actor: `cli:${userInfo().username}`,
       });
-      const warnings = await checkpointAfter(ctx, root, brief.decision.blocked ? 'blocked' : 'task.started');
+      const written = { id: null as string | null, written: false };
+      const warnings = await checkpointAfter(
+        ctx,
+        root,
+        brief.decision.blocked ? 'blocked' : 'task.started',
+        undefined,
+        written,
+      );
+      // The plan asked for a checkpoint; it is APPLIED only when this command really wrote one.
+      const plan = brief.decision.adaptive;
+      if (plan && written.written && written.id)
+        await applyEffect(
+          root,
+          plan,
+          'checkpoint',
+          { before: 0, after: 1, unit: 'checkpoints', ref: written.id },
+          { task_id: brief.task_id, agent: 'cli' },
+        );
       return ok(
         brief,
         `${brief.id} → ${brief.agent} (${brief.decision.tier}${brief.decision.model ? ` · ${brief.decision.model}` : ''}) task ${brief.task_id ?? '—'}${brief.decision.blocked ? ` BLOQUEADA: ${brief.decision.blocked}` : ''}\n`,

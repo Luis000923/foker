@@ -395,6 +395,20 @@ const report: Sub = {
           })
         : msg('budget.reportSavingsMeasured', { tokens: meas.tokens_saved }),
     );
+    if (data.adaptive.applied_events > 0) {
+      const fmt = (sum: Record<string, { before: number; after: number }>) =>
+        Object.entries(sum)
+          .map(([unit, v]) => `${unit}: ${v.before} -> ${v.after}`)
+          .join('; ') || '-';
+      lines.push(
+        msg('budget.reportAdaptive', {
+          applied: data.adaptive.applied_events,
+          limits: fmt(data.adaptive.limits_applied),
+          holds: fmt(data.adaptive.holds_reduced),
+          measured: fmt(data.adaptive.measured),
+        }),
+      );
+    }
     for (const dim of dims) {
       lines.push(msg('budget.reportBy', { dimension: dim }));
       for (const row of data.by[dim] ?? [])

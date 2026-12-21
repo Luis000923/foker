@@ -1,5 +1,6 @@
 import { FokerError } from '@foker/engine';
-import { getMessageLanguage } from '../messages.js';
+import { type MessageKey, msg } from '../messages.js';
+import { type AdaptiveEffect, buildEffects } from './effects.js';
 import type { BudgetLedger } from './ledger.js';
 import type { BudgetMode, BudgetPhase, BudgetSettings, BudgetState, Reservation, ScopeTotals } from './types.js';
 
@@ -177,6 +178,11 @@ export interface AdaptiveDecision {
   /** A checkpoint should be written before the budget is exhausted. */
   checkpoint_requested: boolean;
   warnings: string[];
+  /**
+   * Status of every effect. `applied` above only says the mode applies plans; an effect counts as applied
+   * only when its status is APPLIED with evidence. Empty in observe, off and strict.
+   */
+  effects: AdaptiveEffect[];
 }
 
 const PROTECTED_DEFAULT: BudgetPhase[] = ['testing', 'review'];
@@ -203,6 +209,7 @@ export function planAdaptive(input: AdaptiveInput): AdaptiveDecision {
     claim: { allowed: true, reason: null },
     checkpoint_requested: false,
     warnings: [],
+    effects: [],
   };
   if (input.mode !== 'adaptive' && input.mode !== 'advisory') return base;
   if (level === 'normal') return { ...base, applied: input.mode === 'adaptive' };
@@ -346,6 +353,16 @@ export function planAdaptive(input: AdaptiveInput): AdaptiveDecision {
     claim,
     checkpoint_requested: lvl >= rank('essential'),
     warnings,
+    effects: buildEffects({
+      mode: input.mode,
+      strategies: new Set(strategies.map((x) => x.id)),
+      requested,
+      effective,
+      claimAllowed: claim.allowed,
+      checkpointRequested: lvl >= rank('essential'),
+      contextMultiplier,
+      toolCap,
+    }),
   };
 }
 
@@ -386,29 +403,9 @@ export function adaptiveSettings(settings: Pick<BudgetSettings, 'adaptive_thresh
   return settings.adaptive_thresholds ?? DEFAULT_ADAPTIVE_THRESHOLDS;
 }
 
-/** English and Spanish texts. Move into the central message catalog when convenient. */
-export const ADAPTIVE_MESSAGES = {
-  en: {
-    level: 'Token Budget {level}: {scope} at {pct}% of its limit.',
-    shrink: 'Reservation {from} -> {to} tokens (x{multiplier}).',
-    deferNonEssential:
-      'Token Budget (adaptive): only essential or validation work is claimed at this level; {kind} is deferred, not failed.',
-    deferPaused:
-      'Token Budget (adaptive): paused, {requested} tokens do not fit in the {remaining} remaining; checkpoint requested.',
-  },
-  es: {
-    level: 'Token Budget {level}: {scope} al {pct}% de su limite.',
-    shrink: 'Reserva {from} -> {to} tokens (x{multiplier}).',
-    deferNonEssential:
-      'Token Budget (adaptive): en este nivel solo se reclama trabajo esencial o de validacion; {kind} se aplaza, no falla.',
-    deferPaused:
-      'Token Budget (adaptive): en pausa, {requested} tokens no caben en los {remaining} restantes; checkpoint solicitado.',
-  },
-} as const;
+export type AdaptiveMessageKey = 'level' | 'shrink' | 'deferNonEssential' | 'deferPaused';
 
-export type AdaptiveMessageKey = keyof (typeof ADAPTIVE_MESSAGES)['en'];
-
+/** Localized text from the central catalog (`adaptive.*` keys in messages.ts). */
 export function adaptiveText(key: AdaptiveMessageKey, params: Record<string, string | number> = {}): string {
-  const table = ADAPTIVE_MESSAGES[getMessageLanguage()] ?? ADAPTIVE_MESSAGES.en;
-  return table[key].replace(/\{(\w+)\}/g, (_, k: string) => String(params[k] ?? ''));
+  return msg(`adaptive.${key}` as MessageKey, params);
 }
