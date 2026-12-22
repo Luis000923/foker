@@ -7,7 +7,7 @@
 //   node scripts/check-privacy.mjs --range BASE..HEAD    messages and added lines of every commit in the range
 //   node scripts/check-privacy.mjs --new-branch NAME     same, for commits of HEAD on no other origin branch
 //   node scripts/check-privacy.mjs --pre-push REMOTE     git pre-push hook (ranges read from stdin)
-//   node scripts/check-privacy.mjs --text-env NAME       text in an environment variable (pull request title/body)
+//   node scripts/check-privacy.mjs --text-env NAME       text in an environment variable (repeatable: title, body)
 //
 // A finding names the place and the kind of match, never the matched text, so the report itself does not repeat
 // the link. Exit 1 on any finding.
@@ -99,17 +99,36 @@ function readBlobs(ids) {
 }
 
 /**
- * @param {string[]} names
- * @param {string | null} rev
+ * Files with their blob ids from a NUL-separated listing, scanned through one `git cat-file --batch`: no path is
+ * passed on a command line.
+ * @param {'staged' | 'head'} which
  * @param {string[]} findings
  */
-function scanFiles(names, rev, findings) {
-  if (!names.length) return;
-  const ids = git('rev-parse', ...names.map((n) => (rev === null ? `:${n}` : `${rev}:${n}`)))
-    .split('\n')
-    .filter(Boolean);
-  const blobs = readBlobs(ids);
-  for (const [i, name] of names.entries()) scanNamed(name, blobs.get(ids[i] ?? '') ?? '', '', findings);
+function scanTree(which, findings) {
+  /** @type {{ path: string, blob: string }[]} */
+  const files = [];
+  if (which === 'head') {
+    // "<mode> <type> <blob>\t<path>"
+    for (const entry of git('ls-tree', '-r', '-z', 'HEAD').split('\0').filter(Boolean)) {
+      const tab = entry.indexOf('\t');
+      const [, type, blob = ''] = entry.slice(0, tab).split(' ');
+      if (type === 'blob') files.push({ path: entry.slice(tab + 1), blob });
+    }
+  } else {
+    // ":<old mode> <new mode> <old blob> <new blob> <status>" then the path.
+    const raw = git('diff', '--cached', '--raw', '-z', '--no-abbrev', '--no-renames', '--diff-filter=ACMRT').split(
+      '\0',
+    );
+    for (let i = 0; i < raw.length; i++) {
+      const field = raw[i] ?? '';
+      if (!field.startsWith(':')) continue;
+      const blob = field.split(' ')[3] ?? '';
+      const path = raw[++i] ?? '';
+      if (!/^0+$/.test(blob)) files.push({ path, blob });
+    }
+  }
+  const blobs = readBlobs([...new Set(files.map((f) => f.blob))]);
+  for (const f of files) scanNamed(f.path, blobs.get(f.blob) ?? '', '', findings);
 }
 
 /**
@@ -164,14 +183,27 @@ function scanCommits(revArgs, findings) {
   for (const c of changes) scanNamed(c.path, blobs.get(c.blob) ?? '', `commit ${c.sha.slice(0, 12)} `, findings);
 }
 
-const exists = (/** @type {string} */ sha) => {
-  try {
-    git('cat-file', '-e', `${sha}^{commit}`);
-    return true;
-  } catch {
-    return false;
-  }
-};
+/**
+ * The commits among `ids` this clone has, with one `git cat-file --batch-check`.
+ * @param {string[]} ids
+ * @returns {Set<string>}
+ */
+function present(ids) {
+  if (!ids.length) return new Set();
+  const out = execFileSync('git', ['cat-file', '--batch-check=%(objectname) %(objecttype)'], {
+    input: `${ids.join('\n')}\n`,
+    encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
+    stdio: ['pipe', 'pipe', 'ignore'],
+  });
+  return new Set(
+    out
+      .split('\n')
+      .map((l) => l.split(' '))
+      .filter(([, type]) => type === 'commit')
+      .map(([id = '']) => id),
+  );
+}
 
 /**
  * What the destination has, as `git ls-remote` reports it now (tips present in this clone). When it cannot be asked,
@@ -187,11 +219,11 @@ function remoteTips(remote) {
     console.error(`privacy: cannot list ${remote}: what this push adds cannot be told apart; push refused`);
     exit(1);
   }
-  const tips = listing
+  const advertised = listing
     .split('\n')
     .map((l) => l.split('\t')[0] ?? '')
-    .filter((sha) => /^[0-9a-f]{40,64}$/.test(sha) && exists(sha));
-  return [...new Set(tips)];
+    .filter((sha) => /^[0-9a-f]{40,64}$/.test(sha));
+  return [...present([...new Set(advertised)])];
 }
 
 /**
@@ -208,7 +240,7 @@ function pushRevs(remote, input) {
   for (const row of input.split('\n')) {
     const [, local, , remoteSha] = row.trim().split(/\s+/);
     if (!local || ZERO.test(local)) continue; // deletion
-    if (remoteSha && !ZERO.test(remoteSha) && exists(remoteSha)) {
+    if (remoteSha && !ZERO.test(remoteSha) && present([remoteSha]).size) {
       out.push([`${remoteSha}..${local}`]);
       continue;
     }
@@ -233,14 +265,8 @@ async function main() {
   };
   /** @type {string[]} */
   const findings = [];
-  if (args.includes('--staged'))
-    scanFiles(
-      git('diff', '--cached', '--name-only', '--diff-filter=ACMR', '-z').split('\0').filter(Boolean),
-      null,
-      findings,
-    );
-  if (args.includes('--all'))
-    scanFiles(git('ls-tree', '-r', '--name-only', '-z', 'HEAD').split('\0').filter(Boolean), 'HEAD', findings);
+  if (args.includes('--staged')) scanTree('staged', findings);
+  if (args.includes('--all')) scanTree('head', findings);
   if (git('rev-parse', '--is-shallow-repository').trim() === 'true')
     console.error('privacy: shallow clone: commits beyond its boundary are not checked');
   const range = value('--range');
@@ -249,8 +275,12 @@ async function main() {
   // remote-tracking refs come from the checkout's own full fetch, so they are current.
   const branch = value('--new-branch');
   if (branch) scanCommits(['HEAD', '--not', `--exclude=origin/${branch}`, '--remotes=origin'], findings);
-  const textEnv = value('--text-env');
-  if (textEnv) for (const f of scanText(env[textEnv] ?? '')) findings.push(`${textEnv}:${f.line}: ${f.kind}`);
+  // Each variable on its own: joining a title and a body could hide a trailer at the start of the body.
+  for (const [i, arg] of args.entries())
+    if (arg === '--text-env' && args[i + 1]) {
+      const name = args[i + 1] ?? '';
+      for (const f of scanText(env[name] ?? '')) findings.push(`${name}:${f.line}: ${f.kind}`);
+    }
   if (args.includes('--pre-push')) {
     const remote = value('--pre-push') ?? 'origin';
     for (const revs of pushRevs(remote, await readStdin())) scanCommits(revs, findings);

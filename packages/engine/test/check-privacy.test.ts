@@ -69,6 +69,17 @@ describe('check-privacy', () => {
     expect(file.stderr).toMatch(/c\.md:2: agent session link/);
     expect(run(root, ['--text-env', 'PR_TEXT'], '', { PR_TEXT: `body ${link}` }).status).toBe(1);
     expect(run(root, ['--text-env', 'PR_TEXT'], '', { PR_TEXT: 'clean body' }).status).toBe(0);
+    // Title and body apart: a trailer at the very start of the body is still at the start of a line.
+    const pr = run(root, ['--text-env', 'PR_TITLE', '--text-env', 'PR_BODY'], '', {
+      PR_TITLE: 'feat: x',
+      PR_BODY: `${'Claude'}-Session: x`,
+    });
+    expect(pr.status).toBe(1);
+    expect(pr.stderr).toMatch(/PR_BODY:1: session trailer/);
+    // Staged and tracked files are read through listings, never one argument per path.
+    writeFileSync(join(root, 'staged.md'), `${link}\n`);
+    git('add', 'staged.md');
+    expect(run(root, ['--staged']).stderr).toMatch(/staged\.md:1: agent session link/);
   });
 
   it('finds a link added in one commit and removed in a later one, and withholds a matching file name', () => {
