@@ -274,6 +274,22 @@ function activeError(lease: SessionRecord): FokerError {
   return new FokerError('FKR-TSK-002', msg('session.active', { who: describe(lease) }));
 }
 
+/**
+ * A session id is a cooperative label, not a credential: a caller that declares another host than the one that
+ * opened the lease is a different agent and must open its own session (a transfer is a new epoch: stale lease or
+ * takeover), never continue under the other's id. Only declared hosts are compared; an undeclared one is unknown.
+ */
+function hostConflict(lease: SessionRecord, host: string | null | undefined): boolean {
+  return Boolean(lease.host && host && lease.host !== host);
+}
+
+function otherHostError(sessionId: string, lease: SessionRecord, host: string): FokerError {
+  return new FokerError(
+    'FKR-TSK-002',
+    msg('session.otherHost', { session: sessionId, owner: lease.host ?? msg('host.unknown'), host }),
+  );
+}
+
 function lostError(sessionId: string, lease: SessionRecord | null): FokerError {
   return new FokerError(
     'FKR-TSK-002',
@@ -293,6 +309,13 @@ export async function openSessionLocked(root: string, options: SessionOptions, n
   const previous = await readSession(root);
   const live = Boolean(previous && sessionIsLive(previous, now));
   // Rejoin: the caller names its own lease, or is the same host conversation that opened it.
+  if (
+    previous &&
+    options.sessionId &&
+    previous.session_id === options.sessionId &&
+    hostConflict(previous, options.host)
+  )
+    throw otherHostError(options.sessionId, previous, options.host as string);
   if (
     previous &&
     ((options.sessionId && previous.session_id === options.sessionId) ||
@@ -361,6 +384,7 @@ export async function withSessionWriter<T>(
       (ownsByHostSession(lease, process.env, bindsExplicitlyOnly(options.host)) ? (lease?.session_id ?? null) : null);
     if (sessionId) {
       if (!lease || lease.session_id !== sessionId) throw lostError(sessionId, lease);
+      if (hostConflict(lease, options.host)) throw otherHostError(sessionId, lease, options.host as string);
       await atomicJson(join(root, PATHS.session), { ...lease, heartbeat_at: new Date(now).toISOString() });
     } else if (lease && sessionIsLive(lease, now)) throw activeError(lease);
     return body();

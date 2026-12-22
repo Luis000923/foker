@@ -86,7 +86,14 @@ export const MESSAGES = {
     es: 'La sesión {session} no está abierta en esta ejecución: reanuda con foker autofoker --resume',
     en: 'Session {session} is not open on this run: resume with foker autofoker --resume',
   },
-  'session.invalidId': { es: 'Id de sesión no válido: {value}', en: 'Invalid session id: {value}' },
+  'session.invalidId': {
+    es: 'Id de sesión no válido: {value}. Formato: ses_<ULID> (26 caracteres), el que imprime `foker autofoker --resume`.',
+    en: 'Invalid session id: {value}. Format: ses_<ULID> (26 characters), as printed by `foker autofoker --resume`.',
+  },
+  'session.otherHost': {
+    es: 'La sesión {session} pertenece a {owner}, no a {host}: un id de sesión no se comparte entre agentes. Abre la tuya con `foker autofoker --resume --host {host}` (con --takeover si la otra sigue viva).',
+    en: 'Session {session} belongs to {owner}, not {host}: a session id is not shared between agents. Open your own with `foker autofoker --resume --host {host}` (with --takeover if the other one is still alive).',
+  },
   'decision.emptyText': { es: 'decide: texto vacío', en: 'decide: empty text' },
   'decision.unknown': { es: 'Decisión desconocida: {id}', en: 'Unknown decision: {id}' },
   'checkpoint.noRun': {
@@ -749,8 +756,45 @@ export const MESSAGES = {
   },
   'autonomy.affects': { es: 'Afecta a: {ids}', en: 'Affects: {ids}' },
   'autonomy.planned': {
-    es: 'También preautoriza trabajo planificado, ruta a ruta y una vez por elemento: {ids}',
-    en: 'Also preauthorizes planned work, path by path and once per item: {ids}',
+    es: 'También preautoriza trabajo planificado, una entrada por elemento y solo para su tarea: {ids}',
+    en: 'Also preauthorizes planned work, one entry per item and only for its own task: {ids}',
+  },
+  'claim.dirty': {
+    es: '{id}: hay {count} cambios sin commitear fuera de su alcance ({files}). Foker valida contra el alcance todo lo que difiere del commit inicial de la tarea: commitea el plan y el trabajo terminado antes de reclamar.',
+    en: "{id}: {count} uncommitted change(s) outside its scope ({files}). Foker validates everything that differs from the task's initial commit against its scope: commit the plan and finished work before claiming.",
+  },
+  'claim.dirtyBlocked': {
+    es: '{id}: hay {count} cambios sin commitear de {owners}, bloqueado y sin validar ({files}). No los commitees para continuar: este elemento sigue cuando una persona resuelva {owners}, o en otro worktree.',
+    en: '{id}: {count} uncommitted change(s) belong to {owners}, blocked and not validated ({files}). Do not commit them to continue: this item proceeds once a person resolves {owners}, or in another worktree.',
+  },
+  'deps.approval': {
+    es: 'Cambiar dependencias ({files}) exige la aprobación de una persona o una preautorización vigente: el submit quedará esperando aprobación.',
+    en: "Changing dependencies ({files}) needs a person's approval or a valid preauthorization: the submit will wait for approval.",
+  },
+  'deps.lockfileOutside': {
+    es: 'Lockfiles fuera del alcance ({files}): si cambias el manifiesto no podrás actualizarlos y el gate FKR-DEP-001 fallará. Pide ampliar el alcance antes de editar.',
+    en: 'Lockfiles outside the scope ({files}): a manifest change could not update them and the FKR-DEP-001 gate would fail. Ask for a wider scope before editing.',
+  },
+  'deps.existingInScope': {
+    es: 'Ya bloquea hoy: {rule} en {file} (dentro del alcance: corrígelo en esta tarea).',
+    en: 'Already blocking today: {rule} in {file} (in scope: fix it in this task).',
+  },
+  'deps.existingOutside': {
+    es: 'Ya bloquea hoy: {rule} en {file}, fuera del alcance: la tarea no podrá completarse sin que una persona lo resuelva o amplíe el alcance.',
+    en: 'Already blocking today: {rule} in {file}, outside the scope: the task cannot complete until a person fixes it or widens the scope.',
+  },
+  'status.summary': {
+    es: 'Modo {mode} · fase {phase} · {progress} hechas',
+    en: 'Mode {mode} · phase {phase} · {progress} done',
+  },
+  'status.ready': { es: 'listo {id} [{agent} · {tier}] {title}', en: 'ready {id} [{agent} · {tier}] {title}' },
+  'reconcile.requeued': {
+    es: '{id}: vuelve a la cola tras la ampliación humana del presupuesto',
+    en: '{id}: back in the queue after the person raised the budget',
+  },
+  'reconcile.requeueHeld': {
+    es: '{id}: sigue bloqueado por presupuesto ({reason})',
+    en: '{id}: still blocked by the budget ({reason})',
   },
   'autonomy.ifWait': {
     es: 'Si esperas: siguen {continue} tarea(s) independiente(s); {blocked} quedan bloqueadas y {waiting} esperan a otra.',

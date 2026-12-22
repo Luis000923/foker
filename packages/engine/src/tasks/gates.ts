@@ -522,13 +522,20 @@ export async function evaluate(
         : { gate: 'skill', status: 'skipped', findings: [] },
     );
   } else for (const gate of ['map', 'checks', 'skill'] as const) gates.push({ gate, status: 'skipped', findings: [] });
-  const result = gates.some((g) => g.status === 'blocked')
-    ? 'BLOCKED'
-    : gates.some((g) => g.status === 'fail')
-      ? 'REJECTED'
-      : gates.some((g) => g.status === 'approval_required')
-        ? 'AWAITING_APPROVAL'
-        : 'COMPLETED';
+  // A block caused only by missing trust (no command ran) never hides a failure the agent can fix itself (scope,
+  // policy, secrets): the task is REJECTED so the agent sees and fixes it first; the trust finding stays in the
+  // gates and the next submit blocks again until a person trusts the commands. Nothing is approved or run.
+  const trustOnly = (g: GateResult) => g.findings.length > 0 && g.findings.every((f) => f.code === 'FKR-POL-010');
+  const blocked = gates.filter((g) => g.status === 'blocked');
+  const fixable = blocked.length > 0 && blocked.every(trustOnly) && gates.some((g) => g.status === 'fail');
+  const result =
+    blocked.length && !fixable
+      ? 'BLOCKED'
+      : gates.some((g) => g.status === 'fail')
+        ? 'REJECTED'
+        : gates.some((g) => g.status === 'approval_required')
+          ? 'AWAITING_APPROVAL'
+          : 'COMPLETED';
   return {
     schema_version: 1,
     task_id: task.task_id,

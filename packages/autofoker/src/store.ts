@@ -114,6 +114,7 @@ export type EventType =
   | 'item.blocked'
   | 'item.reopened'
   | 'item.released'
+  | 'item.requeued'
   | 'item.verified'
   | 'item.auto_approved'
   | 'item.retry_refused'

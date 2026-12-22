@@ -698,6 +698,10 @@ skill?: (string | null)
 attempt: number
 max_attempts: number
 client_token?: (string | null)
+/**
+ * Planned work item this task was begun for (set by Autofoker at claim, never by MCP or the CLI): a grant reserved for that item applies only to this task.
+ */
+item_id?: (string | null)
 created_at: Timestamp
 updated_at: Timestamp
 last_activity_at?: Timestamp
@@ -2259,6 +2263,19 @@ errors?: []|[string]|[string, string]|[string, string, string]|[string, string, 
 next_action?: (string | null)
 paused_from?: ("pending" | "blocked" | "failed" | null)
 evidence_stale?: boolean
+/**
+ * Set when the Token Budget refused the claim: ledger history length, run session and blocked reason at that moment. A later human raise re-queues the item once.
+ */
+budget_hold?: {
+at: string
+history: number
+session: string
+reason: string
+}
+/**
+ * Times the item was re-queued after a human budget raise.
+ */
+budget_requeues?: number
 finding?: AutofokerFinding
 }
 export interface AutofokerFinding {

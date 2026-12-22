@@ -1,6 +1,6 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { approveLegacyTrust, submitTask, TaskStore } from '@foker/engine';
 import { afterEach, describe, expect, it } from 'vitest';
 import { claimItem, nextItems, reconcile, StateStore, unpauseItem } from '../src/index.js';
@@ -63,7 +63,11 @@ describe('claim trust preflight (FKR-POL-010)', () => {
     const first = nextItems(await new StateStore(env.root).load()).ready[0]?.id as string;
     const brief = await claimItem(env.root, first, { trustBaseDir: env.base });
     const taskId = brief.task_id as string;
-    writeFileSync(join(env.root, 'work.txt'), 'x\n');
+    // In scope: only the missing trust stops the task, and a person must act.
+    const glob = brief.scope.find((g) => g.endsWith('/**')) as string;
+    const inScope = join(env.root, glob.slice(0, -3), 'work.txt');
+    mkdirSync(dirname(inScope), { recursive: true });
+    writeFileSync(inScope, 'x\n');
     const out = await submitTask(env.root, taskId, { trustBaseDir: env.base });
     expect(out.state).toBe('BLOCKED');
     expect(JSON.stringify(out)).toContain('FKR-POL-010');

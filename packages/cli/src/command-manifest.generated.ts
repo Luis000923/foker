@@ -282,7 +282,8 @@ export const MANIFEST: ManifestEntry[] = [
       {
         name: 'session',
         type: 'string',
-        description: 'Tu id de sesión de --resume (o FOKER_SESSION): solo la sesión propietaria puede escribir',
+        description:
+          'Tu id de sesión, formato ses_<ULID> (26 caracteres), tal como lo imprime --resume (o FOKER_SESSION): solo la sesión propietaria y del mismo --host puede escribir; no inventes ni compartas ids',
         default: '',
       },
       { name: 'note', type: 'string', description: 'pause/checkpoint: nota breve', default: '' },
@@ -1455,7 +1456,7 @@ export const MANIFEST: ManifestEntry[] = [
         name: 'bundle',
         type: 'string',
         description:
-          'Varias preautorizaciones en una sola confirmación: JSON {"entries":[{category,paths,ttl,max_uses,reason,risks,exclusions?}]} o @archivo.json (ttl y risks obligatorios)',
+          'Varias preautorizaciones en una sola confirmación: JSON {"entries":[{categories,paths,ttl,max_uses,reason,risks,exclusions?,item?}]} o @archivo.json (ttl y risks obligatorios)',
         default: '',
       },
     ],

@@ -502,12 +502,11 @@ export async function resolveTask(root: string, id: string, options: ResolveOpti
             // Write-ahead: el intent queda durable antes de consumir usos y de tocar el ledger.
             await append(root, id, snapshot('intent', 'AWAITING_APPROVAL'));
             faultPoint('resolve.after-intent');
-            const consumed = await ctx.store.consume(grants, {
-              repo: ctx.repo,
-              policyHash: ctx.policyHash,
-              commandsHash: ctx.commandsHash,
-              now: now(),
-            });
+            const consumed = await ctx.store.consume(
+              grants,
+              { repo: ctx.repo, policyHash: ctx.policyHash, commandsHash: ctx.commandsHash, now: now() },
+              task,
+            );
             faultPoint('resolve.after-consume');
             if (!consumed) {
               diagnosis = { ...diagnosis, resolution: 'human', reason: 'grant_changed' };

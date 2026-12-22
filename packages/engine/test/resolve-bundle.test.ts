@@ -14,6 +14,7 @@ import {
   diagnoseTask,
   GrantStore,
   grantDigest,
+  itemBinding,
   proposeBundle,
   proposeGrantBundle,
   type ResolveOptions,
@@ -146,6 +147,38 @@ async function bundle(
 }
 
 describe('bundles of grants (issue #24 phase 2)', () => {
+  it('a grant reserved for one planned item is used only by the task begun for it, unchanged', async () => {
+    const f = await fixture();
+    const scope = allPaths as [string, ...string[]];
+    const item = itemBinding({ item_id: 'P1', description: 'P1: deps', scope });
+    // Reserved entries serve exactly one approval.
+    await expect(bundle(f, [entry({ item, maxUses: 2 })])).rejects.toThrow(/un solo uso/);
+    const [grant] = await bundle(f, [entry({ item, maxUses: 1 })]);
+    const uses = async () => (await f.grants.forRepo(f.root)).find((g) => g.id === grant?.id)?.uses;
+    const attempt = async (description: string, itemId?: string) => {
+      const task = await f.store.begin({ description, scope: { paths: scope } }, undefined, {
+        ...(itemId ? { item_id: itemId } : {}),
+      });
+      f.write('package.json', PKG_DEP);
+      f.write('pnpm-lock.yaml', lock(NEW_DEPS));
+      expect((await submitTask(f.root, task.task_id, { trustBaseDir: f.base })).state).toBe('AWAITING_APPROVAL');
+      const outcome = (await resolveTask(f.root, task.task_id, f.opts)).record.outcome;
+      if (outcome !== 'auto_approved') {
+        await f.store.cancel(task.task_id);
+        git(f.root, 'checkout', '--', '.');
+      }
+      return outcome;
+    };
+    // Same paths, same description, but not the item's task (no item, or another item): never used.
+    expect(await attempt('P1: deps')).toBe('kept_blocked');
+    expect(await attempt('P1: deps', 'P2')).toBe('kept_blocked');
+    // The item's task with another description or scope is not the authorized work either.
+    expect(await attempt('P1: other work', 'P1')).toBe('kept_blocked');
+    expect(await uses()).toBe(0);
+    expect(await attempt('P1: deps', 'P1')).toBe('auto_approved');
+    expect(await uses()).toBe(1);
+  });
+
   it('creates all entries atomically under one bundle id; MCP origin is refused', async () => {
     const f = await fixture();
     const grants = await bundle(f, [entry(), entry({ categories: ['approval_path'], paths: ['docs/**'] })]);
@@ -324,7 +357,7 @@ describe('grouping pending approvals into ONE bundle proposal', () => {
       policy,
       false,
     );
-    expect(p?.entries.map((e) => [e.category, e.paths, e.max_uses])).toEqual([
+    expect(p?.entries.map((e) => [e.categories[0], e.paths, e.max_uses])).toEqual([
       ['approval_path', ['docs/a.md'], 1],
       ['dependency_change', ['package.json'], 2],
     ]);
@@ -346,13 +379,20 @@ describe('grouping pending approvals into ONE bundle proposal', () => {
     const p = await proposeGrantBundle(f.root, f.opts);
     expect(p?.entries[0]?.paths).toEqual(allPaths);
     const parsed = JSON.parse((p?.command ?? '').replace(/^foker approvals grant --bundle '/, '').slice(0, -1)) as {
-      entries: { category: string; paths: string[]; ttl: string; max_uses: number; reason: string; risks: string }[];
+      entries: {
+        categories: string[];
+        paths: string[];
+        ttl: string;
+        max_uses: number;
+        reason: string;
+        risks: string;
+      }[];
     };
     await bundle(
       f,
       parsed.entries.map((e) =>
         entry({
-          categories: [e.category as 'dependency_change'],
+          categories: e.categories as ['dependency_change'],
           paths: e.paths,
           maxUses: e.max_uses,
           reason: e.reason,

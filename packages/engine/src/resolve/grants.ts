@@ -51,9 +51,51 @@ export interface ApprovalGrant {
   risks?: string;
   /** Validation commands hash at creation: the grant stops applying when the commands change (ADR-056). Always set on new grants. */
   commands_hash?: string;
+  /**
+   * Planned work this grant is reserved for: only the task begun for that item, with the same description and
+   * scope, may use it. Any other task is ignored by the grant, even one changing exactly the same paths.
+   */
+  item?: GrantItem;
   /** BLAKE3 canónico de las condiciones (todo salvo `uses`, `revoked_at` y el propio digest). */
   digest: string;
 }
+
+/** Binding of a grant to one planned item: its id and the hashes of its task description and scope. */
+export interface GrantItem {
+  id: string;
+  /** Hash of the description its task is begun with. */
+  work: string;
+  /** Hash of its task scope (sorted paths). */
+  scope: string;
+}
+
+/** The work a task was begun for, as {@link GrantItem} binds it. */
+export function itemBinding(work: { item_id: string; description: string; scope: string[] }): GrantItem {
+  return {
+    id: work.item_id,
+    work: hashCanonicalJson(JSON.stringify(work.description)),
+    scope: hashCanonicalJson(JSON.stringify([...work.scope].sort())),
+  };
+}
+
+/**
+ * Whether `task` may use `grant`. A grant without item binding applies to any task (ADR-051); one reserved for
+ * a planned item applies only to the task begun for that item, unchanged (same description and scope).
+ */
+export function grantAppliesTo(
+  grant: ApprovalGrant,
+  task: { item_id?: string | null; description: string; scope: { paths: string[] } },
+): boolean {
+  if (!grant.item) return true;
+  if (!task.item_id || task.item_id !== grant.item.id) return false;
+  const bound = itemBinding({ item_id: task.item_id, description: task.description, scope: task.scope.paths });
+  return bound.work === grant.item.work && bound.scope === grant.item.scope;
+}
+
+const isGrantItem = (value: unknown): value is GrantItem => {
+  const i = value as GrantItem;
+  return !!i && typeof i.id === 'string' && !!i.id && typeof i.work === 'string' && typeof i.scope === 'string';
+};
 
 export interface GrantPolicy {
   approval_required: { paths: string[]; dependency_changes: boolean; file_deletions_outside_scope: boolean };
@@ -102,6 +144,7 @@ function isGrant(value: unknown): value is ApprovalGrant {
     (g.bundle === undefined || typeof g.bundle === 'string') &&
     (g.risks === undefined || typeof g.risks === 'string') &&
     (g.commands_hash === undefined || typeof g.commands_hash === 'string') &&
+    (g.item === undefined || isGrantItem(g.item)) &&
     (g.exclusions === undefined || (Array.isArray(g.exclusions) && g.exclusions.every((p) => typeof p === 'string'))) &&
     typeof g.digest === 'string'
   );
@@ -152,6 +195,7 @@ export interface CreateGrantInput {
   exclusions?: string[];
   risks?: string;
   commandsHash?: string;
+  item?: GrantItem;
 }
 
 /** One entry of a bundle: every field is explicit (expiry and risks are mandatory). */
@@ -163,6 +207,8 @@ export interface BundleEntryInput {
   risks: string;
   ttlMs: number;
   maxUses: number | null;
+  /** Reserves the entry for one planned item (see {@link ApprovalGrant.item}); exactly one use. */
+  item?: GrantItem;
 }
 export interface CreateBundleInput {
   root: string;
@@ -258,6 +304,11 @@ export class GrantStore {
     const reason = input.reason.trim();
     if (!reason) throw new FokerError('FKR-INP-001', 'Indica el motivo (--reason)');
     const risks = input.risks?.trim();
+    if (input.item !== undefined) {
+      if (!isGrantItem(input.item)) throw new FokerError('FKR-INP-001', 'Elemento de la preautorización mal formado');
+      // A grant reserved for one item serves exactly one approval: the task begun for it.
+      if (maxUses !== 1) throw new FokerError('FKR-INP-001', 'Una preautorización de un elemento admite un solo uso');
+    }
     if (input.bundle && !risks) throw new FokerError('FKR-INP-001', 'Cada entrada del bundle declara sus riesgos');
     const now = input.now ?? Date.now();
     const body: Omit<ApprovalGrant, 'digest'> = {
@@ -277,6 +328,7 @@ export class GrantStore {
       ...(input.bundle ? { bundle: input.bundle } : {}),
       ...(exclusions.length ? { exclusions } : {}),
       ...(risks ? { risks } : {}),
+      ...(input.item ? { item: { id: input.item.id, work: input.item.work, scope: input.item.scope } } : {}),
       commands_hash: input.commandsHash ?? (await loadConfig(input.root)).commandsHash,
     };
     return { ...body, digest: grantDigest(body) };
@@ -311,6 +363,7 @@ export class GrantStore {
           policy: input.policy,
           origin: input.origin,
           commandsHash: input.commandsHash,
+          ...(entry.item ? { item: entry.item } : {}),
           bundle,
           ...(input.now !== undefined ? { now: input.now } : {}),
         }),
@@ -340,11 +393,16 @@ export class GrantStore {
   async consume(
     ids: string[],
     context: { repo: string; policyHash: string; now: number; commandsHash?: string },
+    task?: Parameters<typeof grantAppliesTo>[1],
   ): Promise<boolean> {
     return this.locked(async () => {
       const entries = await this.entries();
       const used = ids.map((id) => entries.find((g) => g.id === id));
-      if (used.some((g) => !g || grantInvalidity(g, context) !== null)) return false;
+      // Re-checked under the lock: a grant reserved for another item is never consumed by this task.
+      if (
+        used.some((g) => !g || grantInvalidity(g, context) !== null || (g.item && (!task || !grantAppliesTo(g, task))))
+      )
+        return false;
       for (const g of used as ApprovalGrant[]) g.uses += 1;
       await this.write(entries);
       return true;

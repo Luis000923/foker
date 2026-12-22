@@ -276,7 +276,7 @@ describe('decisions the person is shown are exact', () => {
     });
     const status = await autonomyStatus(env.root, grants(env));
     const entries = status.bundle?.entries ?? [];
-    expect(entries.flatMap((e) => e.planned_items)).toEqual(['F01']);
+    expect(entries.flatMap((e) => (e.item ? [e.item.id] : []))).toEqual(['F01']);
     expect(entries.flatMap((e) => e.paths)).toContain('x/AGENTS.md');
     // B01..E01 declare glob scopes: listed apart, never preauthorized.
     expect(status.bundle?.excluded_planned.map((e) => e.item_id).sort()).toEqual(['B01', 'C01', 'D01', 'E01']);

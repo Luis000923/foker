@@ -18,6 +18,7 @@ import { type HostId, hostBinaries, MANIFEST_PATH } from '@foker/integrations';
 import { externalPath, hostSpawn } from '../host-spawn.js';
 import { type Command, flag } from '../types.js';
 import { runSync } from './sync.js';
+import { applyUiLanguage } from './ui-language.js';
 
 const exec = promisify(execFile);
 
@@ -244,46 +245,94 @@ export async function runDoctor(
       ...(trust?.binding?.added ?? []),
       ...(trust?.binding?.removed ?? []),
     ];
+    // The person reads this in the framework language (`foker language`); identifiers and commands stay literal.
+    const en = (await applyUiLanguage(root)) === 'en';
+    const t = (es: string, english: string) => (en ? english : es);
     const warn = (message: string, hint: string): Check => ({
       id: 'trust',
       status: 'warn',
-      message: `Workspace no confiado (FKR-POL-010): ${message}`,
+      message: `${t('Workspace no confiado', 'Workspace not trusted')} (FKR-POL-010): ${message}`,
       hint,
       trust_status: status,
       renewal_needed_for: moved,
       fix: trust?.mode === 'enforced' ? 'foker auth challenge trust.grant --identity <id>' : 'foker trust',
       human_required: true,
     });
-    const renew = 'Revisa los comandos y renueva con foker trust';
+    const renew = t('Revisa los comandos y renueva con foker trust', 'Review the commands and renew with foker trust');
+    const signed = t('Renueva con una autorización firmada', 'Renew with a signed authorization');
     add(
       status === 'trusted'
-        ? { id: 'trust', status: 'ok', message: 'Workspace confiado', trust_status: status, human_required: false }
+        ? {
+            id: 'trust',
+            status: 'ok',
+            message: t('Workspace confiado', 'Workspace trusted'),
+            trust_status: status,
+            human_required: false,
+          }
         : status === 'not_applicable'
-          ? { id: 'trust', status: 'ok', message: 'Sin checks que confiar', trust_status: status }
+          ? {
+              id: 'trust',
+              status: 'ok',
+              message: t('Sin checks que confiar', 'No checks to trust'),
+              trust_status: status,
+            }
           : status === 'binding_missing'
             ? warn(
-                'la confianza es anterior a la vinculación con los comandos efectivos',
-                'Revisa los comandos y renueva con foker trust (no se migra de forma automática)',
+                t(
+                  'la confianza es anterior a la vinculación con los comandos efectivos',
+                  'the trust predates the binding to the effective commands',
+                ),
+                t(
+                  'Revisa los comandos y renueva con foker trust (no se migra de forma automática)',
+                  'Review the commands and renew with foker trust (it is not migrated automatically)',
+                ),
               )
             : status === 'binding_unverifiable'
               ? warn(
-                  `no se pudo leer ${(trust?.unverifiable ?? []).slice(0, 4).join(', ') || 'una entrada de los comandos'}`,
-                  'Corrige los permisos o el error de lectura y vuelve a ejecutar foker doctor',
+                  `${t('no se pudo leer', 'could not read')} ${(trust?.unverifiable ?? []).slice(0, 4).join(', ') || t('una entrada de los comandos', 'a command entry')}`,
+                  t(
+                    'Corrige los permisos o el error de lectura y vuelve a ejecutar foker doctor',
+                    'Fix the permissions or the read error and run foker doctor again',
+                  ),
                 )
               : status === 'binding_changed'
                 ? warn(
-                    `cambió la definición de los comandos autorizados${moved.length ? ` (${moved.slice(0, 6).join(', ')})` : ''}`,
-                    'Revisa los cambios y renueva con foker trust',
+                    `${t('cambió la definición de los comandos autorizados', 'the definition of the trusted commands changed')}${moved.length ? ` (${moved.slice(0, 6).join(', ')})` : ''}`,
+                    t('Revisa los cambios y renueva con foker trust', 'Review the changes and renew with foker trust'),
                   )
                 : status === 'revoked'
-                  ? warn('la identidad que concedió la confianza fue revocada', 'Renueva con una autorización firmada')
+                  ? warn(
+                      t(
+                        'la identidad que concedió la confianza fue revocada',
+                        'the identity that granted trust was revoked',
+                      ),
+                      signed,
+                    )
                   : status === 'invalid_signature'
-                    ? warn('la firma de la confianza no es válida', 'Renueva con una autorización firmada')
+                    ? warn(t('la firma de la confianza no es válida', 'the trust signature is not valid'), signed)
                     : status === 'commands_changed'
-                      ? warn('cambiaron los comandos o la configuración de validación', renew)
+                      ? warn(
+                          t(
+                            'cambiaron los comandos o la configuración de validación',
+                            'the commands or the validation configuration changed',
+                          ),
+                          renew,
+                        )
                       : status === 'invalid'
-                        ? warn('no se pudo determinar la confianza (registro o configuración no válidos)', renew)
-                        : warn('no hay confianza concedida (o se revocó)', 'Revisa los comandos y ejecuta foker trust'),
+                        ? warn(
+                            t(
+                              'no se pudo determinar la confianza (registro o configuración no válidos)',
+                              'trust could not be determined (invalid record or configuration)',
+                            ),
+                            renew,
+                          )
+                        : warn(
+                            t(
+                              'no hay confianza concedida (o se revocó)',
+                              'no trust has been granted (or it was revoked)',
+                            ),
+                            t('Revisa los comandos y ejecuta foker trust', 'Review the commands and run foker trust'),
+                          ),
     );
     try {
       const { plan } = await runSync(root, { check: true, config: loaded.config });

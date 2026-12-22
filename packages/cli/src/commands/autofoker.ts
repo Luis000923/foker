@@ -455,10 +455,14 @@ async function action(ctx: Context, root: string, name: string, id: string | und
       );
     }
     case 'reconcile': {
-      const result = await reconcile(root);
+      const result = await reconcile(root, ctx.trustBaseDir ? { trustBaseDir: ctx.trustBaseDir } : {});
+      const requeue = (result.requeue ?? []).map(
+        (q) =>
+          `  ${q.requeued ? msg('reconcile.requeued', { id: q.id }) : msg('reconcile.requeueHeld', { id: q.id, reason: q.reason })}`,
+      );
       return ok(
         result,
-        `Fase: ${result.phase}\n${result.changes.map((c) => `  ${c.id}: ${c.from} → ${c.to} (${c.task_state})`).join('\n') || '  sin cambios'}\n`,
+        `Fase: ${result.phase}\n${result.changes.map((c) => `  ${c.id}: ${c.from} → ${c.to} (${c.task_state})`).join('\n') || '  sin cambios'}\n${requeue.length ? `${requeue.join('\n')}\n` : ''}`,
         0,
         await checkpointAfter(ctx, root, reconcileReason(result.changes)),
       );
@@ -706,7 +710,7 @@ export const autofokerCommand: Command = {
     flag(
       'session',
       'string',
-      'Tu id de sesión de --resume (o FOKER_SESSION): solo la sesión propietaria puede escribir',
+      'Tu id de sesión, formato ses_<ULID> (26 caracteres), tal como lo imprime --resume (o FOKER_SESSION): solo la sesión propietaria y del mismo --host puede escribir; no inventes ni compartas ids',
     ),
     flag('note', 'string', 'pause/checkpoint: nota breve'),
     flag('refs', 'string', 'decide: referencias a archivos o tareas, separadas por comas'),
@@ -944,7 +948,7 @@ async function runAutofoker(ctx: Context): Promise<Result> {
         data: status,
         warnings: [],
         exitCode: 0,
-        human: `Modo ${status.mode} · fase ${status.phase} · ${status.progress} hechas\n${status.ready.map((r) => `  listo ${r.id} [${r.agent} · ${r.tier}] ${r.title}`).join('\n')}\n`,
+        human: `${msg('status.summary', { mode: status.mode, phase: status.phase, progress: status.progress })}\n${status.ready.map((r) => `  ${msg('status.ready', { id: r.id, agent: r.agent, tier: r.tier, title: r.title })}`).join('\n')}\n`,
       };
     }
     if (ctx.flags['cost'] === true) {
@@ -1012,7 +1016,7 @@ async function runAutofoker(ctx: Context): Promise<Result> {
         state.mode = 'full';
       });
     }
-    const reconciled = await reconcile(root);
+    const reconciled = await reconcile(root, ctx.trustBaseDir ? { trustBaseDir: ctx.trustBaseDir } : {});
     const state = await store.load();
     const fixOnly = Boolean(ctx.flags['fix']);
     const ckWarnings = reconciled.changes.length ? await checkpointAfter(ctx, root, 'state.changed') : [];

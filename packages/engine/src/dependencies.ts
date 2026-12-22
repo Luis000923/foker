@@ -2,7 +2,7 @@
  * Integración del subsistema `dependency-security` (FKR-DEP-*) en el motor: check integrado, gate de
  * aprobación de dependencias y auditoría para CLI/MCP. Separado de `static-security` (FKR-SEC-*).
  */
-import { FokerError } from '@foker/core';
+import { FokerError, matchGlobs } from '@foker/core';
 import { auditDependencies, type CheckDependenciesOptions, type DependencyAudit, isBlocking } from '@foker/policy';
 import {
   type CheckResult,
@@ -125,4 +125,57 @@ export async function checkDependenciesInRepo(
     ...rest,
     baseline: async (path) => gitRead(root, ['show', `${resolved}:./${path}`]),
   });
+}
+
+const DEPENDENCY_MANIFEST = /(^|\/)package\.json$/;
+const LOCKFILE = /(^|\/)(pnpm-lock\.yaml|package-lock\.json|yarn\.lock)$/;
+
+export interface DependencyRequirements {
+  /** Dependency files of the repository the task scope may change. */
+  files: string[];
+  /** A person (or a grant) must approve a dependency change (`approval_required.dependency_changes`). */
+  approval_required: boolean;
+  /** Lockfiles of the repository outside the scope: a manifest change could not update them (FKR-DEP-001). */
+  lockfiles_outside_scope: string[];
+  /** Blocking dependency findings already present today (rule and file), with whether the file is in scope. */
+  existing_blocking: { rule: string; file: string | null; in_scope: boolean }[];
+}
+
+/**
+ * What a dependency change in `scope` will need, before any file is edited (read-only: lists tracked files and
+ * runs the offline dependency audit on the current tree; never writes, never runs package managers). Null when
+ * the scope cannot touch a dependency file. The submit gates still decide: this only tells the agent early.
+ */
+export async function dependencyRequirements(
+  root: string,
+  scope: string[],
+  policy: { approval_required: { dependency_changes: boolean }; dependency_security?: DependencySecurityPolicy },
+): Promise<DependencyRequirements | null> {
+  const tracked = ((await gitRead(root, ['ls-files', '-z'])) ?? '').split('\0').filter(Boolean);
+  const inScope = (path: string) => matchGlobs(path, scope);
+  const deps = tracked.filter((p) => (DEPENDENCY_MANIFEST.test(p) || LOCKFILE.test(p)) && inScope(p));
+  // A scope naming a manifest that does not exist yet can still create it.
+  for (const path of scope) if (DEPENDENCY_MANIFEST.test(path) && !deps.includes(path)) deps.push(path);
+  if (!deps.some((p) => DEPENDENCY_MANIFEST.test(p))) return null;
+  const lockfilesOutside = tracked.filter((p) => LOCKFILE.test(p) && !inScope(p));
+  let existing: DependencyRequirements['existing_blocking'] = [];
+  if (resolveDependencyPolicy(policy.dependency_security).enabled) {
+    try {
+      const { report } = await auditDependencies(
+        root,
+        policy.dependency_security ? { policy: policy.dependency_security } : {},
+      );
+      existing = report.findings
+        .filter((f) => isBlocking(f, report.fail_on ?? 'high'))
+        .map((f) => ({ rule: f.ruleId, file: f.file ?? null, in_scope: f.file ? inScope(f.file) : false }));
+    } catch {
+      // The audit is advisory here: the submit gate runs it again and decides.
+    }
+  }
+  return {
+    files: deps.sort(),
+    approval_required: policy.approval_required.dependency_changes,
+    lockfiles_outside_scope: lockfilesOutside.sort(),
+    existing_blocking: existing,
+  };
 }

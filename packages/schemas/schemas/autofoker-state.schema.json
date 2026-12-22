@@ -112,6 +112,23 @@
         "next_action": { "type": ["string", "null"], "maxLength": 500 },
         "paused_from": { "enum": ["pending", "blocked", "failed", null] },
         "evidence_stale": { "type": "boolean" },
+        "budget_hold": {
+          "description": "Set when the Token Budget refused the claim: ledger history length, run session and blocked reason at that moment. A later human raise re-queues the item once.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["at", "history", "session", "reason"],
+          "properties": {
+            "at": { "type": "string", "format": "date-time" },
+            "history": { "type": "integer", "minimum": 0 },
+            "session": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "reason": { "type": "string", "maxLength": 500 }
+          }
+        },
+        "budget_requeues": {
+          "description": "Times the item was re-queued after a human budget raise.",
+          "type": "integer",
+          "minimum": 0
+        },
         "finding": { "$ref": "#/$defs/finding" }
       }
     }

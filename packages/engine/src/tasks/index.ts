@@ -211,7 +211,8 @@ export class TaskStore {
   async begin(
     input: FokerTaskBeginInput,
     resolveScope?: () => Promise<TaskRecord['scope']>,
-    extra: { commit_required?: boolean } = {},
+    /** `item_id`: in-process callers only (Autofoker claim); neither MCP nor the CLI can set it. */
+    extra: { commit_required?: boolean; item_id?: string } = {},
   ): Promise<TaskRecord> {
     const normalized = {
       description: input.description,
@@ -234,7 +235,10 @@ export class TaskStore {
             max_attempts: existing.max_attempts,
             client_token: existing.client_token,
           };
-          if (hash(original) !== hash({ ...normalized, scope: input.scope ?? existing.scope }))
+          if (
+            hash(original) !== hash({ ...normalized, scope: input.scope ?? existing.scope }) ||
+            (existing.item_id ?? null) !== (extra.item_id ?? null)
+          )
             throw new FokerError('FKR-INP-001', 'client_token usado con otra entrada');
           return existing;
         }
@@ -258,6 +262,7 @@ export class TaskStore {
         baseline: { git_head: null, dirty_files: [], snapshot_hash: hash({}) },
         approvals: [],
         ...(extra.commit_required ? { commit_required: true } : {}),
+        ...(extra.item_id ? { item_id: extra.item_id } : {}),
         last_gates: [],
         next_action: 'work_and_submit',
       };

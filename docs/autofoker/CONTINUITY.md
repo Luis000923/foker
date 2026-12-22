@@ -170,6 +170,14 @@ concurrent writers, it is not authentication against a process that copies the i
 - `--takeover` replaces the lease inside the same lock, so the previous owner's next write fails: two
   writers never act at once. A lease without heartbeat for 10 minutes is abandoned and the run can be
   resumed without `--takeover`.
+- **`--session` format.** Exactly the id `--resume` prints: `ses_` followed by a 26-character ULID
+  (`ses_01J…`). Any other value is refused with that format; never invent one (`--session claude-s1`) or copy
+  another agent's.
+- **A session id is not shared between hosts.** When the lease was opened with a declared host
+  (`--host claude-code`) and a command declares another one (`--host codex`) with the same id, it is refused
+  (`FKR-TSK-002`) both when rejoining and when writing: the other agent opens its own session with `--resume`
+  (and `--takeover` while the first lease is alive), which starts a new epoch and fences the previous owner.
+  Undeclared hosts are not compared.
 - The task ledger adds its own guard: a claimed item cannot be claimed twice.
 - Tested with real concurrent processes (`packages/cli/test/autofoker-sessions.test.ts`): Claude/Claude,
   Codex/Codex, Claude/Codex and two plain terminals.

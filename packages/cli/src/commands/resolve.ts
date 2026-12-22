@@ -12,6 +12,7 @@ import {
   diagnoseTask,
   GRANT_CATEGORIES,
   type GrantCategory,
+  type GrantItem,
   GrantStore,
   loadConfig,
   proposeGrantBundle,
@@ -93,6 +94,7 @@ interface RawBundleEntry {
   max_uses?: number | null;
   reason?: string;
   risks?: string;
+  item?: { id?: unknown; work?: unknown; scope?: unknown };
 }
 
 /** Parses `--bundle` (inline JSON or `@file`). Expiry and risks are mandatory per entry: there are no defaults. */
@@ -118,6 +120,8 @@ async function parseBundle(ctx: Context): Promise<BundleEntryInput[]> {
       risks: String(e.risks ?? ''),
       ttlMs: duration(e.ttl),
       maxUses,
+      // Validated by the store (well formed, exactly one use).
+      ...(e.item ? { item: e.item as GrantItem } : {}),
     };
   });
 }
@@ -133,6 +137,7 @@ async function grantBundle(
     .map(
       (e, i) =>
         `  ${i + 1}. ${e.categories.join('+')} en ${e.paths.join(', ')}${e.exclusions?.length ? ` (excepto ${e.exclusions.join(', ')})` : ''}\n` +
+        (e.item ? `     solo para la tarea del elemento ${e.item.id} (misma descripción y alcance)\n` : '') +
         `     caduca en ${Math.round(e.ttlMs / 60_000)} min, usos máx. ${e.maxUses ?? 'sin límite'}\n` +
         `     riesgos: ${e.risks}`,
     )
@@ -178,7 +183,7 @@ const grantCommand: Command = {
     flag(
       'bundle',
       'string',
-      'Varias preautorizaciones en una sola confirmación: JSON {"entries":[{category,paths,ttl,max_uses,reason,risks,exclusions?}]} o @archivo.json (ttl y risks obligatorios)',
+      'Varias preautorizaciones en una sola confirmación: JSON {"entries":[{categories,paths,ttl,max_uses,reason,risks,exclusions?,item?}]} o @archivo.json (ttl y risks obligatorios)',
     ),
   ],
   maxArgs: 0,
@@ -259,7 +264,8 @@ const proposeCommand: Command = {
         human: 'Sin aprobaciones pendientes que un bundle pueda cubrir\n',
       };
     const lines = proposal.entries.map(
-      (e) => `  - ${e.category}: ${e.paths.join(', ')} (${e.tasks.length} tarea(s), máx. ${e.max_uses} usos, ${e.ttl})`,
+      (e) =>
+        `  - ${e.categories.join('+')}: ${e.paths.join(', ')} (${e.item ? `elemento ${e.item.id}` : `${e.tasks.length} tarea(s)`}, máx. ${e.max_uses} usos, ${e.ttl})`,
     );
     for (const x of proposal.excluded) lines.push(`  · ${x.task_id} queda fuera: ${x.reason}`);
     return {

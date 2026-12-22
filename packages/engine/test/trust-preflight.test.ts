@@ -1,8 +1,11 @@
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { approveLegacyTrust, trustPreflight, trustPreflightNotice, trustPreflightText } from '../src/index.js';
+import { TaskStore } from '../src/tasks/index.js';
+import { submitTask } from '../src/tasks/transaction.js';
 
 const dirs: string[] = [];
 function project(script?: string): { root: string; base: string } {
@@ -73,5 +76,33 @@ describe('trustPreflight (FKR-POL-010)', () => {
     const changed = await trustPreflightNotice(root, { trustBaseDir: base, language: 'es' });
     expect(changed.notice).toMatch(/caducada/);
     expect(trustPreflightText(changed, 'en')).toContain('stale');
+  });
+});
+
+describe('missing trust never hides a failure the agent can fix', () => {
+  it('scope failure with missing trust: REJECTED (agent fixes first), then BLOCKED until a person trusts', async () => {
+    const { root, base } = project('node -e 0');
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' });
+    writeFileSync(join(root, '.gitignore'), '.cfg/\n.foker/\n');
+    git('init', '-q', '-b', 'main');
+    git('config', 'user.email', 't@example.invalid');
+    git('config', 'user.name', 't');
+    git('config', 'commit.gpgsign', 'false');
+    git('add', '-A');
+    git('commit', '-qm', 'base');
+    const store = new TaskStore(root);
+    const task = await store.begin({ description: 'feature', scope: { paths: ['src/**'] } });
+    mkdirSync(join(root, 'src'));
+    writeFileSync(join(root, 'src', 'a.js'), 'export const a = 1;\n');
+    writeFileSync(join(root, 'NOTES.md'), 'stray file outside the scope\n');
+    const first = await submitTask(root, task.task_id, { trustBaseDir: base });
+    expect(first.state).toBe('REJECTED');
+    const gates = (await store.get(task.task_id)).last_gates;
+    expect(gates.find((g) => g.gate === 'scope')?.status).toBe('fail');
+    // The trust finding is kept: no command ran and nothing was trusted.
+    expect(gates.some((g) => g.status === 'blocked' && g.findings.some((f) => f.code === 'FKR-POL-010'))).toBe(true);
+    rmSync(join(root, 'NOTES.md'));
+    const second = await submitTask(root, task.task_id, { trustBaseDir: base });
+    expect(second.state).toBe('BLOCKED');
   });
 });

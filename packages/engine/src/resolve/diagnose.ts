@@ -12,9 +12,13 @@ import {
   type ApprovalGrant,
   assertGrantablePath,
   type GrantCategory,
+  type GrantItem,
   type GrantPolicy,
+  grantAppliesTo,
   grantCovers,
   grantInvalidity,
+  itemBinding,
+  MAX_BUNDLE_ENTRIES,
 } from './grants.js';
 
 export type Risk = 'low' | 'medium' | 'high' | 'critical';
@@ -511,7 +515,8 @@ export function classifyBlockers(task: TaskRecord, ctx: ClassifyContext): Diagno
   const ignored: { id: string; reason: string }[] = [];
   const valid: ApprovalGrant[] = [];
   for (const grant of [...ctx.grants].sort((a, b) => a.id.localeCompare(b.id))) {
-    const why = grantInvalidity(grant, ctx);
+    // A grant reserved for another planned item does not exist for this task.
+    const why = grantInvalidity(grant, ctx) ?? (grantAppliesTo(grant, task) ? null : 'other_item');
     if (why) ignored.push({ id: grant.id, reason: why });
     else valid.push(grant);
   }
@@ -664,26 +669,30 @@ function withoutRunMetadata(value: unknown): unknown {
 }
 
 export interface BundleProposalEntry {
-  category: GrantCategory;
+  categories: GrantCategory[];
   paths: string[];
   ttl: string;
   max_uses: number;
   reason: string;
   risks: string;
+  /** Pending tasks this entry approves (entries for pending approvals). */
   tasks: string[];
-  /** Planned work items (not started yet) whose declared exact paths this entry also covers. */
-  planned_items: string[];
+  /** The planned item this entry is reserved for (one entry per item, one use, bound by {@link GrantItem}). */
+  item?: GrantItem;
 }
-/** Work planned but not started, with the exact paths its task will be limited to (its declared scope). */
+/** Work planned but not started: its task will be begun with this description and limited to these paths. */
 export interface PlannedWork {
   item_id: string;
+  /** Declared scope (exact files only, or the item is left out). */
   paths: string[];
+  /** Description its task will be begun with. */
+  description: string;
 }
 export interface BundleProposal {
   entries: BundleProposalEntry[];
   /** Tasks that a bundle cannot unblock (a human-only blocker remains) and why. */
   excluded: { task_id: string; reason: string }[];
-  /** Planned items left out (a glob scope, or a path a grant may never cover) and why. */
+  /** Planned items left out (a glob scope, a path a grant may never cover, a full bundle) and why. */
   excluded_planned: { item_id: string; reason: string }[];
   /** ONE command that covers every compatible task, with exact paths (never `**`). */
   command: string;
@@ -711,9 +720,10 @@ const GLOB_CHARS = /[*?[\]{}!]/;
  * unblock it. Paths are the exact files found in the findings, so the proposal is never broader than the need.
  *
  * `planned` lets the person decide, in the same review, on work already planned but not started: an item joins
- * only with an exact-file scope (its task can write nothing else) whose every approval-requiring path is
- * grantable. Its paths are listed one by one and each item adds exactly one use. Nothing is proposed for planned
- * work alone: only when a person is already asked about a pending approval.
+ * only with an exact-file scope (its task can write nothing else) whose every declared path is grantable. Each
+ * item gets its own entry: its approval-requiring paths one by one, one use, reserved for the task begun for that
+ * item with the same description and scope (another task changing the same paths cannot use it). Nothing is
+ * proposed for planned work alone: only when a person is already asked about a pending approval.
  */
 export function proposeBundle(
   diagnoses: Diagnosis[],
@@ -724,7 +734,7 @@ export function proposeBundle(
   if (enforced) return null;
   const excluded: BundleProposal['excluded'] = [];
   const excludedPlanned: BundleProposal['excluded_planned'] = [];
-  const need = new Map<GrantCategory, { paths: Set<string>; tasks: Set<string>; items: Set<string> }>();
+  const need = new Map<GrantCategory, { paths: Set<string>; tasks: Set<string> }>();
   for (const d of diagnoses) {
     if (d.state !== 'AWAITING_APPROVAL' || d.resolution === 'auto') continue;
     const blocked = d.blockers.filter((b) => b.authority !== 'grant');
@@ -744,17 +754,25 @@ export function proposeBundle(
     }
     for (const b of d.blockers)
       for (const category of b.categories ?? []) {
-        const entry = need.get(category) ?? {
-          paths: new Set<string>(),
-          tasks: new Set<string>(),
-          items: new Set<string>(),
-        };
+        const entry = need.get(category) ?? { paths: new Set<string>(), tasks: new Set<string>() };
         entry.paths.add(b.file as string);
         entry.tasks.add(d.task_id);
         need.set(category, entry);
       }
   }
   if (!need.size) return null;
+  const entries: BundleProposalEntry[] = [...need.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([category, e]) => ({
+      categories: [category],
+      paths: [...e.paths].sort(),
+      ttl: `${PROPOSAL_TTL_DAYS}d`,
+      // One approval per task, however many of its files share the category: no spare use.
+      max_uses: e.tasks.size,
+      reason: `Resolver aprobaciones pendientes: ${[...e.tasks].sort().join(', ')}`,
+      risks: BUNDLE_RISKS[category],
+      tasks: [...e.tasks].sort(),
+    }));
   for (const item of planned) {
     if (!item.paths.length || item.paths.some((p) => GLOB_CHARS.test(p))) {
       excludedPlanned.push({ item_id: item.item_id, reason: 'scope_not_exact' });
@@ -778,37 +796,26 @@ export function proposeBundle(
       .map((path) => ({ path, categories: plannedCategories(path, policy) }))
       .filter((w) => w.categories.length);
     if (!relevant.length) continue;
-    for (const w of relevant)
-      for (const category of w.categories) {
-        const entry = need.get(category) ?? {
-          paths: new Set<string>(),
-          tasks: new Set<string>(),
-          items: new Set<string>(),
-        };
-        entry.paths.add(w.path);
-        entry.items.add(item.item_id);
-        need.set(category, entry);
-      }
-  }
-  const entries: BundleProposalEntry[] = [...need.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([category, e]) => ({
-      category,
-      paths: [...e.paths].sort(),
+    // A person reviews at most MAX_BUNDLE_ENTRIES lines: the rest waits for its own approval.
+    if (entries.length >= MAX_BUNDLE_ENTRIES) {
+      excludedPlanned.push({ item_id: item.item_id, reason: 'bundle_full' });
+      continue;
+    }
+    const categories = [...new Set(relevant.flatMap((w) => w.categories))].sort() as GrantCategory[];
+    entries.push({
+      categories,
+      paths: relevant.map((w) => w.path).sort(),
       ttl: `${PROPOSAL_TTL_DAYS}d`,
-      // One approval per task or planned item, however many of its files share the category: no spare use.
-      max_uses: e.tasks.size + e.items.size,
-      reason: e.items.size
-        ? `Resolver aprobaciones pendientes: ${[...e.tasks].sort().join(', ') || '-'}; trabajo planificado: ${[...e.items].sort().join(', ')}`
-        : `Resolver aprobaciones pendientes: ${[...e.tasks].sort().join(', ')}`,
-      risks: BUNDLE_RISKS[category],
-      tasks: [...e.tasks].sort(),
-      planned_items: [...e.items].sort(),
-    }));
+      // Reserved for the task begun for this item (same description and scope): one approval, no other task.
+      max_uses: 1,
+      reason: `Trabajo planificado ${item.item_id}: ${item.description}`.slice(0, 300),
+      risks: categories.map((c) => BUNDLE_RISKS[c]).join(' '),
+      tasks: [],
+      item: itemBinding({ item_id: item.item_id, description: item.description, scope: item.paths }),
+    });
+  }
   // The command carries only what `approvals grant --bundle` reads (no task ids).
-  const payload = JSON.stringify({
-    entries: entries.map(({ tasks: _t, planned_items: _p, ...entry }) => entry),
-  });
+  const payload = JSON.stringify({ entries: entries.map(({ tasks: _t, ...entry }) => entry) });
   return {
     entries,
     excluded,

@@ -12,6 +12,7 @@ import { approveLegacyTrust } from '../src/authz/trust.js';
 import {
   classifyBlockers,
   diagnoseTask,
+  itemBinding,
   MAX_RECOVERY_ATTEMPTS,
   proposeBundle,
   type RecoveryFacts,
@@ -224,7 +225,7 @@ describe('recovery catalog: classification (pure)', () => {
     expect(again.recoveries[0]).toMatchObject({ status: 'cycle', command: null, attempts: 1 });
   });
 
-  it('a bundle may also list planned work: exact declared paths only, one use per item, never on its own', () => {
+  it('a bundle may also list planned work: one entry per item, bound to it, one use, never on its own', () => {
     const policy = {
       approval_required: { paths: ['docs/**'], dependency_changes: true, file_deletions_outside_scope: true },
       protected_paths: ['.env'],
@@ -243,32 +244,50 @@ describe('recovery catalog: classification (pure)', () => {
       }),
       ctx({}, { approvalPaths: ['docs/**'] }),
     );
+    const work = (item_id: string, paths: string[]) => ({ item_id, paths, description: `${item_id}: work` });
     const planned = [
-      { item_id: 'P1', paths: ['docs/c.md'] },
-      { item_id: 'P2', paths: ['docs/**'] },
-      { item_id: 'P3', paths: ['docs/key.pem'] },
-      { item_id: 'P4', paths: ['src/a.ts'] },
-      { item_id: 'P5', paths: ['package.json', 'pnpm-lock.yaml'] },
-      { item_id: 'P6', paths: ['docs/z.md', '.env'] },
+      work('P1', ['docs/c.md', 'src/c.ts']),
+      work('P2', ['docs/**']),
+      work('P3', ['docs/key.pem']),
+      work('P4', ['src/a.ts']),
+      work('P5', ['package.json', 'pnpm-lock.yaml']),
+      work('P6', ['docs/z.md', '.env']),
     ];
     const p = proposeBundle([pending], policy as never, false, planned);
-    const docs = p?.entries.find((e) => e.category === 'approval_path');
-    expect(docs).toMatchObject({ paths: ['docs/a.md', 'docs/c.md'], max_uses: 2, tasks: [ID], planned_items: ['P1'] });
-    expect(p?.entries.find((e) => e.category === 'dependency_change')).toMatchObject({
-      paths: ['package.json', 'pnpm-lock.yaml'],
+    // The pending task keeps its own entry; planned items never widen it.
+    expect(p?.entries[0]).toMatchObject({
+      categories: ['approval_path'],
+      paths: ['docs/a.md'],
+      max_uses: 1,
+      tasks: [ID],
+    });
+    expect(p?.entries[0]?.item).toBeUndefined();
+    // One entry per planned item: only its approval-requiring paths, one use, bound to item, description and scope.
+    expect(p?.entries[1]).toMatchObject({
+      categories: ['approval_path'],
+      paths: ['docs/c.md'],
       max_uses: 1,
       tasks: [],
-      planned_items: ['P5'],
+      // The whole declared scope is bound (order-independent), not only the listed paths.
+      item: itemBinding({ item_id: 'P1', description: 'P1: work', scope: ['src/c.ts', 'docs/c.md'] }),
     });
+    expect(p?.entries[2]).toMatchObject({
+      categories: ['dependency_change'],
+      paths: ['package.json', 'pnpm-lock.yaml'],
+      max_uses: 1,
+      item: { id: 'P5' },
+    });
+    expect(p?.entries).toHaveLength(3);
     expect(p?.excluded_planned).toEqual([
       { item_id: 'P2', reason: 'scope_not_exact' },
       { item_id: 'P3', reason: 'not_grantable:docs/key.pem' },
       // A protected path that needs no approval still excludes the whole item.
       { item_id: 'P6', reason: 'not_grantable:.env' },
     ]);
-    // The command carries the exact paths and the bounded uses; the reason names the planned items.
-    expect(p?.command).toContain('"max_uses":2');
-    expect(p?.command).toContain('trabajo planificado: P1');
+    // The command carries the exact paths, one use and the item binding of each planned entry.
+    expect(p?.command).toContain('"item":{"id":"P1"');
+    expect(p?.command).toContain('Trabajo planificado P1');
+    expect(p?.command).not.toContain('"tasks"');
     // Planned work alone never produces a proposal; enforced never does.
     expect(proposeBundle([], policy as never, false, planned)).toBeNull();
     expect(proposeBundle([pending], policy as never, true, planned)).toBeNull();

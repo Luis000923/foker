@@ -254,6 +254,24 @@ describe('sessions', () => {
     expect(taken.takeover).toBe(true);
   });
 
+  it('a session id is not shared between hosts: another declared host is refused, rejoining and writing', async () => {
+    const { root } = await run();
+    plantSession(root, { pid: process.ppid });
+    // The lease was opened by claude-code: codex naming its id is another agent, not the owner.
+    await expect(openSession(root, { host: 'codex', sessionId: SESSION_ID })).rejects.toThrow(/belongs to claude-code/);
+    await expect(
+      withSessionWriter(root, { sessionId: SESSION_ID, host: 'codex' }, async () => 'written'),
+    ).rejects.toThrow(/belongs to claude-code/);
+    // The owner host (or an undeclared one) still rejoins; the transfer is a takeover with a new epoch.
+    await expect(
+      withSessionWriter(root, { sessionId: SESSION_ID, host: 'claude-code' }, async () => 'ok'),
+    ).resolves.toBe('ok');
+    expect((await openSession(root, { sessionId: SESSION_ID })).session.session_id).toBe(SESSION_ID);
+    const taken = await openSession(root, { host: 'codex', takeover: true });
+    expect(taken.session.session_id).not.toBe(SESSION_ID);
+    expect(taken.session.epoch).toBe(1);
+  });
+
   it('write fence: only the owner writes; a session that lost ownership is refused; stale leases free the run', async () => {
     const { root } = await run();
     const before = files(root);

@@ -3,7 +3,9 @@ import { promisify } from 'node:util';
 import {
   assertUnprotectedScope,
   canonicalAnswers,
+  type DependencyRequirements,
   type Diagnosis,
+  dependencyRequirements,
   diagnoseTask,
   FokerError,
   hashCanonicalJson,
@@ -14,6 +16,7 @@ import {
   renderTokensCss,
   resolveTask,
   TaskStore,
+  trustPreflight,
   trustPreflightNotice,
   writeFileAtomic,
 } from '@foker/engine';
@@ -31,12 +34,13 @@ import {
   reservationViews,
 } from './budget/adaptive.js';
 import { estimateTask, featuresFromItem, historyFromReservations } from './budget/estimate.js';
-import { scopeKeys } from './budget/ledger.js';
+import { isIncrease, scopeKeys } from './budget/ledger.js';
 import { costOfTokens, formatMoney } from './budget/money.js';
 import { applyEffect } from './budget/operations.js';
 import { catalogPrices, openBudget } from './budget/project.js';
 import { guardRecovery, type RecoveryGate } from './budget/recovery.js';
 import { designGate, prototypeFiles } from './design.js';
+import { msg } from './messages.js';
 import { type AgentFloors, DEFAULT_FLOORS, planItems, renderBacklog, renderPlan, topoOrder } from './planner.js';
 import { PROJECT_MARKER, projectSections, renderArchitecture, renderProject, resolveProject } from './project.js';
 import { classifyTask, type HostTarget, type RouteDecision, retryRatesFromItems, route, tierIndex } from './router.js';
@@ -315,6 +319,8 @@ export interface Brief {
   steps: string[];
   /** FKR-POL-010 preflight (read-only; never grants). `notice` is present while a person must act. */
   trust_preflight?: PreflightNotice;
+  /** What a dependency change in this scope will need (read-only, before editing); absent when it cannot touch one. */
+  dependency_requirements?: DependencyRequirements;
 }
 
 /** Brief mínimo para el subagente: referencias, no conversaciones. */
@@ -395,6 +401,17 @@ async function withTrustPreflight(
   return { ...brief, trust_preflight: pre, steps: pre.notice ? [...brief.steps, pre.notice] : brief.steps };
 }
 
+/** Description of the task begun for `item`: grants reserved for the item are bound to it. */
+export function taskDescription(item: Pick<AutofokerItem, 'id' | 'title'>): string {
+  return `${item.id}: ${item.title}`.slice(0, 500);
+}
+
+/** Idempotency token of a claim; a budget re-queue starts a new task (the refused one was cancelled). */
+function claimToken(item: AutofokerItem): string {
+  const requeue = item.budget_requeues ? `-r${item.budget_requeues}` : '';
+  return `autofoker-${item.id}-${item.escalations}-${item.attempts}${requeue}`;
+}
+
 /** Reclama una tarea lista: decide modelo, crea la tarea Foker con su alcance y devuelve el brief. */
 export async function claimItem(root: string, id: string, options: ClaimOptions = {}): Promise<Brief> {
   const store = new StateStore(root, options.clock);
@@ -417,11 +434,27 @@ export async function claimItem(root: string, id: string, options: ClaimOptions 
       );
     }
     const dirty = await dirtyOutsideScope(root, item.scope);
-    if (dirty.length)
+    if (dirty.length) {
+      // Kept as a refusal: in one worktree the new task's checks would run on another item's unvalidated work and
+      // its scope gate compares everything with its initial commit, so independence cannot be shown. The message
+      // names the owner so nobody commits blocked, unvalidated work just to continue.
+      const owners = [
+        ...new Set(
+          state.items
+            .filter(
+              (o) => o.id !== id && o.status === 'blocked' && o.task_id && dirty.some((p) => matchGlobs(p, o.scope)),
+            )
+            .map((o) => o.id),
+        ),
+      ];
+      const files = `${dirty.slice(0, 5).join(', ')}${dirty.length > 5 ? ', …' : ''}`;
       throw new FokerError(
         'FKR-TSK-002',
-        `${id}: hay ${dirty.length} cambios sin commitear fuera de su alcance (${dirty.slice(0, 5).join(', ')}${dirty.length > 5 ? ', …' : ''}). Foker valida contra el alcance todo lo que difiere del commit inicial de la tarea: commitea el plan y el trabajo terminado antes de reclamar.`,
+        owners.length
+          ? msg('claim.dirtyBlocked', { id, count: dirty.length, files, owners: owners.join(', ') })
+          : msg('claim.dirty', { id, count: dirty.length, files }),
       );
+    }
     const decision = route({
       config: models,
       features: classifyTask(item, floors[item.agent] ?? 'economy'),
@@ -446,15 +479,20 @@ export async function claimItem(root: string, id: string, options: ClaimOptions 
       actor: options.actor ?? 'foker',
       maxActive: loaded.policy.tasks.max_active ?? 5,
       ...(options.clock ? { clock: options.clock } : {}),
-    }).begin({
-      description: `${id}: ${item.title}`.slice(0, 500),
-      scope: { paths: item.scope as [string, ...string[]] },
-      profile: 'default',
-      max_attempts: loaded.policy.tasks.max_attempts_default ?? 3,
-      // Cambia con cada escalado o cancelación: un claim repetido tras un fallo de escritura reutiliza la tarea;
-      // uno nuevo tras CANCELLED no recibe la tarea cancelada.
-      client_token: `autofoker-${id}-${item.escalations}-${item.attempts}`,
-    });
+    }).begin(
+      {
+        description: taskDescription(item),
+        scope: { paths: item.scope as [string, ...string[]] },
+        profile: 'default',
+        max_attempts: loaded.policy.tasks.max_attempts_default ?? 3,
+        // Cambia con cada escalado o cancelación: un claim repetido tras un fallo de escritura reutiliza la tarea;
+        // uno nuevo tras CANCELLED no recibe la tarea cancelada.
+        client_token: claimToken(item),
+      },
+      undefined,
+      // Binds the task to its item: a grant reserved for this item applies to this task only.
+      { item_id: id },
+    );
     // ADR-055: reserve the task's estimated budget before work starts. In strict mode a missing
     // budget blocks the item (the task is cancelled, nothing ran); other modes only warn.
     const budget = await reserveClaim(root, item, task.task_id, decision, runBudgetScope(state), options.clock, {
@@ -468,6 +506,13 @@ export async function claimItem(root: string, id: string, options: ClaimOptions 
       await new TaskStore(root, { actor: options.actor ?? 'foker' }).cancel(task.task_id);
       item.status = 'blocked';
       item.blocked_reason = (budget.deferred ? refusal : `Token Budget: ${refusal}`).slice(0, 500);
+      // What a later re-queue is checked against: only a human raise after this point, in this run, counts.
+      item.budget_hold = {
+        at: store.now(),
+        history: budget.history,
+        session: runBudgetScope(state),
+        reason: item.blocked_reason,
+      };
       await store.event('item.blocked', { id, reason: item.blocked_reason });
       return buildBrief(root, item, {
         ...decision,
@@ -477,6 +522,7 @@ export async function claimItem(root: string, id: string, options: ClaimOptions 
     }
     item.task_id = task.task_id;
     item.status = 'claimed';
+    delete item.budget_hold;
     item.tier = decision.tier;
     item.model = decision.model;
     item.blocked_reason = null;
@@ -489,13 +535,39 @@ export async function claimItem(root: string, id: string, options: ClaimOptions 
       agent: item.agent,
     });
     state.phase = computePhase(state.items);
-    return withTrustPreflight(
+    const language = loaded.config.integrations.language === 'en' ? 'en' : 'es';
+    const brief = await withTrustPreflight(
       root,
       await buildBrief(root, item, decision),
-      loaded.config.integrations.language === 'en' ? 'en' : 'es',
+      language,
       options.trustBaseDir,
     );
+    return withDependencyRequirements(root, brief, loaded.policy);
   });
+}
+
+/**
+ * Tells the agent, before it edits, what a dependency change in its scope will need (approval, lockfiles it
+ * cannot update, findings that already block). Read-only and advisory: the submit gates decide.
+ */
+async function withDependencyRequirements(
+  root: string,
+  brief: Brief,
+  policy: Parameters<typeof dependencyRequirements>[2],
+): Promise<Brief> {
+  const req = await dependencyRequirements(root, brief.scope, policy).catch(() => null);
+  if (!req) return brief;
+  // Messages follow the UI language the CLI applied (`foker language`).
+  const notes = [
+    ...(req.approval_required ? [msg('deps.approval', { files: req.files.join(', ') })] : []),
+    ...(req.lockfiles_outside_scope.length
+      ? [msg('deps.lockfileOutside', { files: req.lockfiles_outside_scope.join(', ') })]
+      : []),
+    ...req.existing_blocking.map((f) =>
+      msg(f.in_scope ? 'deps.existingInScope' : 'deps.existingOutside', { rule: f.rule, file: f.file ?? '-' }),
+    ),
+  ];
+  return { ...brief, dependency_requirements: req, steps: [...brief.steps, ...notes] };
 }
 
 /** Hash de la última evidencia registrada en el ledger de una tarea Foker. */
@@ -516,6 +588,8 @@ async function evidenceHash(root: string, taskId: string): Promise<string | null
 export interface ReconcileResult {
   phase: AutofokerPhase;
   changes: { id: string; from: AutofokerItem['status']; to: AutofokerItem['status']; task_state: string }[];
+  /** Items refused by the Token Budget, after a human raise: re-queued, or kept with the check that failed. */
+  requeue?: { id: string; requeued: boolean; reason: string }[];
   /** Recovery gate per blocked item with an agent or engine recovery (issue #26); absent when there is none. */
   recoveries?: (Pick<RecoveryGate, 'allowed' | 'reason' | 'tokens_estimate' | 'accounting'> & {
     id: string;
@@ -529,7 +603,7 @@ export interface ReconcileResult {
  */
 export async function reconcile(
   root: string,
-  options: { clock?: () => number; grantsBaseDir?: string; authzBaseDir?: string } = {},
+  options: { clock?: () => number; grantsBaseDir?: string; authzBaseDir?: string; trustBaseDir?: string } = {},
 ): Promise<ReconcileResult> {
   const store = new StateStore(root, options.clock);
   const models = await loadModels(root);
@@ -651,9 +725,29 @@ export async function reconcile(
       }
       if (from !== item.status) changes.push({ id: item.id, from, to: item.status, task_state: task.state });
     }
+    const requeue: NonNullable<ReconcileResult['requeue']> = [];
+    for (const item of state.items) {
+      if (item.status !== 'blocked' || !item.budget_hold) continue;
+      const why = await budgetRequeueCheck(root, state, item, options);
+      requeue.push({ id: item.id, requeued: why === null, reason: why ?? 'human_raise' });
+      if (why) continue;
+      const hold = item.budget_hold;
+      item.status = 'pending';
+      item.blocked_reason = null;
+      item.next_action = null;
+      item.budget_requeues = (item.budget_requeues ?? 0) + 1;
+      delete item.budget_hold;
+      changes.push({ id: item.id, from: 'blocked', to: 'pending', task_state: 'CANCELLED' });
+      await store.event('item.requeued', { id: item.id, reason: 'budget_raised', since: hold.at });
+    }
     state.phase = computePhase(state.items);
     if (state.phase !== before) await store.event('phase.changed', { from: before, to: state.phase });
-    return { phase: state.phase, changes, ...(recoveries.length ? { recoveries } : {}) };
+    return {
+      phase: state.phase,
+      changes,
+      ...(recoveries.length ? { recoveries } : {}),
+      ...(requeue.length ? { requeue } : {}),
+    };
   });
 }
 
@@ -776,6 +870,58 @@ export async function runStatus(root: string) {
  * In `adaptive` mode the plan scales the reservation and may defer the claim (`deferred`); in
  * `advisory` it is computed and attached to the decision as a preview only.
  */
+/**
+ * Whether an item refused by the Token Budget may go back to `pending` (null) or why it stays blocked. Read-only;
+ * every condition is re-checked on each reconcile and the claim reserves again under the ledger lock, so a
+ * re-queue never spends budget by itself. It needs, all at once:
+ * - a person raised (or removed) a limit after the refusal (`human` history entry that widens it): an agent
+ *   can never raise its own budget, and an advisory or automatic change never counts;
+ * - the same run session, the same blocked reason (nothing else blocked it since), dependencies done;
+ * - trust is not pending (the work would only block again at submit);
+ * - the budget would now hold the item's expected estimate in every limited scope.
+ * Cancelled, completed and paused items are never touched: only `blocked` items with a budget hold qualify.
+ */
+async function budgetRequeueCheck(
+  root: string,
+  state: AutofokerState,
+  item: AutofokerItem,
+  options: { clock?: () => number; trustBaseDir?: string },
+): Promise<string | null> {
+  const hold = item.budget_hold;
+  if (!hold || item.status !== 'blocked') return 'not_budget_blocked';
+  if (item.blocked_reason !== hold.reason) return 'blocked_for_another_reason';
+  if (item.kind === 'approval') return 'not_eligible';
+  if (hold.session !== runBudgetScope(state)) return 'other_run';
+  if (!item.deps.every((d) => done(state.items, d))) return 'dependencies_pending';
+  let opened: Awaited<ReturnType<typeof openBudget>>;
+  let snapshot: Awaited<ReturnType<Awaited<ReturnType<typeof openBudget>>['ledger']['snapshot']>>;
+  try {
+    opened = await openBudget(root, options.clock ? { clock: options.clock } : {});
+    snapshot = await opened.ledger.snapshot();
+  } catch {
+    return 'budget_unreadable';
+  }
+  const { state: budget, totals } = snapshot;
+  const raised = budget.history.slice(hold.history).some((c) => c.human && isIncrease(c.from, c.to));
+  if (!raised) return 'no_human_raise';
+  const trust = await trustPreflight(root, options.trustBaseDir ? { trustBaseDir: options.trustBaseDir } : {}).catch(
+    () => null,
+  );
+  if (!trust || (trust.state !== 'trusted' && trust.state !== 'not_needed')) return 'trust_pending';
+  if (budget.mode === 'off') return null;
+  const expected = estimateTask(
+    featuresFromItem(item),
+    historyFromReservations(Object.values(budget.reservations)),
+  ).expected;
+  const scopes = scopeKeys({ session_id: runBudgetScope(state), agent: item.agent });
+  for (const scope of scopes) {
+    const view = opened.ledger.view(budget, totals, scope);
+    const limit = view.limit?.tokens;
+    if (limit !== undefined && limit - view.used_tokens - view.held_tokens < expected) return 'budget_still_short';
+  }
+  return null;
+}
+
 async function reserveClaim(
   root: string,
   item: AutofokerItem,
@@ -784,10 +930,11 @@ async function reserveClaim(
   session: string,
   clock?: () => number,
   hints: { independentReady?: number; runItems?: AutofokerItem[] } = {},
-): Promise<{ rejected: string | null; deferred: string | null; checkpoint_requested: boolean }> {
-  const none = { rejected: null, deferred: null, checkpoint_requested: false };
+): Promise<{ rejected: string | null; deferred: string | null; checkpoint_requested: boolean; history: number }> {
   const { ledger, models } = await openBudget(root, clock ? { clock } : {});
   const { state, totals } = await ledger.snapshot();
+  // Ledger history length when the decision was taken: a re-queue needs a human raise after it.
+  const none = { rejected: null, deferred: null, checkpoint_requested: false, history: state.history.length };
   if (state.mode === 'off') return none;
   const prices = catalogPrices(models, decision.model);
   const estimate = estimateTask(featuresFromItem(item), historyFromReservations(Object.values(state.reservations)));

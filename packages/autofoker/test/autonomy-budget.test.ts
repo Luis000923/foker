@@ -6,6 +6,7 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { approveLegacyTrust, submitTask } from '@foker/engine';
+import type { AutofokerItem } from '@foker/schemas';
 import { describe, expect, it } from 'vitest';
 import {
   BudgetLedger,
@@ -221,4 +222,90 @@ describe('recovery gate', () => {
       'claimed',
     );
   }, 120_000);
+});
+
+describe('re-queue after a human budget raise', () => {
+  /** Strict 50-token budget: the first claim is refused, its task cancelled and the item blocked. */
+  async function refused() {
+    const env = await project();
+    await planned(env.root, 'full');
+    const ledger = new BudgetLedger(env.root);
+    await ledger.configure({ mode: 'strict' }, human);
+    await ledger.setLimit('project', { tokens: 50 }, human);
+    const id = await first(env.root);
+    await claimItem(env.root, id, { trustBaseDir: env.trustBaseDir });
+    const item = async () => (await new StateStore(env.root).load()).items.find((i) => i.id === id) as AutofokerItem;
+    const again = async () => (await reconcile(env.root, { trustBaseDir: env.trustBaseDir })).requeue ?? [];
+    return { env, ledger, id, item, again };
+  }
+
+  it('only a person widening the limit re-queues the item, once, and the next claim starts a new task for it', async () => {
+    const { env, ledger, id, item, again } = await refused();
+    const held = await item();
+    expect(held.status).toBe('blocked');
+    expect(held.budget_hold?.reason).toBe(held.blocked_reason);
+    expect(await again()).toEqual([{ id, requeued: false, reason: 'no_human_raise' }]);
+    // An agent can never raise it; a person lowering it is no raise; a raise still too small keeps it blocked.
+    await expect(
+      ledger.setLimit('project', { tokens: 50_000_000 }, { human: false, actor: 'agent' }),
+    ).rejects.toThrow();
+    await ledger.setLimit('project', { tokens: 40 }, human);
+    expect(await again()).toEqual([{ id, requeued: false, reason: 'no_human_raise' }]);
+    await ledger.setLimit('project', { tokens: 45 }, human);
+    expect(await again()).toEqual([{ id, requeued: false, reason: 'budget_still_short' }]);
+    expect((await item()).status).toBe('blocked');
+    await ledger.setLimit('project', { tokens: 50_000_000 }, human);
+    expect(await again()).toEqual([{ id, requeued: true, reason: 'human_raise' }]);
+    const requeued = await item();
+    expect(requeued).toMatchObject({ status: 'pending', blocked_reason: null, budget_requeues: 1 });
+    expect(requeued.budget_hold).toBeUndefined();
+    // Idempotent: nothing more to re-queue, and the refused task is never reused.
+    expect(await again()).toEqual([]);
+    const cancelled = held.task_id;
+    await claimItem(env.root, id, { trustBaseDir: env.trustBaseDir });
+    const claimed = await item();
+    expect(claimed.status).toBe('claimed');
+    expect(claimed.task_id).not.toBe(cancelled);
+    const { TaskStore } = await import('@foker/engine');
+    expect((await new TaskStore(env.root).get(claimed.task_id as string)).item_id).toBe(id);
+  });
+
+  it('never re-queues an item paused by the person, blocked for another reason, from another run or waiting on dependencies', async () => {
+    const { ledger, id, item, again, env } = await refused();
+    await ledger.setLimit('project', { tokens: 50_000_000 }, human);
+    const edit = (change: (i: AutofokerItem) => void) =>
+      new StateStore(env.root).update((state) => change(state.items.find((i) => i.id === id) as AutofokerItem));
+    const hold = (await item()).budget_hold;
+    await edit((i) => {
+      i.status = 'paused';
+    });
+    expect(await again()).toEqual([]);
+    expect((await item()).status).toBe('paused');
+    await edit((i) => {
+      i.status = 'blocked';
+      i.blocked_reason = 'Model Router: cooldown';
+    });
+    expect(await again()).toEqual([{ id, requeued: false, reason: 'blocked_for_another_reason' }]);
+    await edit((i) => {
+      i.blocked_reason = hold?.reason ?? null;
+      if (i.budget_hold) i.budget_hold.session = 'autofoker-00000000000000000';
+    });
+    expect(await again()).toEqual([{ id, requeued: false, reason: 'other_run' }]);
+    await edit((i) => {
+      if (i.budget_hold && hold) i.budget_hold.session = hold.session;
+      i.deps = ['Z99'];
+    });
+    expect(await again()).toEqual([{ id, requeued: false, reason: 'dependencies_pending' }]);
+    expect((await item()).status).toBe('blocked');
+  });
+
+  it('keeps it blocked while trust is pending: the work would only block again at submit', async () => {
+    const { ledger, id, again, env } = await refused();
+    writeFileSync(
+      join(env.root, 'foker.config.yaml'),
+      'version: 1\nvalidation:\n  profiles:\n    default: {checks: [unit]}\n  checks:\n    unit: {run: [node, -e, "0"]}\n',
+    );
+    await ledger.setLimit('project', { tokens: 50_000_000 }, human);
+    expect(await again()).toEqual([{ id, requeued: false, reason: 'trust_pending' }]);
+  });
 });

@@ -110,7 +110,7 @@ Autofoker: de la idea al MVP con agentes especializados. Sin acción: descubre y
 | --analyze | boolean | false | Reconocimiento de solo lectura del proyecto existente (lenguajes, frameworks, pruebas, git) |
 | --accept-changes | boolean | false | --resume: continúa aunque la rama o el historial hayan cambiado desde el checkpoint |
 | --takeover | boolean | false | --resume: toma el relevo de una ejecución cuya sesión anterior parece activa |
-| --session | string | "" | Tu id de sesión de --resume (o FOKER_SESSION): solo la sesión propietaria puede escribir |
+| --session | string | "" | Tu id de sesión, formato ses_<ULID> (26 caracteres), tal como lo imprime --resume (o FOKER_SESSION): solo la sesión propietaria y del mismo --host puede escribir; no inventes ni compartas ids |
 | --note | string | "" | pause/checkpoint: nota breve |
 | --refs | string | "" | decide: referencias a archivos o tareas, separadas por comas |
 | --supersedes | string | "" | decide: id de la decisión que reemplaza |
@@ -656,7 +656,7 @@ Preautoriza (persona, TTY) cambios repetitivos de bajo riesgo: --category depend
 | --ttl | string | "" | Caducidad: <n>m, <n>h o <n>d (máximo 30d) |
 | --max-uses | string | "" | Número máximo de aprobaciones automáticas (opcional) |
 | --reason | string | "" | Motivo (queda en el ledger de cada aprobación automática) |
-| --bundle | string | "" | Varias preautorizaciones en una sola confirmación: JSON {"entries":[{category,paths,ttl,max_uses,reason,risks,exclusions?}]} o @archivo.json (ttl y risks obligatorios) |
+| --bundle | string | "" | Varias preautorizaciones en una sola confirmación: JSON {"entries":[{categories,paths,ttl,max_uses,reason,risks,exclusions?,item?}]} o @archivo.json (ttl y risks obligatorios) |
 
 ## foker approvals list
 

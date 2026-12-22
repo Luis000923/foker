@@ -33,6 +33,11 @@
     "attempt": { "description": "0 antes del primer RUNNING.", "type": "integer", "minimum": 0, "maximum": 5 },
     "max_attempts": { "type": "integer", "minimum": 1, "maximum": 5 },
     "client_token": { "type": ["string", "null"], "maxLength": 64 },
+    "item_id": {
+      "description": "Planned work item this task was begun for (set by Autofoker at claim, never by MCP or the CLI): a grant reserved for that item applies only to this task.",
+      "type": ["string", "null"],
+      "maxLength": 64
+    },
     "created_at": { "$ref": "../common/v1.json#/$defs/timestamp" },
     "updated_at": { "$ref": "../common/v1.json#/$defs/timestamp" },
     "last_activity_at": {

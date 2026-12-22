@@ -20,7 +20,7 @@ import { guardRecovery, recoveryEstimate } from './budget/recovery.js';
 import { latestCheckpoint } from './checkpoint.js';
 import { msg } from './messages.js';
 import { StateStore } from './store.js';
-import { computePhase, nextItems, shortTitle, type WaitingEntry, waitingItems } from './workflow.js';
+import { computePhase, nextItems, shortTitle, taskDescription, type WaitingEntry, waitingItems } from './workflow.js';
 
 export type PendingCategory = 'trust' | 'approval' | 'unblock' | 'budget' | 'router';
 export type Authority = 'human' | 'grant' | 'agent' | 'foker';
@@ -234,10 +234,11 @@ export async function autonomyStatus(root: string, options: AutonomyOptions = {}
 
   const requests = await openBudgetRequests(root);
   // The person reviewing pending approvals may also decide, in the same review, on planned work: exact declared
-  // paths only, one use per item. Never proposed when no approval is pending.
+  // paths only, one entry and one use per item, reserved for the task begun for it. Never proposed when no
+  // approval is pending.
   const planned = state.items
     .filter((i) => i.kind !== 'approval' && i.status === 'pending' && !i.task_id && i.scope.length)
-    .map((i) => ({ item_id: i.id, paths: [...i.scope] }));
+    .map((i) => ({ item_id: i.id, paths: [...i.scope], description: taskDescription(i) }));
   const bundle = await proposeGrantBundle(root, resolveOptions, planned).catch(() => null);
   const taskItem = new Map(blocked.filter((b) => b.task_id).map((b) => [b.task_id as string, b.id]));
   const bundled = new Set((bundle?.entries ?? []).flatMap((e) => e.tasks));
@@ -315,7 +316,7 @@ function groupPending(
   if (ctx.trust.human_required && !active.length) add('trust', ctx.trust.fix, null, null);
   if (ctx.bundle) {
     for (const task of ctx.bundled) add('approval', ctx.bundle.command, ctx.taskItem.get(task) ?? null, task);
-    const ahead = [...new Set(ctx.bundle.entries.flatMap((e) => e.planned_items ?? []))].sort();
+    const ahead = [...new Set(ctx.bundle.entries.flatMap((e) => (e.item ? [e.item.id] : [])))].sort();
     const entry = byKey.get(`approval:${ctx.bundle.command}`);
     if (entry && ahead.length) entry.planned = ahead;
   }
