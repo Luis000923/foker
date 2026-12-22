@@ -372,6 +372,8 @@ describe('who stopped an item: the person, an agent, a policy, the budget or an 
     expect(eventOrigin('foker', 'cancel')).toEqual({ kind: 'system' });
     expect(eventOrigin('id:ana', 'cancel:agent:codex')).toEqual({ kind: 'agent', host: 'codex' });
     expect(eventOrigin('id:ana', 'cancel')).toEqual({ kind: 'terminal' });
+    expect(eventOrigin('foker', 'cancel:agent:codex')).toEqual({ kind: 'agent', host: 'codex' });
+    expect(eventOrigin('foker', 'cancel:budget')).toEqual({ kind: 'system' });
   });
 
   it("an agent's cancellation is reported as the agent's, never as the person's", async () => {
@@ -442,6 +444,8 @@ describe('who stopped an item: the person, an agent, a policy, the budget or an 
     const a01 = items.find((i) => i.id === 'A01') as AutofokerItem;
     await cancelItem(env.root, 'A01', { actor: 'cli:ana', origin: { kind: 'agent', host: 'codex' } });
     const event = await new TaskStore(env.root).cancellation(a01.task_id as string);
+    // Through the API without an actor, the ledger actor is foker; the recorded agent origin still wins.
+    expect(eventOrigin('foker', event?.reason ?? null)).toEqual({ kind: 'agent', host: 'codex' });
     expect(event).toMatchObject({ actor: 'cli:ana', reason: 'cancel:agent:codex' });
     const cancelled = (await new StateStore(env.root).load()).items.find((i) => i.id === 'A01') as AutofokerItem;
     expect(cancelled).toMatchObject({ status: 'cancelled', stop: { cause: 'agent_cancel', actor: 'agent:codex' } });
