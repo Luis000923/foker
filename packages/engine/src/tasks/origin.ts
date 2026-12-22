@@ -4,7 +4,8 @@
  *
  * - `agent`: an agent session marker is set (Claude Code, Codex or FOKER_HOST_SESSION), or the call came through MCP.
  * - `terminal`: an interactive terminal (stdin and stdout are TTYs) outside any agent session and outside CI: the same
- *   test the installer uses before it offers the trust flow to a person.
+ *   test the installer uses before it offers the trust flow to a person. It is only a candidate: the command line
+ *   records the person after an explicit confirmation (see the CLI's decision-origin), else unconfirmed.
  * - `unconfirmed`: anything else (a script, a pipe, CI, an unknown host). Never reported as the person.
  */
 export type ActionOrigin = { kind: 'agent'; host: string } | { kind: 'terminal' } | { kind: 'unconfirmed' };

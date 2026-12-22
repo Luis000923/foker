@@ -60,11 +60,12 @@ import {
   withSessionWriter,
   writeCheckpoint,
 } from '@foker/autofoker';
-import { ATTRIBUTION_PROJECT_FILE, actionOrigin, FokerError, redactSecrets } from '@foker/engine';
+import { ATTRIBUTION_PROJECT_FILE, FokerError, redactSecrets } from '@foker/engine';
 import type { AutofokerItem } from '@foker/schemas';
 import { Document, isNode } from 'yaml';
 import { type Command, type Context, flag, type Message, type Result } from '../types.js';
 import { lifecycleAttribution } from './attribution.js';
+import { decisionOrigin } from './decision-origin.js';
 import { interview, readAnswersFile, specTarget, writeSpec } from './spec.js';
 import { applyUiLanguage } from './ui-language.js';
 
@@ -541,7 +542,8 @@ async function action(ctx: Context, root: string, name: string, id: string | und
           `${msg('cli.pause.run', { id: written.checkpoint.id })}\n`,
         );
       }
-      const result = await pauseItem(root, id, { origin: actionOrigin(), actor: `cli:${userInfo().username}` });
+      const origin = await decisionOrigin(ctx, `¿Registrar la pausa de ${id} como decisión tuya? [s/N] `);
+      const result = await pauseItem(root, id, { origin, actor: `cli:${userInfo().username}` });
       return ok(result, `${id}: ${result.status}\n`, 0, await checkpointAfter(ctx, root, 'state.changed'));
     }
     case 'unpause': {
@@ -551,7 +553,8 @@ async function action(ctx: Context, root: string, name: string, id: string | und
     case 'cancel': {
       // Checkpoint before the operation: a cancellation has an effect on the ledger.
       const before = await checkpointAfter(ctx, root, 'before.operation', `cancel ${need()}`);
-      const result = await cancelItem(root, need(), { actor: `cli:${userInfo().username}`, origin: actionOrigin() });
+      const origin = await decisionOrigin(ctx, `¿Registrar la cancelación de ${need()} como decisión tuya? [s/N] `);
+      const result = await cancelItem(root, need(), { actor: `cli:${userInfo().username}`, origin });
       return ok(
         result,
         `${msg('cli.cancel.done', { id: id ?? '', task: result.task_cancelled ? msg('cli.cancel.task') : '' })}\n`,

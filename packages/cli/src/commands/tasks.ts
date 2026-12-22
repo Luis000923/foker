@@ -3,7 +3,6 @@ import { userInfo } from 'node:os';
 import { resolve } from 'node:path';
 import { FokerError } from '@foker/core';
 import {
-  actionOrigin,
   assertProfileExists,
   assertUnprotectedScope,
   describeChallenge,
@@ -23,6 +22,7 @@ import {
 } from '@foker/engine';
 import type { ProjectMap, TaskRecord } from '@foker/schemas';
 import { type Command, type Context, flag } from '../types.js';
+import { decisionOrigin } from './decision-origin.js';
 import { formatValidation } from './report.js';
 
 const list = (value: boolean | string | string[] | undefined) =>
@@ -267,8 +267,10 @@ export const taskCommands: Command[] = [
         attestation_digest: out.commit.attestation.attestation_digest,
         level: out.commit.attestation.level,
       };
-    } else if (action === 'cancel') data = await store.cancel(id as string, originReason('cancel', actionOrigin()));
-    else {
+    } else if (action === 'cancel') {
+      const origin = await decisionOrigin(ctx, `¿Registrar la cancelación de ${id} como decisión tuya? [s/N] `);
+      data = await store.cancel(id as string, originReason('cancel', origin));
+    } else {
       data = id ? await store.get(id) : await store.list();
       if (id) code = exit((data as { state: string }).state);
     }

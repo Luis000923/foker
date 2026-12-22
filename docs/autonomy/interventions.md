@@ -39,6 +39,22 @@ command.
 | INT-21 | Init and recognition | none | Zero-config, no prompts | — | — | — | — | No stop found |
 | INT-22 | Requirements clarification | REQUIRED_HUMAN when ambiguous | Product decision | Per ambiguity | Wrong feature | Yes | Medium | Unchanged; not in scope of this phase |
 
+Every stopped item records why and who caused it (`stop` in the Autofoker state), and `foker autonomy status`
+groups stopped items by cause:
+
+- `person_request`: a pause or cancellation confirmed by the person in an interactive terminal outside agent
+  sessions and CI;
+- `agent_cancel`: an agent session marker or an MCP client;
+- `unconfirmed_request`: a script, CI, a declined confirmation or an older record, never reported as the person;
+- `security_policy`: a gate or a required approval blocked the task;
+- `budget`: the Token Budget refused the claim;
+- `interrupted`: Foker itself ended the task.
+
+A task cancellation keeps its origin in the hash-chained ledger reason (`cancel:agent:<host>`, `cancel:terminal`).
+The record is declarative (L0): it authorizes nothing and changes no gate, and `unpause` stays the person's
+decision. An agent that hides its session markers and answers the terminal confirmation is beyond what a
+declarative record can tell apart; signed authorizations (ADR-050) are the strong guarantee.
+
 Nothing was classified UNNECESSARY: every remaining stop protects trust, scope, identity or spending. The phase
 reduces *avoidable* interventions by detecting them earlier (INT-01), grouping them (INT-05, INT-06,
 `autonomy pending`) and resolving safe cases (INT-09, INT-17, INT-18, INT-19); it does not remove mandatory ones.
