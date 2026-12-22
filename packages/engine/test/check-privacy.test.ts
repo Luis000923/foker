@@ -192,6 +192,17 @@ describe('check-privacy', () => {
     expect(push('good').status).toBe(0);
     expect(run(root, ['--tag-ref', 'refs/tags/good']).status).toBe(0);
     expect(run(root, ['--tag-ref', 'refs/tags/bad']).status).toBe(1);
+    // A tag to a tree: entry names are scanned too, gitlinks included.
+    const commit = git('rev-parse', 'HEAD').trim();
+    const tree = execFileSync('git', ['mktree'], {
+      cwd: root,
+      input: `160000 commit ${commit}\t${id}\n`,
+      encoding: 'utf8',
+    }).trim();
+    git('tag', '-a', 'gl', '-m', 'tree', tree);
+    const gl = run(root, ['--tag-ref', git('rev-parse', 'gl').trim()]);
+    expect(gl.status).toBe(1);
+    expect(gl.stderr).toMatch(/session identifier/);
     // A tag to a commit that no origin branch has: its commits are checked.
     git('update-ref', 'refs/remotes/origin/main', 'HEAD');
     git('checkout', '-q', '--detach');

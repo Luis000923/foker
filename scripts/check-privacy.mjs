@@ -125,7 +125,8 @@ function scanTree(which, findings) {
     for (const entry of git('ls-tree', '-r', '-z', which).split('\0').filter(Boolean)) {
       const tab = entry.indexOf('\t');
       const [, type, blob = ''] = entry.slice(0, tab).split(' ');
-      if (type === 'blob') files.push({ path: entry.slice(tab + 1), blob });
+      // Every entry's name is scanned; only blobs have content (a gitlink names a commit of another repository).
+      files.push({ path: entry.slice(tab + 1), blob: type === 'blob' ? blob : '' });
     }
   } else {
     // ":<old mode> <new mode> <old blob> <new blob> <status>" then the path.
@@ -140,7 +141,7 @@ function scanTree(which, findings) {
       if (!/^0+$/.test(blob)) files.push({ path, blob });
     }
   }
-  const blobs = readBlobs([...new Set(files.map((f) => f.blob))]);
+  const blobs = readBlobs([...new Set(files.map((f) => f.blob).filter(Boolean))]);
   for (const f of files) scanNamed(f.path, blobs.get(f.blob) ?? '', '', findings);
 }
 
@@ -350,7 +351,7 @@ async function main() {
     try {
       sha = git('rev-parse', '--verify', '--end-of-options', tagRef).trim();
     } catch {
-      console.error('privacy: the tag to check does not exist here');
+      console.error('privacy: the pushed tag object is not in this clone; it cannot be checked');
       exit(1);
     }
     scanPushedTags(`${tagRef} ${sha}`, findings);
