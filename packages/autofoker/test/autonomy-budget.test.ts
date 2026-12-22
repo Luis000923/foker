@@ -3,7 +3,8 @@
  * path, a retry without new information is refused once, recoveries cost what the diagnosis says, and skipped
  * work is never a saving.
  */
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { approveLegacyTrust, submitTask, TaskStore } from '@foker/engine';
 import type { AutofokerItem } from '@foker/schemas';
@@ -264,9 +265,21 @@ describe('re-queue after a human budget raise', () => {
     await ledger.setLimit('project', { tokens: 45 }, human);
     expect(await again()).toEqual([{ id, requeued: false, reason: 'budget_still_short' }]);
     expect((await item()).status).toBe('blocked');
-    // Still too small: the budget decision stays with the person.
+    // Still too small: the budget decision stays with the person, also with trust pending or the session ended.
     const short = await autonomyStatus(env.root, { trustBaseDir: env.trustBaseDir });
     expect(short.pending.some((p) => p.category === 'budget' && p.items.includes(id))).toBe(true);
+    const noTrust = mkdtempSync(join(tmpdir(), 'autofoker-budget-no-trust-'));
+    try {
+      const untrusted = await autonomyStatus(env.root, { trustBaseDir: noTrust });
+      expect(untrusted.pending.some((p) => p.category === 'budget' && p.items.includes(id))).toBe(true);
+    } finally {
+      rmSync(noTrust, { recursive: true, force: true });
+    }
+    const later = await autonomyStatus(env.root, {
+      trustBaseDir: env.trustBaseDir,
+      now: () => Date.now() + 86_400_000,
+    });
+    expect(later.pending.some((p) => p.category === 'budget' && p.items.includes(id))).toBe(true);
     await ledger.setLimit('project', { tokens: 50_000_000 }, human);
     // Raised enough: before reconcile nothing is asked of the person again; the next step is the agent's reconcile.
     const raised = await autonomyStatus(env.root, { trustBaseDir: env.trustBaseDir });

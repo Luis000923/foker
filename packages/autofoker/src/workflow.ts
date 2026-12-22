@@ -1006,7 +1006,7 @@ export async function budgetRequeueCheck(
   root: string,
   state: AutofokerState,
   item: AutofokerItem,
-  options: { clock?: () => number; trustBaseDir?: string },
+  options: { clock?: () => number; trustBaseDir?: string; budgetOnly?: boolean },
 ): Promise<string | null> {
   const hold = item.budget_hold;
   if (!hold || item.status !== 'blocked') return 'not_budget_blocked';
@@ -1016,7 +1016,8 @@ export async function budgetRequeueCheck(
   if (!item.deps.every((d) => done(state.items, d))) return 'dependencies_pending';
   // Under session control, the run's session must still be open (a later session reconciles when it starts).
   // Without any lease, sessions are not in use here, as for a claim.
-  const lease = await readSession(root);
+  // budgetOnly (autonomy status): only whether the person's raise suffices; session and trust have their own output.
+  const lease = options.budgetOnly ? null : await readSession(root);
   if (lease && !sessionIsLive(lease, (options.clock ?? Date.now)())) return 'session_inactive';
   const qualifying = qualifyingRaise(state, item);
   // The limit history alone first: an item that stays held (no raise yet) costs one state read per reconcile,
@@ -1035,10 +1036,12 @@ export async function budgetRequeueCheck(
   const { state: budget, totals } = snapshot;
   // Raised again in the full snapshot (a compaction may have folded history in between): never re-queue on doubt.
   if (!budget.history.slice(hold.history).some(qualifying)) return 'no_human_raise';
-  const trust = await trustPreflight(root, options.trustBaseDir ? { trustBaseDir: options.trustBaseDir } : {}).catch(
-    () => null,
-  );
-  if (!trust || (trust.state !== 'trusted' && trust.state !== 'not_needed')) return 'trust_pending';
+  if (!options.budgetOnly) {
+    const trust = await trustPreflight(root, options.trustBaseDir ? { trustBaseDir: options.trustBaseDir } : {}).catch(
+      () => null,
+    );
+    if (!trust || (trust.state !== 'trusted' && trust.state !== 'not_needed')) return 'trust_pending';
+  }
   if (budget.mode === 'off') return null;
   const expected = estimateTask(
     featuresFromItem(item),

@@ -244,17 +244,9 @@ export async function autonomyStatus(root: string, options: AutonomyOptions = {}
           (item.task_id ? `foker task ${category === 'unblock' ? 'unblock' : 'approve'} ${item.task_id}` : null));
     // A person already raised a limit that applies enough for reconcile to re-queue the item: nothing more to
     // decide, the next step is the agent's reconcile. A raise still too small leaves the decision with the person.
-    // A pending trust is its own decision; an ended session only needs the agent to resume.
-    const requeueWhy =
-      hold?.category === 'budget'
-        ? await budgetRequeueCheck(
-            root,
-            state,
-            item,
-            options.trustBaseDir ? { trustBaseDir: options.trustBaseDir } : {},
-          )
-        : 'not_budget_blocked';
-    const raised = requeueWhy === null || requeueWhy === 'session_inactive' || requeueWhy === 'trust_pending';
+    // Only the budget question (raise made and enough); a pending trust or an ended session has its own output.
+    const raised =
+      hold?.category === 'budget' && (await budgetRequeueCheck(root, state, item, { budgetOnly: true })) === null;
     // Pending trust comes first: an unblock before the person trusts the commands would only block again.
     const trustFirst =
       trust.human_required && (cause === 'trust_missing' || /FKR-POL-010/.test(item.blocked_reason ?? ''));
