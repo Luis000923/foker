@@ -10,15 +10,12 @@
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import {
-  classifyTask,
-  planItems,
-  projectSections,
-  renderProject,
-  requiredTier,
-  resolveProject,
-} from '../packages/autofoker/dist/index.js';
-import { claudeCode, loadRoles } from '../packages/integrations/dist/index.js';
+import { loadBuilt } from './lib/built.mjs';
+
+const { classifyTask, planItems, projectSections, renderProject, requiredTier, resolveProject } =
+  await loadBuilt<typeof import('../packages/autofoker/src/index.js')>('autofoker');
+const { claudeCode, loadRoles } =
+  await loadBuilt<typeof import('../packages/integrations/src/index.js')>('integrations');
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const value = (name: string) => {
