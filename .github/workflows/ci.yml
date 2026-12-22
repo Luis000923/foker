@@ -74,7 +74,8 @@ jobs:
         os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, windows-2025]
     runs-on: ${{ matrix.os }}
     container: ${{ startsWith(matrix.os, 'ubuntu') && 'rust:1.98.0-bookworm' || '' }}
-    timeout-minutes: 30
+    # Windows already took about 27 of 30 minutes on main; the autonomy suites push it past the limit.
+    timeout-minutes: ${{ startsWith(matrix.os, 'windows') && 45 || 30 }}
     steps:
       - name: Finales de línea LF en Windows
         if: runner.os == 'Windows'
