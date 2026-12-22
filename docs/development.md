@@ -44,7 +44,8 @@ Dónde se ejecuta:
 - **`.githooks/pre-push`.** Se activa en cada clon con `pnpm hooks:install`. Revisa lo que el push añade frente a la
   URL de destino real. En un clon superficial se niega a revisar.
 - **`.github/workflows/privacy.yml`.** Corre en cada push a cualquier rama o tag y en cada PR, también al editarla.
-  - Ejecuta el comprobador de la rama por defecto, no el de la revisión que comprueba.
+  - Ejecuta el comprobador de una revisión que el push o la PR no escribieron: la base de la PR, la punta anterior de
+    la rama o, para una rama o un tag nuevos, la rama por defecto.
   - En un tag revisa el objeto que llegó en el push.
   - Sin una base utilizable, revisa lo que le falta a la rama por defecto.
 
@@ -53,7 +54,7 @@ Límites aceptados:
 - GitHub toma la definición del workflow de la revisión enviada, tanto en un push como en una PR. Un cambio en
   `.github/workflows` puede quitar la comprobación de ese mismo push o PR, así que depende de la revisión humana
   de la PR.
-- La PR que introduce el comprobador ejecuta su propia copia una vez.
+- Mientras la base no tenga comprobador (el cambio que lo introduce), se usa la copia de la propia revisión.
 - CI no puede impedir un push hecho con `--no-verify`: solo lo informa después.
 - Los commits antiguos que GitHub conserva por hash no se pueden eliminar desde el repositorio.
 

@@ -44,11 +44,22 @@ jobs:
           REF_TYPE: ${{ github.ref_type }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
-          # The checker comes from the default branch, never from the revision it checks, which could change it to
-          # pass. Only the pull request that first adds it runs its own copy.
+          # The checker comes from a revision the push or pull request did not write, never from the revision under
+          # check (which could change it to pass): the pull request base or the previous tip of the pushed ref, else the
+          # default branch (for a new branch or tag, which cannot have moved it). Only while that revision has no checker
+          # at all (the change that first adds it) does the run use its own copy.
+          base_ok=false
+          if [ -n "$BASE_SHA" ] && ! printf '%s' "$BASE_SHA" | grep -Eq '^0+$' && git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            base_ok=true
+          fi
+          if [ "$base_ok" = true ]; then trusted="$BASE_SHA"; else trusted="refs/remotes/origin/$DEFAULT_BRANCH"; fi
           check="$RUNNER_TEMP/check-privacy.mjs"
-          if ! git show "refs/remotes/origin/$DEFAULT_BRANCH:scripts/check-privacy.mjs" > "$check" 2>/dev/null; then
-            echo "::warning::the default branch has no privacy checker yet; running this revision's copy"
+          if ! git cat-file -e "$trusted^{commit}" 2>/dev/null; then
+            echo "::error::the trusted revision is not available; nothing was checked"
+            exit 1
+          fi
+          if ! git show "$trusted:scripts/check-privacy.mjs" > "$check" 2>/dev/null; then
+            echo "::warning::the base revision has no privacy checker yet; running this revision's copy"
             cp scripts/check-privacy.mjs "$check"
           fi
           node "$check" --all --text-env PR_TITLE --text-env PR_BODY
@@ -57,7 +68,7 @@ jobs:
             # tree or blob it points to, or the commits the default branch lacks. A missing object fails the check.
             git fetch -q --no-tags origin "$PUSHED" 2>/dev/null || true
             node "$check" --tag-ref "$PUSHED" --since "$DEFAULT_BRANCH"
-          elif [ -n "$BASE_SHA" ] && ! printf '%s' "$BASE_SHA" | grep -Eq '^0+$' && git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+          elif [ "$base_ok" = true ]; then
             node "$check" --range "$BASE_SHA..$HEAD_SHA"
           elif [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF" = "refs/heads/$DEFAULT_BRANCH" ]; then
             # The default branch was rewritten (or its old tip is gone): what the push added cannot be told apart, and
