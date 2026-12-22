@@ -34,7 +34,8 @@ LLM ni necesita claves de API: el agente usa su propia sesión.
 Cómo funciona, en tres pasos:
 
 1. **Mapa del proyecto.** Foker indexa símbolos, imports y dependencias sin gastar tokens.
-2. **Contexto mínimo.** Para cada tarea entrega al agente solo el código que necesita (Context Pack).
+2. **Contexto acotado.** Para cada tarea entrega al agente un Context Pack con el código más relevante,
+   ordenado y con un presupuesto de tokens, en lugar de dejarle leer el repositorio entero.
 3. **Checks deterministas.** Una tarea termina cuando los checks que una persona autorizó pasan; el agente no
    decide solo que está hecha.
 
@@ -92,8 +93,8 @@ Estos cambios están en `main` y saldrán en la próxima versión. El detalle es
 - **MCP y `foker sync`**: la misma configuración, skills y roles en los cuatro anfitriones.
 - **Seguridad por defecto**: `foker trust`, escáner de secretos, `check-security` y `check-deps`.
 - **Autofoker**: de la idea a un MVP con agentes especializados (`/autofoker --full`).
-- **Token Budget**: presupuestos por proyecto, sesión, tarea y agente, reservas y consumo normalizado entre proveedores (`foker budget`).
-- **Resolución de bloqueos**: diagnóstico determinista, preautorizaciones humanas acotadas y aviso temprano cuando hace falta una persona.
+- **Token Budget** *(próxima versión)*: presupuestos por proyecto, sesión, tarea y agente, reservas y consumo normalizado entre proveedores (`foker budget`).
+- **Resolución de bloqueos** *(próxima versión)*: diagnóstico determinista, preautorizaciones humanas acotadas y aviso temprano cuando hace falta una persona.
 - **Integridad**: aprobaciones firmadas con SSHSIG, commits atestados y recuperación transaccional.
 
 ## Inicio rápido
