@@ -192,6 +192,16 @@ describe('check-privacy', () => {
     expect(push('good').status).toBe(0);
     expect(run(root, ['--tag-ref', 'refs/tags/good']).status).toBe(0);
     expect(run(root, ['--tag-ref', 'refs/tags/bad']).status).toBe(1);
+    // A tag to a commit that no origin branch has: its commits are checked.
+    git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    git('checkout', '-q', '--detach');
+    writeFileSync(join(root, 'h.txt'), 'x\n');
+    git('add', '-A');
+    git('commit', '-qm', `fix: tagged\n\n${trailer}`);
+    git('tag', '-a', 'rel', '-m', 'release');
+    const rel = run(root, ['--tag-ref', 'refs/tags/rel']);
+    expect(rel.status).toBe(1);
+    expect(rel.stderr).toMatch(/commit [0-9a-f]{12} message:3: session trailer/);
   });
 
   it('pre-push refuses when the remote cannot be listed (no stale base is trusted)', () => {

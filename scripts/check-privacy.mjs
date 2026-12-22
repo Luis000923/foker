@@ -324,7 +324,7 @@ async function main() {
   if (args.includes('--staged')) scanTree('staged', findings);
   if (args.includes('--all')) scanTree('HEAD', findings);
   // History checks need the whole history: a shallow clone hides commits beyond its boundary.
-  const history = args.includes('--pre-push') || args.includes('--range') || args.includes('--new-branch');
+  const history = ['--pre-push', '--range', '--new-branch', '--tag-ref'].some((a) => args.includes(a));
   if (history && git('rev-parse', '--is-shallow-repository').trim() === 'true') {
     console.error('privacy: shallow clone: commits beyond its boundary cannot be checked; fetch the full history');
     exit(1);
@@ -351,6 +351,8 @@ async function main() {
       exit(1);
     }
     scanPushedTags(`${tagRef} ${sha}`, findings);
+    // The commits it points to that no origin branch has.
+    if (present([`${sha}^{commit}`]).size) scanCommits([`${sha}^{commit}`, '--not', '--remotes=origin'], findings);
   }
   if (args.includes('--pre-push')) {
     const remote = value('--pre-push') ?? 'origin';
