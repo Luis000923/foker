@@ -95,7 +95,9 @@ test('a blocking finding only a person can fix (a secret file such as .npmrc) bl
   assert.equal(blocker?.authority, 'human');
   assert.equal(blocker?.file, '.npmrc');
   assert.match(blocker?.action ?? '', /ignore-scripts=true/);
-  assert.match(blocker?.action ?? '', new RegExp(`foker task unblock ${task.task_id}`));
+  // .npmrc feeds the trusted command binding: the person renews trust before unblocking, or the next submit
+  // blocks again on FKR-POL-010.
+  assert.match(blocker?.action ?? '', new RegExp(`foker trust .* y foker task unblock ${task.task_id}$`));
 });
 
 test('the person fixes the secret file and unblocks: the task revalidates and the dependency still needs approval', async () => {

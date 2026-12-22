@@ -275,6 +275,8 @@ const SAFE_PATH = /^[\w.@/-]{1,120}$/;
 const SECRET_FILE_FIXES: Record<string, string> = {
   'FKR-DEP-004': 'añade la línea ignore-scripts=true (o, con pnpm ≥10, allowBuilds/onlyBuiltDependencies)',
 };
+/** Files whose content is part of the trusted command binding: changing them needs a fresh `foker trust`. */
+const BINDING_FILES = /(^|\/)(\.npmrc|\.yarnrc(\.yml)?|pnpm-workspace\.yaml)$/;
 
 function blockedBlockers(task: TaskRecord): BlockerBase[] {
   const reason = task.blocked_reason ?? 'BLOCKED';
@@ -307,7 +309,8 @@ function blockedBlockers(task: TaskRecord): BlockerBase[] {
           risk: 'high',
           reversible: true,
           authority: 'human',
-          action: `Solo una persona puede cambiar ${file} (los agentes no leen ni escriben archivos secretos): ${fix}. Después: foker task unblock ${task.task_id}`,
+          // The file feeds the command binding: without a fresh trust the next submit blocks again (FKR-POL-010).
+          action: `Solo una persona puede cambiar ${file} (los agentes no leen ni escriben archivos secretos): ${fix}. Después: ${BINDING_FILES.test(file) ? 'foker trust (el archivo forma parte de los comandos autorizados) y ' : ''}foker task unblock ${task.task_id}`,
         });
       } else if (finding.rule?.startsWith('secret/'))
         blockers.push({
