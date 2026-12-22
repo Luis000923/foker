@@ -60,11 +60,12 @@ VARIABLES
   trusted,
   run,       \* current run (a hold from another run is never re-queued)
   lease,     \* <<session, host>> owning the run
+  live,      \* the lease is live (renewed within SESSION_TTL_MS)
   writer,    \* <<session, host>> of the last accepted write
   act        \* name of the last action (for the action properties)
 
 vars == <<istate, attempt, hold, task, taskItem, reservedBy, extra, grant, consumer, limit, history, trusted, run,
-          lease, writer, act>>
+          lease, live, writer, act>>
 
 Reserved == Cost * (Cardinality(reservedBy) + extra)
 DepsDone(i) == \A d \in Items : <<i, d>> \in Deps => istate[d] = "done"
@@ -90,6 +91,7 @@ Init ==
   /\ trusted = FALSE
   /\ run = 1
   /\ lease = <<CHOOSE s \in Sessions : TRUE, CHOOSE h \in Hosts : TRUE>>
+  /\ live = TRUE
   /\ writer = <<"none", "none">>
   /\ act = "init"
 
@@ -116,7 +118,7 @@ Claim(i, s, h) ==
                /\ UNCHANGED <<reservedBy, extra>>
   /\ Write(s, h)
   /\ act' = "Claim"
-  /\ UNCHANGED <<attempt, taskItem, grant, consumer, limit, history, trusted, run, lease>>
+  /\ UNCHANGED <<attempt, taskItem, grant, consumer, limit, history, trusted, run, lease, live>>
 
 Submit(i, s, h) ==
   /\ Accept(s, h)
@@ -128,7 +130,7 @@ Submit(i, s, h) ==
           /\ istate' = [istate EXCEPT ![i] = "done"]
   /\ Write(s, h)
   /\ act' = "Submit"
-  /\ UNCHANGED <<attempt, hold, taskItem, reservedBy, extra, grant, consumer, limit, history, trusted, run, lease>>
+  /\ UNCHANGED <<attempt, hold, taskItem, reservedBy, extra, grant, consumer, limit, history, trusted, run, lease, live>>
 
 \* The engine consumes a planned-item grant for an awaiting task: only the task begun for that item (same
 \* description and scope, i.e. the same item binding). The "anyitem" control drops the binding.
@@ -141,7 +143,7 @@ Consume(g, k) ==
   /\ task' = [task EXCEPT ![k] = "done"]
   /\ istate' = [istate EXCEPT ![taskItem[k]] = "done"]
   /\ act' = "Consume"
-  /\ UNCHANGED <<attempt, hold, taskItem, reservedBy, extra, limit, history, trusted, run, lease, writer>>
+  /\ UNCHANGED <<attempt, hold, taskItem, reservedBy, extra, limit, history, trusted, run, lease, live, writer>>
 
 \* reconcile: re-queue a budget-held item after a valid human raise, with every condition checked again.
 RequeueOk(i) ==
@@ -151,6 +153,7 @@ RequeueOk(i) ==
   /\ (Variant = "noraise" \/ history > hold[i].hist)
   /\ (Variant = "nochecks" \/ (DepsDone(i) /\ trusted /\ hold[i].run = run))
   /\ (Variant = "nobudget" \/ Reserved + Cost <= limit)
+  /\ (Variant = "nolease" \/ live)
 
 Requeue(i) ==
   /\ Variant # "norequeue"
@@ -162,7 +165,7 @@ Requeue(i) ==
   /\ attempt' = [attempt EXCEPT ![i] = @ + 1]
   /\ hold' = [hold EXCEPT ![i] = NoHold]
   /\ act' = "Requeue"
-  /\ UNCHANGED <<task, taskItem, reservedBy, extra, grant, consumer, limit, history, trusted, run, lease, writer>>
+  /\ UNCHANGED <<task, taskItem, reservedBy, extra, grant, consumer, limit, history, trusted, run, lease, live, writer>>
 
 -----------------------------------------------------------------------------
 (* Human actions *)
@@ -171,7 +174,7 @@ HumanGrant(i) ==
   /\ grant[i] = "none"
   /\ grant' = [grant EXCEPT ![i] = "open"]
   /\ act' = "HumanGrant"
-  /\ UNCHANGED <<istate, attempt, hold, task, taskItem, reservedBy, extra, consumer, limit, history, trusted, run, lease,
+  /\ UNCHANGED <<istate, attempt, hold, task, taskItem, reservedBy, extra, consumer, limit, history, trusted, run, lease, live,
                  writer>>
 
 HumanApprove(k) ==
@@ -179,34 +182,34 @@ HumanApprove(k) ==
   /\ task' = [task EXCEPT ![k] = "done"]
   /\ istate' = [istate EXCEPT ![taskItem[k]] = "done"]
   /\ act' = "HumanApprove"
-  /\ UNCHANGED <<attempt, hold, taskItem, reservedBy, extra, grant, consumer, limit, history, trusted, run, lease, writer>>
+  /\ UNCHANGED <<attempt, hold, taskItem, reservedBy, extra, grant, consumer, limit, history, trusted, run, lease, live, writer>>
 
 HumanRaise ==
   /\ limit < MaxLimit
   /\ limit' = limit + 1
   /\ history' = history + 1
   /\ act' = "HumanRaise"
-  /\ UNCHANGED <<istate, attempt, hold, task, taskItem, reservedBy, extra, grant, consumer, trusted, run, lease, writer>>
+  /\ UNCHANGED <<istate, attempt, hold, task, taskItem, reservedBy, extra, grant, consumer, trusted, run, lease, live, writer>>
 
 HumanTrust ==
   /\ ~trusted
   /\ trusted' = TRUE
   /\ act' = "HumanTrust"
-  /\ UNCHANGED <<istate, attempt, hold, task, taskItem, reservedBy, extra, grant, consumer, limit, history, run, lease,
+  /\ UNCHANGED <<istate, attempt, hold, task, taskItem, reservedBy, extra, grant, consumer, limit, history, run, lease, live,
                  writer>>
 
 HumanPause(i) ==
   /\ istate[i] \in {"pending", "blocked_budget"}
   /\ istate' = [istate EXCEPT ![i] = "paused"]
   /\ act' = "HumanPause"
-  /\ UNCHANGED <<attempt, hold, task, taskItem, reservedBy, extra, grant, consumer, limit, history, trusted, run, lease,
+  /\ UNCHANGED <<attempt, hold, task, taskItem, reservedBy, extra, grant, consumer, limit, history, trusted, run, lease, live,
                  writer>>
 
 HumanUnpause(i) ==
   /\ istate[i] = "paused"
   /\ istate' = [istate EXCEPT ![i] = "pending"]
   /\ act' = "HumanUnpause"
-  /\ UNCHANGED <<attempt, hold, task, taskItem, reservedBy, extra, grant, consumer, limit, history, trusted, run, lease,
+  /\ UNCHANGED <<attempt, hold, task, taskItem, reservedBy, extra, grant, consumer, limit, history, trusted, run, lease, live,
                  writer>>
 
 HumanCancel(i) ==
@@ -216,14 +219,14 @@ HumanCancel(i) ==
   \* A person releases the reservations of the cancelled work (BudgetLedger.release, human).
   /\ reservedBy' = {k \in reservedBy : k[1] # i \/ task[k] = "done"}
   /\ act' = "HumanCancel"
-  /\ UNCHANGED <<attempt, hold, taskItem, extra, grant, consumer, limit, history, trusted, run, lease, writer>>
+  /\ UNCHANGED <<attempt, hold, taskItem, extra, grant, consumer, limit, history, trusted, run, lease, live, writer>>
 
 \* Another reason blocks a budget-held item (e.g. a person's review); only a person clears it.
 OtherBlock(i) ==
   /\ istate[i] = "blocked_budget"
   /\ istate' = [istate EXCEPT ![i] = "blocked_other"]
   /\ act' = "OtherBlock"
-  /\ UNCHANGED <<attempt, hold, task, taskItem, reservedBy, extra, grant, consumer, limit, history, trusted, run, lease,
+  /\ UNCHANGED <<attempt, hold, task, taskItem, reservedBy, extra, grant, consumer, limit, history, trusted, run, lease, live,
                  writer>>
 
 \* A new run (a new plan or reset): holds of the previous run are not re-queued.
@@ -231,13 +234,23 @@ NewRun ==
   /\ run < MaxRuns
   /\ run' = run + 1
   /\ act' = "NewRun"
-  /\ UNCHANGED <<istate, attempt, hold, task, taskItem, reservedBy, extra, grant, consumer, limit, history, trusted, lease,
+  /\ UNCHANGED <<istate, attempt, hold, task, taskItem, reservedBy, extra, grant, consumer, limit, history, trusted, lease, live,
                  writer>>
 
-\* Another agent opens its own session (a takeover is a new lease, never a shared id).
+\* The lease is not renewed within SESSION_TTL_MS: the run has no live session until one is opened again.
+LeaseExpire ==
+  /\ live
+  /\ live' = FALSE
+  /\ act' = "LeaseExpire"
+  /\ UNCHANGED <<istate, attempt, hold, task, taskItem, reservedBy, extra, grant, consumer, limit, history, trusted, run,
+                 lease, writer>>
+
+\* Another agent opens its own session (a takeover is a new lease, never a shared id), or the owner opens its
+\* expired one again.
 OpenSession(s, h) ==
-  /\ lease # <<s, h>>
+  /\ lease # <<s, h>> \/ ~live
   /\ lease' = <<s, h>>
+  /\ live' = TRUE
   /\ act' = "OpenSession"
   /\ UNCHANGED <<istate, attempt, hold, task, taskItem, reservedBy, extra, grant, consumer, limit, history, trusted, run,
                  writer>>
@@ -247,7 +260,7 @@ Next ==
   \/ \E g \in Items, k \in Tokens : Consume(g, k)
   \/ \E i \in Items : Requeue(i) \/ HumanGrant(i) \/ HumanPause(i) \/ HumanUnpause(i) \/ HumanCancel(i) \/ OtherBlock(i)
   \/ \E k \in Tokens : HumanApprove(k)
-  \/ HumanRaise \/ HumanTrust \/ NewRun
+  \/ HumanRaise \/ HumanTrust \/ NewRun \/ LeaseExpire
   \/ \E s \in Sessions, h \in Hosts : OpenSession(s, h)
 
 Spec == Init /\ [][Next]_vars
@@ -267,6 +280,7 @@ TypeOK ==
   /\ task \in [Tokens -> {"none", "running", "awaiting", "done", "cancelled"}]
   /\ grant \in [Items -> {"none", "open", "used"}]
   /\ reservedBy \subseteq Tokens
+  /\ live \in BOOLEAN
 
 \* 1. A planned-item grant is consumed only by the task begun for that item.
 GrantItemMatch == \A g \in Items : grant[g] = "used" => taskItem[consumer[g]] = g
@@ -276,15 +290,16 @@ GrantItemMatch == \A g \in Items : grant[g] = "used" => taskItem[consumer[g]] = 
 NoForeignConsumption ==
   \A g \in Items : consumer[g] # NoTask => (consumer[g][1] = g /\ grant[g] = "used")
 
-\* 3. A budget hold returns to pending only after a later human raise, with budget, dependencies, trust and the
-\*    same run.
+\* 3. A budget hold returns to pending only after a later human raise, with budget, dependencies, trust, the
+\*    same run and a live session.
 RequeueNeedsValidRaise ==
   [][\A i \in Items :
        (istate[i] = "blocked_budget" /\ istate'[i] = "pending") =>
          /\ hold[i].on
          /\ history > hold[i].hist
          /\ Reserved + Cost <= limit
-         /\ DepsDone(i) /\ trusted /\ hold[i].run = run]_vars
+         /\ DepsDone(i) /\ trusted /\ hold[i].run = run
+         /\ live]_vars
 
 \* 4. Cancelled and done items never come back; a paused or otherwise blocked item leaves that state only by a
 \*    person.

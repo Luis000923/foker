@@ -179,6 +179,7 @@ describe('formal profiles (formal/budget/checks.json)', () => {
       'AutonomyGrantsControlDup.cfg',
       'AutonomyGrantsControlNobudget.cfg',
       'AutonomyGrantsControlNochecks.cfg',
+      'AutonomyGrantsControlNolease.cfg',
       'AutonomyGrantsControlNoraise.cfg',
       'AutonomyGrantsControlNorequeue.cfg',
       'BudgetFeasibleNoReserve.cfg',

@@ -71,6 +71,41 @@ describe('check-privacy', () => {
     expect(run(root, ['--text-env', 'PR_TEXT'], '', { PR_TEXT: 'clean body' }).status).toBe(0);
   });
 
+  it('finds a link added in one commit and removed in a later one, and withholds a matching file name', () => {
+    const { root, git } = repo();
+    const base = git('rev-parse', 'HEAD').trim();
+    writeFileSync(join(root, 'notes.md'), `draft\n${link}\n`);
+    git('add', '-A');
+    git('commit', '-qm', 'docs: draft');
+    writeFileSync(join(root, 'notes.md'), 'draft\n');
+    git('add', '-A');
+    git('commit', '-qm', 'docs: clean');
+    const out = run(root, ['--range', `${base}..HEAD`]);
+    expect(out.status).toBe(1);
+    expect(out.stderr).toMatch(/notes\.md:2: agent session link/);
+    // A file whose name carries an identifier: reported without printing the name.
+    writeFileSync(join(root, `${id}.txt`), `${link}\n`);
+    git('add', '-A');
+    git('commit', '-qm', 'chore: add');
+    const named = run(root, ['--range', `${base}..HEAD`]);
+    expect(named.status).toBe(1);
+    expect(named.stderr).toMatch(/<file name withheld>/);
+    expect(named.stderr).not.toContain(id);
+  });
+
+  it('CI with no usable base checks the commits of HEAD that no other branch has', () => {
+    const { root, git } = repo();
+    git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    git('checkout', '-qb', 'topic');
+    writeFileSync(join(root, 'e.txt'), 'x\n');
+    git('add', '-A');
+    git('commit', '-qm', `feat: z\n\n${trailer}`);
+    git('update-ref', 'refs/remotes/origin/topic', 'HEAD');
+    const out = run(root, ['--new-branch', 'topic']);
+    expect(out.status).toBe(1);
+    expect(out.stderr).toMatch(/session trailer/);
+  });
+
   it('pre-push checks what the push adds, also for a new branch', () => {
     const { root, git } = repo();
     git('update-ref', 'refs/remotes/origin/main', 'HEAD');

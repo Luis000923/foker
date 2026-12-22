@@ -387,6 +387,14 @@
       "about": "negative control: re-queue without dependencies, trust or the same run"
     },
     {
+      "cfg": "AutonomyGrantsControlNolease.cfg",
+      "spec": "AutonomyGrants.tla",
+      "expect": "violation",
+      "property": "RequeueNeedsValidRaise",
+      "profiles": ["fast", "standard", "exhaustive"],
+      "about": "negative control: re-queue while the session lease has expired"
+    },
+    {
       "cfg": "AutonomyGrantsControlNobudget.cfg",
       "spec": "AutonomyGrants.tla",
       "expect": "violation",

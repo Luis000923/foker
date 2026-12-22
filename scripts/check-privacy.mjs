@@ -4,7 +4,8 @@
 //
 //   node scripts/check-privacy.mjs --staged              staged files
 //   node scripts/check-privacy.mjs --all                 every tracked file
-//   node scripts/check-privacy.mjs --range BASE..HEAD    commit messages and files changed in the range
+//   node scripts/check-privacy.mjs --range BASE..HEAD    messages and added lines of every commit in the range
+//   node scripts/check-privacy.mjs --new-branch NAME     same, for commits of HEAD on no other origin branch
 //   node scripts/check-privacy.mjs --pre-push REMOTE     git pre-push hook (ranges read from stdin)
 //   node scripts/check-privacy.mjs --text-env NAME       text in an environment variable (pull request title/body)
 //
@@ -55,20 +56,34 @@ const gitBuf = (...args) =>
   execFileSync('git', args, { maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] });
 const ZERO = /^0+$/;
 
+/** A path as it may be printed: withheld when the name itself matches. */
+const shown = (/** @type {string} */ path) => (scanText(path).length ? '<file name withheld>' : path);
+
 /**
- * @param {string} spec
- * @param {string} place
+ * @param {string} path
+ * @param {string} text
+ * @param {string} prefix
  * @param {string[]} findings
  */
-function scanBlob(spec, place, findings) {
+function scanNamed(path, text, prefix, findings) {
+  for (const f of scanText(path)) findings.push(`${prefix}<file name withheld>: ${f.kind} in the file name`);
+  for (const f of scanText(text)) findings.push(`${prefix}${shown(path)}:${f.line}: ${f.kind}`);
+}
+
+/**
+ * @param {string} spec
+ * @param {string} path
+ * @param {string[]} findings
+ */
+function scanBlob(spec, path, findings) {
   let buf;
   try {
     buf = gitBuf('show', spec);
   } catch {
     return; // deleted or not a blob
   }
-  if (buf.subarray(0, 8000).includes(0)) return; // binary
-  for (const f of scanText(buf.toString('utf8'))) findings.push(`${place}:${f.line}: ${f.kind}`);
+  if (buf.subarray(0, 8000).includes(0)) return scanNamed(path, '', '', findings); // binary: the name only
+  scanNamed(path, buf.toString('utf8'), '', findings);
 }
 
 /**
@@ -81,48 +96,109 @@ function scanFiles(names, rev, findings) {
 }
 
 /**
- * @param {string} range
+ * Lines a commit adds, file by file (against its first parent; the whole tree for a root commit), so a link added
+ * in one commit and removed in a later one is still found.
+ * @param {string} sha
  * @param {string[]} findings
  */
-function scanRange(range, findings) {
-  const [base = '', head = 'HEAD'] = range.split('..');
-  const commits = git('rev-list', range).split('\n').filter(Boolean);
-  for (const sha of commits)
-    for (const f of scanText(git('log', '-1', '--format=%B', sha)))
-      findings.push(`commit ${sha.slice(0, 12)} message:${f.line}: ${f.kind}`);
-  const changed = git('diff', '--name-only', '--diff-filter=ACMR', '-z', base, head).split('\0').filter(Boolean);
-  scanFiles(changed, head, findings);
+function scanPatch(sha, findings) {
+  const patch = git(
+    '-c',
+    'core.quotePath=false',
+    'diff-tree',
+    '-p',
+    '-r',
+    '--root',
+    '-m',
+    '--first-parent',
+    '--no-color',
+    '--no-ext-diff',
+    '--no-renames',
+    '--diff-filter=ACMRT',
+    sha,
+  );
+  const prefix = `commit ${sha.slice(0, 12)} `;
+  let path = '';
+  let line = 0;
+  for (const row of patch.split('\n')) {
+    if (row.startsWith('+++ ')) {
+      path = row === '+++ /dev/null' ? '' : row.slice(4).replace(/^b\//, '');
+      if (path)
+        for (const f of scanText(path)) findings.push(`${prefix}<file name withheld>: ${f.kind} in the file name`);
+    } else if (row.startsWith('@@')) {
+      line = Number(/\+(\d+)/.exec(row)?.[1] ?? 0);
+    } else if (row.startsWith('+') && path) {
+      for (const f of scanText(row.slice(1))) findings.push(`${prefix}${shown(path)}:${line}: ${f.kind}`);
+      line++;
+    } else if (row.startsWith(' ')) line++;
+  }
 }
 
-/** The range a push adds: from the remote tip, or from what the remote already has when the branch is new. */
 /**
+ * Every commit `git rev-list <args>` names: its message and the lines it adds.
+ * @param {string[]} revArgs
+ * @param {string[]} findings
+ */
+function scanCommits(revArgs, findings) {
+  for (const sha of git('rev-list', ...revArgs)
+    .split('\n')
+    .filter(Boolean)) {
+    for (const f of scanText(git('log', '-1', '--format=%B', sha)))
+      findings.push(`commit ${sha.slice(0, 12)} message:${f.line}: ${f.kind}`);
+    scanPatch(sha, findings);
+  }
+}
+
+const exists = (/** @type {string} */ sha) => {
+  try {
+    git('cat-file', '-e', `${sha}^{commit}`);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * What the destination already has: its tips as `git ls-remote` reports them (present here), or the local
+ * remote-tracking refs when it cannot be reached. Commits reachable from none of them are checked.
  * @param {string} remote
- * @param {string} input
  * @returns {string[]}
  */
-function pushRanges(remote, input) {
-  /** @type {string[]} */
-  const ranges = [];
-  for (const line of input.split('\n')) {
-    const [, local, , remoteSha] = line.trim().split(/\s+/);
+function remoteTips(remote) {
+  try {
+    const tips = git('ls-remote', '--heads', '--tags', remote)
+      .split('\n')
+      .map((l) => l.split('\t')[0] ?? '')
+      .filter((sha) => /^[0-9a-f]{40,64}$/.test(sha) && exists(sha));
+    return [...new Set(tips)];
+  } catch {
+    return git('for-each-ref', '--format=%(objectname)', `refs/remotes/${remote}`).split('\n').filter(Boolean);
+  }
+}
+
+/**
+ * rev-list arguments for what a push adds (pre-push hook input: `<local ref> <local sha> <remote ref> <remote sha>`).
+ * @param {string} remote
+ * @param {string} input
+ * @returns {string[][]}
+ */
+function pushRevs(remote, input) {
+  /** @type {string[][]} */
+  const out = [];
+  /** @type {string[] | undefined} */
+  let tips;
+  for (const row of input.split('\n')) {
+    const [, local, , remoteSha] = row.trim().split(/\s+/);
     if (!local || ZERO.test(local)) continue; // deletion
-    if (remoteSha && !ZERO.test(remoteSha)) {
-      ranges.push(`${remoteSha}..${local}`);
+    if (remoteSha && !ZERO.test(remoteSha) && exists(remoteSha)) {
+      out.push([`${remoteSha}..${local}`]);
       continue;
     }
-    const known = git('rev-list', local, '--not', `--remotes=${remote}`).split('\n').filter(Boolean);
-    if (!known.length) continue;
-    const oldest = known.at(-1);
-    /** @type {string | null} */
-    let parent = null;
-    try {
-      parent = git('rev-parse', `${oldest}^`).trim();
-    } catch {
-      // root commit
-    }
-    ranges.push(parent ? `${parent}..${local}` : local);
+    // A new branch, or a remote tip this clone does not have (force push, stale refs).
+    tips ??= remoteTips(remote);
+    out.push(tips.length ? [local, '--not', ...tips] : [local]);
   }
-  return ranges;
+  return out;
 }
 
 async function readStdin() {
@@ -147,20 +223,18 @@ async function main() {
     );
   if (args.includes('--all'))
     scanFiles(git('ls-tree', '-r', '--name-only', '-z', 'HEAD').split('\0').filter(Boolean), 'HEAD', findings);
+  if (git('rev-parse', '--is-shallow-repository').trim() === 'true')
+    console.error('privacy: shallow clone: commits beyond its boundary are not checked');
   const range = value('--range');
-  if (range) scanRange(range, findings);
+  if (range) scanCommits([range], findings);
+  // Commits of HEAD on no other branch of the remote (CI push with no usable base: a new branch, a force push).
+  const branch = value('--new-branch');
+  if (branch) scanCommits(['HEAD', '--not', `--exclude=origin/${branch}`, '--remotes=origin'], findings);
   const textEnv = value('--text-env');
   if (textEnv) for (const f of scanText(env[textEnv] ?? '')) findings.push(`${textEnv}:${f.line}: ${f.kind}`);
   if (args.includes('--pre-push')) {
     const remote = value('--pre-push') ?? 'origin';
-    for (const r of pushRanges(remote, await readStdin()))
-      if (r.includes('..')) scanRange(r, findings);
-      else {
-        for (const sha of git('rev-list', r).split('\n').filter(Boolean))
-          for (const f of scanText(git('log', '-1', '--format=%B', sha)))
-            findings.push(`commit ${sha.slice(0, 12)} message:${f.line}: ${f.kind}`);
-        scanFiles(git('ls-tree', '-r', '--name-only', '-z', r).split('\0').filter(Boolean), r, findings);
-      }
+    for (const revs of pushRevs(remote, await readStdin())) scanCommits(revs, findings);
   }
   if (findings.length) {
     console.error(`privacy: ${findings.length} finding(s); remove agent session links and identifiers:`);
