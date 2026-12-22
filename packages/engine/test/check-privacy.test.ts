@@ -173,6 +173,27 @@ describe('check-privacy', () => {
     expect(tags.stderr).toMatch(/session trailer/);
   });
 
+  it('a tag to a blob is scanned as content, and a clean one is accepted', () => {
+    const { root, git } = repo();
+    const head = git('rev-parse', 'HEAD').trim();
+    const blob = (text: string) =>
+      execFileSync('git', ['hash-object', '-w', '--stdin'], { cwd: root, input: text, encoding: 'utf8' }).trim();
+    git('tag', '-a', 'bad', '-m', 'blob', blob(`${link}\n`));
+    git('tag', '-a', 'good', '-m', 'blob', blob('clean\n'));
+    const push = (name: string) =>
+      run(
+        root,
+        ['--pre-push', 'origin'],
+        `refs/tags/${name} ${git('rev-parse', name).trim()} refs/tags/${name} ${head}\n`,
+      );
+    const bad = push('bad');
+    expect(bad.status).toBe(1);
+    expect(bad.stderr).toMatch(/agent session link/);
+    expect(push('good').status).toBe(0);
+    expect(run(root, ['--tag-ref', 'refs/tags/good']).status).toBe(0);
+    expect(run(root, ['--tag-ref', 'refs/tags/bad']).status).toBe(1);
+  });
+
   it('pre-push refuses when the remote cannot be listed (no stale base is trusted)', () => {
     const { root, git } = repo();
     git('update-ref', 'refs/remotes/nowhere/main', 'HEAD');

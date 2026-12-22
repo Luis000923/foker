@@ -7,6 +7,7 @@
 //   node scripts/check-privacy.mjs --range BASE..HEAD    messages and added lines of every commit in the range
 //   node scripts/check-privacy.mjs --new-branch NAME     same, for commits of HEAD on no other origin branch
 //   node scripts/check-privacy.mjs --pre-push REMOTE     git pre-push hook (ranges read from stdin)
+//   node scripts/check-privacy.mjs --tag-ref REF         the annotated tag chain a ref points to (CI tag push)
 //   node scripts/check-privacy.mjs --text-env NAME       text in an environment variable (repeatable: title, body)
 //
 // A finding names the place and the kind of match, never the matched text, so the report itself does not repeat
@@ -113,15 +114,15 @@ function readBlobs(ids) {
 /**
  * Files with their blob ids from a NUL-separated listing, scanned through one `git cat-file --batch`: no path is
  * passed on a command line.
- * @param {'staged' | 'head'} which
+ * @param {'staged' | string} which `staged`, or a tree-ish (HEAD, a tree id)
  * @param {string[]} findings
  */
 function scanTree(which, findings) {
   /** @type {{ path: string, blob: string }[]} */
   const files = [];
-  if (which === 'head') {
+  if (which !== 'staged') {
     // "<mode> <type> <blob>\t<path>"
-    for (const entry of git('ls-tree', '-r', '-z', 'HEAD').split('\0').filter(Boolean)) {
+    for (const entry of git('ls-tree', '-r', '-z', which).split('\0').filter(Boolean)) {
       const tab = entry.indexOf('\t');
       const [, type, blob = ''] = entry.slice(0, tab).split(' ');
       if (type === 'blob') files.push({ path: entry.slice(tab + 1), blob });
@@ -258,6 +259,8 @@ function pushRevs(remote, input) {
   for (const row of input.split('\n')) {
     const [, local, , remoteSha] = row.trim().split(/\s+/);
     if (!local || ZERO.test(local)) continue; // deletion
+    // A tag (or ref) to a tree or a blob: no history to walk; its content is scanned by scanPushedObjects.
+    if (!present([`${local}^{commit}`]).size) continue;
     if (remoteSha && !ZERO.test(remoteSha) && present([remoteSha]).size) {
       out.push([`${remoteSha}..${local}`]);
       continue;
@@ -270,7 +273,8 @@ function pushRevs(remote, input) {
 }
 
 /**
- * Annotated tags a push sends: their messages (and those of tags they point to) are scanned too.
+ * What a push sends besides commits: annotated tag messages (the whole chain), and a tree or blob a tag or ref
+ * points to directly.
  * @param {string} input
  * @param {string[]} findings
  */
@@ -285,6 +289,14 @@ function scanPushedTags(input, findings) {
       try {
         type = git('cat-file', '-t', sha).trim();
       } catch {
+        break;
+      }
+      if (type === 'blob') {
+        scanNamed(`object ${sha.slice(0, 12)}`, readBlobs([sha]).get(sha) ?? '', 'pushed ', findings);
+        break;
+      }
+      if (type === 'tree') {
+        scanTree(sha, findings);
         break;
       }
       if (type !== 'tag') break;
@@ -310,7 +322,7 @@ async function main() {
   /** @type {string[]} */
   const findings = [];
   if (args.includes('--staged')) scanTree('staged', findings);
-  if (args.includes('--all')) scanTree('head', findings);
+  if (args.includes('--all')) scanTree('HEAD', findings);
   // History checks need the whole history: a shallow clone hides commits beyond its boundary.
   const history = args.includes('--pre-push') || args.includes('--range') || args.includes('--new-branch');
   if (history && git('rev-parse', '--is-shallow-repository').trim() === 'true') {
@@ -329,6 +341,17 @@ async function main() {
       const name = args[i + 1] ?? '';
       for (const f of scanText(env[name] ?? '')) findings.push(`${name}:${f.line}: ${f.kind}`);
     }
+  const tagRef = value('--tag-ref');
+  if (tagRef) {
+    let sha = '';
+    try {
+      sha = git('rev-parse', '--verify', '--end-of-options', tagRef).trim();
+    } catch {
+      console.error('privacy: the tag to check does not exist here');
+      exit(1);
+    }
+    scanPushedTags(`${tagRef} ${sha}`, findings);
+  }
   if (args.includes('--pre-push')) {
     const remote = value('--pre-push') ?? 'origin';
     const input = await readStdin();

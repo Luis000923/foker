@@ -1,0 +1,52 @@
+name: Privacy
+
+# Agent session links and identifiers never reach files, file names, commit messages, annotated tags or the pull
+# request text. Every push (any branch or tag) and every pull request; the same check as .githooks/pre-push.
+on:
+  pull_request:
+  push:
+    branches: ['**']
+    tags: ['**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: privacy-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  privacy:
+    name: privacy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Full history and every ref: the check reads the commits the push or pull request adds.
+          fetch-depth: 0
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22.14.0
+      # Untrusted text goes through the environment, never into the script.
+      - name: Check
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          REF: ${{ github.ref }}
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          node scripts/check-privacy.mjs --all --text-env PR_TITLE --text-env PR_BODY
+          if [ "$REF_TYPE" = tag ] && [ "$GITHUB_EVENT_NAME" = push ]; then
+            node scripts/check-privacy.mjs --tag-ref "$REF"
+          fi
+          if [ -n "$BASE_SHA" ] && ! printf '%s' "$BASE_SHA" | grep -Eq '^0+$' && git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            node scripts/check-privacy.mjs --range "$BASE_SHA..$HEAD_SHA"
+          else
+            # A new branch or tag, or a force push: every commit of HEAD that no other branch has.
+            node scripts/check-privacy.mjs --new-branch "$REF_NAME"
+          fi
