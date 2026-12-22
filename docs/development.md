@@ -109,8 +109,10 @@ Linux con `/proc` utilizable (se comprueba al empezar), se borra entero; en otro
   - el dueño lleva más de 24 h (pid reutilizado);
   - no hay fichero de dueño y el directorio lleva más de un minuto inactivo.
 - **Sin seguir enlaces.** Nunca se siguen enlaces simbólicos. En Linux el borrado se hace a través de un
-  descriptor abierto con `O_NOFOLLOW` (`/proc/self/fd/N`), también en cada subdirectorio. Si alguien sustituye la ruta por un enlace durante
-  el borrado, solo se vacía el directorio original y el destino no se toca.
+  descriptor abierto con `O_NOFOLLOW` (`/proc/self/fd/N`), también en cada subdirectorio. El directorio padre
+  también se fija: el `rmdir` final nombra la entrada bajo ese descriptor. Si alguien sustituye la ruta por un
+  enlace antes de fijarla, la limpieza se detiene sin tocar nada y avisa. Si la sustituye después, solo se vacía
+  el directorio original. En ambos casos el destino del enlace no se toca.
 - **macOS, Windows y Linux sin `/proc`.** No hay forma de fijar el directorio por descriptor, así que un borrado recursivo por ruta
   podría desviarse si otro proceso del mismo usuario cambia la ruta por un enlace a mitad del borrado. Por eso
   allí el directorio de la ejecución se conserva y se informa con el comando para borrarlo; la siguiente
@@ -119,6 +121,18 @@ Linux con `/proc` utilizable (se comprueba al empezar), se borra entero; en otro
   pueden cambiarlo durante el borrado. Frente a ellos se garantiza que nunca se sigue un enlace, a ninguna
   profundidad. No se cubre que otro proceso del mismo usuario mueva directorios reales dentro o fuera del árbol
   a mitad del borrado (igual que `rm -rf`); ese proceso ya podría borrar esos ficheros por sí mismo.
+  Límite de POSIX: no existe `rmdir` por descriptor. Entre la comprobación de identidad y el `rmdir` final ese
+  proceso podría colocar otro directorio en el mismo nombre. Como `rmdir` solo borra directorios vacíos, lo
+  único que podría eliminarse es un directorio vacío recién colocado allí; nunca un fichero ni contenido.
+- **Datos previos.** No se borra nada nacido antes del directorio de la ejecución (con la granularidad del
+  reloj del sistema de ficheros; fecha de nacimiento,
+  `statx` btime, leída sobre el descriptor ya abierto en los directorios). Un directorio o fichero que otro
+  proceso del mismo usuario mueva dentro del árbol conserva su fecha: se conserva y se lista para revisarlo, y
+  la ejecución cuenta como limpieza incompleta. Sin fechas de nacimiento en el sistema de ficheros, el
+  directorio se conserva entero. Límite residual: un fichero (no directorio) cambiado justo entre la lectura de
+  su fecha y el `unlink`, o un fichero creado después de empezar la ejecución y movido dentro.
+- **Desaparición.** Si el directorio desaparece antes de la limpieza (renombrado o borrado por otro proceso),
+  se avisa en vez de darlo por borrado: su contenido puede seguir con otro nombre.
 - **Sin limpieza automática.** Nunca se borra nada fuera del propio directorio de la ejecución: ni otros
   directorios de `/tmp` ni ejecuciones de otras sesiones.
 

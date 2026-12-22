@@ -37,11 +37,12 @@ import {
   rmdirSync,
   rmSync,
   type Stats,
+  statSync,
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 
 export const RUN_PREFIX = 'foker-vitest-';
 export const OWNER_FILE = '.foker-vitest-owner.json';
@@ -50,8 +51,9 @@ const ENV_KEYS = ['TMPDIR', 'TMP', 'TEMP'] as const;
  * What counts as a leaked fixture: known Foker prefixes, or the shape `mkdtemp` gives (a prefix ending in `-`,
  * `_`, `.` or a space, plus 6 random characters), which covers fixture prefixes added later.
  */
-const FIXTURE =
-  /^(autofoker|foker|budget|devcmd|fsde|mcp|rcv|integrations|install|policy|schemas)[- ]|[-_. ][A-Za-z0-9]{6}$/i;
+const FIXTURE_PREFIX = /^(?:autofoker|foker|budget|devcmd|fsde|mcp|rcv|integrations|install|policy|schemas)[- ]/i;
+const MKDTEMP_SHAPE = /[-_. ][A-Za-z0-9]{6}$/;
+const isFixtureName = (name: string) => FIXTURE_PREFIX.test(name) || MKDTEMP_SHAPE.test(name);
 /**
  * Never fixtures: the Node compile cache, and the public per-user scratch directories that coding agents such as
  * Claude Code keep in /tmp while they run the tests (`claude-<uid>`).
@@ -99,11 +101,14 @@ export interface TestTmp {
 /** Run directories of this process that are still active (several runs may share a parent). */
 const active = new Set<string>();
 
-/** Whether entries can be listed through an O_NOFOLLOW descriptor of `dir` (/proc/self/fd). */
-export function probe(dir: string): boolean {
+/**
+ * Whether directories can be listed through an O_NOFOLLOW descriptor (/proc/self/fd): a property of the system,
+ * probed on the working directory.
+ */
+export function probe(): boolean {
   let fd: number | null = null;
   try {
-    fd = openSync(dir, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
+    fd = openSync('.', constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
     readdirSync(`/proc/self/fd/${fd}`);
     return true;
   } catch {
@@ -185,7 +190,7 @@ function fixtureEntries(dir: string): Map<string, { id: string; ctime: number }>
     return out;
   }
   for (const name of names) {
-    if (!FIXTURE.test(name) || NOT_FIXTURE.test(name) || name.startsWith(RUN_PREFIX)) continue;
+    if (!isFixtureName(name) || NOT_FIXTURE.test(name) || name.startsWith(RUN_PREFIX)) continue;
     const st = lstat(join(dir, name));
     if (st && mine(st)) out.set(join(dir, name), { id: `${st.dev}:${st.ino}`, ctime: st.ctimeMs });
   }
@@ -214,8 +219,10 @@ export function createTestTmp(options: TestTmpOptions = {}): TestTmp {
   const dir = mkdtempSync(join(parent, RUN_PREFIX));
   active.add(dir);
   // The capability is probed, not assumed: a descriptor-relative listing must work (procfs mounted and usable).
-  if (removable && options.safeRemoval === undefined) removable = probe(dir);
+  if (removable && options.safeRemoval === undefined) removable = probe();
   const identity = lstatSync(dir);
+  // The directory the run directory was created in (resolved: TMPDIR may itself be a link, e.g. on macOS).
+  const parentIdentity = statSync(parent);
   const owner = `${JSON.stringify({ pid: process.pid, started: new Date(now()).toISOString() })}\n`;
   writeFileSync(join(dir, OWNER_FILE), owner, { flag: 'wx' });
   const saved = Object.fromEntries(ENV_KEYS.map((k) => [k, env[k]]));
@@ -228,6 +235,10 @@ export function createTestTmp(options: TestTmpOptions = {}): TestTmp {
   };
 
   const NOFOLLOW_DIR = constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW;
+  /** Entries older than the run directory found while emptying it: kept, never removed. */
+  const doubtful: string[] = [];
+  // Without birth times (statx btime) entries moved in from outside cannot be told apart: keep the directory.
+  if (removable && !(identity.birthtimeMs > 0)) removable = false;
 
   /**
    * An O_NOFOLLOW descriptor of the run directory, verified to be the one created here. Paths under
@@ -254,23 +265,28 @@ export function createTestTmp(options: TestTmpOptions = {}): TestTmp {
     for (const name of readdirSync(base)) {
       if (name === keep) continue;
       const path = `${base}/${name}`;
-      if (!lstatSync(path).isDirectory()) {
-        unlinkSync(path);
-        continue;
-      }
       options.onDescend?.(join(dir, rel, name));
+      // Nothing born before the run directory is removed: an entry moved in from outside (a same-user rename,
+      // which no descriptor can prevent) keeps its birth time, so pre-existing data is kept and reported.
+      const born = (st: Stats) => st.birthtimeMs >= identity.birthtimeMs;
+      // Opened, never checked first: O_NOFOLLOW|O_DIRECTORY refuses a link (ELOOP) and anything that is not a
+      // directory (ENOTDIR); that entry is unlinked as it is (unlink never follows a link, nor removes a directory).
       let child: number;
       try {
         child = openSync(path, NOFOLLOW_DIR);
       } catch (error) {
-        // Replaced by a link (or anything else) after the check: drop the link itself, never its target.
-        if (lstatSync(path).isSymbolicLink()) {
-          unlinkSync(path);
-          continue;
-        }
-        throw error;
+        const code = (error as NodeJS.ErrnoException).code;
+        if (code !== 'ELOOP' && code !== 'ENOTDIR') throw error;
+        if (born(lstatSync(path))) unlinkSync(path);
+        else doubtful.push(join(dir, rel, name));
+        continue;
       }
       try {
+        // Checked on the open descriptor: the directory that is emptied is the one whose birth time was read.
+        if (!born(fstatSync(child))) {
+          doubtful.push(join(dir, rel, name));
+          continue;
+        }
         empty(child, join(rel, name));
       } finally {
         closeSync(child);
@@ -281,29 +297,53 @@ export function createTestTmp(options: TestTmpOptions = {}): TestTmp {
 
   // Never throws. The owner file goes last: if a worker is still writing (Ctrl-C) and something cannot be
   // removed, the directory keeps its owner file and the next run reports it.
+  let removed = false;
   const remove = (): boolean => {
-    if (!lstat(dir)) return true;
+    if (removed) return true;
+    if (!lstat(dir)) {
+      // Gone before teardown (renamed or deleted by someone else): its contents may survive under another name.
+      log(`foker tests: ${dir} disappeared before cleanup; if it was moved, its contents were not removed`);
+      return false;
+    }
     if (!removable) return false;
     if (!ours()) {
       log(`foker tests: ${dir} is no longer the run directory created by this run; it was not touched`);
       return false;
     }
     let fd: number | null = null;
+    let parentFd: number | null = null;
     try {
+      // The parent is pinned too and must be the one the run directory was created in: the final rmdir names
+      // the run directory under that descriptor, so no ancestor swapped for a link is resolved.
+      parentFd = openSync(parent, constants.O_RDONLY | constants.O_DIRECTORY);
+      const p = fstatSync(parentFd);
+      if (p.dev !== parentIdentity.dev || p.ino !== parentIdentity.ino) throw new Error('parent replaced');
       fd = pinned();
       options.onPinned?.(dir);
       empty(fd, '', OWNER_FILE);
       const base = `/proc/self/fd/${fd}`;
       if (readdirSync(base).some((name) => name !== OWNER_FILE)) throw new Error('still being written');
       rmSync(`${base}/${OWNER_FILE}`, { force: true });
-      // The path must still be our (now empty) directory; rmdir never follows a link either. The descriptor
-      // stays open so that a late write (rmdir fails) still gets its owner file back below.
-      if (!ours()) throw new Error('run directory replaced');
+      // The entry under the pinned parent must still be our (now empty) directory; rmdir never follows a link.
+      // The descriptor stays open so that a late write (rmdir fails) still gets its owner file back below.
+      const entry = `/proc/self/fd/${parentFd}/${basename(dir)}`;
+      const st = lstat(entry);
+      if (!st?.isDirectory() || st.dev !== identity.dev || st.ino !== identity.ino)
+        throw new Error('run directory replaced');
       options.onEmptied?.(dir);
-      rmdirSync(dir);
+      rmdirSync(entry);
       closeSync(fd);
+      closeSync(parentFd);
+      removed = true;
       return true;
     } catch {
+      if (parentFd !== null) {
+        try {
+          closeSync(parentFd);
+        } catch {
+          // Already closed.
+        }
+      }
       if (fd !== null) {
         try {
           // Restored through the pinned descriptor: never written through a swapped path.
@@ -319,8 +359,12 @@ export function createTestTmp(options: TestTmpOptions = {}): TestTmp {
         }
       }
       log(
-        `foker tests: could not remove ${dir} completely; the next run lists it if it is still there under ` +
-          `that name. Remove it with: ${removeCommand([dir])}`,
+        doubtful.length
+          ? `foker tests: kept ${doubtful.length} entr${doubtful.length === 1 ? 'y' : 'ies'} older than the run ` +
+              `directory (moved in from outside?), with the directory itself; review before removing:\n  ` +
+              doubtful.slice(0, 20).join('\n  ')
+          : `foker tests: could not remove ${dir} completely; the next run lists it if it is still there under ` +
+              `that name. Remove it with: ${removeCommand([dir])}`,
       );
       return false;
     }

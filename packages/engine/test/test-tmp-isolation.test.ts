@@ -6,9 +6,11 @@ import { spawnSync } from 'node:child_process';
 import {
   chmodSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   renameSync,
   rmSync,
   symlinkSync,
@@ -23,7 +25,7 @@ import { createTestTmp, OWNER_FILE, probe, RUN_PREFIX } from '../../../scripts/t
 
 const REPO = fileURLToPath(new URL('../../../', import.meta.url));
 /** Removal needs descriptor pinning (Linux with /proc); elsewhere the run directory is kept and listed. */
-const linux = process.platform === 'linux' && probe(tmpdir());
+const linux = process.platform === 'linux' && probe();
 const linuxUser = linux && process.getuid?.() !== 0;
 /** Directory links: a junction on Windows needs no privilege; the type is ignored elsewhere. */
 const link = (target: string, path: string) => symlinkSync(target, path, 'junction');
@@ -31,7 +33,11 @@ const link = (target: string, path: string) => symlinkSync(target, path, 'juncti
 const made: string[] = [];
 afterEach(() => {
   for (const d of made.splice(0)) {
-    for (const sub of existsSync(d) ? readdirSync(d) : []) chmodSync(join(d, sub), 0o700);
+    // Only real directories (tests lock some read-only); links and junctions are removed, never followed.
+    for (const sub of existsSync(d) ? readdirSync(d) : []) {
+      const path = join(d, sub);
+      if (lstatSync(path).isDirectory()) chmodSync(path, 0o700);
+    }
     rmSync(d, { recursive: true, force: true });
   }
 });
@@ -263,6 +269,63 @@ describe('test run temporary directory', () => {
     expect(readdirSync(run.dir).sort()).toEqual([OWNER_FILE, 'late'].sort());
     expect(quiet(parent).stale).toEqual([run.dir]);
   });
+
+  it.skipIf(!linux)(
+    'an ancestor swapped for a link before the final rmdir: only the original run directory goes',
+    () => {
+      const top = parentDir();
+      const outside = parentDir();
+      const parent = join(top, 'p');
+      mkdirSync(parent);
+      let decoy = '';
+      const run = quiet(parent, {
+        onEmptied: (dir) => {
+          renameSync(parent, join(top, 'pmoved'));
+          link(outside, parent);
+          decoy = join(outside, basename(dir));
+          mkdirSync(decoy);
+        },
+      });
+      run.teardown();
+      // The empty directory at the swapped path is not ours: it stays; the original was removed under its parent.
+      expect(existsSync(decoy)).toBe(true);
+      expect(readdirSync(join(top, 'pmoved'))).toEqual([]);
+      rmSync(parent);
+    },
+  );
+
+  it.skipIf(!linux)('a run directory renamed away before teardown is reported, never taken as removed', () => {
+    const parent = parentDir();
+    const messages: string[] = [];
+    const run = quiet(parent, { strict: true, log: (m) => messages.push(m) });
+    renameSync(run.dir, join(parent, 'renamed'));
+    expect(() => run.teardown()).toThrow(/was not removed completely/);
+    expect(messages.join('\n')).toMatch(/disappeared before cleanup/);
+    // The moved directory is left as it is (it is no longer at the path this run owns).
+    expect(readdirSync(join(parent, 'renamed'))).toEqual([OWNER_FILE]);
+  });
+
+  it.skipIf(!linux)(
+    'data that existed before the run, renamed into its tree, is kept and reported, never removed',
+    () => {
+      const parent = parentDir();
+      const outside = parentDir();
+      mkdirSync(join(outside, 'precious'));
+      writeFileSync(join(outside, 'precious', 'keep.txt'), 'user data');
+      writeFileSync(join(outside, 'old.txt'), 'user data');
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 30);
+      const messages: string[] = [];
+      const run = quiet(parent, { strict: true, log: (m) => messages.push(m) });
+      writeFileSync(join(run.dir, 'new.txt'), 'test output');
+      renameSync(join(outside, 'precious'), join(run.dir, 'precious'));
+      renameSync(join(outside, 'old.txt'), join(run.dir, 'old.txt'));
+      expect(() => run.teardown()).toThrow(/was not removed completely/);
+      expect(readFileSync(join(run.dir, 'precious', 'keep.txt'), 'utf8')).toBe('user data');
+      expect(readFileSync(join(run.dir, 'old.txt'), 'utf8')).toBe('user data');
+      expect(existsSync(join(run.dir, 'new.txt'))).toBe(false);
+      expect(messages.join('\n')).toMatch(/older than the run directory/);
+    },
+  );
 
   it('two active runs of one process in the same parent are not listed as stale', () => {
     const parent = parentDir();
