@@ -93,6 +93,41 @@ describe('check-privacy', () => {
     expect(named.stderr).not.toContain(id);
   });
 
+  it('reads whole blobs: a binary file, and a name with control characters is withheld', () => {
+    const { root, git } = repo();
+    const base = git('rev-parse', 'HEAD').trim();
+    writeFileSync(join(root, 'blob.bin'), Buffer.concat([Buffer.from([0, 1, 2]), Buffer.from(`\n${link}\n`)]));
+    git('add', '-A');
+    git('commit', '-qm', 'chore: bin');
+    writeFileSync(join(root, 'blob.bin'), Buffer.from([0, 1, 2]));
+    git('add', '-A');
+    git('commit', '-qm', 'chore: bin clean');
+    const bin = run(root, ['--range', `${base}..HEAD`]);
+    expect(bin.status).toBe(1);
+    expect(bin.stderr).toMatch(/blob\.bin:2: agent session link/);
+    git('reset', '-q', '--hard', base);
+    writeFileSync(join(root, 'odd\tname.md'), `${link}\n`);
+    git('add', '-A');
+    git('commit', '-qm', 'docs: odd');
+    const odd = run(root, ['--range', `${base}..HEAD`]);
+    expect(odd.status).toBe(1);
+    expect(odd.stderr).toMatch(/<file name withheld>:1: agent session link/);
+    expect(odd.stderr).not.toContain('odd');
+  });
+
+  it('pre-push refuses when the remote cannot be listed (no stale base is trusted)', () => {
+    const { root, git } = repo();
+    git('update-ref', 'refs/remotes/nowhere/main', 'HEAD');
+    writeFileSync(join(root, 'f.txt'), 'x\n');
+    git('add', '-A');
+    git('commit', '-qm', 'feat: clean');
+    const head = git('rev-parse', 'HEAD').trim();
+    const zero = '0'.repeat(40);
+    const out = run(root, ['--pre-push', 'nowhere'], `refs/heads/t ${head} refs/heads/t ${zero}\n`);
+    expect(out.status).toBe(1);
+    expect(out.stderr).toMatch(/cannot list nowhere/);
+  });
+
   it('CI with no usable base checks the commits of HEAD that no other branch has', () => {
     const { root, git } = repo();
     git('update-ref', 'refs/remotes/origin/main', 'HEAD');
@@ -108,7 +143,11 @@ describe('check-privacy', () => {
 
   it('pre-push checks what the push adds, also for a new branch', () => {
     const { root, git } = repo();
-    git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    const remote = mkdtempSync(join(tmpdir(), 'foker-privacy-remote-'));
+    dirs.push(remote);
+    execFileSync('git', ['init', '-q', '--bare', remote]);
+    git('remote', 'add', 'origin', remote);
+    git('push', '-q', 'origin', 'main');
     writeFileSync(join(root, 'd.txt'), 'x\n');
     git('add', '-A');
     git('commit', '-qm', `fix: y\n\n${trailer}`);

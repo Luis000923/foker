@@ -51,13 +51,12 @@ export function scanText(text) {
 /** @param {string[]} args */
 const git = (...args) =>
   execFileSync('git', args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] });
-/** @param {string[]} args */
-const gitBuf = (...args) =>
-  execFileSync('git', args, { maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] });
 const ZERO = /^0+$/;
 
-/** A path as it may be printed: withheld when the name itself matches. */
-const shown = (/** @type {string} */ path) => (scanText(path).length ? '<file name withheld>' : path);
+/** A path as it may be printed: withheld when the name matches or holds characters that could hide a match. */
+const shown = (/** @type {string} */ path) =>
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what is being refused
+  scanText(path).length || /[\u0000-\u001f\u007f\\"]/.test(path) ? '<file name withheld>' : path;
 
 /**
  * @param {string} path
@@ -71,19 +70,32 @@ function scanNamed(path, text, prefix, findings) {
 }
 
 /**
- * @param {string} spec
- * @param {string} path
- * @param {string[]} findings
+ * Contents of many blobs with one `git cat-file --batch`; binary blobs are read as text too (a link in a binary file
+ * is still a link).
+ * @param {string[]} ids
+ * @returns {Map<string, string>}
  */
-function scanBlob(spec, path, findings) {
-  let buf;
-  try {
-    buf = gitBuf('show', spec);
-  } catch {
-    return; // deleted or not a blob
+function readBlobs(ids) {
+  /** @type {Map<string, string>} */
+  const out = new Map();
+  if (!ids.length) return out;
+  const buf = execFileSync('git', ['cat-file', '--batch'], {
+    input: `${ids.join('\n')}\n`,
+    maxBuffer: 2 * 1024 * 1024 * 1024,
+    stdio: ['pipe', 'pipe', 'ignore'],
+  });
+  let at = 0;
+  while (at < buf.length) {
+    const eol = buf.indexOf(10, at);
+    if (eol < 0) break;
+    const [id = '', type, size] = buf.subarray(at, eol).toString('latin1').split(' ');
+    at = eol + 1;
+    if (type === undefined || size === undefined) continue; // "<id> missing"
+    const end = at + Number(size);
+    out.set(id, buf.subarray(at, end).toString('utf8'));
+    at = end + 1;
   }
-  if (buf.subarray(0, 8000).includes(0)) return scanNamed(path, '', '', findings); // binary: the name only
-  scanNamed(path, buf.toString('utf8'), '', findings);
+  return out;
 }
 
 /**
@@ -92,61 +104,64 @@ function scanBlob(spec, path, findings) {
  * @param {string[]} findings
  */
 function scanFiles(names, rev, findings) {
-  for (const name of names) scanBlob(rev === null ? `:${name}` : `${rev}:${name}`, name, findings);
+  if (!names.length) return;
+  const ids = git('rev-parse', ...names.map((n) => (rev === null ? `:${n}` : `${rev}:${n}`)))
+    .split('\n')
+    .filter(Boolean);
+  const blobs = readBlobs(ids);
+  for (const [i, name] of names.entries()) scanNamed(name, blobs.get(ids[i] ?? '') ?? '', '', findings);
 }
 
 /**
- * Lines a commit adds, file by file (against its first parent; the whole tree for a root commit), so a link added
- * in one commit and removed in a later one is still found.
- * @param {string} sha
- * @param {string[]} findings
- */
-function scanPatch(sha, findings) {
-  const patch = git(
-    '-c',
-    'core.quotePath=false',
-    'diff-tree',
-    '-p',
-    '-r',
-    '--root',
-    '-m',
-    '--first-parent',
-    '--no-color',
-    '--no-ext-diff',
-    '--no-renames',
-    '--diff-filter=ACMRT',
-    sha,
-  );
-  const prefix = `commit ${sha.slice(0, 12)} `;
-  let path = '';
-  let line = 0;
-  for (const row of patch.split('\n')) {
-    if (row.startsWith('+++ ')) {
-      path = row === '+++ /dev/null' ? '' : row.slice(4).replace(/^b\//, '');
-      if (path)
-        for (const f of scanText(path)) findings.push(`${prefix}<file name withheld>: ${f.kind} in the file name`);
-    } else if (row.startsWith('@@')) {
-      line = Number(/\+(\d+)/.exec(row)?.[1] ?? 0);
-    } else if (row.startsWith('+') && path) {
-      for (const f of scanText(row.slice(1))) findings.push(`${prefix}${shown(path)}:${line}: ${f.kind}`);
-      line++;
-    } else if (row.startsWith(' ')) line++;
-  }
-}
-
-/**
- * Every commit `git rev-list <args>` names: its message and the lines it adds.
+ * Every commit `git log <args>` names: its message, and each file it adds or changes (against its first parent; the
+ * whole tree for a root commit), read as the full blob that commit wrote. A link added in one commit and removed in a
+ * later one is found, also in binary files or files that attributes mark as binary. Three git processes in all.
  * @param {string[]} revArgs
  * @param {string[]} findings
  */
 function scanCommits(revArgs, findings) {
-  for (const sha of git('rev-list', ...revArgs)
-    .split('\n')
-    .filter(Boolean)) {
-    for (const f of scanText(git('log', '-1', '--format=%B', sha)))
+  const messages = git('log', '-z', '--format=%H%n%B', ...revArgs)
+    .split('\0')
+    .filter(Boolean);
+  for (const entry of messages) {
+    const nl = entry.indexOf('\n');
+    const sha = entry.slice(0, nl < 0 ? entry.length : nl);
+    for (const f of scanText(nl < 0 ? '' : entry.slice(nl + 1)))
       findings.push(`commit ${sha.slice(0, 12)} message:${f.line}: ${f.kind}`);
-    scanPatch(sha, findings);
   }
+  // Raw diffs, NUL-separated: paths arrive unquoted. `\x01<sha>` starts each commit.
+  const raw = git(
+    'log',
+    '-z',
+    '--raw',
+    '--no-abbrev',
+    '--no-renames',
+    '--diff-filter=ACMRT',
+    '-m',
+    '--first-parent',
+    '--root',
+    '--format=%x01%H',
+    ...revArgs,
+  ).split('\0');
+  /** @type {{ sha: string, path: string, blob: string }[]} */
+  const changes = [];
+  let sha = '';
+  for (let i = 0; i < raw.length; i++) {
+    let field = raw[i] ?? '';
+    const mark = field.lastIndexOf('\x01');
+    if (mark >= 0) {
+      sha = field.slice(mark + 1).split('\n')[0] ?? '';
+      field = field.slice(mark + 1 + sha.length).replace(/^\n+/, '');
+    }
+    field = field.replace(/^\n+/, '');
+    if (!field.startsWith(':')) continue;
+    // ":<old mode> <new mode> <old blob> <new blob> <status>" then the path in the next field.
+    const blob = field.split(' ')[3] ?? '';
+    const path = raw[++i] ?? '';
+    if (/^[0-9a-f]{40,64}$/.test(blob) && !/^0+$/.test(blob)) changes.push({ sha, path, blob });
+  }
+  const blobs = readBlobs([...new Set(changes.map((c) => c.blob))]);
+  for (const c of changes) scanNamed(c.path, blobs.get(c.blob) ?? '', `commit ${c.sha.slice(0, 12)} `, findings);
 }
 
 const exists = (/** @type {string} */ sha) => {
@@ -159,21 +174,24 @@ const exists = (/** @type {string} */ sha) => {
 };
 
 /**
- * What the destination already has: its tips as `git ls-remote` reports them (present here), or the local
- * remote-tracking refs when it cannot be reached. Commits reachable from none of them are checked.
+ * What the destination has, as `git ls-remote` reports it now (tips present in this clone). When it cannot be asked,
+ * there is no safe base: refuse rather than trust remote-tracking refs that may be stale.
  * @param {string} remote
  * @returns {string[]}
  */
 function remoteTips(remote) {
+  let listing;
   try {
-    const tips = git('ls-remote', '--heads', '--tags', remote)
-      .split('\n')
-      .map((l) => l.split('\t')[0] ?? '')
-      .filter((sha) => /^[0-9a-f]{40,64}$/.test(sha) && exists(sha));
-    return [...new Set(tips)];
+    listing = git('ls-remote', '--heads', '--tags', '--', remote);
   } catch {
-    return git('for-each-ref', '--format=%(objectname)', `refs/remotes/${remote}`).split('\n').filter(Boolean);
+    console.error(`privacy: cannot list ${remote}: what this push adds cannot be told apart; push refused`);
+    exit(1);
   }
+  const tips = listing
+    .split('\n')
+    .map((l) => l.split('\t')[0] ?? '')
+    .filter((sha) => /^[0-9a-f]{40,64}$/.test(sha) && exists(sha));
+  return [...new Set(tips)];
 }
 
 /**
@@ -227,7 +245,8 @@ async function main() {
     console.error('privacy: shallow clone: commits beyond its boundary are not checked');
   const range = value('--range');
   if (range) scanCommits([range], findings);
-  // Commits of HEAD on no other branch of the remote (CI push with no usable base: a new branch, a force push).
+  // Commits of HEAD on no other branch of origin (CI push with no usable base: a new branch, a force push). In CI the
+  // remote-tracking refs come from the checkout's own full fetch, so they are current.
   const branch = value('--new-branch');
   if (branch) scanCommits(['HEAD', '--not', `--exclude=origin/${branch}`, '--remotes=origin'], findings);
   const textEnv = value('--text-env');
