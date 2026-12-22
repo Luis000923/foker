@@ -14,7 +14,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /** Target Rust → sufijo de plataforma de napi-rs (`<binaryName>.<sufijo>.node`). Solo plataformas PUBLICADAS:
@@ -82,14 +82,18 @@ export function run(command, args, cwd) {
 }
 
 /** Legal notices shipped in every published package (AGPL-3.0-or-later, NOTICE, additional permission). */
-export const LEGAL_FILES = ['LICENSE', 'NOTICE', 'LICENSE-EXCEPTION.md'];
+// LICENSES/Apache-2.0.txt: NOTICE points to it for the Apache-2.0 material (packages/engine/src/compressor/toolschema.ts).
+export const LEGAL_FILES = ['LICENSE', 'NOTICE', 'LICENSE-EXCEPTION.md', 'LICENSES/Apache-2.0.txt'];
 
 /**
  * Copies the repository legal notices into a staged package directory.
  * @param {string} dir
  */
 export function copyLegal(dir) {
-  for (const file of LEGAL_FILES) copyFileSync(join(root, file), join(dir, file));
+  for (const file of LEGAL_FILES) {
+    mkdirSync(dirname(join(dir, file)), { recursive: true });
+    copyFileSync(join(root, file), join(dir, file));
+  }
   // npm only adds LICENSE on its own: NOTICE and the permission must be listed in `files`.
   const manifest = join(dir, 'package.json');
   const pkg = JSON.parse(readFileSync(manifest, 'utf8'));
