@@ -275,11 +275,14 @@ describe('re-queue after a human budget raise', () => {
     } finally {
       rmSync(noTrust, { recursive: true, force: true });
     }
-    const later = await autonomyStatus(env.root, {
-      trustBaseDir: env.trustBaseDir,
-      now: () => Date.now() + 86_400_000,
-    });
-    expect(later.pending.some((p) => p.category === 'budget' && p.items.includes(id))).toBe(true);
+    // An ended session (its lease expired) does not hide the decision either.
+    const opened = Date.now() - SESSION_TTL_MS - 60_000;
+    await openSession(env.root, { host: 'codex', clock: () => opened });
+    // The lease is inactive: reconcile reports exactly that.
+    expect(await again()).toEqual([{ id, requeued: false, reason: 'session_inactive' }]);
+    const ended = await autonomyStatus(env.root, { trustBaseDir: env.trustBaseDir });
+    expect(ended.pending.some((p) => p.category === 'budget' && p.items.includes(id))).toBe(true);
+    await openSession(env.root, { host: 'codex', takeover: true });
     await ledger.setLimit('project', { tokens: 50_000_000 }, human);
     // Raised enough: before reconcile nothing is asked of the person again; the next step is the agent's reconcile.
     const raised = await autonomyStatus(env.root, { trustBaseDir: env.trustBaseDir });
