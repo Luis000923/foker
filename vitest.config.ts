@@ -3,7 +3,7 @@ import { configDefaults, defineConfig } from 'vitest/config';
 import { enterTestNamespace } from './scripts/test-namespace.js';
 
 // Linux: re-run inside a user/mount namespace whose private tmpfs the kernel frees at exit (scripts/test-namespace.ts).
-enterTestNamespace();
+await enterTestNamespace();
 
 const packagesDir = fileURLToPath(new URL('./packages/', import.meta.url));
 

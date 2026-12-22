@@ -92,16 +92,23 @@ Cada ejecución de vitest tiene un directorio temporal propio. Durante la ejecuc
 apuntan a él, así que `os.tmpdir()` de los tests y de los procesos hijo que heredan el entorno escribe ahí. El
 padre es `TMPDIR`/`TMP`/`TEMP` o el temporal del sistema. Ningún modo borra ficheros de forma recursiva.
 
-- **Linux con espacios de nombres de usuario sin privilegios** (`scripts/test-namespace.ts`, llamado desde
-  `vitest.config.ts`). vitest se vuelve a lanzar dentro de un espacio de nombres de usuario y de montaje con un
-  `tmpfs` privado montado en `<TMPDIR>/foker-vitest-ns<pid>-XXXXXX`. El proceso de los tests vuelve a tu
-  uid/gid y no tiene capacidades. `rename(2)` y `link(2)` no cruzan sistemas de ficheros (`EXDEV`): nada de
-  fuera puede moverse ni enlazarse dentro y nada de dentro puede salir. Al salir el último proceso del espacio
-  de nombres, el kernel libera el `tmpfs` con todos sus inodos, también con tests fallidos, Ctrl-C o SIGKILL. El
-  lanzador solo borra el punto de montaje vacío con `rmdir`, que nunca borra un fichero. El `tmpfs` tiene
-  límites (`size=4g`, `nr_inodes=2097152`) y solo ocupa memoria por lo que se escribe. La capacidad se
-  comprueba al empezar. Un vitest anidado no reutiliza el montaje de otro: solo vale para el proceso que lanzó
-  su lanzador.
+- **Linux con espacios de nombres de usuario sin privilegios** (`scripts/test-namespace.ts`, esperado desde
+  `vitest.config.ts`). vitest se vuelve a lanzar dentro de espacios de nombres de usuario, de montaje y de PID,
+  con un `tmpfs` privado montado en `<TMPDIR>/foker-vitest-ns`. El proceso de los tests vuelve a tu uid/gid y no
+  tiene capacidades.
+  - *Contención:* `rename(2)` y `link(2)` no cruzan sistemas de ficheros (`EXDEV`). Nada de fuera puede moverse ni
+    enlazarse dentro y nada de dentro puede salir.
+  - *Vida:* al terminar vitest termina el PID 1 del espacio de nombres y el kernel mata a todos los procesos que
+    queden, también los lanzados en segundo plano. Después libera el `tmpfs` con todos sus inodos, también con
+    tests fallidos o SIGKILL de vitest. Una señal (SIGINT, SIGTERM, SIGHUP) al lanzador termina todo el espacio de
+    nombres. Si se mata el lanzador con SIGKILL, vitest sigue hasta acabar y la limpieza ocurre igual al terminar.
+  - *Sin borrados:* el punto de montaje es un directorio fijo por padre que se crea una vez y nunca se borra; en el
+    sistema queda vacío. Ejecuciones simultáneas montan cada una su `tmpfs` en él, en su propio espacio de montaje.
+  - *Límites:* `size=4g,nr_inodes=2097152` (solo ocupa memoria lo escrito); `FOKER_TEST_TMPFS_OPTIONS` los
+    sustituye.
+  - *Comprobación:* la cadena completa (espacios de nombres, montaje y vuelta a tu usuario) se prueba al empezar.
+    Si el vitest del espacio de nombres no llega a arrancar, se avisa y la ejecución sigue sin él (modo siguiente).
+    Un vitest anidado no reutiliza el montaje de otro.
 - **macOS, Windows, Linux sin espacios de nombres o `FOKER_TEST_NAMESPACE=off`.** No se puede demostrar que
   un borrado quede contenido: otro proceso del mismo usuario podría mover datos ajenos dentro a mitad del borrado.
   El directorio `<TMPDIR>/foker-vitest-XXXXXX` se conserva y se informa al final con el comando para borrarlo.
@@ -114,9 +121,8 @@ padre es `TMPDIR`/`TMP`/`TEMP` o el temporal del sistema. Ningún modo borra fic
   la vez no se distingue.
 - **Modo estricto.** Con `CI` o `FOKER_TEST_LEAKS=fail`, una fuga hace fallar la ejecución. En local solo
   avisa; `FOKER_TEST_LEAKS=warn` fuerza el aviso también en CI.
-- **Restos.** Cada ejecución lista los `foker-vitest-*` propios que quedaron y da el comando para borrarlos
+- **Restos.** Cada ejecución lista los `foker-vitest-*` propios que quedaron (nunca `foker-vitest-ns`) y da el comando para borrarlos
   (`rm -rf`, o `Remove-Item` en Windows); nunca los borra:
-  - un punto de montaje cuyo lanzador ya no existe (vacío: el `tmpfs` ya se liberó);
   - un directorio conservado cuyo proceso dueño (`.foker-vitest-owner.json`) no existe o lleva más de 24 h;
   - un directorio sin fichero de dueño que lleva más de un minuto inactivo.
 - **Sin limpieza automática.** Nunca se borra nada fuera del propio directorio de la ejecución: ni otros

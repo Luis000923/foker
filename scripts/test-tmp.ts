@@ -6,11 +6,11 @@
  *
  * Two modes, and no recursive deletion in either:
  *
- *  - Contained (Linux with unprivileged user namespaces): `scripts/test-namespace.ts` re-runs vitest inside a user
- *    and mount namespace with a private tmpfs mounted on the run directory. rename(2) and link(2) cannot cross
- *    file systems (EXDEV), so no file of anyone else can be moved or linked into it, and none of its files can be
- *    moved out. When the last process of the namespace exits, the kernel frees the tmpfs and every inode in it.
- *    The launcher then removes the empty mount point with rmdir, which never removes a file.
+ *  - Contained (Linux with unprivileged user namespaces): `scripts/test-namespace.ts` re-runs vitest inside a user,
+ *    mount and PID namespace with a private tmpfs mounted on `<TMPDIR>/foker-vitest-ns`. rename(2) and link(2)
+ *    cannot cross file systems (EXDEV), so no file of anyone else can be moved or linked into it, and none of its
+ *    files can be moved out. When vitest exits, the kernel ends every process of the namespace and frees the tmpfs
+ *    and every inode in it. The mount point is permanent and stays empty on the host: nothing is removed.
  *  - Kept (macOS, Windows, Linux without user namespaces, FOKER_TEST_NAMESPACE=off): containment cannot be
  *    shown, so the run directory is kept and reported with the command to remove it, and the next run lists it
  *    again. Never a failure, not even in strict mode. CI runners are ephemeral.
@@ -27,12 +27,10 @@
 import { lstatSync, mkdtempSync, readdirSync, readFileSync, type Stats, statfsSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { launchedNamespaceDir, RUN_PREFIX } from './test-namespace.js';
+import { launchedNamespaceDir, NS_DIR_NAME, RUN_PREFIX } from './test-namespace.js';
 
 export { RUN_PREFIX };
 export const OWNER_FILE = '.foker-vitest-owner.json';
-/** Mount point name of a namespace run: `foker-vitest-ns<launcher pid>-XXXXXX`. */
-export const NS_NAME = /^foker-vitest-ns(\d+)-/;
 const ENV_KEYS = ['TMPDIR', 'TMP', 'TEMP'] as const;
 /**
  * What counts as a leaked fixture: known Foker prefixes, or the shape `mkdtemp` gives (a prefix ending in `-`,
@@ -130,18 +128,15 @@ function removeCommand(dirs: string[]): string {
 function staleRuns(parent: string, isAlive: (pid: number) => boolean, now: number): string[] {
   const out: string[] = [];
   for (const name of readdirSync(parent)) {
-    if (!name.startsWith(RUN_PREFIX)) continue;
+    // The namespace mount point is permanent and empty on the host: never a leftover.
+    if (!name.startsWith(RUN_PREFIX) || name === NS_DIR_NAME) continue;
     const dir = join(parent, name);
     const st = lstat(dir);
     // Only real directories of this user; a symbolic link is never followed.
     if (!st?.isDirectory() || !mine(st)) continue;
     let dead = false;
     const ownerPath = join(dir, OWNER_FILE);
-    const launcher = NS_NAME.exec(name);
-    if (launcher) {
-      // A namespace mount point: its launcher's pid is in the name (nothing is written into it from outside).
-      dead = !isAlive(Number(launcher[1]));
-    } else if (!lstat(ownerPath)?.isFile()) {
+    if (!lstat(ownerPath)?.isFile()) {
       // Killed before the owner file was written, or after it was removed: report it once it is clearly idle.
       dead = now - st.mtimeMs > 60_000;
     } else {

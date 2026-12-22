@@ -4,7 +4,7 @@
  * deleted recursively. Writes outside it are reported. Regression for test suites that left thousands of
  * directories in /tmp.
  */
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import {
   existsSync,
   mkdirSync,
@@ -20,6 +20,7 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
+import { NS_DIR_NAME, namespaceAvailable } from '../../../scripts/test-namespace.js';
 import { createTestTmp, isOwnTmpfs, OWNER_FILE, RUN_PREFIX } from '../../../scripts/test-tmp.js';
 
 const REPO = fileURLToPath(new URL('../../../', import.meta.url));
@@ -56,8 +57,7 @@ describe('test run temporary directory', () => {
   it.skipIf(process.platform !== 'linux' || process.env['FOKER_TEST_NAMESPACE'] === 'off')(
     'on Linux the suite runs on a private tmpfs when user namespaces are available, or says why not',
     () => {
-      const probe = spawnSync('unshare', ['--user', '--map-root-user', '--mount', '--', '/bin/true']);
-      expect(namespaces).toBe(probe.status === 0);
+      expect(namespaces).toBe(namespaceAvailable());
     },
   );
 
@@ -95,15 +95,13 @@ describe('test run temporary directory', () => {
     expect(messages.join('\n')).toMatch(/not a private tmpfs mount/);
   });
 
-  it('a namespace mount point is active while its launcher lives, and listed (empty) once it is gone', () => {
+  it('the permanent namespace mount point is never listed as a leftover nor touched', () => {
     const parent = parentDir();
-    const live = join(parent, `${RUN_PREFIX}ns${process.pid}-abc123`);
-    const gone = join(parent, `${RUN_PREFIX}ns999999999-def456`);
-    mkdirSync(live);
-    mkdirSync(gone);
-    const run = quiet(parent, { isAlive: (pid) => pid === process.pid });
-    expect(run.stale).toEqual([gone]);
+    mkdirSync(join(parent, NS_DIR_NAME), { mode: 0o700 });
+    const run = quiet(parent, { isAlive: () => false });
+    expect(run.stale).toEqual([]);
     run.teardown();
+    expect(existsSync(join(parent, NS_DIR_NAME))).toBe(true);
   });
 
   it('reports fixture entries written outside the run directory, and fails in strict mode', () => {
@@ -177,14 +175,14 @@ describe('test run temporary directory', () => {
 
 describe('test run temporary directory: real vitest runs', () => {
   /** Runs vitest on a one-test fixture project; the test writes temporary files and fails. */
-  function runVitest(pool: 'forks' | 'threads', extraEnv: NodeJS.ProcessEnv = {}) {
+  function fixture(pool: 'forks' | 'threads', extraEnv: NodeJS.ProcessEnv = {}) {
     const root = parentDir();
     const parent = parentDir();
     // Same entry points as the repository config: the namespace launcher, then the run directory setup.
     writeFileSync(
       join(root, 'vitest.config.mjs'),
       `import { enterTestNamespace } from ${JSON.stringify(join(REPO, 'scripts/test-namespace.ts'))};\n` +
-        'enterTestNamespace();\n' +
+        'await enterTestNamespace();\n' +
         `export default { test: { include: ['*.test.mjs'], globals: true, pool: ${JSON.stringify(pool)}, ` +
         `globalSetup: [${JSON.stringify(join(REPO, 'scripts/test-tmp.ts'))}] } };\n`,
     );
@@ -192,9 +190,11 @@ describe('test run temporary directory: real vitest runs', () => {
       join(root, 'a.test.mjs'),
       [
         "import { linkSync, mkdirSync, mkdtempSync, renameSync, statfsSync, writeFileSync } from 'node:fs';",
+        "import { spawn } from 'node:child_process';",
         "import { tmpdir } from 'node:os';",
         "import { join } from 'node:path';",
-        "test('writes temporary files, then fails', () => {",
+        "test('writes temporary files, then fails', async () => {",
+        "  if (process.env.BACKGROUND) spawn('sleep', [process.env.BACKGROUND], { detached: true, stdio: 'ignore' }).unref();",
         "  const d = mkdtempSync(join(tmpdir(), 'autofoker-'));",
         "  writeFileSync(join(d, 'f'), 'x');",
         "  if (process.env.LEAK_TO) mkdirSync(join(process.env.LEAK_TO, 'foker-leak-' + process.pid));",
@@ -206,31 +206,31 @@ describe('test run temporary directory: real vitest runs', () => {
         "    const link = code(() => linkSync(src, join(tmpdir(), 'linked')));",
         "    writeFileSync(join(process.env.PROBE_OUTSIDE, 'report.json'), JSON.stringify({ tmpfs, rename, link }));",
         '  }',
+        "  if (process.env.HANG) { writeFileSync(process.env.HANG, 'ready'); await new Promise(() => {}); }",
         '  if (!process.env.PASS) expect(1).toBe(2);',
-        '});',
+        '}, 600_000);',
         '',
       ].join('\n'),
     );
-    const out = spawnSync(
-      process.execPath,
-      [join(REPO, 'node_modules/vitest/vitest.mjs'), 'run', '--root', root, '--config', 'vitest.config.mjs'],
-      {
-        cwd: root,
-        encoding: 'utf8',
-        env: {
-          ...process.env,
-          TMPDIR: parent,
-          TMP: parent,
-          TEMP: parent,
-          CI: '',
-          ...extraEnv,
-          ...(extraEnv['LEAK_TO'] === 'PARENT' ? { LEAK_TO: parent } : {}),
-        },
-        timeout: 120_000,
-      },
-    );
-    const left = readdirSync(parent).filter((n) => n !== 'node-compile-cache');
-    return { out, parent, left };
+    const args = [join(REPO, 'node_modules/vitest/vitest.mjs'), 'run', '--root', root, '--config', 'vitest.config.mjs'];
+    const env = {
+      ...process.env,
+      TMPDIR: parent,
+      TMP: parent,
+      TEMP: parent,
+      CI: '',
+      ...extraEnv,
+      ...(extraEnv['LEAK_TO'] === 'PARENT' ? { LEAK_TO: parent } : {}),
+    };
+    return { root, parent, args, env };
+  }
+  /** What a run left in its parent, besides the permanent (empty) namespace mount point. */
+  const leftIn = (parent: string) => readdirSync(parent).filter((n) => n !== 'node-compile-cache' && n !== NS_DIR_NAME);
+
+  function runVitest(pool: 'forks' | 'threads', extraEnv: NodeJS.ProcessEnv = {}) {
+    const { root, parent, args, env } = fixture(pool, extraEnv);
+    const out = spawnSync(process.execPath, args, { cwd: root, encoding: 'utf8', env, timeout: 120_000 });
+    return { out, parent, left: leftIn(parent) };
   }
 
   it.each(['forks', 'threads'] as const)('pool %s: a failing run leaves nothing behind in a namespace', (pool) => {
@@ -255,6 +255,78 @@ describe('test run temporary directory: real vitest runs', () => {
     expect(report).toEqual({ tmpfs: true, rename: 'EXDEV', link: 'EXDEV' });
     expect(readFileSync(join(outside, 'user-data'), 'utf8')).toBe('keep');
     expect(left).toEqual([]);
+  });
+
+  /** Processes whose command line carries `marker` (a unique sleep duration): host view, from /proc. */
+  const running = (marker: string) =>
+    readdirSync('/proc')
+      .filter((n) => /^\d+$/.test(n))
+      .filter((n) => {
+        try {
+          return readFileSync(`/proc/${n}/cmdline`, 'utf8').split('\0').includes(marker);
+        } catch {
+          return false;
+        }
+      });
+  const marker = () => `${30_000 + Math.floor(Math.random() * 9_000)}.${process.pid}`;
+  async function until(check: () => boolean, ms = 30_000) {
+    for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 100)))
+      if (check()) return;
+    throw new Error('timed out');
+  }
+
+  it.skipIf(!namespaces)('a process a test leaves running in the background ends with the run', () => {
+    const sleep = marker();
+    const { out, left } = runVitest('forks', { PASS: '1', BACKGROUND: sleep });
+    expect(out.status).toBe(0);
+    expect(running(sleep)).toEqual([]);
+    expect(left).toEqual([]);
+  });
+
+  it.skipIf(!namespaces)('a signal for the launcher ends the whole run, background processes included', async () => {
+    const outside = parentDir();
+    const ready = join(outside, 'ready');
+    const sleep = marker();
+    const { root, parent, args, env } = fixture('forks', { PASS: '1', BACKGROUND: sleep, HANG: ready });
+    const launcher = spawn(process.execPath, args, { cwd: root, env, stdio: 'ignore' });
+    const exited = new Promise<number | null>((resolve) => launcher.on('exit', (code) => resolve(code)));
+    await until(() => existsSync(ready) && running(sleep).length > 0);
+    launcher.kill('SIGTERM');
+    expect(await exited).not.toBe(0);
+    await until(() => running(sleep).length === 0);
+    // No run directory is left (the launcher's own bundler files are outside this contract).
+    expect(leftIn(parent).filter((n) => n.startsWith(RUN_PREFIX))).toEqual([]);
+  });
+
+  it.skipIf(!namespaces)('tmpfs options the kernel refuses: no namespace, the run goes on, its directory kept', () => {
+    const { out, left } = runVitest('forks', { PASS: '1', FOKER_TEST_TMPFS_OPTIONS: 'nr_inodes=invalid' });
+    expect(out.status).toBe(0);
+    expect(`${out.stdout}${out.stderr}`).toMatch(/run directory is kept/);
+    expect(left).toHaveLength(1);
+    expect(left[0]).toMatch(new RegExp(`^${RUN_PREFIX}`));
+  });
+
+  it.skipIf(!namespaces)('a namespaced command that never starts after a good probe runs here instead', () => {
+    const dir = parentDir();
+    const script = join(dir, 'entry.mts');
+    writeFileSync(
+      script,
+      `import { enterTestNamespace } from ${JSON.stringify(join(REPO, 'scripts/test-namespace.ts'))};\n` +
+        // Inside the namespace: exit before reporting, as a refused mount or a failed inner unshare would.
+        'if (process.env.FOKER_TEST_NS_DIR && process.ppid === 1) process.exit(3);\n' +
+        'await enterTestNamespace();\n' +
+        "process.stdout.write('ran here');\n",
+    );
+    const env: NodeJS.ProcessEnv = { ...process.env, TMPDIR: dir };
+    delete env['FOKER_TEST_NS_DIR'];
+    const out = spawnSync(process.execPath, ['--experimental-strip-types', '--no-warnings', script], {
+      encoding: 'utf8',
+      env,
+      timeout: 60_000,
+    });
+    expect(out.status).toBe(0);
+    expect(out.stdout).toBe('ran here');
+    expect(out.stderr).toMatch(/could not be set up; running without it/);
   });
 
   it('passing tests with a write outside the run directory: strict mode alone fails the run, warn mode passes', () => {
