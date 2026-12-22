@@ -121,7 +121,10 @@ try {
       new Map(JSON.parse(snap).map((/** @type {[string, number, number]} */ e) => [e[0], JSON.stringify(e)]));
     const a = entries(before);
     const b = entries(after);
-    return [...new Set([...a.keys(), ...b.keys()])].filter((p) => a.get(p) !== b.get(p)).join(', ');
+    return [...new Set([...a.keys(), ...b.keys()])]
+      .filter((p) => a.get(p) !== b.get(p))
+      .map((p) => `${a.get(p) ?? 'absent'} -> ${b.get(p) ?? 'absent'}`)
+      .join('; ');
   };
 
   // 1. Single command in a directory without package.json (also: path with spaces and Unicode).
@@ -150,7 +153,11 @@ try {
   out = local(empty, ['session']);
   check('session context < 500 tokens (chars/4 estimate)', out.stdout.length / 4 < 500, String(out.stdout.length));
   const after = snapshot(empty);
-  check('session without changes writes nothing', after === snap, changed(snap, after));
+  check(
+    'session without changes writes nothing',
+    after === snap,
+    `${changed(snap, after)} | ${out.stdout.slice(0, 200)}`,
+  );
 
   // 3. Existing project with custom config and a declared, older-looking version: kept as declared.
   const custom = project('custom', { name: 'custom', version: '1.0.0', scripts: { test: 'node -e 0' } });
