@@ -59,6 +59,11 @@ jobs:
             node "$check" --tag-ref "$PUSHED" --since "$DEFAULT_BRANCH"
           elif [ -n "$BASE_SHA" ] && ! printf '%s' "$BASE_SHA" | grep -Eq '^0+$' && git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
             node "$check" --range "$BASE_SHA..$HEAD_SHA"
+          elif [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF" = "refs/heads/$DEFAULT_BRANCH" ]; then
+            # The default branch was rewritten (or its old tip is gone): what the push added cannot be told apart, and
+            # comparing it with itself would select nothing. Fail rather than pass unchecked.
+            echo "::error::the default branch moved to a history whose base is unknown; its commits were not checked"
+            exit 1
           else
             # A new branch or a force push: every commit of HEAD that the default branch lacks (other pushed branches
             # are not trusted: they may have arrived in the same push).
