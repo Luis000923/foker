@@ -976,7 +976,33 @@ export async function runStatus(root: string) {
  * - the budget would now hold the item's expected estimate in every limited scope.
  * Cancelled, completed and paused items are never touched: only `blocked` items with a budget hold qualify.
  */
-async function budgetRequeueCheck(
+/** Only a person's raise of a limit that applies to this item counts (project, this run's session or its agent). */
+function qualifyingRaise(state: AutofokerState, item: AutofokerItem) {
+  const applies = new Set(scopeKeys({ session_id: runBudgetScope(state), agent: item.agent }));
+  return (c: { scope: string; human: boolean; from: unknown; to: unknown }) =>
+    c.human && applies.has(c.scope) && isIncrease(c.from as never, c.to as never);
+}
+
+/** Whether a person raised a limit that applies to a budget-held item after it was held. Null when unreadable. */
+async function budgetRaisedSinceHold(
+  root: string,
+  state: AutofokerState,
+  item: AutofokerItem,
+): Promise<boolean | null> {
+  if (!item.budget_hold) return false;
+  try {
+    const history = (await new BudgetLedger(root).loadState()).history;
+    return history.slice(item.budget_hold.history).some(qualifyingRaise(state, item));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Why `reconcile` would keep a budget-held item held, or null when it would re-queue it. Read-only: `autonomy`
+ * uses it to tell a decision still owed by the person (no raise, or one still too small) from the agent's next step.
+ */
+export async function budgetRequeueCheck(
   root: string,
   state: AutofokerState,
   item: AutofokerItem,
@@ -992,19 +1018,11 @@ async function budgetRequeueCheck(
   // Without any lease, sessions are not in use here, as for a claim.
   const lease = await readSession(root);
   if (lease && !sessionIsLive(lease, (options.clock ?? Date.now)())) return 'session_inactive';
-  // Only a raise of a limit that applies to this item counts (project, this run's session or the item's agent).
-  const applies = new Set(scopeKeys({ session_id: runBudgetScope(state), agent: item.agent }));
-  const qualifying = (c: { scope: string; human: boolean; from: unknown; to: unknown }) =>
-    c.human && applies.has(c.scope) && isIncrease(c.from as never, c.to as never);
+  const qualifying = qualifyingRaise(state, item);
   // The limit history alone first: an item that stays held (no raise yet) costs one state read per reconcile,
   // not a full ledger snapshot.
-  let raised: boolean;
-  try {
-    const history = (await new BudgetLedger(root).loadState()).history;
-    raised = history.slice(hold.history).some(qualifying);
-  } catch {
-    return 'budget_unreadable';
-  }
+  const raised = await budgetRaisedSinceHold(root, state, item);
+  if (raised === null) return 'budget_unreadable';
   if (!raised) return 'no_human_raise';
   let opened: Awaited<ReturnType<typeof openBudget>>;
   let snapshot: Awaited<ReturnType<Awaited<ReturnType<typeof openBudget>>['ledger']['snapshot']>>;

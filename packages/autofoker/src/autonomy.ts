@@ -23,6 +23,7 @@ import { sanitizeText } from './protect.js';
 import { cancellationStop, type StopCause } from './stop.js';
 import { StateStore } from './store.js';
 import {
+  budgetRequeueCheck,
   computePhase,
   heldByUncommitted,
   nextItems,
@@ -241,6 +242,19 @@ export async function autonomyStatus(root: string, options: AutonomyOptions = {}
         ? 'foker autofoker reconcile'
         : (commandOf(diagnosis) ??
           (item.task_id ? `foker task ${category === 'unblock' ? 'unblock' : 'approve'} ${item.task_id}` : null));
+    // A person already raised a limit that applies enough for reconcile to re-queue the item: nothing more to
+    // decide, the next step is the agent's reconcile. A raise still too small leaves the decision with the person.
+    // A pending trust is its own decision; an ended session only needs the agent to resume.
+    const requeueWhy =
+      hold?.category === 'budget'
+        ? await budgetRequeueCheck(
+            root,
+            state,
+            item,
+            options.trustBaseDir ? { trustBaseDir: options.trustBaseDir } : {},
+          )
+        : 'not_budget_blocked';
+    const raised = requeueWhy === null || requeueWhy === 'session_inactive' || requeueWhy === 'trust_pending';
     // Pending trust comes first: an unblock before the person trusts the commands would only block again.
     const trustFirst =
       trust.human_required && (cause === 'trust_missing' || /FKR-POL-010/.test(item.blocked_reason ?? ''));
@@ -250,16 +264,16 @@ export async function autonomyStatus(root: string, options: AutonomyOptions = {}
       task_id: item.task_id,
       category,
       cause,
-      who: hold ? 'human' : authorityOf(diagnosis),
+      who: raised ? 'foker' : hold ? 'human' : authorityOf(diagnosis),
       risk: highest(diagnosis),
       reversible: diagnosis ? diagnosis.blockers.every((b) => b.reversible) : null,
-      command: trustFirst ? trust.fix : own,
+      command: raised ? 'foker autofoker reconcile' : trustFirst ? trust.fix : own,
       after: trustFirst && own !== trust.fix ? own : null,
       first: firstStep(diagnosis),
       evidence: [...new Set(diagnosis?.blockers.flatMap((b) => b.evidence ?? []) ?? [])].slice(0, 6),
       tokens_estimate: tokens,
       accounting: tokens > 0 ? 'advisory' : 'foker_managed',
-      reconcile_needed: unknown || item.status !== 'blocked',
+      reconcile_needed: raised || unknown || item.status !== 'blocked',
       detail: item.blocked_reason ? short(item.blocked_reason) : null,
     });
   }

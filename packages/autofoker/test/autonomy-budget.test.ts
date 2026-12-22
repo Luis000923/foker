@@ -9,6 +9,7 @@ import { approveLegacyTrust, submitTask, TaskStore } from '@foker/engine';
 import type { AutofokerItem } from '@foker/schemas';
 import { describe, expect, it } from 'vitest';
 import {
+  autonomyStatus,
   BudgetLedger,
   buildReport,
   claimItem,
@@ -263,7 +264,19 @@ describe('re-queue after a human budget raise', () => {
     await ledger.setLimit('project', { tokens: 45 }, human);
     expect(await again()).toEqual([{ id, requeued: false, reason: 'budget_still_short' }]);
     expect((await item()).status).toBe('blocked');
+    // Still too small: the budget decision stays with the person.
+    const short = await autonomyStatus(env.root, { trustBaseDir: env.trustBaseDir });
+    expect(short.pending.some((p) => p.category === 'budget' && p.items.includes(id))).toBe(true);
     await ledger.setLimit('project', { tokens: 50_000_000 }, human);
+    // Raised enough: before reconcile nothing is asked of the person again; the next step is the agent's reconcile.
+    const raised = await autonomyStatus(env.root, { trustBaseDir: env.trustBaseDir });
+    expect(raised.pending.some((p) => p.category === 'budget')).toBe(false);
+    expect(raised.blocked.find((b) => b.id === id)).toMatchObject({
+      who: 'foker',
+      command: 'foker autofoker reconcile',
+      reconcile_needed: true,
+    });
+    expect(raised.auto_resolvable).toContain(id);
     expect(await again()).toEqual([{ id, requeued: true, reason: 'human_raise' }]);
     const requeued = await item();
     expect(requeued).toMatchObject({ status: 'pending', blocked_reason: null, budget_requeues: 1 });
