@@ -1,6 +1,6 @@
 ---
 name: project-planning
-description: "Ordena el trabajo en fases, oleadas paralelas y ruta crítica a partir del backlog."
+description: Orders work into phases, parallel waves and critical path from the backlog.
 license: MIT
 metadata:
   foker-skill-version: "1.0.0"
@@ -10,24 +10,24 @@ metadata:
 
 # project-planning
 
-## Objetivo
-Plan ejecutable con dependencias correctas.
+## Goal
+Executable plan with correct dependencies.
 
-## Entradas
-BACKLOG.md y PLAN.md.
+## Inputs
+BACKLOG.md and PLAN.md.
 
-## Salidas
-Orden de ejecución y riesgos.
+## Outputs
+Execution order and risks.
 
-## Procedimiento
-1. Revisa que cada tarea tenga dependencias reales y no implícitas.
-2. Agrupa en oleadas: tareas sin dependencias entre sí.
-3. Identifica la ruta crítica y sus riesgos.
-4. Replanifica con `foker autofoker --plan --force` si cambian los requisitos.
+## Procedure
+1. Check that each task has real, not implicit, dependencies.
+2. Group into waves: tasks with no dependencies between them.
+3. Identify the critical path and its risks.
+4. Replan with `foker autofoker --plan --force` if requirements change.
 
-## Validación
-topoOrder sin ciclos; la ruta crítica coincide con PLAN.md.
+## Validation
+topoOrder has no cycles; the critical path matches PLAN.md.
 
-## Errores comunes
-- Dependencias circulares.
-- Paralelizar tareas con alcances solapados.
+## Common mistakes
+- Circular dependencies.
+- Parallelizing tasks with overlapping scopes.

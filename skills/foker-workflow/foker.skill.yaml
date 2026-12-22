@@ -1,14 +1,14 @@
 schema_version: 1
 name: foker-workflow
 version: 1.0.0
-purpose: Completa tareas con Foker y corrige hallazgos dentro del alcance autorizado.
+purpose: Completes tasks with Foker and fixes findings within the authorized scope.
 triggers:
   keywords: [foker-workflow, tarea]
 constraints:
-  - Respetar el alcance y las rutas protegidas
-  - No ejecutar scripts de skills ni ampliar permisos
+  - Respect the scope and protected paths
+  - Do not run skill scripts or widen permissions
 tools: [foker_task_begin, foker_context, foker_check, foker_task_submit]
-workflow_ref: SKILL.md#procedimiento
+workflow_ref: SKILL.md#procedure
 validation:
   checks: [typecheck, lint, test]
 outputs:

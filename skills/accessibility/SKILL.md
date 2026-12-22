@@ -1,6 +1,6 @@
 ---
 name: accessibility
-description: "Asegura WCAG AA: contraste, semántica, teclado, foco visible y textos alternativos."
+description: "Ensures WCAG AA: contrast, semantics, keyboard, visible focus and alt text."
 license: MIT
 metadata:
   foker-skill-version: "1.0.0"
@@ -10,24 +10,24 @@ metadata:
 
 # accessibility
 
-## Objetivo
-Interfaz accesible.
+## Goal
+Accessible interface.
 
-## Entradas
-Componentes y tokens.
+## Inputs
+Components and tokens.
 
-## Salidas
-Correcciones de accesibilidad y pruebas.
+## Outputs
+Accessibility fixes and tests.
 
-## Procedimiento
-1. Usa elementos semánticos y un único `<h1>` por página.
-2. Comprueba navegación completa con teclado y foco visible.
-3. Da nombre accesible a controles e imágenes.
-4. Verifica contraste con los pares de tokens.
+## Procedure
+1. Use semantic elements and a single `<h1>` per page.
+2. Check full keyboard navigation and visible focus.
+3. Give controls and images an accessible name.
+4. Verify contrast with the token pairs.
 
-## Validación
-Tests de accesibilidad o comprobaciones de rol/nombre en verde.
+## Validation
+Accessibility tests or role/name checks pass.
 
-## Errores comunes
-- `div` clicables sin rol.
-- Quitar el outline sin alternativa.
+## Common mistakes
+- Clickable `div` elements without a role.
+- Removing the outline without an alternative.

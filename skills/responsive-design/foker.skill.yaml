@@ -1,14 +1,14 @@
 schema_version: 1
 name: responsive-design
 version: 1.0.0
-purpose: 'Adapta layouts desde 320 px hasta escritorio sin pérdida de contenido.'
+purpose: Adapts layouts from 320 px to desktop without losing content.
 triggers:
   keywords: [responsive-design]
 constraints:
-  - Respetar el alcance y las rutas protegidas
-  - No ejecutar scripts de skills ni ampliar permisos
+  - Respect the scope and protected paths
+  - Do not run skill scripts or widen permissions
 tools: [foker_task_begin, foker_context, foker_search, foker_check, foker_task_submit]
-workflow_ref: SKILL.md#procedimiento
+workflow_ref: SKILL.md#procedure
 validation:
   checks: [typecheck, lint, test]
 outputs:

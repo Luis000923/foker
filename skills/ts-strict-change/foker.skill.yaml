@@ -1,14 +1,14 @@
 schema_version: 1
 name: ts-strict-change
 version: 1.0.0
-purpose: Modifica TypeScript estricto conservando contratos y tipos precisos.
+purpose: Modifies strict TypeScript preserving contracts and precise types.
 triggers:
   keywords: [ts-strict-change, typescript]
 constraints:
-  - Respetar el alcance y las rutas protegidas
-  - No ejecutar scripts de skills ni ampliar permisos
+  - Respect the scope and protected paths
+  - Do not run skill scripts or widen permissions
 tools: [foker_task_begin, foker_context, foker_check, foker_task_submit]
-workflow_ref: SKILL.md#procedimiento
+workflow_ref: SKILL.md#procedure
 validation:
   checks: [typecheck, lint, test]
 outputs:

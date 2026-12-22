@@ -1,6 +1,6 @@
 ---
 name: technical-writing
-description: "Escribe documentación técnica verificable, sin duplicar ni inventar funcionalidades."
+description: Writes verifiable technical documentation, without duplicating or inventing features.
 license: MIT
 metadata:
   foker-skill-version: "1.0.0"
@@ -10,23 +10,23 @@ metadata:
 
 # technical-writing
 
-## Objetivo
-Documentación que coincide con el código.
+## Goal
+Documentation that matches the code.
 
-## Entradas
-Archivos fuente, scripts de package.json, documentación existente.
+## Inputs
+Source files, package.json scripts, existing documentation.
 
-## Salidas
-Documentos nuevos o actualizados.
+## Outputs
+New or updated documents.
 
-## Procedimiento
-1. Busca la documentación existente del tema.
-2. Verifica cada afirmación en el código o en un comando.
-3. Actualiza en lugar de duplicar.
-4. Usa frases cortas, ejemplos ejecutables y rutas exactas.
+## Procedure
+1. Search for existing documentation on the topic.
+2. Verify each claim in the code or with a command.
+3. Update instead of duplicating.
+4. Use short sentences, runnable examples and exact paths.
 
-## Validación
-Cada comando o ruta citado existe.
+## Validation
+Every cited command or path exists.
 
-## Errores comunes
-- Documentar funciones planificadas como si existieran.
+## Common mistakes
+- Documenting planned features as if they existed.

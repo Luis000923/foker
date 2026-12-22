@@ -1,14 +1,14 @@
 schema_version: 1
 name: threat-modeling
 version: 1.0.0
-purpose: 'Modela amenazas (STRIDE) sobre activos, actores y flujos; prioriza controles.'
+purpose: Models threats (STRIDE) over assets, actors and flows; prioritizes controls.
 triggers:
   keywords: [threat-modeling]
 constraints:
-  - Respetar el alcance y las rutas protegidas
-  - No ejecutar scripts de skills ni ampliar permisos
+  - Respect the scope and protected paths
+  - Do not run skill scripts or widen permissions
 tools: [foker_task_begin, foker_context, foker_search, foker_check, foker_task_submit]
-workflow_ref: SKILL.md#procedimiento
+workflow_ref: SKILL.md#procedure
 validation:
   checks: []
 outputs:

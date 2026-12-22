@@ -1,6 +1,6 @@
 ---
 name: design-system
-description: "Define y aplica Design Tokens y componentes base coherentes entre prototipo e implementación."
+description: Defines and applies Design Tokens and base components consistent between prototype and implementation.
 license: MIT
 metadata:
   foker-skill-version: "1.0.0"
@@ -10,22 +10,22 @@ metadata:
 
 # design-system
 
-## Objetivo
-Un único sistema visual.
+## Goal
+A single visual system.
 
-## Entradas
-`foker/design-tokens.json` y `tokens.css`.
+## Inputs
+`foker/design-tokens.json` and `tokens.css`.
 
-## Salidas
-Tokens y componentes documentados.
+## Outputs
+Documented tokens and components.
 
-## Procedimiento
-1. Parte de los tokens generados; no inventes escalas paralelas.
-2. Documenta cada componente con los tokens que usa.
-3. En código, importa `tokens.css` y usa sus variables.
+## Procedure
+1. Start from the generated tokens; do not invent parallel scales.
+2. Document each component with the tokens it uses.
+3. In code, import `tokens.css` and use its variables.
 
-## Validación
-Ningún color o fuente literal en componentes.
+## Validation
+No literal color or font in components.
 
-## Errores comunes
-- Duplicar tokens en otro archivo.
+## Common mistakes
+- Duplicating tokens in another file.

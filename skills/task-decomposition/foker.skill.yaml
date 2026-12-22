@@ -1,14 +1,14 @@
 schema_version: 1
 name: task-decomposition
 version: 1.0.0
-purpose: 'Divide una funcionalidad en tareas pequeñas con alcance, agente, pruebas y dependencias.'
+purpose: Splits a feature into small tasks with scope, agent, tests and dependencies.
 triggers:
   keywords: [task-decomposition]
 constraints:
-  - Respetar el alcance y las rutas protegidas
-  - No ejecutar scripts de skills ni ampliar permisos
+  - Respect the scope and protected paths
+  - Do not run skill scripts or widen permissions
 tools: [foker_context, foker_search, foker_impact, foker_task_get]
-workflow_ref: SKILL.md#procedimiento
+workflow_ref: SKILL.md#procedure
 validation:
   checks: []
 outputs: []

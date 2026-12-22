@@ -1,6 +1,6 @@
 ---
 name: autofoker
-description: "Orquesta Autofoker de la idea al MVP o sobre un proyecto existente con agentes especializados. Úsala con /autofoker y sus modos --full, --plan, --design, --tasks, --resume, --audit, --fix, --status y --cost."
+description: "Orchestrates Autofoker from idea to MVP, or on an existing project, with specialized agents. Use with /autofoker and its modes --full, --plan, --design, --tasks, --resume, --audit, --fix, --status and --cost."
 license: MIT
 metadata:
   foker-skill-version: "1.1.0"
@@ -10,26 +10,26 @@ metadata:
 
 # autofoker
 
-## Objetivo
-Llevar una idea a un MVP verificado delegando cada tarea en su agente y modelo, sin dar nada por hecho sin evidencia.
+## Goal
+Take an idea to a verified MVP, delegating each task to its agent and model, and assuming nothing is done without evidence.
 
-## Entradas
-Idea de la persona o `foker/project/project.answers.json`; modo pedido.
+## Inputs
+The human's idea or `foker/project/project.answers.json`; requested mode.
 
-## Salidas
-PROJECT.md, ARCHITECTURE.md, PLAN.md, BACKLOG.md, prototipo y tareas COMPLETED en el ledger.
+## Outputs
+PROJECT.md, ARCHITECTURE.md, PLAN.md, BACKLOG.md, prototype and COMPLETED tasks in the ledger.
 
-## Procedimiento
-1. Ejecuta `foker autofoker --status --json`. Si no hay ejecución, empieza por el descubrimiento.
-2. Descubrimiento: agrupa preguntas en 4 rondas (identidad y público; funcionalidades y roles; diseño; tecnología, alcance y criterios). No preguntes lo ya conocido; ofrece defaults. En `--full` haz solo una ronda con lo imprescindible.
-3. Escribe las respuestas como `autofoker-project/v1` en un archivo y ejecuta `foker autofoker --plan --answers <archivo>`. En modo guiado muestra el plan y espera confirmación. Si falla con `FKR-INP-001` «Existen con otro contenido» y solo lista `foker/design-tokens.json` o `tokens.css` de un proyecto recién creado con la plantilla, repite con `--force` (guarda copia en `.foker/backups/`); si lista otros archivos, pregunta a la persona.
-4. Commitea el plan (`git add -A && git commit -m plan`) antes del primer `claim`, y cada tarea COMPLETED antes del siguiente: la validación compara contra el commit inicial de la tarea.
-5. Bucle: `foker autofoker next --json` → por cada elemento `foker autofoker claim <id> --host <anfitrión> --json` → delega el brief en el subagente `agent` con el modelo `decision.host_model` si existe → `foker autofoker reconcile`.
-6. Con D02 listo: `foker autofoker approve-design --gate`. En modo guiado la persona aprueba con TTY; en `--full` basta el gate.
-7. Tras el desarrollo y en cada hito: `foker autofoker --audit`; las tareas `Fxx` entran al bucle.
-8. Si un modelo falla por límite: `foker autofoker model-error <id> --reason <texto>` y vuelve a reclamar.
-9. Registra el consumo que informe el anfitrión con `foker autofoker usage …`. Informa progreso en 3 líneas: fase, hechas/total, bloqueos.
-10. Termina cuando `--status` indique fase `done`. Para ante cualquier acción crítica y pide a la persona.
+## Procedure
+1. Run `foker autofoker --status --json`. If there is no run, start with discovery.
+2. Discovery: group questions into 4 rounds (identity and audience; features and roles; design; technology, scope and criteria). Do not ask what is already known; offer defaults. With `--full`, do a single round with the essentials.
+3. Write the answers as `autofoker-project/v1` in a file and run `foker autofoker --plan --answers <file>`. In guided mode, show the plan and wait for confirmation. If it fails with `FKR-INP-001` "Existen con otro contenido" and lists only `foker/design-tokens.json` or `tokens.css` of a project just created from the template, repeat with `--force` (keeps a copy in `.foker/backups/`); if it lists other files, ask the human.
+4. Commit the plan (`git add -A && git commit -m plan`) before the first `claim`, and each COMPLETED task before the next: validation compares against the task's initial commit.
+5. Loop: `foker autofoker next --json` → for each item `foker autofoker claim <id> --host <host> --json` → delegate the brief to the `agent` subagent with model `decision.host_model` if present → `foker autofoker reconcile`.
+6. With D02 ready: `foker autofoker approve-design --gate`. In guided mode the human approves with a TTY; with `--full` the gate is enough.
+7. After development and at each milestone: `foker autofoker --audit`; `Fxx` tasks enter the loop.
+8. If a model fails on a limit: `foker autofoker model-error <id> --reason <text>` and claim again.
+9. Record the usage the host reports with `foker autofoker usage …`. Report progress in 3 lines: phase, done/total, blockers.
+10. Finish when `--status` reports phase `done`. Stop before any critical action and ask the human.
 
 ## Existing projects, task lists and resume (ADR-054)
 - Existing project: run `foker autofoker --analyze --json` before planning. It is read-only. Do not ask what it already answers.
@@ -41,10 +41,10 @@ PROJECT.md, ARCHITECTURE.md, PLAN.md, BACKLOG.md, prototipo y tareas COMPLETED e
 - Record a technical decision with `foker autofoker decide "<text>"`. Pause, unpause or cancel one item with `pause|unpause|cancel <id>`.
 - `execution.mode: single` in `foker/config/models.yaml` means one agent with the session model and one task at a time.
 
-## Validación
-`foker autofoker --status` en fase done; todas las tareas con `evidence_hash`.
+## Validation
+`foker autofoker --status` in phase done; every task has `evidence_hash`.
 
-## Errores comunes
-- Editar `.foker/autofoker/state.json` a mano.
-- Dar por hecha una tarea porque el subagente lo dice.
-- Lanzar en paralelo tareas que `next` no devolvió juntas.
+## Common mistakes
+- Editing `.foker/autofoker/state.json` by hand.
+- Treating a task as done because the subagent says so.
+- Launching in parallel tasks that `next` did not return together.

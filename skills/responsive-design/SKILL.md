@@ -1,6 +1,6 @@
 ---
 name: responsive-design
-description: "Adapta layouts desde 320 px hasta escritorio sin pérdida de contenido."
+description: Adapts layouts from 320 px to desktop without losing content.
 license: MIT
 metadata:
   foker-skill-version: "1.0.0"
@@ -10,22 +10,22 @@ metadata:
 
 # responsive-design
 
-## Objetivo
-Interfaz usable en cualquier ancho.
+## Goal
+Usable interface at any width.
 
-## Entradas
-Layouts y componentes.
+## Inputs
+Layouts and components.
 
-## Salidas
-CSS responsive.
+## Outputs
+Responsive CSS.
 
-## Procedimiento
-1. Diseña primero para 320 px.
-2. Usa rejillas fluidas y unidades relativas.
-3. Comprueba que la navegación sigue accesible al plegarse.
+## Procedure
+1. Design for 320 px first.
+2. Use fluid grids and relative units.
+3. Check that navigation stays accessible when collapsed.
 
-## Validación
-Sin scroll horizontal a 320 px.
+## Validation
+No horizontal scroll at 320 px.
 
-## Errores comunes
-- Anchos fijos en px para contenedores.
+## Common mistakes
+- Fixed px widths for containers.

@@ -1,6 +1,6 @@
 ---
 name: architecture-design
-description: "Valida y documenta la arquitectura: stack, módulos, límites y decisiones con alternativas."
+description: "Validates and documents the architecture: stack, modules, boundaries and decisions with alternatives."
 license: MIT
 metadata:
   foker-skill-version: "1.0.0"
@@ -10,24 +10,24 @@ metadata:
 
 # architecture-design
 
-## Objetivo
-Arquitectura justificada y mantenible.
+## Goal
+Justified, maintainable architecture.
 
-## Entradas
-Secciones stack, data, integrations, nfr y security.
+## Inputs
+Sections stack, data, integrations, nfr and security.
 
-## Salidas
-ARCHITECTURE.md y ADRs.
+## Outputs
+ARCHITECTURE.md and ADRs.
 
-## Procedimiento
-1. Contrasta cada requisito no funcional con una decisión.
-2. Prefiere lo que el repositorio ya usa.
-3. Escribe cada decisión con contexto, alternativas y consecuencias.
-4. Señala riesgos y cómo se mitigan.
+## Procedure
+1. Match each non-functional requirement to a decision.
+2. Prefer what the repository already uses.
+3. Write each decision with context, alternatives and consequences.
+4. Flag risks and how they are mitigated.
 
-## Validación
-Cada decisión tiene motivo y alternativa.
+## Validation
+Every decision has a rationale and an alternative.
 
-## Errores comunes
-- Elegir tecnología por moda.
-- Añadir dependencias sin justificar.
+## Common mistakes
+- Choosing technology by fashion.
+- Adding dependencies without justification.

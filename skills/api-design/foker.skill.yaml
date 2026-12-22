@@ -1,14 +1,14 @@
 schema_version: 1
 name: api-design
 version: 1.0.0
-purpose: 'Diseña contratos de API consistentes: recursos, verbos, validación, errores y autorización.'
+purpose: 'Designs consistent API contracts: resources, verbs, validation, errors and authorization.'
 triggers:
   keywords: [api-design]
 constraints:
-  - Respetar el alcance y las rutas protegidas
-  - No ejecutar scripts de skills ni ampliar permisos
+  - Respect the scope and protected paths
+  - Do not run skill scripts or widen permissions
 tools: [foker_task_begin, foker_context, foker_search, foker_check, foker_task_submit]
-workflow_ref: SKILL.md#procedimiento
+workflow_ref: SKILL.md#procedure
 validation:
   checks: []
 outputs:

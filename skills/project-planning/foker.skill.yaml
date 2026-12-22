@@ -1,14 +1,14 @@
 schema_version: 1
 name: project-planning
 version: 1.0.0
-purpose: 'Ordena el trabajo en fases, oleadas paralelas y ruta crítica a partir del backlog.'
+purpose: Orders work into phases, parallel waves and critical path from the backlog.
 triggers:
   keywords: [project-planning]
 constraints:
-  - Respetar el alcance y las rutas protegidas
-  - No ejecutar scripts de skills ni ampliar permisos
+  - Respect the scope and protected paths
+  - Do not run skill scripts or widen permissions
 tools: [foker_context, foker_search, foker_impact, foker_task_get]
-workflow_ref: SKILL.md#procedimiento
+workflow_ref: SKILL.md#procedure
 validation:
   checks: []
 outputs: []

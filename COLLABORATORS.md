@@ -8,6 +8,14 @@
   arquitectura central, motor de contexto AST, orquestación sin configuración y seguridad coercitiva por
   diseño (OWASP ASVS Nivel 2).
 
+### Colaboradores
+
+- **Andrea Nicole Landaverde Amaya** ([@ALandaverde77](https://github.com/ALandaverde77))
+- **Bendji William** ([@ED7hMeshKernel](https://github.com/ED7hMeshKernel))
+
+La autoría en los commits se registra con el trailer `Co-authored-by` (ver [CONTRIBUTING.md](CONTRIBUTING.md#attribution)).
+Ser colaborador no implica titularidad exclusiva de derechos de autor.
+
 ### Agradecimientos a proyectos upstream
 
 Foker reimplementa de forma independiente ideas de estos proyectos (ver [NOTICE](NOTICE) y
@@ -27,6 +35,14 @@ Foker reimplementa de forma independiente ideas de estos proyectos (ver [NOTICE]
 - **Luis** ([@Luis000923](https://github.com/Luis000923), [Foker](https://github.com/Luis000923/Foker.git)):
   core architecture, AST context engine, zero-config orchestration and coercive security by design
   (OWASP ASVS Level 2).
+
+### Collaborators
+
+- **Andrea Nicole Landaverde Amaya** ([@ALandaverde77](https://github.com/ALandaverde77))
+- **Bendji William** ([@ED7hMeshKernel](https://github.com/ED7hMeshKernel))
+
+Commit authorship is recorded with the `Co-authored-by` trailer (see [CONTRIBUTING.md](CONTRIBUTING.md#attribution)).
+Being a collaborator does not imply exclusive copyright ownership.
 
 ### Upstream acknowledgments
 

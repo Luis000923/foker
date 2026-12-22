@@ -1,6 +1,6 @@
 ---
 name: debugging
-description: "Diagnostica fallos de checks o pruebas desde la evidencia hasta la causa raíz."
+description: Diagnoses check or test failures from evidence to root cause.
 license: MIT
 metadata:
   foker-skill-version: "1.0.0"
@@ -10,23 +10,23 @@ metadata:
 
 # debugging
 
-## Objetivo
-Encontrar la causa, no el síntoma.
+## Goal
+Find the cause, not the symptom.
 
-## Entradas
-Evidencia de Foker y salida de checks.
+## Inputs
+Foker evidence and check output.
 
-## Salidas
-Corrección mínima y test.
+## Outputs
+Minimal fix and test.
 
-## Procedimiento
-1. Lee los hallazgos `archivo:línea` de la evidencia.
-2. Reproduce el fallo de forma aislada.
-3. Formula una hipótesis y compruébala.
-4. Corrige la causa y añade un test.
+## Procedure
+1. Read the `file:line` findings in the evidence.
+2. Reproduce the failure in isolation.
+3. Form a hypothesis and test it.
+4. Fix the cause and add a test.
 
-## Validación
-El check que fallaba pasa.
+## Validation
+The failing check passes.
 
-## Errores comunes
-- Silenciar el error o desactivar el test.
+## Common mistakes
+- Silencing the error or disabling the test.

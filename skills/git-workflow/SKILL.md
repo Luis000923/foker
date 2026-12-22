@@ -1,6 +1,6 @@
 ---
 name: git-workflow
-description: "Prepara commits, ramas y pull requests siguiendo las convenciones del repositorio."
+description: Prepares commits, branches and pull requests following repository conventions.
 license: MIT
 metadata:
   foker-skill-version: "1.0.0"
@@ -10,24 +10,24 @@ metadata:
 
 # git-workflow
 
-## Objetivo
-Historial limpio y revisable.
+## Goal
+Clean, reviewable history.
 
-## Entradas
-Diff, historial reciente, convención detectada.
+## Inputs
+Diff, recent history, detected convention.
 
-## Salidas
-Mensaje de commit, nombre de rama o descripción de PR.
+## Outputs
+Commit message, branch name or PR description.
 
-## Procedimiento
-1. Lee la convención del historial (por ejemplo Conventional Commits).
-2. Agrupa solo cambios relacionados.
-3. Redacta en imperativo y explica el porqué.
-4. Las operaciones destructivas o de publicación las confirma la persona.
+## Procedure
+1. Read the convention from the history (for example Conventional Commits).
+2. Group only related changes.
+3. Write in the imperative and explain why.
+4. The human confirms destructive or publishing operations.
 
-## Validación
-El mensaje describe solo el diff incluido.
+## Validation
+The message describes only the included diff.
 
-## Errores comunes
-- Mezclar cambios no relacionados.
-- Ejecutar git push, reset o cherry-pick sin confirmación.
+## Common mistakes
+- Mixing unrelated changes.
+- Running git push, reset or cherry-pick without confirmation.

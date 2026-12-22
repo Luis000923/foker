@@ -1,6 +1,6 @@
 ---
 name: secrets-management
-description: "Gestiona secretos: variables de entorno validadas, `.env.example` sin valores y rotación tras una fuga."
+description: "Manages secrets: validated environment variables, `.env.example` without values and rotation after a leak."
 license: MIT
 metadata:
   foker-skill-version: "1.0.0"
@@ -10,24 +10,24 @@ metadata:
 
 # secrets-management
 
-## Objetivo
-Ningún secreto en el repositorio.
+## Goal
+No secret in the repository.
 
-## Entradas
-Hallazgo de secretos o integración.
+## Inputs
+Secrets finding or integration.
 
-## Salidas
-Código que lee secretos del entorno.
+## Outputs
+Code that reads secrets from the environment.
 
-## Procedimiento
-1. Lee secretos solo de variables de entorno validadas al arrancar.
-2. Documenta la variable en `.env.example` sin valor.
-3. Si hubo fuga, indica a la persona que rote el secreto.
-4. Ejecuta el escáner de secretos.
+## Procedure
+1. Read secrets only from environment variables validated at startup.
+2. Document the variable in `.env.example` without a value.
+3. If a leak occurred, tell the human to rotate the secret.
+4. Run the secrets scanner.
 
-## Validación
-El escáner no detecta secretos.
+## Validation
+The scanner detects no secrets.
 
-## Errores comunes
-- Copiar el secreto en un informe.
-- Borrar historial git sin aprobación.
+## Common mistakes
+- Copying the secret into a report.
+- Deleting git history without approval.

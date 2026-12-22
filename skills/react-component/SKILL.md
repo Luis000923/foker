@@ -1,6 +1,6 @@
 ---
 name: react-component
-description: Crea o modifica componentes React accesibles y con estado predecible.
+description: Creates or modifies accessible React components with predictable state.
 license: MIT
 metadata:
   foker-skill-version: "1.0.0"
@@ -9,13 +9,13 @@ metadata:
 
 # react-component
 
-## Procedimiento
-1. Lee componentes cercanos y reutiliza sus convenciones y estilos.
-2. Define props tipadas y separa el estado mínimo de valores derivados.
-3. Usa HTML semántico, etiquetas accesibles y navegación por teclado.
-4. Mantén hooks incondicionales y limpia suscripciones y efectos; evita efectos para cálculos puros.
-5. Prueba interacciones y estados de carga, vacío y error. Ejecuta typecheck, lint y test.
+## Procedure
+1. Read nearby components and reuse their conventions and styles.
+2. Define typed props and separate minimal state from derived values.
+3. Use semantic HTML, accessible labels and keyboard navigation.
+4. Keep hooks unconditional and clean up subscriptions and effects; avoid effects for pure computations.
+5. Test interactions and loading, empty and error states. Run typecheck, lint and test.
 
-## Errores comunes
-- Duplicar estado derivado o usar índices como claves de listas mutables.
-- Crear controles sin etiqueta ni foco visible.
+## Common mistakes
+- Duplicating derived state or using indexes as keys of mutable lists.
+- Creating controls without a label or visible focus.

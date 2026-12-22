@@ -1,7 +1,7 @@
 import next from '@next/eslint-plugin-next';
 import base from './index.mjs';
 
-/** Configuración para apps Next.js: la base más las reglas de @next/next. */
+/** Config for Next.js apps: the base plus the @next/next rules. */
 export default [
   ...base,
   {

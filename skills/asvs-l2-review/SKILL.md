@@ -1,6 +1,6 @@
 ---
 name: asvs-l2-review
-description: Revisa un cambio contra las reglas defensivas de OWASP ASVS Nivel 2 (ORM, webhooks, tenant, cabeceras) antes de entregarlo.
+description: Reviews a change against OWASP ASVS Level 2 defensive rules (ORM, webhooks, tenant, headers) before handoff.
 license: MIT
 metadata:
   foker-skill-version: "1.0.0"
@@ -9,13 +9,13 @@ metadata:
 
 # asvs-l2-review
 
-## Procedimiento
-1. Ejecuta `foker check-security` sobre el alcance de la tarea y lee cada hallazgo `FKR-SEC-NNN`.
-2. Corrige primero los de severidad alta: SQL crudo, webhooks sin HMAC, handlers sin autorización.
-3. Accede a datos solo con el ORM (Drizzle o Prisma) y filtra siempre por inquilino y rol.
-4. Verifica que las respuestas llevan CSP y HSTS y que ningún dato de entrada llega a `eval` ni a un shell.
-5. Repite `foker check-security` hasta que no queden hallazgos, o justifica el falso positivo en la entrega.
+## Procedure
+1. Run `foker check-security` on the task scope and read each `FKR-SEC-NNN` finding.
+2. Fix high-severity ones first: raw SQL, webhooks without HMAC, handlers without authorization.
+3. Access data only through the ORM (Drizzle or Prisma) and always filter by tenant and role.
+4. Verify responses carry CSP and HSTS and no input reaches `eval` or a shell.
+5. Repeat `foker check-security` until no findings remain, or justify the false positive in the handoff.
 
-## Errores comunes
-- Silenciar una regla en lugar de corregir el código.
-- Validar el webhook después de procesar su cuerpo.
+## Common mistakes
+- Silencing a rule instead of fixing the code.
+- Validating the webhook after processing its body.

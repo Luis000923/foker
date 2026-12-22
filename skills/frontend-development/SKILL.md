@@ -1,6 +1,6 @@
 ---
 name: frontend-development
-description: "Implementa componentes y páginas con estados de carga, error y vacío, respetando tokens y prototipo."
+description: Implements components and pages with loading, error and empty states, respecting tokens and prototype.
 license: MIT
 metadata:
   foker-skill-version: "1.0.0"
@@ -10,24 +10,24 @@ metadata:
 
 # frontend-development
 
-## Objetivo
-Interfaz fiel al prototipo aprobado.
+## Goal
+Interface faithful to the approved prototype.
 
-## Entradas
-Brief, prototipo y tokens.
+## Inputs
+Brief, prototype and tokens.
 
-## Salidas
-Componentes, páginas y tests.
+## Outputs
+Components, pages and tests.
 
-## Procedimiento
-1. Implementa la estructura del prototipo aprobado.
-2. Cubre estados de carga, error y vacío.
-3. Usa los tokens; nada literal.
-4. Añade un test por comportamiento visible.
+## Procedure
+1. Implement the approved prototype structure.
+2. Cover loading, error and empty states.
+3. Use the tokens; nothing literal.
+4. Add one test per visible behavior.
 
-## Validación
-Typecheck, lint y tests en verde.
+## Validation
+Typecheck, lint and tests pass.
 
-## Errores comunes
-- Implementar antes de D02.
-- Lógica de negocio en componentes.
+## Common mistakes
+- Implementing before D02.
+- Business logic in components.

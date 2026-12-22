@@ -18,6 +18,56 @@ Guía de entorno y comandos: [`docs/development.md`](docs/development.md).
 3. Implementa con tests. Commits en formato Conventional Commits.
 4. Abre un PR. CI debe estar verde en Linux, macOS y Windows.
 
+## License of contributions
+
+Unless explicitly stated otherwise, contributions to Foker are submitted under AGPL-3.0-or-later,
+following the inbound-equals-outbound principle.
+
+Material that Foker copies into user projects (templates, skills, roles, agent instructions, generated
+configuration) is also covered by the additional permission in [LICENSE-EXCEPTION.md](LICENSE-EXCEPTION.md).
+By contributing to those components you agree that your contribution may be distributed under that
+permission and, if a component is later published separately under MIT (see NOTICE, "Future components"),
+under MIT for that component. Do not add third-party code without its license, copyright notice and an
+entry in NOTICE; keep third-party files under their original license (SPDX header).
+
+## English-First Code Policy
+
+All new code in the framework and its generators is written in technical English. This covers variables,
+functions, methods, classes, interfaces, types, enums, constants, modules, new files and directories,
+comments, docstrings, tests and test names, internal logs and technical messages, branch names, commit
+messages, new technical documentation, agent instructions, skill definitions and the code Foker generates.
+
+```ts
+// Incorrect
+const usuarioActivo = obtenerUsuario();
+function validarPermisos() {}
+
+// Correct
+const activeUser = getUser();
+function validatePermissions() {}
+```
+
+- Do not mass-refactor historical code just to translate identifiers, and never break public APIs or
+  persisted structures (schemas, ledgers, configuration keys, error codes).
+- Allowed exceptions: UI translations and localized text, content the user asks for, linguistic test
+  data, proper nouns, external APIs, legacy contracts, official legal texts and multilingual documentation.
+- The language of the code is independent of the language of the product: an application with a Spanish
+  interface keeps its source code in English.
+- `INTERNAL_LANGUAGE = English` for code, agent instructions, delegations and structured results;
+  `RESPONSE_LANGUAGE` is the user's preference for replies, questions, reports and user-facing messages.
+
+## Attribution
+
+Credit every person who contributed to a commit with the official Git trailer, using a verified address
+(the public GitHub noreply address `ID+login@users.noreply.github.com` or one the person published):
+
+```text
+Co-authored-by: Name <ID+login@users.noreply.github.com>
+```
+
+Never invent addresses or use private ones without permission. Co-authorship credits contribution; it does
+not transfer or grant copyright ownership. History is never rewritten to add attribution.
+
 ## Definition of Done
 
 - Código + tests + documentación del área actualizada.

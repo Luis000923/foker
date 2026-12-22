@@ -1,6 +1,6 @@
 ---
 name: performance-optimization
-description: "Optimiza rendimiento a partir de una medición del cuello de botella, nunca por especulación."
+description: Optimizes performance from a measured bottleneck, never by speculation.
 license: MIT
 metadata:
   foker-skill-version: "1.0.0"
@@ -10,25 +10,25 @@ metadata:
 
 # performance-optimization
 
-## Objetivo
-Mejora medible del rendimiento.
+## Goal
+Measurable performance gain.
 
-## Entradas
-Objetivo (frontend, backend, base de datos), comando de medición.
+## Inputs
+Target (frontend, backend, database), measurement command.
 
-## Salidas
-Medición antes y después, cambio mínimo.
+## Outputs
+Before and after measurement, minimal change.
 
-## Procedimiento
-1. Elige una métrica y un comando reproducible.
-2. Mide la línea base.
-3. Localiza el cuello de botella (perfil, EXPLAIN, bundle analyzer).
-4. Aplica un cambio y vuelve a medir.
-5. Revierte si no mejora.
+## Procedure
+1. Choose a metric and a reproducible command.
+2. Measure the baseline.
+3. Locate the bottleneck (profile, EXPLAIN, bundle analyzer).
+4. Apply one change and measure again.
+5. Revert if it does not improve.
 
-## Validación
-La métrica mejora y las pruebas siguen en verde.
+## Validation
+The metric improves and tests still pass.
 
-## Errores comunes
-- Optimizar sin medir.
-- Cambiar varias cosas a la vez.
+## Common mistakes
+- Optimizing without measuring.
+- Changing several things at once.

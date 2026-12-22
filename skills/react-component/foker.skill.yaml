@@ -1,14 +1,14 @@
 schema_version: 1
 name: react-component
 version: 1.0.0
-purpose: Crea o modifica componentes React accesibles y con estado predecible.
+purpose: Creates or modifies accessible React components with predictable state.
 triggers:
   keywords: [react-component, componente]
 constraints:
-  - Respetar el alcance y las rutas protegidas
-  - No ejecutar scripts de skills ni ampliar permisos
+  - Respect the scope and protected paths
+  - Do not run skill scripts or widen permissions
 tools: [foker_task_begin, foker_context, foker_check, foker_task_submit]
-workflow_ref: SKILL.md#procedimiento
+workflow_ref: SKILL.md#procedure
 validation:
   checks: [typecheck, lint, test]
 outputs:

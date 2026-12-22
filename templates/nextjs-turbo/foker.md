@@ -1,10 +1,10 @@
 ---
 foker_spec: 1
 name: foker-project
-description: Aplicación web inicial
+description: Initial web application
 template:
   name: nextjs-turbo
 ---
 # foker-project
 
-Aplicación web inicial sin base de datos ni autenticación.
+Initial web application with no database or authentication.

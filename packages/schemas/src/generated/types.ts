@@ -141,7 +141,7 @@ results: McpCheckResult[]
 diagnostics?: Diagnostics
 } | McpToolError)
 /**
- * Avisos no fatales, p. ej. salida truncada a 80.000 caracteres (FOKER-SPEC §10.5).
+ * Non-fatal warnings, e.g. output truncated to 80,000 characters (FOKER-SPEC §10.5).
  */
 export type Diagnostics = Diagnostic[]
 export type FokerCheckDepsOutput = ({
@@ -185,13 +185,13 @@ depth?: number
 })
 export type FokerImpactOutput = ({
 /**
- * Ordenados por distancia e id.
+ * Sorted by distance and id.
  */
 nodes: {
 id: string
 distance: number
 /**
- * Tipo de arista por la que se llegó; null para el origen.
+ * Edge type used to reach the node; null for the origin.
  */
 via: (string | null)
 kind: ("file" | "symbol" | "package")
@@ -215,11 +215,11 @@ export type FokerStatusOutput = ({
 foker_version: Semver
 foker_mcp_api: number
 /**
- * Revisión MCP negociada.
+ * Negotiated MCP revision.
  */
 protocol: string
 /**
- * Nombre del directorio raíz (nunca la ruta absoluta).
+ * Root directory name (never the absolute path).
  */
 root_name: string
 map: {
@@ -249,7 +249,7 @@ checks: string[]
 diagnostics?: Diagnostics
 context?: McpTaskContext
 /**
- * La tarea existe; el pack falló. Recupera contexto con task_id.
+ * The task exists; the pack failed. Recover context with task_id.
  */
 context_error?: {
 code: ErrorCode
@@ -257,7 +257,7 @@ message: string
 recoverable: boolean
 }
 /**
- * La llamada omitió scope; allowed_paths contiene el alcance derivado o reutilizado de la tarea.
+ * The call omitted scope; allowed_paths holds the scope derived or reused from the task.
  */
 scope_derived?: boolean
 } | McpToolError)
@@ -269,7 +269,7 @@ state: TaskState
 attempt: number
 gates: McpGateResult[]
 /**
- * Ruta relativa al root del evidence.json.
+ * Path of evidence.json relative to the root.
  */
 evidence: string
 next_action: ("done" | "fix_and_resubmit" | "await_human_approval" | "blocked_contact_human" | "commit" | "failed")
@@ -2825,7 +2825,7 @@ exit_code: (number | null)
 duration_ms: number
 findings: Finding[]
 /**
- * Salida sin ANSI; solo se devuelve para checks que no pasan.
+ * Output without ANSI; returned only for checks that do not pass.
  */
 output_tail?: string
 }
@@ -2837,11 +2837,11 @@ retry_after_ms?: number
 }
 export interface FokerCheckDepsInput {
 /**
- * Ref de git: audita solo el delta frente a él.
+ * Git ref: audits only the delta against it.
  */
 diff_base?: string
 /**
- * Bloquea desde severidad medium.
+ * Blocks from medium severity.
  */
 strict?: boolean
 max_findings?: number
@@ -2856,7 +2856,7 @@ task_id?: TaskId
 dirty_files?: boolean
 explain?: boolean
 /**
- * Con task_id, reenvía también lo ya entregado en esta conexión (desactiva el contexto diferencial).
+ * With task_id, also resends content already delivered on this connection (disables differential context).
  */
 full?: boolean
 }
@@ -2867,7 +2867,7 @@ budget: McpContextBudget
 rendered: string
 diagnostics: Diagnostics
 /**
- * Entradas enviadas como referencia porque ya se entregaron idénticas en esta tarea.
+ * Entries sent by reference because identical content was already delivered in this task.
  */
 unchanged_files?: number
 }
@@ -2891,7 +2891,7 @@ skill?: string
 max_attempts?: number
 client_token?: string
 /**
- * Pack en esta llamada; true usa defaults. Opciones de transporte, no cambian la identidad de la tarea.
+ * Pack in this call; true uses defaults. Transport options; they do not change task identity.
  */
 context?: (true | {
 budget_tokens?: number
@@ -2904,11 +2904,11 @@ git_head: (string | null)
 dirty_files: FileId[]
 snapshot_hash: Hash
 /**
- * Total original, incluidas rutas bajo node_modules.
+ * Original total, including paths under node_modules.
  */
 dirty_files_total?: number
 /**
- * La lista mostrada omite rutas del baseline original.
+ * The listed paths omit some of the original baseline.
  */
 dirty_files_truncated?: boolean
 }

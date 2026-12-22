@@ -161,6 +161,6 @@ describe('foker attribution', () => {
   });
 
   it('/foker enruta attribution a la herramienta nativa', () => {
-    expect(devCommandFile()).toContain('`attribution` o `git-sanitizer`');
+    expect(devCommandFile()).toContain('`attribution` or `git-sanitizer`');
   });
 });
