@@ -363,6 +363,11 @@ const run = promisify(execFile);
  * el plan sin commitear acabaría BLOCKED. Se rechaza antes de crearla, con la causa y la acción.
  */
 async function dirtyOutsideScope(root: string, scope: string[]): Promise<string[]> {
+  return (await uncommittedPaths(root)).filter((p) => !matchGlobs(p, scope));
+}
+
+/** Uncommitted paths (modified or untracked, not ignored), sorted. */
+async function uncommittedPaths(root: string): Promise<string[]> {
   const { stdout } = await run('git', ['status', '--porcelain=v1', '-z', '--untracked-files=all'], {
     cwd: root,
     maxBuffer: 64 * 1024 * 1024,
@@ -376,7 +381,52 @@ async function dirtyOutsideScope(root: string, scope: string[]): Promise<string[
     // En renombrados y copias la ruta de origen va en la entrada siguiente.
     if (entry[0] === 'R' || entry[0] === 'C') paths.push(entries[++i] ?? '');
   }
-  return paths.filter((p) => p && !matchGlobs(p, scope)).sort();
+  return paths.filter(Boolean).sort();
+}
+
+/** Blocked items whose uncommitted, unvalidated files fall in `dirty` (outside `item`'s own scope). */
+function blockedOwners(state: AutofokerState, item: AutofokerItem, dirty: string[]): string[] {
+  return [
+    ...new Set(
+      state.items
+        .filter(
+          (o) => o.id !== item.id && o.status === 'blocked' && o.task_id && dirty.some((p) => matchGlobs(p, o.scope)),
+        )
+        .map((o) => o.id),
+    ),
+  ];
+}
+
+/**
+ * Ready items that `claim` would refuse in this worktree because a blocked item's uncommitted, unvalidated files
+ * are outside their scope. They are independent work, but they continue only once a person resolves the owner,
+ * or in another worktree; status must not count them as going on here.
+ */
+export async function heldByBlockedChanges(
+  root: string,
+  state: AutofokerState,
+  ids: string[],
+): Promise<{ id: string; owners: string[] }[]> {
+  if (!ids.length) return [];
+  let all: string[];
+  try {
+    all = await uncommittedPaths(root);
+  } catch {
+    return [];
+  }
+  if (!all.length) return [];
+  const held: { id: string; owners: string[] }[] = [];
+  for (const id of ids) {
+    const item = state.items.find((i) => i.id === id);
+    if (!item) continue;
+    const owners = blockedOwners(
+      state,
+      item,
+      all.filter((p) => !matchGlobs(p, item.scope)),
+    );
+    if (owners.length) held.push({ id, owners });
+  }
+  return held;
 }
 
 export interface ClaimOptions {
@@ -440,15 +490,7 @@ export async function claimItem(root: string, id: string, options: ClaimOptions 
       // Kept as a refusal: in one worktree the new task's checks would run on another item's unvalidated work and
       // its scope gate compares everything with its initial commit, so independence cannot be shown. The message
       // names the owner so nobody commits blocked, unvalidated work just to continue.
-      const owners = [
-        ...new Set(
-          state.items
-            .filter(
-              (o) => o.id !== id && o.status === 'blocked' && o.task_id && dirty.some((p) => matchGlobs(p, o.scope)),
-            )
-            .map((o) => o.id),
-        ),
-      ];
+      const owners = blockedOwners(state, item, dirty);
       const files = `${dirty.slice(0, 5).join(', ')}${dirty.length > 5 ? ', …' : ''}`;
       throw new FokerError(
         'FKR-TSK-002',

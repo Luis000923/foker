@@ -740,6 +740,10 @@ export const MESSAGES = {
   },
   'autonomy.running': { es: 'En curso: {ids}', en: 'Running: {ids}' },
   'autonomy.ready': { es: 'Listas para empezar: {ids}', en: 'Ready to start: {ids}' },
+  'autonomy.elsewhere': {
+    es: '{id}: lista, pero aquí espera a {owners} (cambios sin commitear y sin validar); sigue en otro worktree o cuando se resuelva {owners}',
+    en: '{id}: ready, but here it waits on {owners} (uncommitted, unvalidated changes); it goes on in another worktree or once {owners} is resolved',
+  },
   'autonomy.auto': { es: 'Foker lo resuelve solo: {ids}', en: 'Foker resolves it on its own: {ids}' },
   'autonomy.waitingHead': { es: 'En espera por dependencias ({n}):', en: 'Waiting on dependencies ({n}):' },
   'autonomy.waitReason.depends_on_blocked': { es: 'depende de bloqueada {ids}', en: 'depends on blocked {ids}' },
@@ -878,6 +882,7 @@ export const MESSAGES = {
     es: 'Coste orientativo: ~{tokens} tokens si lo hace un agente externo (recomendación, no medido).',
     en: 'Advisory cost: ~{tokens} tokens if an external agent does it (recommendation, not measured).',
   },
+  'autonomy.first': { es: 'Antes: {step}', en: 'First: {step}' },
   'autonomy.explain.next': { es: 'Siguiente paso exacto: {command}', en: 'Exact next step: {command}' },
   'autonomy.explain.then': { es: 'Después, y solo entonces: {command}', en: 'Then, and only then: {command}' },
   'autonomy.explain.reconcile': {

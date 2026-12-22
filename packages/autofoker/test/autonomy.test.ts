@@ -108,6 +108,55 @@ describe('continuity with one item waiting for a person', () => {
     expect(task.state).toBe('AWAITING_APPROVAL');
   }, 120_000);
 
+  it("status agrees with claim: a blocked item's uncommitted files hold independent work in this worktree", async () => {
+    const env = await scenario();
+    // A01 (blocked, unvalidated) leaves an uncommitted change in its scope: claim refuses B01 and C01 here.
+    env.write('a/notes.md', 'unvalidated\n');
+    const status = await autonomyStatus(env.root, grants(env));
+    expect(status.continues.ready).toEqual([]);
+    expect(status.continues.elsewhere).toEqual([
+      { id: 'B01', owners: ['A01'] },
+      { id: 'C01', owners: ['A01'] },
+    ]);
+    expect(status.state).toBe('waiting_for_person');
+    expect(status.if_wait.continue).toBe(0);
+    await expect(claimItem(env.root, 'B01', { trustBaseDir: env.trustBaseDir })).rejects.toThrow(/A01/);
+    setMessageLanguage('en');
+    expect(renderAutonomyStatus(status)).toContain('B01: ready, but here it waits on A01');
+    setMessageLanguage('es');
+    // Once the tree is clean again both are ready.
+    rmSync(join(env.root, 'a/notes.md'));
+    expect((await autonomyStatus(env.root, grants(env))).continues).toMatchObject({
+      ready: ['B01', 'C01'],
+      elsewhere: [],
+    });
+  }, 120_000);
+
+  it('a manual step only the person can make is shown before the unblock command', async () => {
+    const env = await scenario();
+    const status = await autonomyStatus(env.root, grants(env));
+    const step = 'Solo una persona puede cambiar .npmrc: añade ignore-scripts=true. Después: foker task unblock tsk_x';
+    const withStep = {
+      ...status,
+      pending: [
+        {
+          key: 'unblock:x',
+          category: 'unblock' as const,
+          command: 'foker task unblock tsk_x',
+          items: ['A01'],
+          tasks: ['tsk_x'],
+          first: [step],
+        },
+      ],
+    };
+    setMessageLanguage('en');
+    const out = renderAutonomyPending(withStep);
+    setMessageLanguage('es');
+    expect(out).toContain(`First: ${step}`);
+    expect(out.indexOf('First:')).toBeLessThan(out.indexOf('Affects'));
+    expect(renderAutonomyStatus(withStep)).toContain(`Antes: ${step}`);
+  }, 120_000);
+
   it('the two independent items complete while the blocked one keeps its task, evidence and reservation', async () => {
     const env = await scenario();
     await complete(env, 'B01');

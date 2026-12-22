@@ -21,7 +21,15 @@ import { latestCheckpoint } from './checkpoint.js';
 import { msg } from './messages.js';
 import { cancellationStop, type StopCause } from './stop.js';
 import { StateStore } from './store.js';
-import { computePhase, nextItems, shortTitle, taskDescription, type WaitingEntry, waitingItems } from './workflow.js';
+import {
+  computePhase,
+  heldByBlockedChanges,
+  nextItems,
+  shortTitle,
+  taskDescription,
+  type WaitingEntry,
+  waitingItems,
+} from './workflow.js';
 
 export type PendingCategory = 'trust' | 'approval' | 'unblock' | 'budget' | 'router';
 export type Authority = 'human' | 'grant' | 'agent' | 'foker';
@@ -41,6 +49,8 @@ export interface BlockedEntry {
   command: string | null;
   /** Command that only works after `command` (e.g. unblock after the person trusts), or null. */
   after: string | null;
+  /** A manual change only the person can make before `command` (e.g. edit a secret file), or null. */
+  first: string | null;
   evidence: string[];
   /** Model tokens a recovery is expected to need; 0 when Foker runs it deterministically. */
   tokens_estimate: number;
@@ -61,6 +71,8 @@ export interface PendingDecision {
   tasks: string[];
   /** Planned items (not started) the same decision also preauthorizes, path by path (approval bundles only). */
   planned?: string[];
+  /** Manual changes only the person can make before running `command`. */
+  first?: string[];
 }
 
 export interface AutonomyStatus {
@@ -69,7 +81,14 @@ export interface AutonomyStatus {
   phase: string;
   state: 'done' | 'working' | 'continuing_with_pending' | 'waiting_for_person' | 'idle';
   /** Independent work that continues without any person: ready to claim plus already claimed. */
-  continues: { ready: string[]; running: string[]; held: { id: string; conflicts_with: string }[] };
+  continues: {
+    ready: string[];
+    running: string[];
+    held: { id: string; conflicts_with: string }[];
+    /** Ready items that continue only in another worktree, or once a person resolves the blocked owners whose
+     * uncommitted, unvalidated files would sit outside their scope here (claim refuses them in this worktree). */
+    elsewhere: { id: string; owners: string[] }[];
+  };
   blocked: BlockedEntry[];
   waiting: WaitingEntry[];
   /** Stopped items that never resume alone, with why and by whom (never "the person" for an agent's decision). */
@@ -227,6 +246,7 @@ export async function autonomyStatus(root: string, options: AutonomyOptions = {}
       reversible: diagnosis ? diagnosis.blockers.every((b) => b.reversible) : null,
       command: trustFirst ? trust.fix : own,
       after: trustFirst && own !== trust.fix ? own : null,
+      first: diagnosis?.blockers.find((b) => b.kind === 'secret_file_fix' && b.authority === 'human')?.action ?? null,
       evidence: [...new Set(diagnosis?.blockers.flatMap((b) => b.evidence ?? []) ?? [])].slice(0, 6),
       tokens_estimate: tokens,
       accounting: tokens > 0 ? 'advisory' : 'foker_managed',
@@ -239,7 +259,9 @@ export async function autonomyStatus(root: string, options: AutonomyOptions = {}
   const waiting = waitingItems(state.items, stopped);
   const waitingIds = new Set(waiting.map((w) => w.id));
   const next = nextItems(state, Number.POSITIVE_INFINITY);
-  const ready = next.ready.filter((i) => !waitingIds.has(i.id)).map((i) => i.id);
+  const candidates = next.ready.filter((i) => !waitingIds.has(i.id)).map((i) => i.id);
+  const elsewhere = await heldByBlockedChanges(root, state, candidates);
+  const ready = candidates.filter((id) => !elsewhere.some((e) => e.id === id));
   const running = state.items.filter((i) => i.status === 'claimed' && !ledgerBlocked.has(i.id)).map((i) => i.id);
 
   const requests = await openBudgetRequests(root);
@@ -273,7 +295,7 @@ export async function autonomyStatus(root: string, options: AutonomyOptions = {}
             : independent > 0
               ? 'working'
               : 'idle',
-    continues: { ready, running, held: next.held },
+    continues: { ready, running, held: next.held, elsewhere },
     blocked,
     waiting,
     paused: dedupePaused(paused),
@@ -322,11 +344,18 @@ function groupPending(
   },
 ): PendingDecision[] {
   const byKey = new Map<string, PendingDecision>();
-  const add = (category: PendingCategory, command: string | null, item: string | null, task: string | null) => {
+  const add = (
+    category: PendingCategory,
+    command: string | null,
+    item: string | null,
+    task: string | null,
+    first: string | null = null,
+  ) => {
     const key = `${category}:${command ?? '-'}`;
-    const entry = byKey.get(key) ?? { key, category, command, items: [], tasks: [] };
+    const entry: PendingDecision = byKey.get(key) ?? { key, category, command, items: [], tasks: [] };
     if (item && !entry.items.includes(item)) entry.items.push(item);
     if (task && !entry.tasks.includes(task)) entry.tasks.push(task);
+    if (first && !entry.first?.includes(first)) entry.first = [...(entry.first ?? []), first];
     byKey.set(key, entry);
   };
   const active = ctx.state.items.filter((i) => i.status === 'claimed' || i.status === 'blocked').map((i) => i.id);
@@ -355,7 +384,7 @@ function groupPending(
         null,
       );
     } else if (b.category === 'router') add('router', 'foker autofoker route', b.id, null);
-    else add(b.category, b.after ?? b.command, b.id, b.task_id);
+    else add(b.category, b.after ?? b.command, b.id, b.task_id, b.first);
   }
   return [...byKey.values()].sort((a, b) => a.key.localeCompare(b.key));
 }
@@ -440,6 +469,8 @@ export function renderAutonomyStatus(status: AutonomyStatus): string {
   );
   if (status.continues.running.length) lines.push(msg('autonomy.running', { ids: list(status.continues.running) }));
   if (status.continues.ready.length) lines.push(msg('autonomy.ready', { ids: list(status.continues.ready) }));
+  for (const e of status.continues.elsewhere)
+    lines.push(msg('autonomy.elsewhere', { id: e.id, owners: list(e.owners) }));
   if (status.auto_resolvable.length) lines.push(msg('autonomy.auto', { ids: list(status.auto_resolvable) }));
   if (status.waiting.length)
     lines.push(
@@ -461,6 +492,7 @@ export function renderAutonomyStatus(status: AutonomyStatus): string {
         `  ${n + 1}. [${msg(`autonomy.cat.${p.category}` as 'autonomy.cat.trust')}] ${p.command ?? msg('autonomy.noCommand')}`,
       );
       lines.push(`     ${msg(`autonomy.why.${p.category}` as 'autonomy.why.trust')}`);
+      for (const step of p.first ?? []) lines.push(`     ${msg('autonomy.first', { step })}`);
       if (p.items.length) lines.push(`     ${msg('autonomy.affects', { ids: list(p.items) })}`);
       if (p.planned?.length) lines.push(`     ${msg('autonomy.planned', { ids: list(p.planned) })}`);
     });
@@ -496,6 +528,7 @@ export function renderAutonomyPending(status: AutonomyStatus): string {
       `${n + 1}. [${msg(`autonomy.cat.${p.category}` as 'autonomy.cat.trust')}] ${p.command ?? msg('autonomy.noCommand')}`,
     );
     lines.push(`   ${msg(`autonomy.why.${p.category}` as 'autonomy.why.trust')}`);
+    for (const step of p.first ?? []) lines.push(`   ${msg('autonomy.first', { step })}`);
     if (p.items.length) lines.push(`   ${msg('autonomy.affects', { ids: list(p.items) })}`);
     if (p.planned?.length) lines.push(`   ${msg('autonomy.planned', { ids: list(p.planned) })}`);
   });
@@ -537,6 +570,7 @@ export function renderAutonomyExplain(e: AutonomyExplain): string {
         ? msg('autonomy.explain.costAdvisory', { tokens: b.tokens_estimate })
         : msg('autonomy.explain.costManaged'),
     );
+    if (b.first) lines.push(msg('autonomy.first', { step: b.first }));
     lines.push(msg('autonomy.explain.next', { command: b.command ?? msg('autonomy.noCommand') }));
     if (b.after) lines.push(msg('autonomy.explain.then', { command: b.after }));
     if (b.reconcile_needed) lines.push(msg('autonomy.explain.reconcile'));
