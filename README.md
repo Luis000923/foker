@@ -31,7 +31,8 @@ Foker es una CLI y un servidor MCP que se instalan en tu repositorio para que tu
 Codex, OpenCode o Google Antigravity) trabaje con menos contexto y con reglas claras.
 
 **Foker no llama a ningún LLM.** Foker no se conecta a la API de ningún proveedor de modelos, no guarda claves de API
-y no lanza agentes por su cuenta. Es el agente que ya usas el que llama a Foker (por MCP o con `npx foker`), con su
+y no pone a trabajar a ningún agente por su cuenta (`foker doctor` y `foker agent detect` solo consultan la
+versión y el estado de sesión de los CLI instalados). Es el agente que ya usas el que llama a Foker (por MCP o con `npx foker`), con su
 propia sesión y su propia suscripción. Cuando Autofoker reparte el trabajo entre agentes especializados, Foker
 prepara el plan, las instrucciones y los registros. El agente anfitrión lanza los subagentes dentro de su sesión. Por
 eso Foker no añade coste de modelo propio: el consumo de tokens es el del agente.
