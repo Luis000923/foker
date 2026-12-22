@@ -140,3 +140,27 @@ export async function checkCandidateIntegrity(
     sealed: s,
   };
 }
+
+/**
+ * Whether a COMPLETED task's working tree is still exactly the candidate its sealed evidence validated (same tree,
+ * HEAD, policy and configuration). Secret files are outside every candidate: whoever commits them reviews them.
+ * Any doubt reads as false.
+ */
+export async function completedCandidateIntact(
+  root: string,
+  task: TaskRecord,
+  events: TaskEvent[],
+  options: { configPath?: string } = {},
+): Promise<boolean> {
+  if (task.state !== 'COMPLETED') return false;
+  try {
+    const { sealed } = await sealedFromLedger(root, events);
+    // Completed directly (COMPLETED evidence) or after an approval (AWAITING_APPROVAL evidence).
+    const as = sealed.result === 'COMPLETED' ? 'VALIDATED' : sealed.result === 'AWAITING_APPROVAL' ? 'APPROVED' : null;
+    if (!as) return false;
+    await checkCandidateIntegrity(root, { ...task, state: as }, events, options);
+    return true;
+  } catch {
+    return false;
+  }
+}

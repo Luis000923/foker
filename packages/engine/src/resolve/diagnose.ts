@@ -276,7 +276,7 @@ const SECRET_FILE_FIXES: Record<string, string> = {
   'FKR-DEP-004': 'añade la línea ignore-scripts=true (o, con pnpm ≥10, allowBuilds/onlyBuiltDependencies)',
 };
 /** Files whose content is part of the trusted command binding: changing them needs a fresh `foker trust`. */
-const BINDING_FILES = /(^|\/)(\.npmrc|\.yarnrc(\.yml)?|pnpm-workspace\.yaml)$/;
+const BINDING_FILES = /(^|\/)(\.npmrc|\.yarnrc(\.yml)?|pnpm-workspace\.yaml|package\.json)$/;
 
 function blockedBlockers(task: TaskRecord): BlockerBase[] {
   const reason = task.blocked_reason ?? 'BLOCKED';

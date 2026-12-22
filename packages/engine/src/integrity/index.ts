@@ -1,4 +1,9 @@
-export { type CandidateIntegrity, checkCandidateIntegrity, INVALIDATING } from './approval.js';
+export {
+  type CandidateIntegrity,
+  checkCandidateIntegrity,
+  completedCandidateIntact,
+  INVALIDATING,
+} from './approval.js';
 export { type PreexistingChange, preexistingChanges } from './baseline-gate.js';
 export { canonicalDigest, canonicalJson, compareBytes, sha256 } from './canonical.js';
 export {

@@ -2,6 +2,7 @@
  * Intelligent continuity (issues #24/#26): one item needs a person, the independent ones keep going, dependents
  * wait with a reason, pending decisions are grouped and nothing the person decided is undone.
  */
+import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -147,28 +148,54 @@ describe('continuity with one item waiting for a person', () => {
     setMessageLanguage('es');
   }, 120_000);
 
-  it('finished work with a secret file an agent may not commit is a decision for the person', async () => {
+  it('finished work with a secret file an agent may not commit is a decision for the person, only while intact', async () => {
     const env = await scenario();
-    await new StateStore(env.root).update((state) => {
-      Object.assign(state.items.find((i) => i.id === 'B01') as AutofokerItem, {
-        scope: ['b/**', '.npmrc'],
-        status: 'done',
-      });
-    });
+    const tasks = new TaskStore(env.root, { authzBaseDir: env.trustBaseDir });
+    const task = await tasks.begin({ description: 'B01 work', scope: { paths: ['b/**', '.npmrc'] } });
     env.write('b/x.md', 'done\n');
+    const markDone = () =>
+      new StateStore(env.root).update((state) => {
+        Object.assign(state.items.find((i) => i.id === 'B01') as AutofokerItem, {
+          scope: ['b/**', '.npmrc'],
+          status: 'done',
+          task_id: task.task_id,
+        });
+      });
+    const commitOf = async () =>
+      (await autonomyStatus(env.root, grants(env))).pending.find((p) => p.category === 'commit') ?? null;
     // Plain finished work: the agent commits it itself, nothing for the person.
-    expect((await autonomyStatus(env.root, grants(env))).pending.some((p) => p.category === 'commit')).toBe(false);
+    expect((await submitTask(env.root, task.task_id, { trustBaseDir: env.trustBaseDir })).state).toBe('COMPLETED');
+    await markDone();
+    expect(await commitOf()).toBeNull();
+    // With a secret file (written by the person) it becomes the person's decision, committing only those paths.
+    const withSecret = await tasks.begin({ description: 'B01 again', scope: { paths: ['b/**', '.npmrc'] } });
     env.write('.npmrc', 'ignore-scripts=true\n');
-    const status = await autonomyStatus(env.root, grants(env));
-    const commit = status.pending.find((p) => p.category === 'commit');
-    expect(commit).toMatchObject({
-      items: ['B01'],
-      command: 'git add -- .npmrc b/x.md && git commit -m "B01: finished work"',
+    expect((await submitTask(env.root, withSecret.task_id, { trustBaseDir: env.trustBaseDir })).state).toBe(
+      'COMPLETED',
+    );
+    await new StateStore(env.root).update((state) => {
+      (state.items.find((i) => i.id === 'B01') as AutofokerItem).task_id = withSecret.task_id;
     });
-    expect(status.state).not.toBe('idle');
+    const files = '.npmrc b/x.md';
+    expect(await commitOf()).toMatchObject({
+      items: ['B01'],
+      command: `git add -- ${files} && git commit -m "Commit finished work with secret files" -- ${files}`,
+    });
     setMessageLanguage('en');
-    expect(renderAutonomyPending(status)).toContain('Check they hold no credentials');
+    expect(renderAutonomyPending(await autonomyStatus(env.root, grants(env)))).toContain(
+      'Check they hold no credentials',
+    );
     setMessageLanguage('es');
+    // A file staged outside that scope is never swept into the person's commit: no decision is offered.
+    env.write('z.md', 'unrelated\n');
+    execFileSync('git', ['add', 'z.md'], { cwd: env.root });
+    expect(await commitOf()).toBeNull();
+    execFileSync('git', ['rm', '-q', '--cached', 'z.md'], { cwd: env.root });
+    rmSync(join(env.root, 'z.md'));
+    expect(await commitOf()).not.toBeNull();
+    // Content changed after validation: not the validated candidate, so no commit is proposed.
+    env.write('b/x.md', 'changed after validation\n');
+    expect(await commitOf()).toBeNull();
   }, 120_000);
 
   it('a real secret-file block shows the person a trusted manual step before unblock, never the finding text', async () => {

@@ -285,7 +285,7 @@ export async function autonomyStatus(root: string, options: AutonomyOptions = {}
   const bundled = new Set((bundle?.entries ?? []).flatMap((e) => e.tasks));
   const pending = groupPending(blocked, { trust, bundle, bundled, taskItem, requests, state });
   // Finished work an agent may not commit (secret files) waits for the person: never reported as "nothing to do".
-  const secretWork = await uncommittedSecretWork(root, state).catch(() => null);
+  const secretWork = await uncommittedSecretWork(root, state, tasks).catch(() => null);
   if (secretWork)
     pending.push({
       key: `commit:${secretWork.command}`,
