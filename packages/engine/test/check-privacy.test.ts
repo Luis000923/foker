@@ -237,6 +237,13 @@ describe('check-privacy', () => {
     expect(out.stderr).toMatch(/session trailer/);
   });
 
+  it('fails on an option it does not know, so a caller for another version never passes unchecked', () => {
+    const { root } = repo();
+    expect(run(root, ['--all', '--new-option', 'x']).status).toBe(2);
+    expect(run(root, ['--since']).status).toBe(2);
+    expect(run(root, []).status).toBe(2);
+  });
+
   it('pre-push refuses when the remote cannot be listed (no stale base is trusted)', () => {
     const { root, git } = repo();
     git('update-ref', 'refs/remotes/nowhere/main', 'HEAD');

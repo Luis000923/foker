@@ -320,6 +320,24 @@ async function main() {
     const i = args.indexOf(flag);
     return i >= 0 ? args[i + 1] : undefined;
   };
+  // An option this version does not know fails the run: a caller written for another version must never pass
+  // unchecked (CI runs the default branch's copy with this revision's workflow).
+  const SWITCHES = new Set(['--staged', '--all']);
+  const VALUED = new Set(['--range', '--since', '--tag-ref', '--text-env', '--pre-push', '--push-url']);
+  if (!args.length) {
+    console.error('privacy: nothing to check; see the usage at the top of scripts/check-privacy.mjs');
+    exit(2);
+  }
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i] ?? '';
+    if (SWITCHES.has(a)) continue;
+    if (VALUED.has(a) && i + 1 < args.length) {
+      i++;
+      continue;
+    }
+    console.error('privacy: unknown or incomplete option; this checker cannot do what was asked');
+    exit(2);
+  }
   /** @type {string[]} */
   const findings = [];
   if (args.includes('--staged')) scanTree('staged', findings);
