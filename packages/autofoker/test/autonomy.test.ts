@@ -370,6 +370,8 @@ describe('who stopped an item: the person, an agent, a policy, the budget or an 
     expect(eventOrigin('cli:ana', 'cancel')).toEqual({ kind: 'unconfirmed' });
     expect(eventOrigin('mcp:codex', 'cancel')).toEqual({ kind: 'agent', host: 'codex' });
     expect(eventOrigin('foker', 'cancel')).toEqual({ kind: 'system' });
+    expect(eventOrigin('id:ana', 'cancel:agent:codex')).toEqual({ kind: 'agent', host: 'codex' });
+    expect(eventOrigin('id:ana', 'cancel')).toEqual({ kind: 'terminal' });
   });
 
   it("an agent's cancellation is reported as the agent's, never as the person's", async () => {

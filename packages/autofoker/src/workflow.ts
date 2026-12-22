@@ -505,7 +505,8 @@ export async function claimItem(root: string, id: string, options: ClaimOptions 
     if (budget.checkpoint_requested)
       await store.event('item.blocked', { id, checkpoint_requested: true, budget_level: decision.adaptive?.level });
     if (refusal) {
-      await new TaskStore(root, { actor: options.actor ?? 'foker' }).cancel(task.task_id);
+      // Foker's own decision: recorded as foker in the ledger, whoever asked for the claim.
+      await new TaskStore(root, { actor: 'foker' }).cancel(task.task_id, 'cancel:budget');
       item.status = 'blocked';
       item.blocked_reason = (budget.deferred ? refusal : `Token Budget: ${refusal}`).slice(0, 500);
       // What a later re-queue is checked against: only a human raise after this point, in this run, counts.

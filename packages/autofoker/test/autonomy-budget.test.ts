@@ -5,7 +5,7 @@
  */
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { approveLegacyTrust, submitTask } from '@foker/engine';
+import { approveLegacyTrust, submitTask, TaskStore } from '@foker/engine';
 import type { AutofokerItem } from '@foker/schemas';
 import { describe, expect, it } from 'vitest';
 import {
@@ -235,7 +235,8 @@ describe('re-queue after a human budget raise', () => {
     await ledger.configure({ mode: 'strict' }, human);
     await ledger.setLimit('project', { tokens: 50 }, human);
     const id = await first(env.root);
-    await claimItem(env.root, id, { trustBaseDir: env.trustBaseDir });
+    // Asked by a CLI caller: the refusal is still Foker's own decision.
+    await claimItem(env.root, id, { trustBaseDir: env.trustBaseDir, actor: 'cli:ana' });
     const item = async () => (await new StateStore(env.root).load()).items.find((i) => i.id === id) as AutofokerItem;
     const again = async () => (await reconcile(env.root, { trustBaseDir: env.trustBaseDir })).requeue ?? [];
     return { env, ledger, id, item, again };
@@ -246,6 +247,12 @@ describe('re-queue after a human budget raise', () => {
     const held = await item();
     expect(held.status).toBe('blocked');
     expect(held.budget_hold?.reason).toBe(held.blocked_reason);
+    // Stopped by the budget, and the ledger names Foker (not the caller) as the one who cancelled the task.
+    expect(held.stop).toMatchObject({ cause: 'budget', actor: 'foker', action: 'block' });
+    expect(await new TaskStore(env.root).cancellation(held.stop?.task_id as string)).toMatchObject({
+      actor: 'foker',
+      reason: 'cancel:budget',
+    });
     expect(await again()).toEqual([{ id, requeued: false, reason: 'no_human_raise' }]);
     // An agent can never raise it; a person lowering it is no raise; a raise still too small keeps it blocked.
     await expect(
@@ -261,6 +268,7 @@ describe('re-queue after a human budget raise', () => {
     const requeued = await item();
     expect(requeued).toMatchObject({ status: 'pending', blocked_reason: null, budget_requeues: 1 });
     expect(requeued.budget_hold).toBeUndefined();
+    expect(requeued.stop).toBeUndefined();
     // Idempotent: nothing more to re-queue, and the refused task is never reused.
     expect(await again()).toEqual([]);
     const cancelled = held.task_id;
@@ -268,7 +276,6 @@ describe('re-queue after a human budget raise', () => {
     const claimed = await item();
     expect(claimed.status).toBe('claimed');
     expect(claimed.task_id).not.toBe(cancelled);
-    const { TaskStore } = await import('@foker/engine');
     expect((await new TaskStore(env.root).get(claimed.task_id as string)).item_id).toBe(id);
   });
 

@@ -131,7 +131,14 @@
           "required": ["cause", "actor", "at"],
           "properties": {
             "cause": {
-              "enum": ["person_request", "agent_cancel", "unconfirmed_request", "security_policy", "budget", "interrupted"]
+              "enum": [
+                "person_request",
+                "agent_cancel",
+                "unconfirmed_request",
+                "security_policy",
+                "budget",
+                "interrupted"
+              ]
             },
             "actor": { "type": "string", "minLength": 1, "maxLength": 128 },
             "action": { "enum": ["pause", "cancel", "block"] },
