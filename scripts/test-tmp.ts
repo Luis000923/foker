@@ -24,7 +24,16 @@
  * A kept run directory left by a run that was killed is listed by the next run (owner process gone, owner file
  * missing or older than a day) with the command to remove it. Nothing is ever deleted for the person.
  */
-import { lstatSync, mkdtempSync, readdirSync, readFileSync, type Stats, statfsSync, writeFileSync } from 'node:fs';
+import {
+  lstatSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  type Stats,
+  statfsSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { launchedNamespaceDir, NS_DIR_NAME, RUN_PREFIX } from './test-namespace.js';
@@ -149,9 +158,12 @@ function ownerAlive(pid: number, start: string | undefined): boolean {
 }
 
 interface Leftovers {
-  /** Owner gone (or never recorded and idle): listed with the command to remove them. */
+  /** Owner recorded and gone (pid not running, or running with another start time): listed with a command. */
   dead: string[];
-  /** Owner pid alive, without a start time to tell it apart from a reused pid, for over a day: listed only. */
+  /**
+   * Owner unknown (no owner file once idle, or an unreadable one), or alive without a start time to tell it apart
+   * from a reused pid for over a day: listed only, never with a removal command.
+   */
   uncertain: string[];
 }
 
@@ -171,9 +183,9 @@ function staleRuns(
     if (!st?.isDirectory() || !mine(st)) continue;
     const ownerPath = join(dir, OWNER_FILE);
     if (!lstat(ownerPath)?.isFile()) {
-      // The owner file is written right after the directory and never removed: without it, an idle directory
-      // belongs to no run.
-      if (now - st.mtimeMs > 60_000) dead.push(dir);
+      // The owner file is renamed in, complete, right after the directory is created and never removed. Without it
+      // the owner is unknown (a run paused before writing it, or one killed): listed for review once idle.
+      if (now - st.mtimeMs > 60_000) uncertain.push(dir);
       continue;
     }
     // This process owns no live run in this parent yet (its own is created after this scan): a directory with its
@@ -182,12 +194,17 @@ function staleRuns(
     try {
       owner = JSON.parse(readFileSync(ownerPath, 'utf8'));
     } catch {
-      dead.push(dir);
+      // Unreadable or malformed: the owner is unknown, never taken as gone.
+      uncertain.push(dir);
       continue;
     }
     const pid = owner.pid;
     const start = typeof owner.start === 'string' ? owner.start : undefined;
-    if (typeof pid !== 'number' || (pid === process.pid && !active.has(dir)) || !isAlive(pid, start)) {
+    if (typeof pid !== 'number' || !Number.isInteger(pid) || pid <= 0) {
+      uncertain.push(dir);
+      continue;
+    }
+    if ((pid === process.pid && !active.has(dir)) || !isAlive(pid, start)) {
       dead.push(dir);
       continue;
     }
@@ -235,8 +252,8 @@ export function createTestTmp(options: TestTmpOptions = {}): TestTmp {
     );
   if (uncertain.length > 0)
     log(
-      `foker tests: ${uncertain.length} run director${uncertain.length === 1 ? 'y' : 'ies'} over a day old whose ` +
-        `owner process id is in use (a long run, or a reused id). Nothing was deleted; check before removing:\n  ` +
+      `foker tests: ${uncertain.length} run director${uncertain.length === 1 ? 'y' : 'ies'} whose ` +
+        `owner is unknown or may still run (a long run, or a reused id). Nothing was deleted; check before removing:\n  ` +
         uncertain.join('\n  '),
     );
 
@@ -247,7 +264,10 @@ export function createTestTmp(options: TestTmpOptions = {}): TestTmp {
   if (!contained) {
     const start = processStart(process.pid);
     const owner = `${JSON.stringify({ pid: process.pid, started: new Date(now()).toISOString(), ...(start ? { start } : {}) })}\n`;
-    writeFileSync(join(dir, OWNER_FILE), owner, { flag: 'wx' });
+    // Written aside and renamed in: a concurrent scan sees no owner file or a complete one, never a partial one.
+    const partial = join(dir, `${OWNER_FILE}.partial`);
+    writeFileSync(partial, owner, { flag: 'wx' });
+    renameSync(partial, join(dir, OWNER_FILE));
   }
   const saved = Object.fromEntries(ENV_KEYS.map((k) => [k, env[k]]));
   for (const k of ENV_KEYS) env[k] = dir;

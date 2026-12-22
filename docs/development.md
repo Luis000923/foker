@@ -122,12 +122,12 @@ padre es `TMPDIR`/`TMP`/`TEMP` o el temporal del sistema. Ningún modo borra fic
 - **Modo estricto.** Con `CI` o `FOKER_TEST_LEAKS=fail`, una fuga hace fallar la ejecución. En local solo
   avisa; `FOKER_TEST_LEAKS=warn` fuerza el aviso también en CI.
 - **Restos.** Cada ejecución lista los `foker-vitest-*` propios que quedaron (nunca `foker-vitest-ns`) y nunca
-  los borra:
-  - con el comando para borrarlos (`rm -rf`, o `Remove-Item` en Windows): el proceso dueño
-    (`.foker-vitest-owner.json`) ya no existe, o en Linux su pid lo usa otro proceso (otra hora de inicio,
-    `/proc/<pid>/stat`), o no hay fichero de dueño y el directorio lleva más de un minuto inactivo;
-  - solo listados, para revisarlos: el pid del dueño sigue vivo, no hay hora de inicio para distinguirlo de un pid
-    reutilizado y lleva más de 24 h (una ejecución larga o un pid reutilizado).
+  los borra. El fichero de dueño (`.foker-vitest-owner.json`: pid, inicio y, en Linux, la hora de inicio del
+  proceso) se escribe aparte y se renombra completo, así que otra ejecución nunca lee uno a medias.
+  - con el comando para borrarlos (`rm -rf`, o `Remove-Item` en Windows): el dueño registrado ya no existe, o en
+    Linux su pid lo usa otro proceso (otra hora de inicio, `/proc/<pid>/stat`);
+  - solo listados, para revisarlos: dueño desconocido (sin fichero de dueño tras un minuto inactivo, o ilegible),
+    o pid vivo sin hora de inicio con la que distinguirlo de uno reutilizado y más de 24 h de antigüedad.
 - **Tests de este mecanismo.** Solo borran sus fixtures de forma recursiva dentro del `tmpfs` contenido; fuera,
   quedan en el directorio conservado. Las pruebas de integración del espacio de nombres se omiten donde no está
   disponible (por ejemplo, runners con la restricción de AppArmor de Ubuntu 24.04).

@@ -167,7 +167,7 @@ describe('test run temporary directory', () => {
     const fresh = join(parent, `${RUN_PREFIX}fresh1`);
     mkdirSync(fresh); // no owner file yet: a run that is starting
     const idle = join(parent, `${RUN_PREFIX}idle01`);
-    mkdirSync(idle); // no owner file and idle: killed before writing it
+    mkdirSync(idle); // no owner file and idle: owner unknown, listed for review only
     const old = new Date(Date.now() - 10 * 60_000);
     utimesSync(idle, old, old);
     const reused = join(parent, `${RUN_PREFIX}reuse1`);
@@ -178,15 +178,18 @@ describe('test run temporary directory', () => {
     );
     const outside = parentDir();
     link(outside, join(parent, `${RUN_PREFIX}link01`)); // never followed
+    const partial = join(parent, `${RUN_PREFIX}part01`);
+    mkdirSync(partial); // unreadable owner record: owner unknown, never taken as gone
+    writeFileSync(join(partial, OWNER_FILE), '{"pid": 12');
 
     const messages: string[] = [];
     const run = quiet(parent, { log: (m) => messages.push(m), isAlive: (pid) => pid === 4242 });
-    expect(run.stale).toEqual([dead, idle]);
-    expect(run.uncertain).toEqual([reused]);
+    expect(run.stale).toEqual([dead]);
+    expect(run.uncertain).toEqual([idle, partial, reused]);
     expect(messages.join('\n')).toMatch(/Nothing was deleted/);
-    expect(messages.join('\n')).toMatch(/check before removing:\n {2}.*reuse1/);
+    expect(messages.join('\n')).toMatch(/check before removing:[\s\S]*part01[\s\S]*reuse1/);
     run.teardown();
-    for (const d of [dead, fresh, idle, reused]) expect(existsSync(d)).toBe(true);
+    for (const d of [dead, fresh, idle, reused, partial]) expect(existsSync(d)).toBe(true);
   });
 
   it('two active runs of one process in the same parent are not listed as stale', () => {
