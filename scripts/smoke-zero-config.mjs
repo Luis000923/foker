@@ -103,28 +103,27 @@ try {
   };
   /**
    * Files under `dir`, outside node_modules and .git*, walked one directory at a time (symlinked directories
-   * included, each real directory once). Replaces `readdirSync(dir, { recursive: true })`: on a macOS runner a
+   * included; a link back to an ancestor is not followed). Replaces `readdirSync(dir, { recursive: true })`: on a macOS runner a
    * snapshot listed an existing-looking file as absent although the cached session wrote nothing (#59).
    * @param {string} dir @returns {string[]}
    */
   const files = (dir) => {
     /** @type {string[]} */
     const out = [];
-    const seen = new Set();
-    /** @param {string} rel */
-    const walk = (rel) => {
+    /** @param {string} rel @param {Set<string>} ancestors real paths of the directories above */
+    const walk = (rel, ancestors) => {
       const real = realpathSync(join(dir, rel));
-      if (seen.has(real)) return;
-      seen.add(real);
+      if (ancestors.has(real)) return;
+      const chain = new Set(ancestors).add(real);
       for (const entry of readdirSync(join(dir, rel), { withFileTypes: true })) {
         const path = rel ? join(rel, entry.name) : entry.name;
         if (!rel && (entry.name.startsWith('node_modules') || entry.name.startsWith('.git'))) continue;
         const st = statSync(join(dir, path));
-        if (st.isDirectory()) walk(path);
+        if (st.isDirectory()) walk(path, chain);
         else if (st.isFile()) out.push(path);
       }
     };
-    walk('');
+    walk('', new Set());
     return out.sort();
   };
   /** Files with size and mtime: any write changes it. */
