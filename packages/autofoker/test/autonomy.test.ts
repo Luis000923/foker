@@ -143,11 +143,11 @@ describe('continuity with one item waiting for a person', () => {
       { id: 'C01', owners: [], files: 1 },
     ]);
     await expect(claimItem(env.root, 'B01', { trustBaseDir: env.trustBaseDir })).rejects.toThrow(/z\/leftover\.md/);
-    // A hostile file name never carries control characters into the refusal.
-    env.write('z/a\u001b[2Kb.md', 'x\n');
+    // A hostile file name (a bidi override, valid on every platform) never reaches the refusal as is.
+    env.write('z/a\u202eb.md', 'x\n');
     const refusal = await claimItem(env.root, 'B01', { trustBaseDir: env.trustBaseDir }).catch((e: Error) => e.message);
     expect(refusal).toMatch(/z\/a/);
-    expect(refusal).not.toContain('\u001b');
+    expect(refusal).not.toContain('\u202e');
     setMessageLanguage('en');
     expect(renderAutonomyStatus(status)).toContain('B01: ready, but 1 uncommitted change(s) lie outside its scope');
     setMessageLanguage('es');

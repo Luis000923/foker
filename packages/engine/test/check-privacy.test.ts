@@ -117,8 +117,11 @@ describe('check-privacy', () => {
     expect(bin.status).toBe(1);
     expect(bin.stderr).toMatch(/blob\.bin:2: agent session link/);
     git('reset', '-q', '--hard', base);
-    writeFileSync(join(root, 'odd\tname.md'), `${link}\n`);
-    git('add', '-A');
+    // Built in the index (Windows file systems reject a tab in a file name; git trees do not).
+    writeFileSync(join(root, 'payload.tmp'), `${link}\n`);
+    const blob = git('hash-object', '-w', 'payload.tmp').trim();
+    rmSync(join(root, 'payload.tmp'));
+    git('update-index', '--add', '--cacheinfo', `100644,${blob},odd\tname.md`);
     git('commit', '-qm', 'docs: odd');
     const odd = run(root, ['--range', `${base}..HEAD`]);
     expect(odd.status).toBe(1);

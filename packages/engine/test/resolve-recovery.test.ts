@@ -443,34 +443,38 @@ describe('recovery catalog: execution (real repository)', () => {
     expect((await resolutionHistory(f.root, id)).filter((h) => h.outcome.startsWith('recovery'))).toHaveLength(1);
   });
 
-  it('transient_retry is only proposed: the engine never re-runs the check, even with a dirty protected file', async () => {
-    // flaky2 counts its runs and, from the second run on, would append to `.env`: any engine run would show.
-    const f = await fixture(['flaky2'], true, true);
-    const id = await f.rejected();
-    const count = () => readFileSync(join(f.tools, 'count'), 'utf8');
-    expect(count()).toBe('x');
-    const envBefore = readFileSync(join(f.root, '.env'), 'utf8');
-    const d = await diagnoseTask(f.root, id, f.opts);
-    expect(d.recovery).toMatchObject({
-      case: 'transient_retry',
-      executor: 'agent',
-      status: 'proposed',
-      check: 'flaky2',
-      command: 'foker exec flaky2',
-    });
-    const r = await resolveTask(f.root, id, f.opts);
-    expect(r.record).toMatchObject({ outcome: 'recovery_proposed', tokens: 0 });
-    expect(r.record.recovery).toMatchObject({ case: 'transient_retry', status: 'proposed' });
-    expect(count()).toBe('x');
-    expect(readFileSync(join(f.root, '.env'), 'utf8')).toBe(envBefore);
-    expect((await f.store.inspect(id)).approvals).toHaveLength(0);
-    // The same evidence is proposed once: a second resolve stops (cycle) and still runs nothing.
-    const again = await resolveTask(f.root, id, f.opts);
-    expect(again.record.outcome).not.toBe('recovery_proposed');
-    expect(again.diagnosis.recoveries.find((x) => x.case === 'transient_retry')?.status).toBe('cycle');
-    expect(count()).toBe('x');
-    expect((await resolutionHistory(f.root, id)).filter((h) => h.outcome === 'recovery_proposed')).toHaveLength(1);
-  });
+  // POSIX only: on Windows a process killing itself exits with 1, not by a signal, so it is not transient there.
+  it.skipIf(process.platform === 'win32')(
+    'transient_retry is only proposed: the engine never re-runs the check, even with a dirty protected file',
+    async () => {
+      // flaky2 counts its runs and, from the second run on, would append to `.env`: any engine run would show.
+      const f = await fixture(['flaky2'], true, true);
+      const id = await f.rejected();
+      const count = () => readFileSync(join(f.tools, 'count'), 'utf8');
+      expect(count()).toBe('x');
+      const envBefore = readFileSync(join(f.root, '.env'), 'utf8');
+      const d = await diagnoseTask(f.root, id, f.opts);
+      expect(d.recovery).toMatchObject({
+        case: 'transient_retry',
+        executor: 'agent',
+        status: 'proposed',
+        check: 'flaky2',
+        command: 'foker exec flaky2',
+      });
+      const r = await resolveTask(f.root, id, f.opts);
+      expect(r.record).toMatchObject({ outcome: 'recovery_proposed', tokens: 0 });
+      expect(r.record.recovery).toMatchObject({ case: 'transient_retry', status: 'proposed' });
+      expect(count()).toBe('x');
+      expect(readFileSync(join(f.root, '.env'), 'utf8')).toBe(envBefore);
+      expect((await f.store.inspect(id)).approvals).toHaveLength(0);
+      // The same evidence is proposed once: a second resolve stops (cycle) and still runs nothing.
+      const again = await resolveTask(f.root, id, f.opts);
+      expect(again.record.outcome).not.toBe('recovery_proposed');
+      expect(again.diagnosis.recoveries.find((x) => x.case === 'transient_retry')?.status).toBe('cycle');
+      expect(count()).toBe('x');
+      expect((await resolutionHistory(f.root, id)).filter((h) => h.outcome === 'recovery_proposed')).toHaveLength(1);
+    },
+  );
 
   it('no evidence, no recovery: a plain failing check proposes nothing and runs nothing', async () => {
     const f = await fixture(['content']);
