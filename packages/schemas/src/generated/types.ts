@@ -698,6 +698,10 @@ skill?: (string | null)
 attempt: number
 max_attempts: number
 client_token?: (string | null)
+/**
+ * Planned work item this task was begun for (set by Autofoker at claim, never by MCP or the CLI): a grant reserved for that item applies only to this task.
+ */
+item_id?: (string | null)
 created_at: Timestamp
 updated_at: Timestamp
 last_activity_at?: Timestamp
@@ -2259,6 +2263,29 @@ errors?: []|[string]|[string, string]|[string, string, string]|[string, string, 
 next_action?: (string | null)
 paused_from?: ("pending" | "blocked" | "failed" | null)
 evidence_stale?: boolean
+/**
+ * Set when the Token Budget refused the claim: ledger history length, run session and blocked reason at that moment. A later human raise re-queues the item once.
+ */
+budget_hold?: {
+at: string
+history: number
+session: string
+reason: string
+}
+/**
+ * Why the item stopped (paused, cancelled or blocked) and who caused it, as recorded: person_request (an interactive terminal outside agent sessions, or a signed identity), agent_cancel (an agent session or MCP), unconfirmed_request (a script, CI or an older record: never reported as the person), security_policy (a gate or approval blocked its task), budget (the Token Budget refused its claim) or interrupted (Foker itself ended its task). Declarative: it authorizes nothing.
+ */
+stop?: {
+cause: ("person_request" | "agent_cancel" | "unconfirmed_request" | "security_policy" | "budget" | "interrupted")
+actor: string
+action?: ("pause" | "cancel" | "block")
+at: string
+task_id?: (string | null)
+}
+/**
+ * Times the item was re-queued after a human budget raise.
+ */
+budget_requeues?: number
 finding?: AutofokerFinding
 }
 export interface AutofokerFinding {

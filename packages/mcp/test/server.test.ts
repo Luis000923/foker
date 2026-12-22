@@ -116,6 +116,11 @@ test('contexto diferencial por task_id; full=true reenvía', async () => {
   assert.equal(full.structuredContent?.['unchanged_files'], undefined);
   assert.ok(full.content[0]?.text.includes('return n * 2'));
   await call('foker_task_cancel', { task_id });
+  // The ledger records the MCP client (an agent) as the origin of the cancellation.
+  const { TaskStore } = await import('@foker/engine');
+  const event = await new TaskStore(root).cancellation(String(task_id));
+  assert.match(String(event?.reason), /^cancel:agent:[a-z0-9._-]+$/);
+  assert.match(String(event?.actor), /^mcp:/);
 });
 
 test('foker_check_deps: solo lectura, offline y con inputSchema estricto', async () => {

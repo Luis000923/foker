@@ -86,7 +86,14 @@ export const MESSAGES = {
     es: 'La sesión {session} no está abierta en esta ejecución: reanuda con foker autofoker --resume',
     en: 'Session {session} is not open on this run: resume with foker autofoker --resume',
   },
-  'session.invalidId': { es: 'Id de sesión no válido: {value}', en: 'Invalid session id: {value}' },
+  'session.invalidId': {
+    es: 'Id de sesión no válido: {value}. Formato: ses_<ULID> (26 caracteres), el que imprime `foker autofoker --resume`.',
+    en: 'Invalid session id: {value}. Format: ses_<ULID> (26 characters), as printed by `foker autofoker --resume`.',
+  },
+  'session.otherHost': {
+    es: 'La sesión {session} pertenece a {owner}, no a {host}: un id de sesión no se comparte entre agentes. Abre la tuya con `foker autofoker --resume --host {host}` (con --takeover si la otra sigue viva).',
+    en: 'Session {session} belongs to {owner}, not {host}: a session id is not shared between agents. Open your own with `foker autofoker --resume --host {host}` (with --takeover if the other one is still alive).',
+  },
   'decision.emptyText': { es: 'decide: texto vacío', en: 'decide: empty text' },
   'decision.unknown': { es: 'Decisión desconocida: {id}', en: 'Unknown decision: {id}' },
   'checkpoint.noRun': {
@@ -707,6 +714,210 @@ export const MESSAGES = {
   'adaptive.note.noMeasuredGain': {
     es: 'El resumen con tope no es menor que el completo; no se cuenta como aplicado.',
     en: 'The capped summary is not smaller than the full one; not counted as applied.',
+  },
+  // Autonomy: what runs without a person, what needs one and why (issues #24/#26).
+  'autonomy.title': { es: 'Autonomía · fase {phase} · modo {mode}', en: 'Autonomy · phase {phase} · mode {mode}' },
+  'autonomy.state.done': { es: 'Todo el trabajo está terminado.', en: 'All work is finished.' },
+  'autonomy.state.working': {
+    es: 'Foker avanza sin ti: {independent} tarea(s) independiente(s) lista(s) o en curso.',
+    en: 'Foker keeps going without you: {independent} independent task(s) ready or running.',
+  },
+  'autonomy.state.continuing_with_pending': {
+    es: 'Hay {pending} decisión(es) tuya(s) pendiente(s), pero {independent} tarea(s) independiente(s) continúan.',
+    en: '{pending} decision(s) are waiting for you, but {independent} independent task(s) keep going.',
+  },
+  'autonomy.state.waiting_for_person': {
+    es: 'El trabajo se detiene hasta que decidas {pending} cosa(s): no queda nada independiente.',
+    en: 'Work stops until you decide {pending} thing(s): nothing independent is left.',
+  },
+  'autonomy.state.idle': {
+    es: 'Nada listo ni pendiente de ti: revisa foker autofoker --status.',
+    en: 'Nothing ready and nothing waiting for you: check foker autofoker --status.',
+  },
+  'autonomy.more': {
+    es: '  … y {n} más (foker autonomy status --json)',
+    en: '  … and {n} more (foker autonomy status --json)',
+  },
+  'autonomy.running': { es: 'En curso: {ids}', en: 'Running: {ids}' },
+  'autonomy.ready': { es: 'Listas para empezar: {ids}', en: 'Ready to start: {ids}' },
+  'autonomy.elsewhereDirty': {
+    es: '{id}: lista, pero hay {n} cambio(s) sin commitear fuera de su alcance; commitea el trabajo terminado antes de reclamarla',
+    en: '{id}: ready, but {n} uncommitted change(s) lie outside its scope; commit finished work before claiming it',
+  },
+  'autonomy.elsewhere': {
+    es: '{id}: lista, pero aquí espera a {owners} (cambios sin commitear y sin validar); sigue en otro worktree o cuando se resuelva {owners}',
+    en: '{id}: ready, but here it waits on {owners} (uncommitted, unvalidated changes); it goes on in another worktree or once {owners} is resolved',
+  },
+  'autonomy.auto': { es: 'Foker lo resuelve solo: {ids}', en: 'Foker resolves it on its own: {ids}' },
+  'autonomy.waitingHead': { es: 'En espera por dependencias ({n}):', en: 'Waiting on dependencies ({n}):' },
+  'autonomy.waitReason.depends_on_blocked': { es: 'depende de bloqueada {ids}', en: 'depends on blocked {ids}' },
+  'autonomy.waitReason.depends_on_paused': { es: 'depende de pausada {ids}', en: 'depends on paused {ids}' },
+  'autonomy.waitReason.depends_on_failed': { es: 'depende de fallida {ids}', en: 'depends on failed {ids}' },
+  'autonomy.pendingHead': {
+    es: 'Decisiones tuyas ({n}), una por comando:',
+    en: 'Decisions for you ({n}), one per command:',
+  },
+  'autonomy.noPending': { es: 'Sin decisiones humanas pendientes.', en: 'No human decisions pending.' },
+  'autonomy.noCommand': {
+    es: '(sin comando: espera o ajusta la configuración)',
+    en: '(no command: wait or adjust the configuration)',
+  },
+  'autonomy.affects': { es: 'Afecta a: {ids}', en: 'Affects: {ids}' },
+  'autonomy.planned': {
+    es: 'También preautoriza trabajo planificado, una entrada por elemento y solo para su tarea: {ids}',
+    en: 'Also preauthorizes planned work, one entry per item and only for its own task: {ids}',
+  },
+  'claim.dirty': {
+    es: '{id}: hay {count} cambios sin commitear fuera de su alcance ({files}). Foker valida contra el alcance todo lo que difiere del commit inicial de la tarea: commitea el plan y el trabajo terminado antes de reclamar.',
+    en: "{id}: {count} uncommitted change(s) outside its scope ({files}). Foker validates everything that differs from the task's initial commit against its scope: commit the plan and finished work before claiming.",
+  },
+  'claim.dirtyBlocked': {
+    es: '{id}: hay {count} cambios sin commitear de {owners}, bloqueado y sin validar ({files}). No los commitees para continuar: este elemento sigue cuando una persona resuelva {owners}, o en otro worktree.',
+    en: '{id}: {count} uncommitted change(s) belong to {owners}, blocked and not validated ({files}). Do not commit them to continue: this item proceeds once a person resolves {owners}, or in another worktree.',
+  },
+  'deps.approval': {
+    es: 'Cambiar dependencias ({files}) exige la aprobación de una persona o una preautorización vigente: el submit quedará esperando aprobación.',
+    en: "Changing dependencies ({files}) needs a person's approval or a valid preauthorization: the submit will wait for approval.",
+  },
+  'deps.lockfileOutside': {
+    es: 'Lockfiles fuera del alcance ({files}): si cambias el manifiesto no podrás actualizarlos y el gate FKR-DEP-001 fallará. Pide ampliar el alcance antes de editar.',
+    en: 'Lockfiles outside the scope ({files}): a manifest change could not update them and the FKR-DEP-001 gate would fail. Ask for a wider scope before editing.',
+  },
+  'deps.existingInScope': {
+    es: 'Ya bloquea hoy: {rule} en {file} (dentro del alcance: corrígelo en esta tarea).',
+    en: 'Already blocking today: {rule} in {file} (in scope: fix it in this task).',
+  },
+  'deps.existingOutside': {
+    es: 'Ya bloquea hoy: {rule} en {file}, fuera del alcance: la tarea no podrá completarse sin que una persona lo resuelva o amplíe el alcance.',
+    en: 'Already blocking today: {rule} in {file}, outside the scope: the task cannot complete until a person fixes it or widens the scope.',
+  },
+  'status.summary': {
+    es: 'Modo {mode} · fase {phase} · {progress} hechas',
+    en: 'Mode {mode} · phase {phase} · {progress} done',
+  },
+  'status.ready': { es: 'listo {id} [{agent} · {tier}] {title}', en: 'ready {id} [{agent} · {tier}] {title}' },
+  'reconcile.requeued': {
+    es: '{id}: vuelve a la cola tras la ampliación humana del presupuesto',
+    en: '{id}: back in the queue after the person raised the budget',
+  },
+  'reconcile.requeueHeld': {
+    es: '{id}: sigue bloqueado por presupuesto ({reason})',
+    en: '{id}: still blocked by the budget ({reason})',
+  },
+  'autonomy.ifWait': {
+    es: 'Si esperas: siguen {continue} tarea(s) independiente(s); {blocked} quedan bloqueadas y {waiting} esperan a otra.',
+    en: 'If you wait: {continue} independent task(s) go on; {blocked} stay blocked and {waiting} wait on another.',
+  },
+  'autonomy.paused.person_request': {
+    es: 'Pausadas por ti (nunca se reanudan solas): {ids}',
+    en: 'Paused by you (never resumed automatically): {ids}',
+  },
+  'autonomy.paused.agent_cancel': {
+    es: 'Detenidas por un agente ({actors}), no por ti; no se reanudan solas, decides tú: {ids}',
+    en: 'Stopped by an agent ({actors}), not by you; never resumed automatically, you decide: {ids}',
+  },
+  'autonomy.paused.unconfirmed_request': {
+    es: 'Detenidas sin confirmar quién (script, CI o registro antiguo: {actors}); no se reanudan solas: {ids}',
+    en: 'Stopped by an unconfirmed actor (script, CI or older record: {actors}); never resumed automatically: {ids}',
+  },
+  'autonomy.paused.interrupted': {
+    es: 'Interrumpidas: Foker terminó su tarea sin entrega; no se reanudan solas: {ids}',
+    en: 'Interrupted: Foker ended their task without a delivery; never resumed automatically: {ids}',
+  },
+  'autonomy.paused.security_policy': {
+    es: 'Detenidas por una política de seguridad; no se reanudan solas: {ids}',
+    en: 'Stopped by a security policy; never resumed automatically: {ids}',
+  },
+  'autonomy.paused.budget': {
+    es: 'Detenidas por el presupuesto; no se reanudan solas: {ids}',
+    en: 'Stopped by the budget; never resumed automatically: {ids}',
+  },
+  'autonomy.advisoryCost': {
+    es: 'Coste orientativo de recuperaciones que haría un agente externo: ~{tokens} tokens (no medido por Foker).',
+    en: 'Advisory cost of recoveries an external agent would do: ~{tokens} tokens (not measured by Foker).',
+  },
+  'autonomy.cat.trust': { es: 'confianza', en: 'trust' },
+  'autonomy.cat.approval': { es: 'aprobación', en: 'approval' },
+  'autonomy.cat.unblock': { es: 'desbloqueo', en: 'unblock' },
+  'autonomy.cat.budget': { es: 'presupuesto', en: 'budget' },
+  'autonomy.cat.router': { es: 'modelo', en: 'model' },
+  'autonomy.cat.commit': { es: 'commit', en: 'commit' },
+  'autonomy.why.trust': {
+    es: 'Los comandos de validación cambiaron o nunca se aprobaron: solo una persona puede confiar en ellos.',
+    en: 'Validation commands changed or were never approved: only a person can trust them.',
+  },
+  'autonomy.why.approval': {
+    es: 'Cambios en rutas o dependencias protegidas que ninguna preautorización cubre.',
+    en: 'Changes to protected paths or dependencies that no pre-authorization covers.',
+  },
+  'autonomy.why.unblock': {
+    es: 'La tarea está BLOCKED y su causa exige una decisión humana.',
+    en: 'The task is BLOCKED and its cause needs a human decision.',
+  },
+  'autonomy.why.budget': {
+    es: 'El presupuesto de tokens exige que una persona suba el límite o decida.',
+    en: 'The token budget needs a person to raise the limit or decide.',
+  },
+  'autonomy.why.commit': {
+    es: 'Trabajo terminado con archivos secretos sin commitear: los agentes no pueden tocarlos. Revisa que no contengan credenciales y haz tú el commit.',
+    en: 'Finished work with uncommitted secret files: agents may not touch them. Check they hold no credentials, then commit them yourself.',
+  },
+  'autonomy.why.router': {
+    es: 'Ningún modelo permitido está disponible: espera al enfriamiento o ajusta models.yaml.',
+    en: 'No allowed model is available: wait for the cooldown or adjust models.yaml.',
+  },
+  'autonomy.who.human': { es: 'una persona', en: 'a person' },
+  'autonomy.who.grant': { es: 'una preautorización vigente', en: 'a valid pre-authorization' },
+  'autonomy.who.agent': { es: 'el agente', en: 'the agent' },
+  'autonomy.who.foker': { es: 'Foker (local, 0 tokens de modelo)', en: 'Foker (local, 0 model tokens)' },
+  'autonomy.yes': { es: 'sí', en: 'yes' },
+  'autonomy.no': { es: 'no', en: 'no' },
+  'autonomy.explain.head': { es: '{id} · {title} · estado {status}', en: '{id} · {title} · status {status}' },
+  'autonomy.explain.cause': {
+    es: 'Causa: {cause}. Quién puede resolverlo: {who}.',
+    en: 'Cause: {cause}. Who can resolve it: {who}.',
+  },
+  'autonomy.explain.risk': {
+    es: 'Riesgo: {risk}; reversible: {reversible}.',
+    en: 'Risk: {risk}; reversible: {reversible}.',
+  },
+  'autonomy.explain.evidence': { es: 'Evidencia: {refs}', en: 'Evidence: {refs}' },
+  'autonomy.explain.alternatives': { es: 'Alternativas seguras: {list}', en: 'Safe alternatives: {list}' },
+  'autonomy.explain.costManaged': {
+    es: 'Coste: 0 tokens de modelo (lo gestiona Foker).',
+    en: 'Cost: 0 model tokens (managed by Foker).',
+  },
+  'autonomy.explain.costAdvisory': {
+    es: 'Coste orientativo: ~{tokens} tokens si lo hace un agente externo (recomendación, no medido).',
+    en: 'Advisory cost: ~{tokens} tokens if an external agent does it (recommendation, not measured).',
+  },
+  'autonomy.first': { es: 'Antes: {step}', en: 'First: {step}' },
+  'autonomy.explain.next': { es: 'Siguiente paso exacto: {command}', en: 'Exact next step: {command}' },
+  'autonomy.explain.then': { es: 'Después, y solo entonces: {command}', en: 'Then, and only then: {command}' },
+  'autonomy.explain.reconcile': {
+    es: 'El backlog aún no lo refleja: ejecuta foker autofoker reconcile.',
+    en: 'The backlog does not show it yet: run foker autofoker reconcile.',
+  },
+  'autonomy.explain.holdsBack': { es: 'Mantiene en espera a: {ids}', en: 'Holds back: {ids}' },
+  'autonomy.explain.notStopped': {
+    es: 'No está detenida: no necesita ninguna intervención.',
+    en: 'It is not stopped: no intervention needed.',
+  },
+  'autonomy.retry.same_fingerprint': {
+    es: 'Reintentar sin información nueva se desaconseja: el fallo es idéntico al del intento anterior.',
+    en: 'A retry without new information is advised against: the failure is identical to the previous attempt.',
+  },
+  'autonomy.retry.qa_reserve': {
+    es: 'Reintentar se aplaza: gastaría tokens reservados para pruebas y revisión.',
+    en: 'A retry is deferred: it would spend tokens reserved for testing and review.',
+  },
+  'autonomy.retry.history_unreadable': {
+    es: 'Reintentar se aplaza: el historial de actividad no se puede leer y no se sabe si ya se intentó.',
+    en: 'A retry is deferred: the activity history cannot be read, so whether it was already tried is unknown.',
+  },
+  'autonomy.retry.budget_unreadable': {
+    es: 'Reintentar se aplaza: el presupuesto de tokens existe pero no se puede leer; revísalo con foker budget status.',
+    en: 'A retry is deferred: the token budget exists but cannot be read; check it with foker budget status.',
   },
 } as const satisfies Record<string, Template>;
 

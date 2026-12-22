@@ -1335,7 +1335,8 @@ function reducesProtection(prev: BudgetSettings, next: BudgetSettings): boolean 
   );
 }
 
-function isIncrease(from: TokenLimit | null, to: TokenLimit | null): boolean {
+/** Whether replacing limit `from` by `to` widens it (raising or removing it). */
+export function isIncrease(from: TokenLimit | null, to: TokenLimit | null): boolean {
   if (!from) return false; // No previous limit: setting one only restricts.
   if (!to) return true; // Removing a limit widens it.
   if (from.tokens !== undefined && (to.tokens === undefined || to.tokens > from.tokens)) return true;

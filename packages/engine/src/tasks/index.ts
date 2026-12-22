@@ -48,6 +48,7 @@ import { taskId } from './ulid.js';
 
 export { BASELINE_DIRTY_SAMPLE, BaselineTamperedError, diffSinceBaseline, projectBaseline } from './baseline.js';
 export { assertTransition, nextAction, TRANSITIONS } from './fsm.js';
+export { type ActionOrigin, actionOrigin, eventOrigin, originReason } from './origin.js';
 export { atomicJson, withLock } from './storage.js';
 export { taskId } from './ulid.js';
 
@@ -211,7 +212,8 @@ export class TaskStore {
   async begin(
     input: FokerTaskBeginInput,
     resolveScope?: () => Promise<TaskRecord['scope']>,
-    extra: { commit_required?: boolean } = {},
+    /** `item_id`: in-process callers only (Autofoker claim); neither MCP nor the CLI can set it. */
+    extra: { commit_required?: boolean; item_id?: string } = {},
   ): Promise<TaskRecord> {
     const normalized = {
       description: input.description,
@@ -234,7 +236,10 @@ export class TaskStore {
             max_attempts: existing.max_attempts,
             client_token: existing.client_token,
           };
-          if (hash(original) !== hash({ ...normalized, scope: input.scope ?? existing.scope }))
+          if (
+            hash(original) !== hash({ ...normalized, scope: input.scope ?? existing.scope }) ||
+            (existing.item_id ?? null) !== (extra.item_id ?? null)
+          )
             throw new FokerError('FKR-INP-001', 'client_token usado con otra entrada');
           return existing;
         }
@@ -258,6 +263,7 @@ export class TaskStore {
         baseline: { git_head: null, dirty_files: [], snapshot_hash: hash({}) },
         approvals: [],
         ...(extra.commit_required ? { commit_required: true } : {}),
+        ...(extra.item_id ? { item_id: extra.item_id } : {}),
         last_gates: [],
         next_action: 'work_and_submit',
       };
@@ -325,8 +331,15 @@ export class TaskStore {
       await this.save(task);
     });
   }
-  async cancel(id: string) {
-    return this.mutate(id, async (task) => this.move(task, 'CANCELLED', this.actor, 'cancel'));
+  /** Cancels a task. `reason` records who asked (see origin.ts); the bare `cancel` when unknown. */
+  async cancel(id: string, reason = 'cancel') {
+    return this.mutate(id, async (task) => this.move(task, 'CANCELLED', this.actor, reason));
+  }
+  /** Actor and reason of the event that cancelled a task, or null if it was not cancelled (read-only). */
+  async cancellation(id: string): Promise<{ actor: string; reason: string | null; ts: string } | null> {
+    const events = await this.events(id);
+    const last = [...events].reverse().find((e) => e.to === 'CANCELLED');
+    return last ? { actor: last.actor, reason: last.reason, ts: last.ts } : null;
   }
   async submit(id: string, deferBaselineCheck = false) {
     return this.mutate(id, async (task) => {
@@ -710,6 +723,30 @@ export class TaskStore {
    * `decide` se evalúa bajo el lock de la tarea, con el registro fresco: si devuelve null no cambia nada.
    * La Approval Integrity Gate se aplica igual que a una aprobación humana.
    */
+  /**
+   * Re-runs the Approval Integrity Gate (FTIE-4) on a task awaiting approval and approves nothing. When the
+   * validated candidate no longer holds (edited evidence, another tree or HEAD), the task goes back to RUNNING
+   * exactly as a refused approval would, so nobody is asked to approve what cannot be approved; otherwise
+   * nothing changes. Returns the invalidation reason, or null.
+   */
+  async recheckApproval(id: string): Promise<string | null> {
+    const mode = await resolveAuthz(this.root, this.authzOptions());
+    let reason: string | null = null;
+    await this.mutate(id, async (task) => {
+      if (task.state !== 'AWAITING_APPROVAL') return;
+      try {
+        await checkCandidateIntegrity(this.root, task, await this.events(id), {
+          profile: mode.profile,
+          ...(this.options.configPath ? { configPath: this.options.configPath } : {}),
+        });
+      } catch (error) {
+        if (!(error instanceof AuthorizationError) || !INVALIDATING.has(error.reason)) throw error;
+        reason = error.reason;
+        await this.move(task, 'RUNNING', 'foker', `approval_invalidated: ${error.reason}`);
+      }
+    });
+    return reason;
+  }
   async autoApprove(
     id: string,
     decide: (task: TaskRecord) => Promise<{

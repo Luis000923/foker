@@ -49,6 +49,16 @@ export {
   TYPE_OPERATIONS,
 } from './model.js';
 export {
+  displayLocator,
+  type PreflightNotice,
+  type PreflightOptions,
+  type PreflightState,
+  type TrustPreflight,
+  trustPreflight,
+  trustPreflightNotice,
+  trustPreflightText,
+} from './preflight.js';
+export {
   type AuthzIdentity,
   anchorsPath,
   authzDir,

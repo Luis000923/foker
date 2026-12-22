@@ -14,6 +14,7 @@ import { checkCandidateIntegrity } from '../src/integrity/approval.js';
 import { createVerifiedCommit, NOTES_REF } from '../src/integrity/commit.js';
 import { loadSealed } from '../src/integrity/evidence.js';
 import { verifyCommit } from '../src/integrity/verify-commit.js';
+import { resolveTask } from '../src/resolve/index.js';
 import { TaskStore } from '../src/tasks/index.js';
 import { submitTask } from '../src/tasks/transaction.js';
 
@@ -67,7 +68,7 @@ async function repo() {
   const begin = async (paths: [string, ...string[]] = ['src/**', 'docs/**'], commit_required = false) =>
     (await store.begin({ description: 'ftie4', scope: { paths } }, undefined, { commit_required })).task_id;
   const submit = (id: string) => submitTask(root, id, { trustBaseDir });
-  return { root, write, store, begin, submit };
+  return { root, write, store, begin, submit, trustBaseDir };
 }
 
 const sealedOf = async (root: string, evidencePath: string): Promise<SealedEvidence> => {
@@ -169,6 +170,50 @@ describe('FTIE-4 · Approval Integrity Gate (R1)', () => {
     git(r.root, 'commit', '-q', '--allow-empty', '-m', 'concurrente');
     expect(await reason(r.store.approve(id, 'cli:humano'))).toBe('head_changed');
     expect((await r.store.get(id)).state).toBe('RUNNING');
+  });
+
+  it('evidence.json edited after submit (it no longer matches its ledger hash) invalidates the approval', async () => {
+    const r = await repo();
+    const id = await r.begin();
+    r.write('docs/a.md', 'validado\n');
+    const out = await r.submit(id);
+    expect(out.state).toBe('AWAITING_APPROVAL');
+    const path = join(r.root, out.evidence as string);
+    const record = JSON.parse(readFileSync(path, 'utf8')) as { gates: { status: string }[] };
+    (record.gates[0] as { status: string }).status = 'fail';
+    writeFileSync(path, JSON.stringify(record));
+    expect(await reason(r.store.approve(id, 'cli:humano'))).toBe('evidence_invalid');
+    const task = await r.store.get(id);
+    expect(task.state).toBe('RUNNING');
+    expect(task.approvals).toHaveLength(0);
+    // A new validation writes a new, matching record; the approval is possible again.
+    expect((await r.submit(id)).state).toBe('AWAITING_APPROVAL');
+    await r.store.approve(id, 'cli:humano');
+    expect((await r.store.get(id)).state).toBe('COMPLETED');
+  });
+
+  it('resolve applies the same invalidation to edited evidence before anyone is asked: nothing is approved', async () => {
+    const r = await repo();
+    const id = await r.begin();
+    r.write('docs/a.md', 'validado\n');
+    const out = await r.submit(id);
+    expect(out.state).toBe('AWAITING_APPROVAL');
+    const path = join(r.root, out.evidence as string);
+    const record = JSON.parse(readFileSync(path, 'utf8')) as { gates: { status: string }[] };
+    (record.gates[0] as { status: string }).status = 'fail';
+    writeFileSync(path, JSON.stringify(record));
+    const opts = { grantsBaseDir: r.trustBaseDir, authzBaseDir: r.trustBaseDir };
+    const resolved = await resolveTask(r.root, id, opts);
+    expect(resolved.record).toMatchObject({ outcome: 'invalidated', state_after: 'RUNNING', grants: [] });
+    expect(resolved.record.reason).toContain('evidence_invalid');
+    const task = await r.store.get(id);
+    expect(task.state).toBe('RUNNING');
+    expect(task.approvals).toHaveLength(0);
+    // Untouched evidence is left alone: the task waits for its person.
+    expect((await r.submit(id)).state).toBe('AWAITING_APPROVAL');
+    expect((await resolveTask(r.root, id, opts)).task.state).toBe('AWAITING_APPROVAL');
+    await r.store.approve(id, 'cli:humano');
+    expect((await r.store.get(id)).state).toBe('COMPLETED');
   });
 
   it('evidencia sellada alterada impide aprobar', async () => {

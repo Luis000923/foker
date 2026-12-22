@@ -1,9 +1,10 @@
-import { FokerError, TaskStore } from '@foker/engine';
+import { type ActionOrigin, FokerError, originReason, TaskStore } from '@foker/engine';
 import type { AutofokerItem, AutofokerState } from '@foker/schemas';
 import { parse } from 'yaml';
 import { msg } from './messages.js';
 import { topoOrder } from './planner.js';
 import { sanitizeText } from './protect.js';
+import { actorOf, cancellationStop, causeOf, type ItemStop } from './stop.js';
 import { StateStore } from './store.js';
 
 export { sanitizeText };
@@ -516,7 +517,12 @@ function applyTasks(state: AutofokerState, inputs: TaskInput[], options: AddTask
 }
 
 /** Pauses an item that no agent holds. A claimed item must be submitted or cancelled first. */
-export async function pauseItem(root: string, id: string, options: { clock?: () => number } = {}) {
+export async function pauseItem(
+  root: string,
+  id: string,
+  options: { clock?: () => number; origin?: ActionOrigin; actor?: string } = {},
+) {
+  const origin = options.origin ?? { kind: 'unconfirmed' };
   const store = new StateStore(root, options.clock);
   return store.update(async (state) => {
     const item = state.items.find((i) => i.id === id);
@@ -530,7 +536,13 @@ export async function pauseItem(root: string, id: string, options: { clock?: () 
     item.paused_from = item.status;
     item.status = 'paused';
     item.next_action = `foker autofoker unpause ${id}`;
-    await store.event('item.paused', { id });
+    item.stop = {
+      cause: causeOf(origin),
+      actor: actorOf(origin, options.actor ?? 'unknown'),
+      action: 'pause',
+      at: store.now(),
+    };
+    await store.event('item.paused', { id, cause: item.stop.cause, actor: item.stop.actor });
     return { id, status: item.status, changed: true };
   });
 }
@@ -544,6 +556,7 @@ export async function unpauseItem(root: string, id: string, options: { clock?: (
     item.status = item.paused_from ?? 'pending';
     item.paused_from = null;
     item.next_action = null;
+    delete item.stop;
     await store.event('item.unpaused', { id, status: item.status });
     return { id, status: item.status, changed: true };
   });
@@ -553,8 +566,9 @@ export async function unpauseItem(root: string, id: string, options: { clock?: (
 export async function cancelItem(
   root: string,
   id: string,
-  options: { clock?: () => number; actor?: string } = {},
+  options: { clock?: () => number; actor?: string; origin?: ActionOrigin } = {},
 ): Promise<{ id: string; status: AutofokerItem['status']; task_cancelled: boolean }> {
+  const origin = options.origin ?? { kind: 'unconfirmed' };
   const store = new StateStore(root, options.clock);
   return store.update(async (state) => {
     const item = state.items.find((i) => i.id === id);
@@ -562,6 +576,8 @@ export async function cancelItem(
     if (item.status === 'done') throw new FokerError('FKR-TSK-002', msg('tasks.cancelDone', { id }));
     if (item.kind === 'approval') throw new FokerError('FKR-INP-001', msg('tasks.cancelApproval', { id }));
     let taskCancelled = false;
+    // A task someone already cancelled keeps that decision's origin: a later cancel never re-attributes it.
+    let earlier: ItemStop | null = null;
     if (item.task_id) {
       const tasks = new TaskStore(root, {
         actor: options.actor ?? 'foker',
@@ -570,15 +586,29 @@ export async function cancelItem(
       const task = await tasks.get(item.task_id);
       // Completed work is never discarded: it must be reconciled (done), not cancelled.
       if (task.state === 'COMPLETED') throw new FokerError('FKR-TSK-002', msg('tasks.cancelCompletedTask', { id }));
-      if (!['FAILED', 'CANCELLED'].includes(task.state)) {
-        await tasks.cancel(item.task_id);
+      if (task.state === 'CANCELLED') earlier = await cancellationStop(tasks, item.task_id, store.now());
+      else if (task.state !== 'FAILED') {
+        await tasks.cancel(item.task_id, originReason('cancel', origin));
         taskCancelled = true;
       }
     }
     item.status = 'cancelled';
     item.paused_from = null;
     item.next_action = null;
-    await store.event('item.cancelled', { id, task_id: item.task_id, task_cancelled: taskCancelled });
+    item.stop = earlier ?? {
+      cause: causeOf(origin),
+      actor: actorOf(origin, options.actor ?? 'unknown'),
+      action: 'cancel',
+      at: store.now(),
+      task_id: item.task_id,
+    };
+    await store.event('item.cancelled', {
+      id,
+      task_id: item.task_id,
+      task_cancelled: taskCancelled,
+      cause: item.stop.cause,
+      actor: item.stop.actor,
+    });
     return { id, status: item.status, task_cancelled: taskCancelled };
   });
 }

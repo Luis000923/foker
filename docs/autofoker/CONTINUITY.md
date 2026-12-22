@@ -170,6 +170,14 @@ concurrent writers, it is not authentication against a process that copies the i
 - `--takeover` replaces the lease inside the same lock, so the previous owner's next write fails: two
   writers never act at once. A lease without heartbeat for 10 minutes is abandoned and the run can be
   resumed without `--takeover`.
+- **`--session` format.** Exactly the id `--resume` prints: `ses_` followed by a 26-character ULID
+  (`ses_01J…`). Any other value is refused with that format; never invent one (`--session claude-s1`) or copy
+  another agent's.
+- **A session id is not shared between hosts.** When the lease was opened with a declared host
+  (`--host claude-code`) and a command declares another one (`--host codex`) with the same id, it is refused
+  (`FKR-TSK-002`) both when rejoining and when writing: the other agent opens its own session with `--resume`
+  (and `--takeover` while the first lease is alive), which starts a new epoch and fences the previous owner.
+  Undeclared hosts are not compared.
 - The task ledger adds its own guard: a claimed item cannot be claimed twice.
 - Tested with real concurrent processes (`packages/cli/test/autofoker-sessions.test.ts`): Claude/Claude,
   Codex/Codex, Claude/Codex and two plain terminals.
@@ -260,3 +268,37 @@ switches provider or spends on a model the person did not authorize.
 - MCP tools for `--tasks` and `--resume` are a later task; today hosts use the CLI and the skill.
 - Information that was never persisted (for example an unfinished thought of the previous agent) cannot
   be recovered; the handoff says what the ledger and checkpoints prove.
+
+## Continuing while a person decides
+
+When an item needs a person (a task in `AWAITING_APPROVAL` that no grant covers, a `BLOCKED` task, stale trust, or a budget decision), Foker keeps going with everything that does not depend on it. Nothing is cancelled and no reservation is released.
+
+- **State kept.** The blocked item keeps its task, scope, evidence and reservations. Its scope stays held, so another item that touches the same files is reported as `held`, not claimed.
+- **Independent work continues.** `next` and `claim` only offer items whose dependencies are done. Items that depend (directly or not) on a blocked, failed or paused item are listed in `waiting` with the reason (`depends_on_blocked`, `depends_on_paused`, `depends_on_failed`). `waiting` is derived on every read: the backlog is never rewritten and the items are never marked failed.
+- **Uncommitted blocked work stays in its worktree.** `claim` refuses an item while uncommitted files lie outside its scope (its checks would run on that work). `autonomy` reports such items under `continues.elsewhere`, never in `continues.ready`, with the number of files and their `owners`. With owners, the files are a blocked item's unvalidated work: the item goes on in another worktree or once a person resolves the owners, and nobody commits blocked work to continue. Without owners, finished work is uncommitted: commit it first.
+- **Secret files are committed by the person.** Agents may not touch secret files (policy `secret_globs`), so finished work that includes one (such as `.npmrc` after FKR-DEP-004) is a `commit` decision in `autonomy pending`, with the exact `git add -- … && git commit … -- …` command, which commits only the listed paths; the person checks first that the secret file holds no credentials. It is offered only for one done item whose other files are still exactly the candidate its task validated (sealed evidence, same HEAD), with nothing else uncommitted or staged and no other item (done, started or planned) claiming the files; otherwise nothing is proposed. A manual step for a file that feeds the command binding (`.npmrc`, `.yarnrc`, `.yarnrc.yml`, `pnpm-workspace.yaml`, `package.json`) also asks for `foker trust` before `foker task unblock`.
+- **Manual steps come first.** When only a person can fix a block by changing a secret file (such as `.npmrc` for FKR-DEP-004), the blocked entry and its pending decision carry `first`: a fixed instruction built from the finding code and the path, never from finding text, shown before the `foker task unblock` command.
+- **Checkpoint.** `reconcile` already writes a `blocked` checkpoint. Its `next_action` names the next ready item first and then the stopped ones (`foker autonomy pending`), so a session that resumes later sees both.
+- **Cancellation is final.** A cancelled task parks its item as `paused`; only `foker autofoker unpause <id>` brings it back.
+- **The ledger decides.** `autonomy` reads the task ledger, not only `state.json`: a `claimed` item whose task is already `AWAITING_APPROVAL` is reported as blocked with `reconcile_needed`.
+
+### `foker autonomy`
+
+Read-only; it never approves, trusts, unblocks or resumes anything. Text follows `integrations.language` (es/en); `--json` is stable (`foker.autonomy/1`).
+
+| Command | Answers |
+|---|---|
+| `foker autonomy status` | What runs without you, what is blocked or waiting and why, the grouped decisions, and what happens if you wait (`if_wait`). Also holds the report: `recovery_cost`, `checkpoint`. |
+| `foker autonomy pending` | Only the decisions for a person, one exact command each, plus the bundle proposal when grants can cover several approvals. |
+| `foker autonomy explain <item\|task>` | Cause, evidence, who can resolve it, safe alternatives, estimated cost, exact next command and which items it holds back. |
+
+`foker doctor` adds an `autonomy` check when a run exists. Decisions are deduplicated by command: one `foker trust` for every active item, one approval bundle for every approval a grant can cover, one `task approve|unblock` per remaining task, one budget decision per open request.
+
+Rejected options: separate `doctor`/`report` subcommands (folded into `foker doctor` and `status --json`) and any MCP tool (the tool catalog is budgeted, ADR-030).
+
+### Recovery cost and retries (token budget)
+
+- A recovery whose diagnosis has no model cost is **Foker-managed**: 0 model tokens, recorded as a `foker_managed` activity event.
+- A recovery an external agent would perform is **advisory**: its `estimated_cost` is recorded with source `external_unobservable` and is never a saving.
+- A new attempt that fails exactly like an earlier one (same failure key: cause and gate results, not the attempt number) is advised against; the advice is recorded once (`item.retry_refused`). Reconciling again within the same attempt only observes. The advice blocks nothing by itself: the hard limits are the engine's (`max_attempts`, recovery attempt limits and cycle detection).
+- An advisory recovery never draws from the protected testing/review shares (`qa_reserve`). Skipped or deferred work is never counted as savings.

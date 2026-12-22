@@ -21,11 +21,42 @@ Resumen de FOKER-SPEC §7.7 y §19.
 | `pnpm typecheck` | `tsc` sobre todo el código TS, tests y scripts incluidos |
 | `pnpm lint` / `pnpm format` | Biome |
 | `pnpm check:deps` | Regla de dependencias entre módulos (REQ-REPO-001) |
+| `pnpm check:privacy` | Rechaza enlaces e identificadores de sesiones de agentes en los archivos rastreados (también en `pnpm verify` y en el workflow Privacy) |
+| `pnpm hooks:install` | Activa `.githooks/pre-push` en el clon: antes de cada push revisa los mensajes de commit y los archivos que el push añade |
 | `pnpm build:native` | Compila el addon `foker-napi` para la plataforma local (`packages/core/*.node`) |
 | `pnpm clean` | Borra `dist/` y `target/` |
 | `pnpm smoke:install` | Empaqueta con `pack-local`, instala `@foker/cli` con npm fuera del monorepo y ejecuta el binario instalado (requiere `pnpm build` y `pnpm build:native`) |
 | `pnpm --filter @foker/cli run manifest` | Regenera `packages/cli/src/command-manifest.generated.ts` (metadatos de comandos para el registro perezoso) tras `pnpm build`; `test/command-manifest.test.ts` falla si queda desactualizado |
-| `pnpm verify` | Todo lo que exige la Definition of Done: fmt, clippy, Biome, tsc, regla de dependencias, generados y tests |
+| `pnpm verify` | Todo lo que exige la Definition of Done: fmt, clippy, Biome, tsc, regla de dependencias, privacidad, generados y tests |
+
+### Comprobación de privacidad
+
+`scripts/check-privacy.mjs` rechaza enlaces de sesiones de agentes, el trailer de sesión e identificadores de
+sesión. Revisa:
+
+- contenido y nombres de archivo;
+- mensajes de commit;
+- tags anotados que se envían, con su cadena completa y el árbol o blob al que apunten;
+- título y cuerpo de la PR.
+
+Dónde se ejecuta:
+
+- **`.githooks/pre-push`.** Se activa en cada clon con `pnpm hooks:install`. Revisa lo que el push añade frente a la
+  URL de destino real. En un clon superficial se niega a revisar.
+- **`.github/workflows/privacy.yml`.** Corre en cada push a cualquier rama o tag y en cada PR, también al editarla.
+  - Ejecuta el comprobador de la rama por defecto, que solo cambia mediante PR revisadas. Nunca usa el de la
+    revisión que comprueba ni el de otra rama. En un push a la rama por defecto usa su punta anterior.
+  - En un tag revisa el objeto que llegó en el push.
+  - Sin una base utilizable, revisa lo que le falta a la rama por defecto.
+
+Límites aceptados:
+
+- GitHub toma la definición del workflow de la revisión enviada, tanto en un push como en una PR. Un cambio en
+  `.github/workflows` puede quitar la comprobación de ese mismo push o PR, así que depende de la revisión humana
+  de la PR.
+- Mientras la base no tenga comprobador (el cambio que lo introduce), se usa la copia de la propia revisión.
+- CI no puede impedir un push hecho con `--no-verify`: solo lo informa después.
+- Los commits antiguos que GitHub conserva por hash no se pueden eliminar desde el repositorio.
 
 ## Organización del código TS
 

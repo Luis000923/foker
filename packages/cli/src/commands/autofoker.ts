@@ -60,11 +60,12 @@ import {
   withSessionWriter,
   writeCheckpoint,
 } from '@foker/autofoker';
-import { ATTRIBUTION_PROJECT_FILE, FokerError, redactSecrets } from '@foker/engine';
+import { ATTRIBUTION_PROJECT_FILE, actionOrigin, FokerError, redactSecrets } from '@foker/engine';
 import type { AutofokerItem } from '@foker/schemas';
 import { Document, isNode } from 'yaml';
 import { type Command, type Context, flag, type Message, type Result } from '../types.js';
 import { lifecycleAttribution } from './attribution.js';
+import { decisionOrigin } from './decision-origin.js';
 import { interview, readAnswersFile, specTarget, writeSpec } from './spec.js';
 import { applyUiLanguage } from './ui-language.js';
 
@@ -455,10 +456,14 @@ async function action(ctx: Context, root: string, name: string, id: string | und
       );
     }
     case 'reconcile': {
-      const result = await reconcile(root);
+      const result = await reconcile(root, ctx.trustBaseDir ? { trustBaseDir: ctx.trustBaseDir } : {});
+      const requeue = (result.requeue ?? []).map(
+        (q) =>
+          `  ${q.requeued ? msg('reconcile.requeued', { id: q.id }) : msg('reconcile.requeueHeld', { id: q.id, reason: q.reason })}`,
+      );
       return ok(
         result,
-        `Fase: ${result.phase}\n${result.changes.map((c) => `  ${c.id}: ${c.from} → ${c.to} (${c.task_state})`).join('\n') || '  sin cambios'}\n`,
+        `Fase: ${result.phase}\n${result.changes.map((c) => `  ${c.id}: ${c.from} → ${c.to} (${c.task_state})`).join('\n') || '  sin cambios'}\n${requeue.length ? `${requeue.join('\n')}\n` : ''}`,
         0,
         await checkpointAfter(ctx, root, reconcileReason(result.changes)),
       );
@@ -537,17 +542,28 @@ async function action(ctx: Context, root: string, name: string, id: string | und
           `${msg('cli.pause.run', { id: written.checkpoint.id })}\n`,
         );
       }
-      const result = await pauseItem(root, id);
+      const origin = await decisionOrigin(ctx, `¿Registrar la pausa de ${id} como decisión tuya? [s/N] `);
+      const result = await pauseItem(root, id, { origin, actor: `cli:${userInfo().username}` });
       return ok(result, `${id}: ${result.status}\n`, 0, await checkpointAfter(ctx, root, 'state.changed'));
     }
     case 'unpause': {
+      // Leaving a pause is the person's decision: inside a known agent session the CLI refuses it (defense in depth,
+      // not authentication; a same-user process without markers is the local L0 limit of ADR-048).
+      const origin = actionOrigin(ctx.env, true);
+      if (origin.kind === 'agent')
+        return ok(
+          { id: need(), unpaused: false, needs: 'person', agent_host: origin.host },
+          `Reanudar ${need()} es decisión de una persona: se detectó una sesión de agente (${origin.host}). Ejecútalo desde tu propio terminal.\n`,
+          6,
+        );
       const result = await unpauseItem(root, need());
       return ok(result, `${id}: ${result.status}\n`, 0, await checkpointAfter(ctx, root, 'state.changed'));
     }
     case 'cancel': {
       // Checkpoint before the operation: a cancellation has an effect on the ledger.
       const before = await checkpointAfter(ctx, root, 'before.operation', `cancel ${need()}`);
-      const result = await cancelItem(root, need(), { actor: `cli:${userInfo().username}` });
+      const origin = await decisionOrigin(ctx, `¿Registrar la cancelación de ${need()} como decisión tuya? [s/N] `);
+      const result = await cancelItem(root, need(), { actor: `cli:${userInfo().username}`, origin });
       return ok(
         result,
         `${msg('cli.cancel.done', { id: id ?? '', task: result.task_cancelled ? msg('cli.cancel.task') : '' })}\n`,
@@ -706,7 +722,7 @@ export const autofokerCommand: Command = {
     flag(
       'session',
       'string',
-      'Tu id de sesión de --resume (o FOKER_SESSION): solo la sesión propietaria puede escribir',
+      'Tu id de sesión, formato ses_<ULID> (26 caracteres), tal como lo imprime --resume (o FOKER_SESSION): solo la sesión propietaria y del mismo --host puede escribir; no inventes ni compartas ids',
     ),
     flag('note', 'string', 'pause/checkpoint: nota breve'),
     flag('refs', 'string', 'decide: referencias a archivos o tareas, separadas por comas'),
@@ -944,7 +960,7 @@ async function runAutofoker(ctx: Context): Promise<Result> {
         data: status,
         warnings: [],
         exitCode: 0,
-        human: `Modo ${status.mode} · fase ${status.phase} · ${status.progress} hechas\n${status.ready.map((r) => `  listo ${r.id} [${r.agent} · ${r.tier}] ${r.title}`).join('\n')}\n`,
+        human: `${msg('status.summary', { mode: status.mode, phase: status.phase, progress: status.progress })}\n${status.ready.map((r) => `  ${msg('status.ready', { id: r.id, agent: r.agent, tier: r.tier, title: r.title })}`).join('\n')}\n`,
       };
     }
     if (ctx.flags['cost'] === true) {
@@ -1012,7 +1028,7 @@ async function runAutofoker(ctx: Context): Promise<Result> {
         state.mode = 'full';
       });
     }
-    const reconciled = await reconcile(root);
+    const reconciled = await reconcile(root, ctx.trustBaseDir ? { trustBaseDir: ctx.trustBaseDir } : {});
     const state = await store.load();
     const fixOnly = Boolean(ctx.flags['fix']);
     const ckWarnings = reconciled.changes.length ? await checkpointAfter(ctx, root, 'state.changed') : [];

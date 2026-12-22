@@ -48,7 +48,9 @@ export { loadConfig, resolveConfig } from './config.js';
 export { gatherContextInputs } from './context.js';
 export {
   checkDependenciesInRepo,
+  type DependencyRequirements,
   dependencyGateFindings,
+  dependencyRequirements,
   runDependencyCheck,
   summarize as summarizeDependencyReport,
   toGateFinding as toDependencyGateFinding,

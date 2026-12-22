@@ -162,6 +162,269 @@
       "expect": "pass",
       "profiles": ["exhaustive"],
       "about": "adaptive claim policy, 5 items (2 QA), costs up to 3"
+    },
+    {
+      "cfg": "AutonomyFast.cfg",
+      "spec": "Autonomy.tla",
+      "expect": "pass",
+      "profiles": ["fast", "standard"],
+      "about": "autonomy: no self-authorization, grant expiry and uses, fencing, evidence, work and budget preserved, bounded recovery, cancelled stays, trust block needs a person (2 tasks, 2 sessions)"
+    },
+    {
+      "cfg": "AutonomyStandard.cfg",
+      "spec": "Autonomy.tla",
+      "expect": "pass",
+      "profiles": ["standard", "exhaustive"],
+      "about": "autonomy with 3 epochs (takeovers) and 2 recovery attempts per task"
+    },
+    {
+      "cfg": "Autonomy.cfg",
+      "spec": "Autonomy.tla",
+      "expect": "pass",
+      "profiles": ["exhaustive"],
+      "about": "autonomy with 3 tasks (one needs approval), 2 sessions"
+    },
+    {
+      "cfg": "AutonomyLive.cfg",
+      "spec": "Autonomy.tla",
+      "expect": "pass",
+      "profiles": ["fast", "standard", "exhaustive"],
+      "about": "progress: independent tasks finish while another waits for a person (fairness, agents only)"
+    },
+    {
+      "cfg": "AutonomyControlSelftrust.cfg",
+      "spec": "Autonomy.tla",
+      "expect": "violation",
+      "property": "NoSelfAuthorization",
+      "profiles": ["fast", "standard", "exhaustive"],
+      "about": "negative control: an agent grants trust"
+    },
+    {
+      "cfg": "AutonomyControlExpired.cfg",
+      "spec": "Autonomy.tla",
+      "expect": "violation",
+      "property": "NoExpiredUse",
+      "profiles": ["fast", "standard", "exhaustive"],
+      "about": "negative control: an expired grant is consumed"
+    },
+    {
+      "cfg": "AutonomyControlRacyuses.cfg",
+      "spec": "Autonomy.tla",
+      "expect": "violation",
+      "property": "UsesBounded",
+      "profiles": ["fast", "standard", "exhaustive"],
+      "about": "negative control: grant uses read outside the lock"
+    },
+    {
+      "cfg": "AutonomyControlNofence.cfg",
+      "spec": "Autonomy.tla",
+      "expect": "violation",
+      "property": "SingleOwner",
+      "profiles": ["fast", "standard", "exhaustive"],
+      "about": "negative control: takeover without an epoch bump"
+    },
+    {
+      "cfg": "AutonomyControlNoevidence.cfg",
+      "spec": "Autonomy.tla",
+      "expect": "violation",
+      "property": "DoneNeedsEvidence",
+      "profiles": ["fast", "standard", "exhaustive"],
+      "about": "negative control: submit without valid evidence"
+    },
+    {
+      "cfg": "AutonomyControlReset.cfg",
+      "spec": "Autonomy.tla",
+      "expect": "violation",
+      "property": "WorkPreserved",
+      "profiles": ["fast", "standard", "exhaustive"],
+      "about": "negative control: recovery discards user work"
+    },
+    {
+      "cfg": "AutonomyControlNobudget.cfg",
+      "spec": "Autonomy.tla",
+      "expect": "violation",
+      "property": "BudgetRespected",
+      "profiles": ["fast", "standard", "exhaustive"],
+      "about": "negative control: recovery ignores the budget"
+    },
+    {
+      "cfg": "AutonomyControlNolimit.cfg",
+      "spec": "Autonomy.tla",
+      "expect": "violation",
+      "property": "BoundedRecovery",
+      "profiles": ["fast", "standard", "exhaustive"],
+      "about": "negative control: recovery without an attempt limit"
+    },
+    {
+      "cfg": "AutonomyControlAutoreopen.cfg",
+      "spec": "Autonomy.tla",
+      "expect": "violation",
+      "property": "CancelledStays",
+      "profiles": ["fast", "standard", "exhaustive"],
+      "about": "negative control: a cancelled task resumes by itself"
+    },
+    {
+      "cfg": "AutonomyControlSerial.cfg",
+      "spec": "Autonomy.tla",
+      "expect": "violation",
+      "property": "IndependentProgress",
+      "profiles": ["fast", "standard", "exhaustive"],
+      "about": "negative control: one waiting task stops the whole run"
+    },
+    {
+      "cfg": "AutonomyControlNolease.cfg",
+      "spec": "Autonomy.tla",
+      "expect": "violation",
+      "property": "LeaseRespected",
+      "profiles": ["fast", "standard", "exhaustive"],
+      "about": "negative control: a session writes after its lease died"
+    },
+    {
+      "cfg": "AutonomyControlAgentunblock.cfg",
+      "spec": "Autonomy.tla",
+      "expect": "violation",
+      "property": "BlockNeedsHuman",
+      "profiles": ["fast", "standard", "exhaustive"],
+      "about": "negative control: recovery clears a task that waits for a person"
+    },
+    {
+      "cfg": "AutonomyEnforced.cfg",
+      "spec": "Autonomy.tla",
+      "expect": "pass",
+      "profiles": ["fast", "standard", "exhaustive"],
+      "about": "enforced mode: grants never approve, only a person"
+    },
+    {
+      "cfg": "AutonomyControlUnbound.cfg",
+      "spec": "Autonomy.tla",
+      "expect": "violation",
+      "property": "GrantMatches",
+      "profiles": ["fast", "standard", "exhaustive"],
+      "about": "negative control: a grant still approves after the commands changed"
+    },
+    {
+      "cfg": "AutonomyControlUniversal.cfg",
+      "spec": "Autonomy.tla",
+      "expect": "violation",
+      "property": "GrantMatches",
+      "profiles": ["fast", "standard", "exhaustive"],
+      "about": "negative control: a grant approves a task outside its exact scope"
+    },
+    {
+      "cfg": "AutonomyControlEnforcedgrant.cfg",
+      "spec": "Autonomy.tla",
+      "expect": "violation",
+      "property": "ApprovalAuthority",
+      "profiles": ["fast", "standard", "exhaustive"],
+      "about": "negative control: a grant approves in enforced mode"
+    },
+    {
+      "cfg": "AutonomyControlTrustapproves.cfg",
+      "spec": "Autonomy.tla",
+      "expect": "violation",
+      "property": "ApprovalAuthority",
+      "profiles": ["fast", "standard", "exhaustive"],
+      "about": "negative control: trust alone completes a task that needs approval"
+    },
+    {
+      "cfg": "AutonomyGrantsFast.cfg",
+      "spec": "AutonomyGrants.tla",
+      "expect": "pass",
+      "profiles": ["fast", "standard"],
+      "about": "planned-item grants consumed only by their item's task, re-queue only after a valid raise, no reactivation, session host ownership, idempotent reservations (2 items, 2 sessions, 2 hosts)"
+    },
+    {
+      "cfg": "AutonomyGrantsStandard.cfg",
+      "spec": "AutonomyGrants.tla",
+      "expect": "pass",
+      "profiles": ["standard", "exhaustive"],
+      "about": "planned-item grants and budget re-queue with 2 re-queues per item and limit up to 3"
+    },
+    {
+      "cfg": "AutonomyGrants.cfg",
+      "spec": "AutonomyGrants.tla",
+      "expect": "pass",
+      "profiles": ["exhaustive"],
+      "about": "planned-item grants and budget re-queue with 3 items (one dependency) and limit up to 3"
+    },
+    {
+      "cfg": "AutonomyGrantsLive.cfg",
+      "spec": "AutonomyGrants.tla",
+      "expect": "pass",
+      "profiles": ["fast", "standard", "exhaustive"],
+      "about": "progress: after a valid human raise the held item is re-queued (agents only, reconcile fair)"
+    },
+    {
+      "cfg": "AutonomyGrantsControlAnyitem.cfg",
+      "spec": "AutonomyGrants.tla",
+      "expect": "violation",
+      "property": "GrantItemMatch",
+      "profiles": ["fast", "standard", "exhaustive"],
+      "about": "negative control: a grant for one planned item approves another item's task"
+    },
+    {
+      "cfg": "AutonomyGrantsControlDup.cfg",
+      "spec": "AutonomyGrants.tla",
+      "expect": "violation",
+      "property": "BudgetConserved",
+      "profiles": ["fast", "standard", "exhaustive"],
+      "about": "negative control: a repeated claim token begins another task and reserves again"
+    },
+    {
+      "cfg": "AutonomyGrantsControlNoraise.cfg",
+      "spec": "AutonomyGrants.tla",
+      "expect": "violation",
+      "property": "RequeueNeedsValidRaise",
+      "profiles": ["fast", "standard", "exhaustive"],
+      "about": "negative control: re-queue without a later human raise"
+    },
+    {
+      "cfg": "AutonomyGrantsControlNochecks.cfg",
+      "spec": "AutonomyGrants.tla",
+      "expect": "violation",
+      "property": "RequeueNeedsValidRaise",
+      "profiles": ["fast", "standard", "exhaustive"],
+      "about": "negative control: re-queue without dependencies, trust or the same run"
+    },
+    {
+      "cfg": "AutonomyGrantsControlNolease.cfg",
+      "spec": "AutonomyGrants.tla",
+      "expect": "violation",
+      "property": "RequeueNeedsValidRaise",
+      "profiles": ["fast", "standard", "exhaustive"],
+      "about": "negative control: re-queue while the session lease has expired"
+    },
+    {
+      "cfg": "AutonomyGrantsControlNobudget.cfg",
+      "spec": "AutonomyGrants.tla",
+      "expect": "violation",
+      "property": "RequeueNeedsValidRaise",
+      "profiles": ["fast", "standard", "exhaustive"],
+      "about": "negative control: re-queue without enough remaining budget"
+    },
+    {
+      "cfg": "AutonomyGrantsControlAnystate.cfg",
+      "spec": "AutonomyGrants.tla",
+      "expect": "violation",
+      "property": "NoReactivation",
+      "profiles": ["fast", "standard", "exhaustive"],
+      "about": "negative control: re-queue also reactivates paused, cancelled or otherwise blocked items"
+    },
+    {
+      "cfg": "AutonomyGrantsControlAnyhost.cfg",
+      "spec": "AutonomyGrants.tla",
+      "expect": "violation",
+      "property": "SessionHostExclusive",
+      "profiles": ["fast", "standard", "exhaustive"],
+      "about": "negative control: a session id is accepted from another host"
+    },
+    {
+      "cfg": "AutonomyGrantsControlNorequeue.cfg",
+      "spec": "AutonomyGrants.tla",
+      "expect": "violation",
+      "property": "RequeueEventually",
+      "profiles": ["fast", "standard", "exhaustive"],
+      "about": "negative control: reconcile never re-queues a held item"
     }
   ]
 }

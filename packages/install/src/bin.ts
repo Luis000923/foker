@@ -45,6 +45,8 @@ const { values, positionals } = parseArgs({
     'dry-run': { type: 'boolean' },
     json: { type: 'boolean' },
     'non-interactive': { type: 'boolean' },
+    yes: { type: 'boolean', short: 'y' },
+    ci: { type: 'boolean' },
     purge: { type: 'boolean' },
     fix: { type: 'boolean' },
     help: { type: 'boolean', short: 'h' },
@@ -185,6 +187,16 @@ async function run(): Promise<number> {
           '',
         ];
         out(r, lines.join('\n'));
+        // Offered to a person at a real terminal only; --yes/--ci/--json/--dry-run/agent sessions never grant.
+        // The report is printed first; the offer then runs the existing `foker trust` flow in this terminal.
+        if (r.trust.state === 'pending' && !values['dry-run']) {
+          const { offerTrust } = await import('./bootstrap.js');
+          await offerTrust({
+            ...base,
+            tty: { stdin: Boolean(process.stdin.isTTY), stdout: Boolean(process.stdout.isTTY) },
+            suppress: json || Boolean(values['non-interactive'] || values.yes || values.ci),
+          });
+        }
         return r.conflicts.length ? 1 : 0;
       }
       case 'status': {

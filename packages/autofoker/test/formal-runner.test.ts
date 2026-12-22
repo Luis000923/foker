@@ -157,6 +157,31 @@ describe('formal profiles (formal/budget/checks.json)', () => {
       .map((c) => c.cfg)
       .sort();
     expect(controls).toEqual([
+      'AutonomyControlAgentunblock.cfg',
+      'AutonomyControlAutoreopen.cfg',
+      'AutonomyControlEnforcedgrant.cfg',
+      'AutonomyControlExpired.cfg',
+      'AutonomyControlNobudget.cfg',
+      'AutonomyControlNoevidence.cfg',
+      'AutonomyControlNofence.cfg',
+      'AutonomyControlNolease.cfg',
+      'AutonomyControlNolimit.cfg',
+      'AutonomyControlRacyuses.cfg',
+      'AutonomyControlReset.cfg',
+      'AutonomyControlSelftrust.cfg',
+      'AutonomyControlSerial.cfg',
+      'AutonomyControlTrustapproves.cfg',
+      'AutonomyControlUnbound.cfg',
+      'AutonomyControlUniversal.cfg',
+      'AutonomyGrantsControlAnyhost.cfg',
+      'AutonomyGrantsControlAnyitem.cfg',
+      'AutonomyGrantsControlAnystate.cfg',
+      'AutonomyGrantsControlDup.cfg',
+      'AutonomyGrantsControlNobudget.cfg',
+      'AutonomyGrantsControlNochecks.cfg',
+      'AutonomyGrantsControlNolease.cfg',
+      'AutonomyGrantsControlNoraise.cfg',
+      'AutonomyGrantsControlNorequeue.cfg',
       'BudgetFeasibleNoReserve.cfg',
       'BudgetFeasibleThreshold.cfg',
       'BudgetImportNoCheck.cfg',
@@ -181,5 +206,7 @@ describe('formal profiles (formal/budget/checks.json)', () => {
     expect(properties('BudgetUpgradeFast.cfg')).toEqual(properties('BudgetUpgrade.cfg'));
     expect(properties('BudgetImportFast.cfg')).toEqual(properties('BudgetImport.cfg'));
     expect(properties('BudgetMultiAdaptive.cfg')).toEqual(properties('BudgetMulti.cfg'));
+    expect(properties('AutonomyGrantsFast.cfg')).toEqual(properties('AutonomyGrants.cfg'));
+    expect(properties('AutonomyGrantsStandard.cfg')).toEqual(properties('AutonomyGrants.cfg'));
   });
 });

@@ -1,0 +1,98 @@
+name: Privacy
+
+# Agent session links and identifiers never reach files, file names, commit messages, annotated tags or the pull
+# request text. Every push (any branch or tag) and every pull request; the same check as .githooks/pre-push.
+on:
+  pull_request:
+    # edited: a changed title or body is checked again.
+    types: [opened, synchronize, reopened, edited]
+  push:
+    branches: ['**']
+    tags: ['**']
+
+permissions:
+  contents: read
+
+# No concurrency group: a group keeps one pending run, so a push queued behind others would go unchecked.
+
+jobs:
+  privacy:
+    name: privacy
+    # A deleted branch or tag adds nothing to check.
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-24.04
+    # Same isolation as every Linux job (REQ-SEC-001, scripts/check-ci-sandbox.mjs).
+    container:
+      image: rust:1.98.0-bookworm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Full history and every ref: the check reads the commits the push or pull request adds.
+          fetch-depth: 0
+          # A tag may point to a tree or a blob, which cannot be checked out: tag pushes check out the default branch.
+          ref: ${{ github.ref_type == 'tag' && github.event.repository.default_branch || '' }}
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22.14.0
+      # Inside the container the checkout belongs to another user: git refuses it unless it is marked safe.
+      - name: Trust the checkout
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      # Untrusted text goes through the environment, never into the script.
+      - name: Check
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          PUSHED: ${{ github.event.after }}
+          REF_TYPE: ${{ github.ref_type }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          # The checker comes from the default branch, which changes only through reviewed pull requests, never from
+          # the revision under check or another branch (either could change it to pass). A push to the default branch
+          # uses its previous tip. Only while that revision has no checker at all (the change that first adds it) does
+          # the run use its own copy.
+          base_ok=false
+          if [ -n "$BASE_SHA" ] && ! printf '%s' "$BASE_SHA" | grep -Eq '^0+$' && git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            base_ok=true
+          fi
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF" = "refs/heads/$DEFAULT_BRANCH" ]; then
+            trusted="$BASE_SHA"
+          else
+            trusted="refs/remotes/origin/$DEFAULT_BRANCH"
+          fi
+          check="$RUNNER_TEMP/check-privacy.mjs"
+          if ! git cat-file -e "$trusted^{commit}" 2>/dev/null; then
+            echo "::error::the trusted revision is not available; nothing was checked"
+            exit 1
+          fi
+          if ! git show "$trusted:scripts/check-privacy.mjs" > "$check" 2>/dev/null; then
+            # Bootstrap only: once the checker has existed on the trusted history, its absence is a failure, never a
+            # reason to trust the copy under review.
+            if [ -n "$(git log -1 --format=%H "$trusted" -- scripts/check-privacy.mjs 2>/dev/null)" ]; then
+              echo "::error::the trusted revision removed the privacy checker; nothing was checked"
+              exit 1
+            fi
+            echo "::warning::the base revision has no privacy checker yet; running this revision's copy"
+            cp scripts/check-privacy.mjs "$check"
+          fi
+          node "$check" --all --text-env PR_TITLE --text-env PR_BODY
+          if [ "$REF_TYPE" = tag ] && [ "$GITHUB_EVENT_NAME" = push ]; then
+            # The object this push sent, not what the tag names now (it may have been moved since): its tag chain, the
+            # tree or blob it points to, or the commits the default branch lacks. A missing object fails the check.
+            git fetch -q --no-tags origin "$PUSHED" 2>/dev/null || true
+            node "$check" --tag-ref "$PUSHED" --since "$DEFAULT_BRANCH"
+          elif [ "$base_ok" = true ]; then
+            node "$check" --range "$BASE_SHA..$HEAD_SHA"
+          elif [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF" = "refs/heads/$DEFAULT_BRANCH" ]; then
+            # The default branch was rewritten (or its old tip is gone): what the push added cannot be told apart, and
+            # comparing it with itself would select nothing. Fail rather than pass unchecked.
+            echo "::error::the default branch moved to a history whose base is unknown; its commits were not checked"
+            exit 1
+          else
+            # A new branch or a force push: every commit of HEAD that the default branch lacks (other pushed branches
+            # are not trusted: they may have arrived in the same push).
+            node "$check" --since "$DEFAULT_BRANCH"
+          fi

@@ -17,3 +17,7 @@
 fixtures/edge-cases/src/crlf.ts -text
 fixtures/edge-cases/src/bom.ts -text
 fixtures/edge-cases/src/binary.ts binary
+
+# TLA+ models and their TLC configurations count as TLA in GitHub's language bar.
+formal/**/*.tla linguist-language=TLA linguist-detectable=true
+formal/**/*.cfg linguist-language=TLA linguist-detectable=true

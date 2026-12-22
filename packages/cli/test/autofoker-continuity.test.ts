@@ -484,7 +484,14 @@ describe('cancelled task continuity (ADF-035)', () => {
     const session = resumed.out.data['session_id'] as string;
     expect((await foker('autofoker', 'claim', 'U01', '--session', session)).code).not.toBe(0);
     expect((await foker('autofoker', 'unpause', 'U01', '--session', session)).out.data['status']).toBe('pending');
-    const again = await foker('autofoker', 'claim', 'U01', '--host', 'claude-code', '--session', session);
+    // The person's session id is not reused by an agent: the agent opens its own session (a new epoch).
+    expect((await foker('autofoker', 'claim', 'U01', '--host', 'claude-code', '--session', session)).code).not.toBe(0);
+    const agent = await foker('autofoker', '--resume', '--host', 'claude-code', '--takeover');
+    const agentSession = agent.out.data['session_id'] as string;
+    expect(agentSession).not.toBe(session);
+    const again = await foker('autofoker', 'claim', 'U01', '--host', 'claude-code', '--session', agentSession);
     expect(again.out.data['task_id']).not.toBe(taskId);
+    // The person's session was fenced by the takeover.
+    expect((await foker('autofoker', 'unpause', 'U01', '--session', session)).code).not.toBe(0);
   }, 90_000);
 });

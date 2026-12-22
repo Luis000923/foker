@@ -9,17 +9,20 @@ import {
   type HumanOptions,
   loadConfig,
   openEngine,
+  originReason,
   parseChallenge,
   projectBaseline,
   recoverRepository,
   submitTask,
   TaskStore,
+  trustPreflightNotice,
   validateProfile,
   verifyCommit,
   verifyTask,
 } from '@foker/engine';
 import type { ProjectMap, TaskRecord } from '@foker/schemas';
 import { type Command, type Context, flag } from '../types.js';
+import { decisionOrigin } from './decision-origin.js';
 import { formatValidation } from './report.js';
 
 const list = (value: boolean | string | string[] | undefined) =>
@@ -169,6 +172,7 @@ export const taskCommands: Command[] = [
     if (!id && !['list', 'status'].includes(action)) throw new FokerError('FKR-INP-001', 'Falta descripción o task_id');
     let data: unknown;
     let code = 0;
+    const warnings: { code: string; message: string }[] = [];
     const scope = ctx.flags['scope'] as [string, ...string[]];
     if (['approve', 'reject', 'unblock'].includes(action)) {
       // FTIE-3: --ci y CI=true ya no sustituyen una autorización humana (ADR-048, decisión 6).
@@ -215,7 +219,17 @@ export const taskCommands: Command[] = [
         { commit_required: Boolean(ctx.flags['commit']) },
       );
       // ADR-049: misma proyección que MCP; la lista completa sigue en `task status ID`.
-      data = { ...(data as TaskRecord), baseline: projectBaseline((data as TaskRecord).baseline) };
+      // FKR-POL-010 preflight: read-only, never blocks and never grants. The text is shown while a person must act.
+      const preflight = await trustPreflightNotice(ctx.cwd, {
+        ...options(ctx),
+        language: loaded.config.integrations.language === 'en' ? 'en' : 'es',
+      });
+      if (preflight.notice) warnings.push({ code: 'FKR-POL-010', message: preflight.notice });
+      data = {
+        ...(data as TaskRecord),
+        baseline: projectBaseline((data as TaskRecord).baseline),
+        trust_preflight: preflight,
+      };
     } else if (action === 'submit') {
       const isolation = ctx.flags['isolation'] ? String(ctx.flags['isolation']) : undefined;
       if (isolation !== undefined && isolation !== 'in_place' && isolation !== 'snapshot')
@@ -253,12 +267,14 @@ export const taskCommands: Command[] = [
         attestation_digest: out.commit.attestation.attestation_digest,
         level: out.commit.attestation.level,
       };
-    } else if (action === 'cancel') data = await store.cancel(id as string);
-    else {
+    } else if (action === 'cancel') {
+      const origin = await decisionOrigin(ctx, `¿Registrar la cancelación de ${id} como decisión tuya? [s/N] `);
+      data = await store.cancel(id as string, originReason('cancel', origin));
+    } else {
       data = id ? await store.get(id) : await store.list();
       if (id) code = exit((data as { state: string }).state);
     }
-    return { data, warnings: [], exitCode: code, human: formatTask(data) };
+    return { data, warnings, exitCode: code, human: formatTask(data) };
   },
 }));
 

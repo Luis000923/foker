@@ -282,7 +282,8 @@ export const MANIFEST: ManifestEntry[] = [
       {
         name: 'session',
         type: 'string',
-        description: 'Tu id de sesión de --resume (o FOKER_SESSION): solo la sesión propietaria puede escribir',
+        description:
+          'Tu id de sesión, formato ses_<ULID> (26 caracteres), tal como lo imprime --resume (o FOKER_SESSION): solo la sesión propietaria y del mismo --host puede escribir; no inventes ni compartas ids',
         default: '',
       },
       { name: 'note', type: 'string', description: 'pause/checkpoint: nota breve', default: '' },
@@ -303,6 +304,33 @@ export const MANIFEST: ManifestEntry[] = [
     maxArgs: 2,
     exportName: 'autofokerCommand',
     load: () => import('./commands/autofoker.js'),
+  },
+  {
+    name: 'autonomy status',
+    description:
+      'Qué hace Foker sola, qué espera una decisión tuya y cuánto trabajo independiente sigue (solo lectura)',
+    flags: [],
+    maxArgs: 0,
+    exportName: 'autonomyCommands',
+    load: () => import('./commands/autonomy.js'),
+  },
+  {
+    name: 'autonomy pending',
+    description:
+      'Decisiones humanas pendientes, agrupadas y sin duplicados: un comando exacto por decisión (solo lectura)',
+    flags: [],
+    maxArgs: 0,
+    exportName: 'autonomyCommands',
+    load: () => import('./commands/autonomy.js'),
+  },
+  {
+    name: 'autonomy explain',
+    description:
+      'Explica por qué una tarea o elemento está detenido, quién puede resolverlo y qué pasa si esperas (solo lectura)',
+    flags: [],
+    maxArgs: 1,
+    exportName: 'autonomyCommands',
+    load: () => import('./commands/autonomy.js'),
   },
   {
     name: 'budget status',
@@ -1424,6 +1452,13 @@ export const MANIFEST: ManifestEntry[] = [
         description: 'Motivo (queda en el ledger de cada aprobación automática)',
         default: '',
       },
+      {
+        name: 'bundle',
+        type: 'string',
+        description:
+          'Varias preautorizaciones en una sola confirmación: JSON {"entries":[{categories,paths,ttl,max_uses,reason,risks,exclusions?,item?}]} o @archivo.json (ttl y risks obligatorios)',
+        default: '',
+      },
     ],
     maxArgs: 0,
     exportName: 'resolveCommands',
@@ -1438,8 +1473,17 @@ export const MANIFEST: ManifestEntry[] = [
     load: () => import('./commands/resolve.js'),
   },
   {
+    name: 'approvals propose',
+    description:
+      'Propone UN comando de bundle que cubre las aprobaciones pendientes resolubles con preautorización (solo lectura)',
+    flags: [],
+    maxArgs: 0,
+    exportName: 'resolveCommands',
+    load: () => import('./commands/resolve.js'),
+  },
+  {
     name: 'approvals revoke',
-    description: 'Revoca una preautorización (efecto inmediato)',
+    description: 'Revoca una preautorización (grt_…) o todas las de un bundle (bndl_…), con efecto inmediato',
     flags: [],
     maxArgs: 1,
     exportName: 'resolveCommands',

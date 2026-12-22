@@ -22,6 +22,7 @@ import {
   nonexistentScopePaths,
   normalizePath,
   openEngine,
+  originReason,
   projectBaseline,
   resolveTask,
   shrinkPayload,
@@ -290,8 +291,18 @@ function serverFactory(options: FokerServerOptions) {
         const r = await resolveTask(root, id, resolveOptions);
         return { data: { state: r.task.state, record: r.record, diagnosis: r.diagnosis } };
       }
-      if (name === 'foker_task_cancel')
-        return { data: (await tasks.cancel(String(args['task_id']))) as unknown as Record<string, unknown> };
+      if (name === 'foker_task_cancel') {
+        // An MCP client is an agent: the ledger records it as the origin of the cancellation.
+        const host =
+          actor(ctx)
+            .slice(4)
+            .toLowerCase()
+            .replace(/[^a-z0-9._-]+/g, '-')
+            .replace(/^[-.]+|[-.]+$/g, '')
+            .slice(0, 64) || 'mcp';
+        const reason = originReason('cancel', { kind: 'agent', host });
+        return { data: (await tasks.cancel(String(args['task_id']), reason)) as unknown as Record<string, unknown> };
+      }
       if (name === 'foker_check') {
         const input = args as FokerCheckInput;
         const result = await validateProfile(root, {

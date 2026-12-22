@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { TaskStore } from '@foker/engine';
+import type { AutofokerItem } from '@foker/schemas';
 import { describe, expect, it } from 'vitest';
 import {
   applyPlan,
@@ -170,5 +171,23 @@ describe('Integración con el Baseline Integrity Gate (FTIE-4)', () => {
     await applyPlan(root, plan, { mode: 'guided' });
     await expect(claimItem(root, 'P01')).rejects.toThrow(/sin commitear fuera de su alcance.*commitea el plan/);
     expect((await state(root)).items.find((i) => i.id === 'P01')?.task_id ?? null).toBeNull();
+  });
+
+  it('uncommitted work of a blocked item is named, never to be committed: the claim stays refused', async () => {
+    const env = await project();
+    await planned(env.root, 'full');
+    const s0 = await state(env.root);
+    const other = nextItems(s0).ready[0]?.id as string;
+    const owner = s0.items.find((i) => i.id !== other && i.kind !== 'approval')?.id as string;
+    await new StateStore(env.root).update((s) => {
+      const o = s.items.find((i) => i.id === owner) as AutofokerItem;
+      o.status = 'blocked';
+      o.task_id = 'tsk_01J00000000000000000000000';
+      o.scope = ['blocked-work/**'];
+    });
+    env.write('blocked-work/draft.ts', 'export const draft = 1;\n');
+    await expect(claimItem(env.root, other)).rejects.toThrow(
+      new RegExp(`de ${owner}, bloqueado y sin validar.*No los commitees`),
+    );
   });
 });

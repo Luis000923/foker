@@ -39,6 +39,7 @@ function grant(categories: ApprovalGrant['categories'], paths: string[]): Approv
     max_uses: null,
     uses: 0,
     revoked_at: null,
+    commands_hash: 'cmd-hash',
   };
   return { ...body, digest: grantDigest(body) };
 }
@@ -65,6 +66,7 @@ const approval = (file: string) =>
 const ctx = (grants: ApprovalGrant[], extra: Partial<Parameters<typeof classifyBlockers>[1]> = {}) => ({
   repo,
   policyHash: hash,
+  commandsHash: 'cmd-hash',
   now: NOW,
   grants,
   enforced: false,
