@@ -144,7 +144,8 @@ function scanTree(which, findings) {
 }
 
 /**
- * Every commit `git log <args>` names: its message, and each file it adds or changes (against its first parent; the
+ * Every commit `git log <args>` names (merged side branches included): its message, and each file it adds or changes
+ * (merges against their first parent; the
  * whole tree for a root commit), read as the full blob that commit wrote. A link added in one commit and removed in a
  * later one is found, also in binary files or files that attributes mark as binary. Three git processes in all.
  * @param {string[]} revArgs options and revisions on the command line (few)
@@ -170,8 +171,8 @@ function scanCommits(revArgs, findings, revs = []) {
       '--no-abbrev',
       '--no-renames',
       '--diff-filter=ACMRT',
-      '-m',
-      '--first-parent',
+      // Merges diffed against their first parent, without limiting the walk to first parents.
+      '--diff-merges=first-parent',
       '--root',
       '--format=%x01%H',
       ...revArgs,
@@ -268,6 +269,29 @@ function pushRevs(remote, input) {
   return out;
 }
 
+/**
+ * Annotated tags a push sends: their messages (and those of tags they point to) are scanned too.
+ * @param {string} input
+ * @param {string[]} findings
+ */
+function scanPushedTags(input, findings) {
+  for (const row of input.split('\n')) {
+    let sha = row.trim().split(/\s+/)[1] ?? '';
+    for (let depth = 0; depth < 10 && /^[0-9a-f]{40,64}$/.test(sha) && !ZERO.test(sha); depth++) {
+      let type = '';
+      try {
+        type = git('cat-file', '-t', sha).trim();
+      } catch {
+        break;
+      }
+      if (type !== 'tag') break;
+      const text = git('cat-file', 'tag', sha);
+      for (const f of scanText(text)) findings.push(`tag ${sha.slice(0, 12)} message:${f.line}: ${f.kind}`);
+      sha = /^object ([0-9a-f]+)$/m.exec(text)?.[1] ?? '';
+    }
+  }
+}
+
 async function readStdin() {
   let data = '';
   for await (const chunk of stdin) data += chunk;
@@ -300,7 +324,9 @@ async function main() {
     }
   if (args.includes('--pre-push')) {
     const remote = value('--pre-push') ?? 'origin';
-    for (const revs of pushRevs(remote, await readStdin())) scanCommits([], findings, revs);
+    const input = await readStdin();
+    scanPushedTags(input, findings);
+    for (const revs of pushRevs(remote, input)) scanCommits([], findings, revs);
   }
   if (findings.length) {
     console.error(`privacy: ${findings.length} finding(s); remove agent session links and identifiers:`);

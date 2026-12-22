@@ -126,6 +126,32 @@ describe('check-privacy', () => {
     expect(odd.stderr).not.toContain('odd');
   });
 
+  it('checks the commits of a merged side branch and the message of a pushed annotated tag', () => {
+    const { root, git } = repo();
+    const base = git('rev-parse', 'HEAD').trim();
+    git('checkout', '-qb', 'side');
+    writeFileSync(join(root, 'side.md'), `${link}\n`);
+    git('add', '-A');
+    git('commit', '-qm', 'side: add');
+    writeFileSync(join(root, 'side.md'), 'clean\n');
+    git('add', '-A');
+    git('commit', '-qm', 'side: clean');
+    git('checkout', '-q', 'main');
+    writeFileSync(join(root, 'main.md'), 'x\n');
+    git('add', '-A');
+    git('commit', '-qm', 'main: x');
+    git('merge', '-q', '--no-ff', '-m', 'merge side', 'side');
+    const merged = run(root, ['--range', `${base}..HEAD`]);
+    expect(merged.status).toBe(1);
+    expect(merged.stderr).toMatch(/side\.md:1: agent session link/);
+    git('tag', '-a', 'v9', '-m', `release\n\n${trailer}`);
+    const tag = git('rev-parse', 'v9').trim();
+    const head = git('rev-parse', 'HEAD').trim();
+    const out = run(root, ['--pre-push', 'origin'], `refs/tags/v9 ${tag} refs/tags/v9 ${head}\n`);
+    expect(out.status).toBe(1);
+    expect(out.stderr).toMatch(/tag [0-9a-f]{12} message:\d+: session trailer/);
+  });
+
   it('pre-push refuses when the remote cannot be listed (no stale base is trusted)', () => {
     const { root, git } = repo();
     git('update-ref', 'refs/remotes/nowhere/main', 'HEAD');
