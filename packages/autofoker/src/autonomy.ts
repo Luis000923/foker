@@ -277,7 +277,16 @@ export async function autonomyStatus(root: string, options: AutonomyOptions = {}
   const candidates = next.ready.filter((i) => !waitingIds.has(i.id)).map((i) => i.id);
   const elsewhere = await heldByUncommitted(root, state, candidates);
   const ready = candidates.filter((id) => !elsewhere.some((e) => e.id === id));
-  const running = state.items.filter((i) => i.status === 'claimed' && !ledgerBlocked.has(i.id)).map((i) => i.id);
+  // A claimed item whose task already settled (completed or failed) is not running: the agent's reconcile records it.
+  const settled = new Set<string>();
+  for (const item of state.items)
+    if (item.status === 'claimed' && !ledgerBlocked.has(item.id)) {
+      const ledger = await ledgerState(item, tasks);
+      if (ledger === 'COMPLETED' || ledger === 'FAILED') settled.add(item.id);
+    }
+  const running = state.items
+    .filter((i) => i.status === 'claimed' && !ledgerBlocked.has(i.id) && !settled.has(i.id))
+    .map((i) => i.id);
 
   const requests = await openBudgetRequests(root);
   // The person reviewing pending approvals may also decide, in the same review, on planned work: exact declared
@@ -291,7 +300,12 @@ export async function autonomyStatus(root: string, options: AutonomyOptions = {}
   const bundled = new Set((bundle?.entries ?? []).flatMap((e) => e.tasks));
   const pending = groupPending(blocked, { trust, bundle, bundled, taskItem, requests, state });
   // Finished work an agent may not commit (secret files) waits for the person: never reported as "nothing to do".
-  const secretWork = await uncommittedSecretWork(root, state, tasks).catch(() => null);
+  // An error leaves it unknown: the run is then never reported as done.
+  const secretCheck = await uncommittedSecretWork(root, state, tasks).then(
+    (work) => ({ work, known: true }),
+    () => ({ work: null, known: false }),
+  );
+  const secretWork = secretCheck.work;
   if (secretWork)
     pending.push({
       key: `commit:${secretWork.command}`,
@@ -300,7 +314,7 @@ export async function autonomyStatus(root: string, options: AutonomyOptions = {}
       items: secretWork.items,
       tasks: [],
     });
-  const auto = blocked.filter((b) => b.who === 'foker' || b.who === 'grant').map((b) => b.id);
+  const auto = [...blocked.filter((b) => b.who === 'foker' || b.who === 'grant').map((b) => b.id), ...settled];
   const independent = ready.length + running.length;
   const phase = computePhase(state.items);
   const humanPending = pending.length > 0;
@@ -312,7 +326,7 @@ export async function autonomyStatus(root: string, options: AutonomyOptions = {}
     phase,
     // Done only when the person owes nothing either (a finished item can still wait on the person's commit).
     state:
-      phase === 'done' && !humanPending
+      phase === 'done' && !humanPending && secretCheck.known
         ? 'done'
         : humanPending && independent > 0
           ? 'continuing_with_pending'

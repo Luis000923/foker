@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { estimateTokens, versionInfo } from '@foker/core';
 import {
+  displayLocator,
   FOKER_GITIGNORE_RULES,
   FokerError,
   hasRunChecks,
@@ -297,7 +298,7 @@ export async function runDoctor(
                 )
               : status === 'binding_changed'
                 ? warn(
-                    `${t('cambió la definición de los comandos autorizados', 'the definition of the trusted commands changed')}${moved.length ? ` (${moved.slice(0, 6).join(', ')})` : ''}`,
+                    `${t('cambió la definición de los comandos autorizados', 'the definition of the trusted commands changed')}${moved.length ? ` (${moved.slice(0, 6).map(displayLocator).join(', ')})` : ''}`,
                     t('Revisa los cambios y renueva con foker trust', 'Review the changes and renew with foker trust'),
                   )
                 : status === 'revoked'

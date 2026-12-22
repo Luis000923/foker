@@ -124,6 +124,18 @@ describe('recovery catalog: classification (pure)', () => {
     expect(classifyBlockers(assertion, ctx()).recoveries).toEqual([]);
     const withFinding = task({ last_gates: [failedGate('flaky', { exit_code: null, findings: [{ rule: 'x/y' }] })] });
     expect(classifyBlockers(withFinding, ctx()).recoveries).toEqual([]);
+    // A declared check whose name is not shell-safe is never put into a command.
+    const name = 'flaky; touch pwned';
+    const hostile = classifyBlockers(
+      task({ last_gates: [failedGate(name, { exit_code: null })] }),
+      ctx({ declared_checks: [name] }),
+    );
+    expect(hostile.recovery).toBeNull();
+    expect(hostile.recoveries[0]).toMatchObject({
+      status: 'not_applicable',
+      reason: 'check_name_unsafe',
+      command: null,
+    });
   });
 
   it('trust missing -> not applicable, no command', () => {

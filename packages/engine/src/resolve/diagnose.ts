@@ -448,6 +448,8 @@ function recoveryOptions(task: TaskRecord, facts: RecoveryFacts, ctx: ClassifyCo
       command,
     });
     if (!declared) return status('not_applicable', 'check_not_declared');
+    // The name comes from the repository's config and ends up in a command a person or agent may copy.
+    if (!/^[A-Za-z0-9][\w.:-]{0,63}$/.test(target)) return status('not_applicable', 'check_name_unsafe');
     if (facts.trust !== 'trusted') return status('not_applicable', `trust_${facts.trust}`);
     if (tried.some((h) => h.key === key)) return status('cycle', 'no_new_evidence');
     if (tried.length >= MAX_RECOVERY_ATTEMPTS[kind]) return status('limit', 'attempt_limit');

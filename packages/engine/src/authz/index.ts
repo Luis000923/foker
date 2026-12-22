@@ -49,6 +49,7 @@ export {
   TYPE_OPERATIONS,
 } from './model.js';
 export {
+  displayLocator,
   type PreflightNotice,
   type PreflightOptions,
   type PreflightState,

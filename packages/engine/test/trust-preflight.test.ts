@@ -76,6 +76,11 @@ describe('trustPreflight (FKR-POL-010)', () => {
     const changed = await trustPreflightNotice(root, { trustBaseDir: base, language: 'es' });
     expect(changed.notice).toMatch(/caducada/);
     expect(trustPreflightText(changed, 'en')).toContain('stale');
+    // Repository-derived locators never carry control or bidi characters into the warning.
+    const hostile = { ...changed, renewal_needed_for: ['a\u001b[2Kb\u202ec#scripts.test'] };
+    const shown = trustPreflightText(hostile, 'en');
+    expect(shown).not.toContain('\u001b');
+    expect(shown).not.toContain('\u202e');
   });
 });
 

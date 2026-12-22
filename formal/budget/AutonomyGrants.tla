@@ -71,7 +71,9 @@ Reserved == Cost * (Cardinality(reservedBy) + extra)
 DepsDone(i) == \A d \in Items : <<i, d>> \in Deps => istate[d] = "done"
 Tok(i) == <<i, attempt[i]>>
 
-\* A write is accepted only from the session and host that own the lease.
+\* A write is accepted only from the session and host that own the lease. Expiry does not change the owner: as in
+\* the code (withSessionWriter), the owner's next write renews its heartbeat, and only another session's
+\* OpenSession after expiry moves the lease. What expiry gates is the budget re-queue (`live` in RequeueNeedsValidRaise).
 Accept(s, h) == lease[1] = s /\ (Variant = "anyhost" \/ lease[2] = h)
 
 Write(s, h) == writer' = <<s, h>>

@@ -143,9 +143,32 @@ describe('continuity with one item waiting for a person', () => {
       { id: 'C01', owners: [], files: 1 },
     ]);
     await expect(claimItem(env.root, 'B01', { trustBaseDir: env.trustBaseDir })).rejects.toThrow(/z\/leftover\.md/);
+    // A hostile file name never carries control characters into the refusal.
+    env.write('z/a\u001b[2Kb.md', 'x\n');
+    const refusal = await claimItem(env.root, 'B01', { trustBaseDir: env.trustBaseDir }).catch((e: Error) => e.message);
+    expect(refusal).toMatch(/z\/a/);
+    expect(refusal).not.toContain('\u001b');
     setMessageLanguage('en');
     expect(renderAutonomyStatus(status)).toContain('B01: ready, but 1 uncommitted change(s) lie outside its scope');
     setMessageLanguage('es');
+  }, 120_000);
+
+  it('a claimed item whose task already completed is not running: the next step is the agent reconcile', async () => {
+    const env = await scenario();
+    const tasks = new TaskStore(env.root, { authzBaseDir: env.trustBaseDir });
+    const task = await tasks.begin({ description: 'B01 work', scope: { paths: ['b/**'] } });
+    env.write('b/x.md', 'done\n');
+    expect((await submitTask(env.root, task.task_id, { trustBaseDir: env.trustBaseDir })).state).toBe('COMPLETED');
+    await new StateStore(env.root).update((state) => {
+      Object.assign(state.items.find((i) => i.id === 'B01') as AutofokerItem, {
+        scope: ['b/**'],
+        status: 'claimed',
+        task_id: task.task_id,
+      });
+    });
+    const status = await autonomyStatus(env.root, grants(env));
+    expect(status.continues.running).not.toContain('B01');
+    expect(status.auto_resolvable).toContain('B01');
   }, 120_000);
 
   it('finished work with a secret file an agent may not commit is a decision for the person, only while intact', async () => {

@@ -128,7 +128,9 @@ async function fitAfterProtectedShares(
   try {
     const { ledger } = await openBudget(root, clock ? { clock } : {});
     const snap = await ledger.coherentSnapshot();
-    if (!snap || snap.state.mode === 'off') return 'fits';
+    // No coherent snapshot (the ledger is being compacted): the reserve is unknown, so nothing is advised.
+    if (!snap) return 'unreadable';
+    if (snap.state.mode === 'off') return 'fits';
     const scopes = session ? ['project', `session:${session}`] : ['project'];
     const binding = bindingUtilization(ledger, snap.state, snap.totals, scopes);
     if (binding.remaining === null) return 'fits';

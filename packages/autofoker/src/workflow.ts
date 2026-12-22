@@ -45,6 +45,7 @@ import { designGate, prototypeFiles } from './design.js';
 import { msg } from './messages.js';
 import { type AgentFloors, DEFAULT_FLOORS, planItems, renderBacklog, renderPlan, topoOrder } from './planner.js';
 import { PROJECT_MARKER, projectSections, renderArchitecture, renderProject, resolveProject } from './project.js';
+import { sanitizeText } from './protect.js';
 import { classifyTask, type HostTarget, type RouteDecision, retryRatesFromItems, route, tierIndex } from './router.js';
 import { cancellationStop } from './stop.js';
 import { loadModels, PATHS, readInside, StateStore, validateProject } from './store.js';
@@ -526,7 +527,11 @@ export async function claimItem(root: string, id: string, options: ClaimOptions 
       // its scope gate compares everything with its initial commit, so independence cannot be shown. The message
       // names the owner so nobody commits blocked, unvalidated work just to continue.
       const owners = blockedOwners(state, item, dirty);
-      const files = `${dirty.slice(0, 5).join(', ')}${dirty.length > 5 ? ', …' : ''}`;
+      // File names are repository data: sanitized before they reach a terminal or a log.
+      const files = `${dirty
+        .slice(0, 5)
+        .map((f) => sanitizeText(f, 200))
+        .join(', ')}${dirty.length > 5 ? ', …' : ''}`;
       throw new FokerError(
         'FKR-TSK-002',
         owners.length

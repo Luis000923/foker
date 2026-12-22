@@ -567,7 +567,7 @@ export function deriveNextAction(state: AutofokerState, host?: string | null): s
 function pendingHint(next: ReturnType<typeof nextItems>): string {
   const stopped = [...next.awaiting_approval, ...next.blocked.map((b) => b.id)];
   return stopped.length
-    ? `; then ${stopped.length} stopped for a person (${stopped.slice(0, 4).join(', ')}): foker autonomy pending`
+    ? ` (separately, ${stopped.length} stopped for a person: ${stopped.slice(0, 4).join(', ')}; see foker autonomy pending)`
     : '';
 }
 

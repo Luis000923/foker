@@ -110,12 +110,25 @@ const NOTICE = {
   },
 } as const;
 
+// biome-ignore lint/suspicious/noControlCharactersInRegex: control and bidi characters are removed on purpose.
+const UNSAFE_DISPLAY = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+
+/**
+ * A binding locator for display. Locators derive from repository paths and keys (untrusted): control and bidi
+ * characters become spaces and the length is capped, so they cannot rewrite a terminal line or a warning.
+ */
+export function displayLocator(locator: string): string {
+  return locator.replace(UNSAFE_DISPLAY, ' ').slice(0, 120);
+}
+
 /** One-line warning for a pending preflight, in the framework language; empty when nothing is pending. */
 export function trustPreflightText(pre: TrustPreflight, language: 'es' | 'en' = 'en'): string {
   if (!pre.human_required) return '';
   const t = NOTICE[language];
   const head = (pre.state === 'stale' ? t.stale : t.missing).replace('{fix}', pre.fix);
-  const moved = pre.renewal_needed_for.length ? ` ${t.changed}: ${pre.renewal_needed_for.slice(0, 4).join(', ')}.` : '';
+  const moved = pre.renewal_needed_for.length
+    ? ` ${t.changed}: ${pre.renewal_needed_for.slice(0, 4).map(displayLocator).join(', ')}.`
+    : '';
   return `${head}.${moved} ${t.tail}.`;
 }
 

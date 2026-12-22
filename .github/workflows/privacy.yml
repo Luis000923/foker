@@ -63,6 +63,12 @@ jobs:
             exit 1
           fi
           if ! git show "$trusted:scripts/check-privacy.mjs" > "$check" 2>/dev/null; then
+            # Bootstrap only: once the checker has existed on the trusted history, its absence is a failure, never a
+            # reason to trust the copy under review.
+            if [ -n "$(git log -1 --format=%H "$trusted" -- scripts/check-privacy.mjs 2>/dev/null)" ]; then
+              echo "::error::the trusted revision removed the privacy checker; nothing was checked"
+              exit 1
+            fi
             echo "::warning::the base revision has no privacy checker yet; running this revision's copy"
             cp scripts/check-privacy.mjs "$check"
           fi
