@@ -60,7 +60,7 @@ import {
   withSessionWriter,
   writeCheckpoint,
 } from '@foker/autofoker';
-import { ATTRIBUTION_PROJECT_FILE, FokerError, redactSecrets } from '@foker/engine';
+import { ATTRIBUTION_PROJECT_FILE, actionOrigin, FokerError, redactSecrets } from '@foker/engine';
 import type { AutofokerItem } from '@foker/schemas';
 import { Document, isNode } from 'yaml';
 import { type Command, type Context, flag, type Message, type Result } from '../types.js';
@@ -547,6 +547,15 @@ async function action(ctx: Context, root: string, name: string, id: string | und
       return ok(result, `${id}: ${result.status}\n`, 0, await checkpointAfter(ctx, root, 'state.changed'));
     }
     case 'unpause': {
+      // Leaving a pause is the person's decision: inside a known agent session the CLI refuses it (defense in depth,
+      // not authentication; a same-user process without markers is the local L0 limit of ADR-048).
+      const origin = actionOrigin(ctx.env, true);
+      if (origin.kind === 'agent')
+        return ok(
+          { id: need(), unpaused: false, needs: 'person', agent_host: origin.host },
+          `Reanudar ${need()} es decisión de una persona: se detectó una sesión de agente (${origin.host}). Ejecútalo desde tu propio terminal.\n`,
+          6,
+        );
       const result = await unpauseItem(root, need());
       return ok(result, `${id}: ${result.status}\n`, 0, await checkpointAfter(ctx, root, 'state.changed'));
     }

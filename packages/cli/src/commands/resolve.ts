@@ -6,6 +6,7 @@ import { userInfo } from 'node:os';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { FokerError } from '@foker/core';
 import {
+  actionOrigin,
   type BundleEntryInput,
   type Diagnosis,
   describeEnv,
@@ -201,6 +202,16 @@ const grantCommand: Command = {
         'FKR-POL-010',
         'Con registro de autorización activo, cada aprobación exige un desafío firmado: las preautorizaciones no se aplican (ADR-051)',
       );
+    // Defense in depth (not authentication): inside a known agent session nobody is asked to confirm a grant. A
+    // same-user process without these markers is the local L0 limit of ADR-048; enforced mode (ADR-050) closes it.
+    const origin = actionOrigin(ctx.env, true);
+    if (origin.kind === 'agent')
+      return {
+        data: null,
+        warnings: [],
+        exitCode: 6,
+        human: `Acción humana: se detectó una sesión de agente (${origin.host}); una preautorización solo la concede una persona desde su propio terminal\n`,
+      };
     if (ctx.flags['bundle']) return grantBundle(ctx, loaded.policy, loaded.commandsHash);
     const categories = list(ctx.flags['category']) as GrantCategory[];
     const paths = list(ctx.flags['paths']);

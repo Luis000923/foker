@@ -5,6 +5,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { GrantStore } from '@foker/engine';
 import { afterEach, describe, expect, it } from 'vitest';
 import { type IO, main } from '../src/main.js';
 
@@ -124,5 +125,35 @@ describe('approvals grant --bundle', () => {
     const r = await s.run(['approvals', 'propose']);
     expect(r.code).toBe(0);
     expect(await list(s)).toEqual([]);
+  });
+});
+
+describe('agent sessions', () => {
+  it('inside a known agent session no grant is offered for confirmation, even with a TTY', async () => {
+    const root = temp('apb-agent-repo-');
+    const base = temp('apb-agent-base-');
+    writeFileSync(join(root, 'foker.config.yaml'), 'version: 1\n');
+    for (const env of [{ CLAUDECODE: '1' }, { CODEX_THREAD_ID: 'thread-1' }, { FOKER_HOST_SESSION: 's-1' }]) {
+      const asked: string[] = [];
+      const io: IO = {
+        stdout: () => {},
+        stderr: () => {},
+        isTTY: true,
+        trustBaseDir: base,
+        confirm: async (m) => {
+          asked.push(m);
+          return true;
+        },
+      };
+      for (const argv of [
+        ['approvals', 'grant', '--bundle', bundle()],
+        ['approvals', 'grant', '--category', 'dependency_change', '--paths', 'package.json', '--reason', 'r'],
+      ]) {
+        const code = await main([...argv, '--json', '--cwd', root], env, io);
+        expect(code).toBe(6);
+      }
+      expect(asked).toEqual([]);
+    }
+    expect(await new GrantStore(base).entries()).toEqual([]);
   });
 });

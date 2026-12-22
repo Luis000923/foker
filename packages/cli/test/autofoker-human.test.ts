@@ -192,6 +192,16 @@ describe.skipIf(!existsSync(BIN))('human label grants no privilege', () => {
     expect(text(trust)).toContain('FKR-POL-010');
   });
 
+  it('leaving a pause is refused in a known agent session, even holding the lease', async () => {
+    expect((await foker('autofoker', 'pause', 'U02')).code).toBe(0);
+    for (const marker of [{ CLAUDECODE: '1' }, { CODEX_THREAD_ID: 'thread-x' }]) {
+      const refused = await fokerIn(marker, 'autofoker', 'unpause', 'U02');
+      expect(refused.code).toBe(6);
+      expect(refused.json?.['data']).toMatchObject({ id: 'U02', unpaused: false, needs: 'person' });
+    }
+    expect((await foker('autofoker', 'unpause', 'U02')).code).toBe(0);
+  });
+
   it('approve-design without its normal requirements still fails', async () => {
     const session = sessionOf(await foker('autofoker', '--resume', '--host', 'human'));
     const approve = await foker('autofoker', 'approve-design', '--host', 'human', '--gate', '--session', session);
