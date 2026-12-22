@@ -44,15 +44,19 @@ jobs:
           REF_TYPE: ${{ github.ref_type }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
-          # The checker comes from a revision the push or pull request did not write, never from the revision under
-          # check (which could change it to pass): the pull request base or the previous tip of the pushed ref, else the
-          # default branch (for a new branch or tag, which cannot have moved it). Only while that revision has no checker
-          # at all (the change that first adds it) does the run use its own copy.
+          # The checker comes from the default branch, which changes only through reviewed pull requests, never from
+          # the revision under check or another branch (either could change it to pass). A push to the default branch
+          # uses its previous tip. Only while that revision has no checker at all (the change that first adds it) does
+          # the run use its own copy.
           base_ok=false
           if [ -n "$BASE_SHA" ] && ! printf '%s' "$BASE_SHA" | grep -Eq '^0+$' && git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
             base_ok=true
           fi
-          if [ "$base_ok" = true ]; then trusted="$BASE_SHA"; else trusted="refs/remotes/origin/$DEFAULT_BRANCH"; fi
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF" = "refs/heads/$DEFAULT_BRANCH" ]; then
+            trusted="$BASE_SHA"
+          else
+            trusted="refs/remotes/origin/$DEFAULT_BRANCH"
+          fi
           check="$RUNNER_TEMP/check-privacy.mjs"
           if ! git cat-file -e "$trusted^{commit}" 2>/dev/null; then
             echo "::error::the trusted revision is not available; nothing was checked"
