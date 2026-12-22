@@ -88,6 +88,55 @@ herramientas MCP autocontenidos (sin `$ref`), como exigen los clientes.
 paquete; `tsc` los comprueba contra `src/` con la condición `@foker/source`) y después `cargo test`.
 Los tests no dependen de red ni de la hora; los fixtures se crean en directorios temporales.
 
+### Temporales de los tests
+
+Cada ejecución de vitest tiene un directorio temporal propio. Durante la ejecución `TMPDIR`, `TMP` y `TEMP`
+apuntan a él, así que `os.tmpdir()` de los tests y de los procesos hijo que heredan el entorno escribe ahí. El
+padre es `TMPDIR`/`TMP`/`TEMP` o el temporal del sistema. Ningún modo borra ficheros de forma recursiva.
+
+- **Linux con espacios de nombres de usuario sin privilegios** (`scripts/test-namespace.ts`, esperado desde
+  `vitest.config.ts`). vitest se vuelve a lanzar dentro de espacios de nombres de usuario, de montaje y de PID,
+  con un `tmpfs` privado montado en `<TMPDIR>/foker-vitest-ns`. El proceso de los tests vuelve a tu uid/gid y no
+  tiene capacidades.
+  - *Contención:* `rename(2)` y `link(2)` no cruzan sistemas de ficheros (`EXDEV`). Nada de fuera puede moverse ni
+    enlazarse dentro y nada de dentro puede salir.
+  - *Vida:* al terminar vitest termina el PID 1 del espacio de nombres y el kernel mata a todos los procesos que
+    queden, también los lanzados en segundo plano. Después libera el `tmpfs` con todos sus inodos, también con
+    tests fallidos o SIGKILL de vitest. Una señal (SIGINT, SIGTERM, SIGHUP) al lanzador termina todo el espacio de
+    nombres. Si se mata el lanzador con SIGKILL, vitest sigue hasta acabar y la limpieza ocurre igual al terminar.
+  - *Sin borrados:* el punto de montaje es un directorio fijo por padre que se crea una vez y nunca se borra; en el
+    sistema queda vacío. Ejecuciones simultáneas montan cada una su `tmpfs` en él, en su propio espacio de montaje.
+  - *Límites:* `size=4g,nr_inodes=2097152` (solo ocupa memoria lo escrito); `FOKER_TEST_TMPFS_OPTIONS` los
+    sustituye.
+  - *Comprobación:* la cadena completa (espacios de nombres, montaje y vuelta a tu usuario) se prueba al empezar.
+    Si el vitest del espacio de nombres no llega a arrancar, se avisa y la ejecución sigue sin él (modo siguiente).
+    Un vitest anidado no reutiliza el montaje de otro.
+- **macOS, Windows, Linux sin espacios de nombres o `FOKER_TEST_NAMESPACE=off`.** No se puede demostrar que
+  un borrado quede contenido: otro proceso del mismo usuario podría mover datos ajenos dentro a mitad del borrado.
+  El directorio `<TMPDIR>/foker-vitest-XXXXXX` se conserva y se informa al final con el comando para borrarlo.
+  La siguiente ejecución lo vuelve a listar. No es un fallo, ni siquiera en modo estricto. En CI los runners
+  son efímeros.
+- **Fugas.** Lo que un test escriba fuera (una ruta `/tmp` fija, o un hijo lanzado con un entorno vacío) se
+  informa al final con el total y las primeras 20 rutas. Se vigilan el directorio padre y `/tmp`. Solo cuentan
+  las entradas propias creadas durante la ejecución con un prefijo de fixture de Foker o con la forma que da
+  `mkdtemp` (prefijo y 6 caracteres). Es una heurística: otro proceso del mismo usuario que cree esos nombres a
+  la vez no se distingue.
+- **Modo estricto.** Con `CI` o `FOKER_TEST_LEAKS=fail`, una fuga hace fallar la ejecución. En local solo
+  avisa; `FOKER_TEST_LEAKS=warn` fuerza el aviso también en CI.
+- **Restos.** Cada ejecución lista los `foker-vitest-*` propios que quedaron (nunca `foker-vitest-ns`) y nunca
+  los borra. El fichero de dueño (`.foker-vitest-owner.json`: pid, inicio y, en Linux, la hora de inicio del
+  proceso y su espacio de nombres de PID) se escribe aparte y se renombra completo, así que otra ejecución nunca lee uno a medias.
+  - con el comando para borrarlos (`rm -rf`, o `Remove-Item` en Windows): el dueño registrado ya no existe, o en
+    Linux su pid lo usa otro proceso (otra hora de inicio, `/proc/<pid>/stat`);
+  - solo listados, para revisarlos: dueño desconocido (sin fichero de dueño tras un minuto inactivo, ilegible, o
+    con un pid registrado en otro espacio de nombres de PID, como el de una ejecución dentro o fuera del `tmpfs`
+    contenido), o pid vivo sin hora de inicio con la que distinguirlo de uno reutilizado y más de 24 h de antigüedad.
+- **Tests de este mecanismo.** Solo borran sus fixtures de forma recursiva dentro del `tmpfs` contenido; fuera,
+  quedan en el directorio conservado. Las pruebas de integración del espacio de nombres se omiten donde no está
+  disponible (por ejemplo, runners con la restricción de AppArmor de Ubuntu 24.04).
+- **Sin limpieza automática.** Nunca se borra nada fuera del propio directorio de la ejecución: ni otros
+  directorios de `/tmp` ni ejecuciones de otras sesiones.
+
 ## Addon nativo
 
 `pnpm build:native` ejecuta `napi build --platform --release` en `packages/core`. Genera:
