@@ -100,22 +100,37 @@ try {
       writeFileSync(join(dir, 'package.json'), JSON.stringify(manifest ?? { name, version: '1.0.0' }));
     return dir;
   };
-  /** @param {string} dir @returns {string[]} */
-  const files = (dir) =>
-    readdirSync(dir, { recursive: true })
-      .map(String)
-      .filter((p) => !p.startsWith('node_modules') && !p.startsWith('.git') && statSync(join(dir, p)).isFile())
-      .sort();
+  /**
+   * Files under `dir`, outside node_modules and .git*, walked one directory at a time: on macOS runners
+   * `readdirSync(dir, { recursive: true })` has left out an existing file, which looked like a deletion.
+   * @param {string} dir @returns {string[]}
+   */
+  const files = (dir) => {
+    /** @type {string[]} */
+    const out = [];
+    /** @param {string} rel */
+    const walk = (rel) => {
+      for (const entry of readdirSync(join(dir, rel), { withFileTypes: true })) {
+        const path = rel ? join(rel, entry.name) : entry.name;
+        if (!rel && (entry.name.startsWith('node_modules') || entry.name.startsWith('.git'))) continue;
+        if (entry.isDirectory()) walk(path);
+        else if (statSync(join(dir, path)).isFile()) out.push(path);
+      }
+    };
+    walk('');
+    return out.sort();
+  };
   /** Files with size and mtime: any write changes it. */
   /** @param {string} dir */
   const snapshot = (dir) =>
     JSON.stringify(files(dir).map((p) => [p, statSync(join(dir, p)).size, statSync(join(dir, p)).mtimeMs]));
   /**
-   * Paths whose entry differs between two snapshots (added, removed or rewritten).
+   * Paths whose entry differs between two snapshots of `dir` (added, removed or rewritten).
+   * @param {string} dir
    * @param {string} before
    * @param {string} after
    */
-  const changed = (before, after) => {
+  const changed = (dir, before, after) => {
     /** @param {string} snap */
     const entries = (snap) =>
       new Map(JSON.parse(snap).map((/** @type {[string, number, number]} */ e) => [e[0], JSON.stringify(e)]));
@@ -123,7 +138,7 @@ try {
     const b = entries(after);
     return [...new Set([...a.keys(), ...b.keys()])]
       .filter((p) => a.get(p) !== b.get(p))
-      .map((p) => `${a.get(p) ?? 'absent'} -> ${b.get(p) ?? 'absent'}`)
+      .map((p) => `${a.get(p) ?? 'absent'} -> ${b.get(p) ?? `absent (exists: ${existsSync(join(dir, p))})`}`)
       .join('; ');
   };
 
@@ -156,7 +171,7 @@ try {
   check(
     'session without changes writes nothing',
     after === snap,
-    `${changed(snap, after)} | ${out.stdout.slice(0, 200)}`,
+    `${changed(empty, snap, after)} | ${out.stdout.slice(0, 200)}`,
   );
 
   // 3. Existing project with custom config and a declared, older-looking version: kept as declared.
