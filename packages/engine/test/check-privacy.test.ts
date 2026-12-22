@@ -136,7 +136,8 @@ describe('check-privacy', () => {
     const zero = '0'.repeat(40);
     const out = run(root, ['--pre-push', 'nowhere'], `refs/heads/t ${head} refs/heads/t ${zero}\n`);
     expect(out.status).toBe(1);
-    expect(out.stderr).toMatch(/cannot list the remote nowhere/);
+    expect(out.stderr).toMatch(/cannot list the remote:/);
+    expect(out.stderr).not.toContain('nowhere');
   });
 
   it('CI with no usable base checks the commits of HEAD that no other branch has', () => {

@@ -232,9 +232,8 @@ function remoteTips(remote) {
   try {
     listing = git('ls-remote', '--heads', '--tags', '--', remote);
   } catch {
-    console.error(
-      `privacy: cannot list the remote ${shown(remote)}: what this push adds cannot be told apart; push refused`,
-    );
+    // The remote is never printed: a URL may carry credentials or an identifier.
+    console.error('privacy: cannot list the remote: what this push adds cannot be told apart; push refused');
     exit(1);
   }
   const advertised = listing
