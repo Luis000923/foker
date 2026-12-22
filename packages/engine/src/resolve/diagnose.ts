@@ -270,6 +270,12 @@ function approvalBlockers(task: TaskRecord, valid: ApprovalGrant[], approvalPath
   return blockers;
 }
 
+const SAFE_PATH = /^[\w.@/-]{1,120}$/;
+/** Trusted, fixed instructions for blocking dependency findings that live in a secret file. */
+const SECRET_FILE_FIXES: Record<string, string> = {
+  'FKR-DEP-004': 'añade la línea ignore-scripts=true (o, con pnpm ≥10, allowBuilds/onlyBuiltDependencies)',
+};
+
 function blockedBlockers(task: TaskRecord): BlockerBase[] {
   const reason = task.blocked_reason ?? 'BLOCKED';
   const blockers: BlockerBase[] = [];
@@ -285,17 +291,23 @@ function blockedBlockers(task: TaskRecord): BlockerBase[] {
           action: 'Ruta protegida modificada: revierte el cambio y pide a una persona foker task unblock',
         });
       else if (finding.rule === 'policy/secret-file-fix') {
-        // What to change comes from the blocking finding on the same file (e.g. FKR-DEP-004 on .npmrc).
-        const fix = (task.last_gates ?? [])
+        // Built only from trusted parts: a known finding code and a plain relative path. Finding messages are
+        // never forwarded, so nothing in the repository can inject text into what the person is told to do.
+        const code = (task.last_gates ?? [])
           .flatMap((g) => g.findings)
-          .find((f) => f.file === finding.file && f.code?.startsWith('FKR-DEP-') && f.severity === 'error');
+          .find((f) => f.file === finding.file && f.code?.startsWith('FKR-DEP-') && f.severity === 'error')?.code;
+        const file = finding.file && SAFE_PATH.test(finding.file) ? finding.file : 'el archivo secreto';
+        const fix =
+          code && SECRET_FILE_FIXES[code]
+            ? SECRET_FILE_FIXES[code]
+            : `corrige ${code && /^FKR-DEP-\d{3}$/.test(code) ? code : 'el hallazgo'} (detalle: foker task diagnose ${task.task_id} --json)`;
         blockers.push({
           kind: 'secret_file_fix',
           ...(finding.file ? { file: finding.file } : {}),
           risk: 'high',
           reversible: true,
           authority: 'human',
-          action: `Solo una persona puede cambiar ${finding.file ?? 'el archivo secreto'} (los agentes no leen ni escriben archivos secretos)${fix?.message ? `: ${fix.message}` : ''}. Después: foker task unblock ${task.task_id}`,
+          action: `Solo una persona puede cambiar ${file} (los agentes no leen ni escriben archivos secretos): ${fix}. Después: foker task unblock ${task.task_id}`,
         });
       } else if (finding.rule?.startsWith('secret/'))
         blockers.push({

@@ -398,15 +398,16 @@ function blockedOwners(state: AutofokerState, item: AutofokerItem, dirty: string
 }
 
 /**
- * Ready items that `claim` would refuse in this worktree because a blocked item's uncommitted, unvalidated files
- * are outside their scope. They are independent work, but they continue only once a person resolves the owner,
- * or in another worktree; status must not count them as going on here.
+ * Ready items that `claim` would refuse in this worktree because uncommitted files lie outside their scope. With
+ * owners, those files are a blocked item's unvalidated work: the item goes on in another worktree or once a
+ * person resolves the owners. Without owners, finished work is uncommitted: commit it first. Either way status
+ * must not count them as work that goes on here.
  */
-export async function heldByBlockedChanges(
+export async function heldByUncommitted(
   root: string,
   state: AutofokerState,
   ids: string[],
-): Promise<{ id: string; owners: string[] }[]> {
+): Promise<{ id: string; owners: string[]; files: number }[]> {
   if (!ids.length) return [];
   let all: string[];
   try {
@@ -415,16 +416,12 @@ export async function heldByBlockedChanges(
     return [];
   }
   if (!all.length) return [];
-  const held: { id: string; owners: string[] }[] = [];
+  const held: { id: string; owners: string[]; files: number }[] = [];
   for (const id of ids) {
     const item = state.items.find((i) => i.id === id);
     if (!item) continue;
-    const owners = blockedOwners(
-      state,
-      item,
-      all.filter((p) => !matchGlobs(p, item.scope)),
-    );
-    if (owners.length) held.push({ id, owners });
+    const dirty = all.filter((p) => !matchGlobs(p, item.scope));
+    if (dirty.length) held.push({ id, owners: blockedOwners(state, item, dirty), files: dirty.length });
   }
   return held;
 }

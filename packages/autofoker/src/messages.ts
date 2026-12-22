@@ -740,6 +740,10 @@ export const MESSAGES = {
   },
   'autonomy.running': { es: 'En curso: {ids}', en: 'Running: {ids}' },
   'autonomy.ready': { es: 'Listas para empezar: {ids}', en: 'Ready to start: {ids}' },
+  'autonomy.elsewhereDirty': {
+    es: '{id}: lista, pero hay {n} cambio(s) sin commitear fuera de su alcance; commitea el trabajo terminado antes de reclamarla',
+    en: '{id}: ready, but {n} uncommitted change(s) lie outside its scope; commit finished work before claiming it',
+  },
   'autonomy.elsewhere': {
     es: '{id}: lista, pero aquí espera a {owners} (cambios sin commitear y sin validar); sigue en otro worktree o cuando se resuelva {owners}',
     en: '{id}: ready, but here it waits on {owners} (uncommitted, unvalidated changes); it goes on in another worktree or once {owners} is resolved',

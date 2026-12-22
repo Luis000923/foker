@@ -115,8 +115,8 @@ describe('continuity with one item waiting for a person', () => {
     const status = await autonomyStatus(env.root, grants(env));
     expect(status.continues.ready).toEqual([]);
     expect(status.continues.elsewhere).toEqual([
-      { id: 'B01', owners: ['A01'] },
-      { id: 'C01', owners: ['A01'] },
+      { id: 'B01', owners: ['A01'], files: 1 },
+      { id: 'C01', owners: ['A01'], files: 1 },
     ]);
     expect(status.state).toBe('waiting_for_person');
     expect(status.if_wait.continue).toBe(0);
@@ -132,29 +132,81 @@ describe('continuity with one item waiting for a person', () => {
     });
   }, 120_000);
 
-  it('a manual step only the person can make is shown before the unblock command', async () => {
+  it('uncommitted finished work with no blocked owner is not reported as ready either', async () => {
     const env = await scenario();
+    env.write('z/leftover.md', 'done but not committed\n');
     const status = await autonomyStatus(env.root, grants(env));
-    const step = 'Solo una persona puede cambiar .npmrc: añade ignore-scripts=true. Después: foker task unblock tsk_x';
-    const withStep = {
-      ...status,
-      pending: [
-        {
-          key: 'unblock:x',
-          category: 'unblock' as const,
-          command: 'foker task unblock tsk_x',
-          items: ['A01'],
-          tasks: ['tsk_x'],
-          first: [step],
-        },
-      ],
-    };
+    expect(status.continues.ready).toEqual([]);
+    expect(status.continues.elsewhere).toEqual([
+      { id: 'B01', owners: [], files: 1 },
+      { id: 'C01', owners: [], files: 1 },
+    ]);
+    await expect(claimItem(env.root, 'B01', { trustBaseDir: env.trustBaseDir })).rejects.toThrow(/z\/leftover\.md/);
     setMessageLanguage('en');
-    const out = renderAutonomyPending(withStep);
+    expect(renderAutonomyStatus(status)).toContain('B01: ready, but 1 uncommitted change(s) lie outside its scope');
     setMessageLanguage('es');
-    expect(out).toContain(`First: ${step}`);
-    expect(out.indexOf('First:')).toBeLessThan(out.indexOf('Affects'));
-    expect(renderAutonomyStatus(withStep)).toContain(`Antes: ${step}`);
+  }, 120_000);
+
+  it('a real secret-file block shows the person a trusted manual step before unblock, never the finding text', async () => {
+    const env = await scenario();
+    const tasks = new TaskStore(env.root, { authzBaseDir: env.trustBaseDir });
+    const task = await tasks.begin({
+      description: 'Add left-pad',
+      scope: { paths: ['package.json', 'pnpm-lock.yaml', '.npmrc'] },
+    });
+    const sha = `sha512-${Buffer.alloc(64, 2).toString('base64')}`;
+    env.write(
+      'package.json',
+      JSON.stringify({
+        name: 'tarea-app',
+        private: true,
+        packageManager: 'pnpm@9.0.0',
+        dependencies: { 'left-pad': '1.3.0' },
+      }),
+    );
+    env.write(
+      'pnpm-lock.yaml',
+      [
+        "lockfileVersion: '9.0'",
+        '',
+        'importers:',
+        '',
+        '  .:',
+        '    dependencies:',
+        '      left-pad:',
+        '        specifier: 1.3.0',
+        '        version: 1.3.0',
+        '',
+        'packages:',
+        '',
+        '  left-pad@1.3.0:',
+        `    resolution: {integrity: ${sha}}`,
+        '',
+      ].join('\n'),
+    );
+    expect((await submitTask(env.root, task.task_id, { trustBaseDir: env.trustBaseDir })).state).toBe('BLOCKED');
+    await new StateStore(env.root).update((state) => {
+      const b01 = state.items.find((i) => i.id === 'B01') as AutofokerItem;
+      Object.assign(b01, {
+        scope: ['package.json', 'pnpm-lock.yaml', '.npmrc'],
+        status: 'claimed',
+        task_id: task.task_id,
+      });
+    });
+    await reconcile(env.root, grants(env));
+    const status = await autonomyStatus(env.root, grants(env));
+    const entry = status.blocked.find((b) => b.id === 'B01');
+    expect(entry?.first).toMatch(/^Solo una persona puede cambiar \.npmrc .*ignore-scripts=true.*foker task unblock /);
+    // The dependency finding text ("[high] ...") is never forwarded to the person.
+    expect(entry?.first).not.toContain('[high]');
+    const decision = status.pending.find((p) => p.items.includes('B01'));
+    expect(decision?.command).toBe(`foker task unblock ${task.task_id}`);
+    expect(decision?.first).toEqual([entry?.first]);
+    setMessageLanguage('en');
+    const out = renderAutonomyPending(status);
+    setMessageLanguage('es');
+    expect(out).toContain(`First: ${entry?.first}`);
+    expect((await explainAutonomy(env.root, 'B01', grants(env)))?.blocked?.first).toBe(entry?.first);
   }, 120_000);
 
   it('the two independent items complete while the blocked one keeps its task, evidence and reservation', async () => {
@@ -191,6 +243,8 @@ describe('continuity with one item waiting for a person', () => {
       'foker.config.yaml',
       'version: 1\nvalidation:\n  profiles:\n    default: {checks: [t]}\n  checks:\n    t: {run: [npm, test]}\n',
     );
+    // Committed: uncommitted changes outside B01/C01's scope would hold them in this worktree.
+    commitAll(env.root, 'new validation commands');
     const empty = mkdtempSync(join(tmpdir(), 'autofoker-empty-trust-'));
     try {
       const status = await autonomyStatus(env.root, { ...grants(env), trustBaseDir: empty });

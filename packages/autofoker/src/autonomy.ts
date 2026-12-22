@@ -19,11 +19,12 @@ import { openBudget } from './budget/project.js';
 import { guardRecovery, recoveryEstimate } from './budget/recovery.js';
 import { latestCheckpoint } from './checkpoint.js';
 import { msg } from './messages.js';
+import { sanitizeText } from './protect.js';
 import { cancellationStop, type StopCause } from './stop.js';
 import { StateStore } from './store.js';
 import {
   computePhase,
-  heldByBlockedChanges,
+  heldByUncommitted,
   nextItems,
   shortTitle,
   taskDescription,
@@ -85,9 +86,10 @@ export interface AutonomyStatus {
     ready: string[];
     running: string[];
     held: { id: string; conflicts_with: string }[];
-    /** Ready items that continue only in another worktree, or once a person resolves the blocked owners whose
-     * uncommitted, unvalidated files would sit outside their scope here (claim refuses them in this worktree). */
-    elsewhere: { id: string; owners: string[] }[];
+    /** Ready items that claim refuses in this worktree because uncommitted files lie outside their scope. With
+     * owners, that is blocked, unvalidated work: they go on in another worktree or once a person resolves the
+     * owners. Without owners, finished work is uncommitted: commit it before claiming. */
+    elsewhere: { id: string; owners: string[]; files: number }[];
   };
   blocked: BlockedEntry[];
   waiting: WaitingEntry[];
@@ -133,6 +135,12 @@ const authorityOf = (d: Diagnosis | null): Authority => {
   const rank: Authority[] = ['foker', 'grant', 'agent', 'human'];
   const worst = d.blockers.reduce((n, b) => Math.max(n, rank.indexOf(b.authority)), 0);
   return d.resolution === 'agent' && worst < rank.indexOf('human') ? 'agent' : (rank[worst] ?? 'human');
+};
+
+/** The person's manual step before the command (secret files); sanitized again before it is shown. */
+const firstStep = (d: Diagnosis | null): string | null => {
+  const action = d?.blockers.find((b) => b.kind === 'secret_file_fix' && b.authority === 'human')?.action;
+  return action ? sanitizeText(action, 400) : null;
 };
 
 const commandOf = (d: Diagnosis | null): string | null => {
@@ -246,7 +254,7 @@ export async function autonomyStatus(root: string, options: AutonomyOptions = {}
       reversible: diagnosis ? diagnosis.blockers.every((b) => b.reversible) : null,
       command: trustFirst ? trust.fix : own,
       after: trustFirst && own !== trust.fix ? own : null,
-      first: diagnosis?.blockers.find((b) => b.kind === 'secret_file_fix' && b.authority === 'human')?.action ?? null,
+      first: firstStep(diagnosis),
       evidence: [...new Set(diagnosis?.blockers.flatMap((b) => b.evidence ?? []) ?? [])].slice(0, 6),
       tokens_estimate: tokens,
       accounting: tokens > 0 ? 'advisory' : 'foker_managed',
@@ -260,7 +268,7 @@ export async function autonomyStatus(root: string, options: AutonomyOptions = {}
   const waitingIds = new Set(waiting.map((w) => w.id));
   const next = nextItems(state, Number.POSITIVE_INFINITY);
   const candidates = next.ready.filter((i) => !waitingIds.has(i.id)).map((i) => i.id);
-  const elsewhere = await heldByBlockedChanges(root, state, candidates);
+  const elsewhere = await heldByUncommitted(root, state, candidates);
   const ready = candidates.filter((id) => !elsewhere.some((e) => e.id === id));
   const running = state.items.filter((i) => i.status === 'claimed' && !ledgerBlocked.has(i.id)).map((i) => i.id);
 
@@ -470,7 +478,11 @@ export function renderAutonomyStatus(status: AutonomyStatus): string {
   if (status.continues.running.length) lines.push(msg('autonomy.running', { ids: list(status.continues.running) }));
   if (status.continues.ready.length) lines.push(msg('autonomy.ready', { ids: list(status.continues.ready) }));
   for (const e of status.continues.elsewhere)
-    lines.push(msg('autonomy.elsewhere', { id: e.id, owners: list(e.owners) }));
+    lines.push(
+      e.owners.length
+        ? msg('autonomy.elsewhere', { id: e.id, owners: list(e.owners) })
+        : msg('autonomy.elsewhereDirty', { id: e.id, n: e.files }),
+    );
   if (status.auto_resolvable.length) lines.push(msg('autonomy.auto', { ids: list(status.auto_resolvable) }));
   if (status.waiting.length)
     lines.push(
