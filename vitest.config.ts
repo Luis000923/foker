@@ -1,5 +1,9 @@
 import { fileURLToPath } from 'node:url';
 import { configDefaults, defineConfig } from 'vitest/config';
+import { enterTestNamespace } from './scripts/test-namespace.js';
+
+// Linux: re-run inside a user/mount namespace whose private tmpfs the kernel frees at exit (scripts/test-namespace.ts).
+await enterTestNamespace();
 
 const packagesDir = fileURLToPath(new URL('./packages/', import.meta.url));
 
@@ -17,6 +21,8 @@ export default defineConfig({
     include: ['packages/*/src/**/*.test.ts', 'packages/*/test/**/*.test.ts'],
     exclude: [...configDefaults.exclude],
     environment: 'node',
+    // Private temporary directory per run (namespace tmpfs, or kept and reported); reports writes outside it.
+    globalSetup: ['./scripts/test-tmp.ts'],
     // Tests de integración (git, addon nativo, servidor MCP por stdio) necesitan más que el default de 5 s.
     testTimeout: 60_000,
     hookTimeout: 60_000,
