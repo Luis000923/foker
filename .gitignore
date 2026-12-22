@@ -48,3 +48,6 @@ lcov.info
 __pycache__/
 
 /dist-local/
+
+# TypeScript incremental build state
+*.tsbuildinfo
