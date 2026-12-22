@@ -29,6 +29,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  readlinkSync,
   renameSync,
   type Stats,
   statfsSync,
@@ -151,6 +152,16 @@ export function processStart(pid: number): string | undefined {
   }
 }
 
+/** PID namespace of this process (Linux: /proc/self/ns/pid): pids mean something only inside it. */
+export function pidNamespace(): string | undefined {
+  if (process.platform !== 'linux') return undefined;
+  try {
+    return readlinkSync('/proc/self/ns/pid');
+  } catch {
+    return undefined;
+  }
+}
+
 /** Whether the owner of a run directory still runs: same pid and, where known, the same start time. */
 function ownerAlive(pid: number, start: string | undefined): boolean {
   if (!alive(pid)) return false;
@@ -161,8 +172,8 @@ interface Leftovers {
   /** Owner recorded and gone (pid not running, or running with another start time): listed with a command. */
   dead: string[];
   /**
-   * Owner unknown (no owner file once idle, or an unreadable one), or alive without a start time to tell it apart
-   * from a reused pid for over a day: listed only, never with a removal command.
+   * Owner unknown (no owner file once idle, an unreadable one, or a pid recorded in another PID namespace), or alive
+   * without a start time to tell it apart from a reused pid for over a day: listed only, never with a command.
    */
   uncertain: string[];
 }
@@ -190,7 +201,7 @@ function staleRuns(
     }
     // This process owns no live run in this parent yet (its own is created after this scan): a directory with its
     // pid was kept by an earlier run of this same process.
-    let owner: { pid?: unknown; started?: unknown; start?: unknown };
+    let owner: { pid?: unknown; started?: unknown; start?: unknown; pidns?: unknown };
     try {
       owner = JSON.parse(readFileSync(ownerPath, 'utf8'));
     } catch {
@@ -200,7 +211,10 @@ function staleRuns(
     }
     const pid = owner.pid;
     const start = typeof owner.start === 'string' ? owner.start : undefined;
-    if (typeof pid !== 'number' || !Number.isInteger(pid) || pid <= 0) {
+    // A pid recorded in another PID namespace (a run inside or outside a test namespace) cannot be checked here.
+    const ns = pidNamespace();
+    const sameNamespace = ns === undefined ? owner.pidns === undefined : owner.pidns === ns;
+    if (typeof pid !== 'number' || !Number.isInteger(pid) || pid <= 0 || !sameNamespace) {
       uncertain.push(dir);
       continue;
     }
@@ -263,7 +277,14 @@ export function createTestTmp(options: TestTmpOptions = {}): TestTmp {
   active.add(dir);
   if (!contained) {
     const start = processStart(process.pid);
-    const owner = `${JSON.stringify({ pid: process.pid, started: new Date(now()).toISOString(), ...(start ? { start } : {}) })}\n`;
+    const pidns = pidNamespace();
+    const record = {
+      pid: process.pid,
+      started: new Date(now()).toISOString(),
+      ...(start ? { start } : {}),
+      ...(pidns ? { pidns } : {}),
+    };
+    const owner = `${JSON.stringify(record)}\n`;
     // Written aside and renamed in: a concurrent scan sees no owner file or a complete one, never a partial one.
     const partial = join(dir, `${OWNER_FILE}.partial`);
     writeFileSync(partial, owner, { flag: 'wx' });

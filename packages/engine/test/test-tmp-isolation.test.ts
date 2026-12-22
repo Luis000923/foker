@@ -21,7 +21,17 @@ import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { NS_DIR_NAME, namespaceAvailable } from '../../../scripts/test-namespace.js';
-import { createTestTmp, isOwnTmpfs, OWNER_FILE, processStart, RUN_PREFIX } from '../../../scripts/test-tmp.js';
+import {
+  createTestTmp,
+  isOwnTmpfs,
+  OWNER_FILE,
+  pidNamespace,
+  processStart,
+  RUN_PREFIX,
+} from '../../../scripts/test-tmp.js';
+
+/** The PID namespace an owner record of this process carries (Linux). */
+const pidns = pidNamespace() ? { pidns: pidNamespace() } : {};
 
 const REPO = fileURLToPath(new URL('../../../', import.meta.url));
 /** This run itself is contained: its temporary directory is the private namespace tmpfs. */
@@ -115,14 +125,25 @@ describe('test run temporary directory', () => {
       const dir = join(parent, `${RUN_PREFIX}${name}`);
       mkdirSync(dir);
       const started = new Date().toISOString();
-      writeFileSync(join(dir, OWNER_FILE), JSON.stringify({ pid: process.ppid, started, ...(start ? { start } : {}) }));
+      writeFileSync(
+        join(dir, OWNER_FILE),
+        JSON.stringify({ pid: process.ppid, started, ...(start ? { start } : {}), ...pidns }),
+      );
       return dir;
     };
     const live = owner('live01', processStart(process.ppid));
     const reused = owner('reuse2', '1');
+    // The same dead pid recorded in another PID namespace: unknown here, never with a removal command.
+    const foreign = join(parent, `${RUN_PREFIX}othr01`);
+    mkdirSync(foreign);
+    writeFileSync(
+      join(foreign, OWNER_FILE),
+      JSON.stringify({ pid: 999_999_999, started: new Date().toISOString(), pidns: 'pid:[1]' }),
+    );
     const run = quiet(parent);
     expect(run.stale).toEqual([reused]);
     expect(run.stale).not.toContain(live);
+    expect(run.uncertain).toEqual([foreign]);
     run.teardown();
   });
 
@@ -163,7 +184,10 @@ describe('test run temporary directory', () => {
     const parent = parentDir();
     const dead = join(parent, `${RUN_PREFIX}dead01`);
     mkdirSync(dead);
-    writeFileSync(join(dead, OWNER_FILE), JSON.stringify({ pid: 999_999_999, started: new Date().toISOString() }));
+    writeFileSync(
+      join(dead, OWNER_FILE),
+      JSON.stringify({ pid: 999_999_999, started: new Date().toISOString(), ...pidns }),
+    );
     const fresh = join(parent, `${RUN_PREFIX}fresh1`);
     mkdirSync(fresh); // no owner file yet: a run that is starting
     const idle = join(parent, `${RUN_PREFIX}idle01`);
@@ -174,7 +198,7 @@ describe('test run temporary directory', () => {
     mkdirSync(reused); // live pid without a start time, over a day old: a long run or a reused pid
     writeFileSync(
       join(reused, OWNER_FILE),
-      JSON.stringify({ pid: 4242, started: new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString() }),
+      JSON.stringify({ pid: 4242, started: new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString(), ...pidns }),
     );
     const outside = parentDir();
     link(outside, join(parent, `${RUN_PREFIX}link01`)); // never followed
