@@ -10,6 +10,20 @@ El detalle de cada versión, con evidencias y límites, está en [docs/versions/
 
 ### Añadido
 
+- Agentes para Opus 5.6, Sonnet 5.6 y Haiku 5.5 ([ADR-057](docs/adr/ADR-057-anthropic-5-6-agents.md)): comando
+  `foker models [status] | use anthropic` y una pregunta en `foker init`; solo una persona autoriza el catálogo y uno
+  existente nunca se sobrescribe sin `--force`. `foker sync` fija el id completo y `effort` en los agentes de Claude
+  Code. El brief incluye `delegation` (qué modelo pasar en la llamada, o parar si se ejecutaría otro) y
+  `autofoker claim --ref` entrega el brief por referencia. Benchmark determinista `scripts/bench-agents.ts`
+  ([resultado](docs/benchmarks/anthropic-5-6-agents.md)); sin mediciones con modelos reales.
+- Cambio de enrutado: pruebas, correcciones, componentes, QA y documentación técnica pasan de `economy` a `standard`;
+  un refactor acotado, de `advanced` a `standard`. `foker-implementer` y `foker-reviewer` declaran `standard`. Con
+  catálogo cambia el coste, también en Codex y OpenCode, donde esos dos roles dejan de
+  heredar el modelo; sin catálogo los agentes siguen heredando el modelo de la sesión.
+- Las 37 skills incluidas, revisadas: cada descripción dice cuándo usarla, sin secciones repetidas, y `autofoker`
+  carga por partes (`references/`). Nuevo `foker skill update` y `foker skill show <skill> <archivo>`. El instalador,
+  `foker init` y `foker skill install` actualizan las copias de `foker/skills/` que nadie editó (copia previa en
+  `.foker/backups/skills/`); las editadas no se tocan.
 - Issue #26 · Foker Token Budget ([ADR-055](docs/adr/ADR-055-token-budget.md), [docs/budget/](docs/budget/README.md)):
   presupuestos jerárquicos (proyecto, sesión, tarea, agente, proveedor, modelo y fase) en tokens y en dinero con
   decimales exactos; reservas bajo lock (estimar, comprobar, reservar, registrar, conciliar, liberar) con estado

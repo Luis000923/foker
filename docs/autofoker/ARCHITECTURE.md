@@ -47,8 +47,8 @@ Huecos detectados que Autofoker cubre:
    del anfitrión solo si este la soporta. Si no, lo dice (`binding: "inherit"` o `"manual"`).
 4. **Contexto mínimo.** Cada agente recibe su rol, las skills de la tarea y las secciones del
    documento de proyecto que pide la tarea, por referencia (rutas), nunca la conversación completa.
-5. **Sin nombres de modelo en el código.** El catálogo vive en `foker/config/models.yaml`, que edita
-   la persona. El código razona con niveles (`economy`, `standard`, `advanced`, `frontier`).
+5. **Sin nombres de modelo en el núcleo.** El catálogo vive en `foker/config/models.yaml`, que edita
+   la persona. Los datos de Anthropic están aislados en el adaptador de Claude Code (ADR-057). El código razona con niveles (`economy`, `standard`, `advanced`, `frontier`).
 
 ## 3. Vista general
 
@@ -145,16 +145,16 @@ subagente nativo. El frontmatter añade `tier` (nivel mínimo de modelo) y `skil
 
 | Rol | Responsabilidad | Nivel mínimo | Skills | Escribe |
 |---|---|---|---|---|
-| `foker-orchestrator` | Decide, delega, replanifica, pide intervención humana | frontier | autofoker, project-planning, task-decomposition | estado vía CLI |
+| `foker-orchestrator` | Aconseja a la sesión principal: planifica, resuelve conflictos, revisa cambios críticos | frontier | project-planning, task-decomposition, code-review | nada: la sesión principal ejecuta la CLI y delega |
 | `foker-product-manager` | Requisitos, historias, criterios, alcance MVP | standard | requirements-analysis, ux-research | `foker/project/PROJECT.md` |
 | `foker-ux-designer` | Navegación, tokens, layouts, prototipo | standard | ui-design, design-system, responsive-design, accessibility | `foker/project/design/**` |
 | `foker-architect` | Stack, módulos, API, datos, ADRs | advanced | architecture-design, api-design | `foker/project/ARCHITECTURE.md`, `docs/adr/**` |
 | `foker-frontend` | Componentes, páginas, estados, a11y | standard | frontend-development, react-component, next-route, accessibility | alcance de la tarea |
 | `foker-backend` | API, lógica, auth, validación | standard | backend-development, api-design, secure-form, secure-coding | alcance de la tarea |
 | `foker-database` | Esquemas, migraciones, índices | standard | database-design | alcance de la tarea |
-| `foker-qa` | Tests unit/integración/E2E, huecos de cobertura | economy | write-tests, integration-testing, e2e-testing, regression-testing, debugging | tests |
+| `foker-qa` | Tests unit/integración/E2E, huecos de cobertura | standard | write-tests, integration-testing, e2e-testing, regression-testing, debugging | tests |
 | `foker-security` | Amenazas, ASVS, secretos, dependencias | advanced | threat-modeling, secure-coding, asvs-l2-review, dependency-audit, secrets-management, vulnerability-remediation | correcciones acotadas |
-| `foker-lifecycle` | Salud técnica continua, triage y delegación | standard | dependency-audit, code-review, regression-testing, release-management | informes |
+| `foker-lifecycle` | Salud técnica continua y triage en tareas `Fxx` | standard | dependency-audit, code-review, regression-testing, release-management | informes |
 
 Comunicación: el orquestador entrega a cada subagente un **brief** (`foker autofoker claim`): id,
 objetivo, alcance, `task_id` de Foker, skills, secciones `--spec`, criterios y modelo asignado. El
@@ -187,7 +187,7 @@ Aplicación en el anfitrión (capacidades distinguidas, no supuestas):
 
 | Anfitrión | Modelo por subagente | Cómo lo aplica Foker | Verificación |
 |---|---|---|---|
-| Claude Code | sí (frontmatter `model` del subagente) | `foker sync` escribe `model:` desde `host_bindings.claude-code` | documentado; ejecución real pendiente FKR-070 |
+| Claude Code | sí (frontmatter `model` del subagente) | `foker sync` escribe `model:` desde `host_ids.claude-code` y `effort:`; `delegation` indica si hay que pasar un alias en la llamada (ADR-057) | documentado; formato validado con `claude plugin validate --strict`; ejecución real pendiente FKR-070 |
 | Codex | sí (capa de config del agente, clave `model`) | `model = "…"` en `.codex/agents/<rol>.toml` | documentado; pendiente FKR-070 |
 | OpenCode | sí (`model: proveedor/modelo` del agente) | `model:` en `.opencode/agents/<rol>.md` | documentado; pendiente FKR-070 |
 | Antigravity | no por regla | sin cambios; binding `manual` | — |

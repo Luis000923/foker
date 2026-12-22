@@ -1,7 +1,7 @@
 schema_version: 1
 name: code-refactoring
-version: 1.0.0
-purpose: Refactors without changing behavior, relying on existing tests.
+version: 1.1.0
+purpose: "Restructures code without changing behavior. Use for cleanup, extraction, renames or removing duplication."
 triggers:
   keywords: [code-refactoring]
 constraints:

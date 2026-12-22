@@ -1,7 +1,7 @@
 schema_version: 1
 name: performance-optimization
-version: 1.0.0
-purpose: Optimizes performance from a measured bottleneck, never by speculation.
+version: 1.1.0
+purpose: "Improves a measured bottleneck. Use when something is slow or heavy, never by speculation."
 triggers:
   keywords: [performance-optimization]
 constraints:

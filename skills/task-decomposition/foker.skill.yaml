@@ -1,7 +1,7 @@
 schema_version: 1
 name: task-decomposition
-version: 1.0.0
-purpose: Splits a feature into small tasks with scope, agent, tests and dependencies.
+version: 1.1.0
+purpose: "Splits a feature into small tasks with scope, agent, tests and dependencies. Use when work does not fit one Foker task."
 triggers:
   keywords: [task-decomposition]
 constraints:

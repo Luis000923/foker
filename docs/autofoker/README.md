@@ -53,7 +53,7 @@ las mismas operaciones que `foker autofoker …` en la terminal.
    y después `cd mi-web && pnpm install`.
 2. Ejecuta `npx foker trust` en una terminal interactiva. Los agentes no pueden hacerlo por ti.
 3. Ejecuta `npx foker sync`, para que el agente reciba la skill `/autofoker`, los 10 roles y las reglas.
-4. (Opcional) Declara tus modelos en `foker/config/models.yaml`. Si lo dejas vacío, cada subagente usa el
+4. (Opcional) Ejecuta `npx foker models use anthropic` en tu terminal, o declara tus modelos en `foker/config/models.yaml`. Si lo dejas vacío, cada subagente usa el
    modelo de tu sesión y el brief solo recomienda un nivel.
 5. Inicializa Git y haz un commit limpio del estado inicial: `git init && git add -A && git commit -m "init"`.
 
@@ -121,6 +121,22 @@ tipo de tarea, riesgo, suelo del rol y escalados; nunca usa modelos no autorizad
 desactivados, aplica fallback ante `model-error` y bloquea por presupuesto en lugar de degradar.
 `foker sync` escribe el modelo por rol en Claude Code, Codex y OpenCode solo si el catálogo lo define.
 Antigravity y Devin no admiten modelo por subagente: el binding es `manual`.
+
+Para Claude Code hay un catálogo listo ([ADR-057](../adr/ADR-057-anthropic-5-6-agents.md)):
+
+```bash
+npx foker models                  # modelo de cada agente y diferencias con el catálogo
+npx foker models use anthropic    # muestra precios y pide confirmación a una persona
+```
+
+| Nivel | Modelo | Trabajo |
+|---|---|---|
+| economy | `claude-haiku-5-5` | localizar, explorar y resumir (solo lectura) |
+| standard | `claude-sonnet-5-6` | código, pruebas, revisión y documentación |
+| advanced y frontier | `claude-opus-5-6` | arquitectura, seguridad, planificación y conflictos |
+
+Un catálogo existente no se toca. `--force` sustituye solo los modelos de Anthropic y guarda una copia en
+`.foker/backups/`. Para volver atrás, restaura esa copia, o deja `models: []`, y ejecuta `npx foker sync`.
 
 ## Límites
 

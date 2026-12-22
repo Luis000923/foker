@@ -1,33 +1,26 @@
 ---
 name: frontend-development
-description: Implements components and pages with loading, error and empty states, respecting tokens and prototype.
+description: Implements pages and components from the approved design. Use for user-facing changes.
 license: MIT
 metadata:
-  foker-skill-version: "1.0.0"
+  foker-skill-version: "1.1.0"
   foker-contract: "foker.skill.yaml"
   foker-category: "development"
 ---
 
 # frontend-development
 
-## Goal
-Interface faithful to the approved prototype.
-
-## Inputs
-Brief, prototype and tokens.
-
-## Outputs
-Components, pages and tests.
-
 ## Procedure
-1. Implement the approved prototype structure.
-2. Cover loading, error and empty states.
-3. Use the tokens; nothing literal.
-4. Add one test per visible behavior.
+1. In an Autofoker project, wait for design approval (D02) and follow the approved prototype.
+2. Reuse existing components and patterns before you create new ones.
+3. Cover loading, error, empty and success states.
+4. Use the Design Tokens; nothing literal.
+5. Keep business logic and data access out of components.
+6. Add one test per visible behavior.
 
 ## Validation
-Typecheck, lint and tests pass.
+Typecheck, lint and tests pass. If you did not look at the result in a browser, say so.
 
 ## Common mistakes
-- Implementing before D02.
-- Business logic in components.
+- Implementing only the state with data.
+- Restyling what the task did not ask for.

@@ -1,32 +1,25 @@
 ---
 name: api-design
-description: "Designs consistent API contracts: resources, verbs, validation, errors and authorization."
+description: "Designs API contracts: resources, schemas, errors and authorization. Use before adding or changing an endpoint."
 license: MIT
 metadata:
-  foker-skill-version: "1.0.0"
+  foker-skill-version: "1.1.0"
   foker-contract: "foker.skill.yaml"
   foker-category: "development"
 ---
 
 # api-design
 
-## Goal
-Predictable, secure API.
-
-## Inputs
-Entities and routes.
-
-## Outputs
-Endpoint contract.
-
 ## Procedure
-1. Name resources in plural and use correct HTTP verbs.
-2. Define input and output schema per endpoint.
-3. Define errors with a stable code and message, without leaking internals.
-4. State the authorization rule of each endpoint.
+1. Follow the conventions of the existing endpoints. For a new API, use plural resources and standard HTTP verbs.
+2. For each endpoint define the input schema, output schema, status codes and authorization rule.
+3. Define errors with a stable code and a message that leaks no internals.
+4. Paginate lists. Make retried writes safe (idempotency key or natural key).
+5. Keep existing clients working: add fields, do not rename or remove them. If you must break a contract, stop and ask.
 
 ## Validation
-Every endpoint declares validation and authorization.
+Every endpoint declares validation, errors and authorization.
 
 ## Common mistakes
-- Returning error traces to the client.
+- Returning stack traces or database errors.
+- Checking the session but not access to the resource.

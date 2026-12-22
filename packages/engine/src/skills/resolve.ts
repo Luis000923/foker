@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { FokerError, normalizePath } from '@foker/core';
 import type { FokerMdFrontmatter } from '@foker/schemas';
 import { listSkills, validateSkill } from './index.js';
+import { refreshSkills } from './refresh.js';
 
 /** Skills que toda especificación necesita. */
 const BASE = ['foker-workflow', 'ts-strict-change', 'write-tests'];
@@ -25,6 +26,8 @@ export function resolveSkillNames(spec: Pick<FokerMdFrontmatter, 'architecture'>
 export interface InstallSkillsResult {
   /** Skills copiadas a `foker/skills/`. */
   installed: string[];
+  /** Copies of an earlier version that nobody edited, replaced by the included one (backup in `.foker/backups/`). */
+  updated: string[];
   /** Skills ya presentes en el proyecto; no se sobrescriben. */
   existing: string[];
   /** Skills resueltas que no existen en el catálogo incluido. */
@@ -33,7 +36,7 @@ export interface InstallSkillsResult {
 
 /**
  * Copia (no enlaza: ADR-010 prohíbe symlinks) las skills incluidas necesarias a `foker/skills/`.
- * Valida cada skill antes de escribir y no sobrescribe las del proyecto.
+ * Valida cada skill antes de escribir y no sobrescribe las editadas en el proyecto.
  */
 export async function installSkills(
   root: string,
@@ -41,7 +44,8 @@ export async function installSkills(
   options: { dryRun?: boolean } = {},
 ): Promise<InstallSkillsResult> {
   const catalog = new Map((await listSkills(root)).map((e) => [e.name, e]));
-  const result: InstallSkillsResult = { installed: [], existing: [], missing: [] };
+  const result: InstallSkillsResult = { installed: [], updated: [], existing: [], missing: [] };
+  result.updated = await refreshSkills(root, { ...options, only: names });
   for (const name of names) {
     const entry = catalog.get(name);
     if (!entry) {
@@ -49,7 +53,7 @@ export async function installSkills(
       continue;
     }
     if (entry.source === 'project') {
-      result.existing.push(name);
+      if (!result.updated.includes(name)) result.existing.push(name);
       continue;
     }
     const check = await validateSkill(entry.dir);

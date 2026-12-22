@@ -66,7 +66,11 @@ const decide = (
 describe('Model Router', () => {
   it('tareas sencillas → económico; funcionalidades → intermedio; seguridad/arquitectura → avanzado; orquestación → máximo', () => {
     expect(decide({ kind: 'docs', title: 'README' }).model).toBe('eco');
-    expect(decide({ kind: 'test', title: 'Test de la lista' }).model).toBe('eco');
+    // ADR-057: tests, fixes, components and bounded refactors are engineering work, never economy.
+    for (const kind of ['test', 'fix', 'component', 'refactor'] as const)
+      expect(decide({ kind, title: 'Lista' }).model, kind).toBe('mid');
+    const wide = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((d) => `${d}/**`);
+    expect(decide({ kind: 'refactor', title: 'Lista', scope: wide }).model).toBe('adv');
     expect(decide({ kind: 'feature', title: 'Lista de tareas' }).model).toBe('mid');
     expect(decide({ kind: 'security', title: 'Revisión ASVS' }).model).toBe('adv');
     expect(decide({ kind: 'architecture', title: 'Módulos' }).model).toBe('adv');
@@ -81,8 +85,9 @@ describe('Model Router', () => {
 
   it('el suelo del rol se respeta y cada fallo escala un nivel', () => {
     expect(decide({ kind: 'docs' }, 'foker-architect', 'advanced').model).toBe('adv');
-    expect(decide({ kind: 'test', escalations: 1 }).required_tier).toBe('standard');
-    expect(decide({ kind: 'test', escalations: 3 }).required_tier).toBe('frontier');
+    expect(decide({ kind: 'docs', escalations: 1 }).required_tier).toBe('standard');
+    expect(decide({ kind: 'test', escalations: 1 }).required_tier).toBe('advanced');
+    expect(decide({ kind: 'docs', escalations: 3 }).required_tier).toBe('frontier');
   });
 
   it('nunca elige modelos no autorizados ni de proveedores desactivados aunque sean más baratos', () => {

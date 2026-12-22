@@ -1,7 +1,7 @@
 schema_version: 1
 name: e2e-testing
-version: 1.0.0
-purpose: Writes E2E tests of critical user flows with accessible selectors.
+version: 1.1.0
+purpose: "Writes end-to-end tests of critical user flows. Use when a flow crosses screens and server."
 triggers:
   keywords: [e2e-testing]
 constraints:

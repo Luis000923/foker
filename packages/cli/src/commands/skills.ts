@@ -1,9 +1,13 @@
+import { lstat, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import {
   FokerError,
   installSkills,
   listSkills,
   loadSkill,
   newSkill,
+  normalizePath,
+  refreshSkills,
   resolveSkillNames,
   validateSkill,
   validSkillName,
@@ -14,11 +18,11 @@ export const skillCommands: Command[] = ['list', 'show', 'validate', 'new'].map(
   name: `skill ${action}`,
   description: {
     list: 'Lista las skills disponibles',
-    show: 'Muestra una skill',
+    show: 'Muestra una skill o uno de sus archivos: skill show <nombre> [archivo]',
     validate: 'Valida el formato de una skill',
     new: 'Crea una skill nueva desde la plantilla',
   }[action] as string,
-  maxArgs: action === 'list' ? 0 : 1,
+  maxArgs: action === 'list' ? 0 : action === 'show' ? 2 : 1,
   flags: [flag('strict', 'boolean', 'Validación estricta')],
   async run(ctx) {
     const name = ctx.args[0];
@@ -31,6 +35,15 @@ export const skillCommands: Command[] = ['list', 'show', 'validate', 'new'].map(
         return { data: { files }, human: files.join('\n'), warnings: [], exitCode: 0 };
       }
       const skill = await loadSkill(ctx.cwd, name, options);
+      const file = ctx.args[1];
+      if (file !== undefined) {
+        const path = normalizePath(skill.dir, file);
+        const info = await lstat(join(skill.dir, path)).catch(() => undefined);
+        if (!info?.isFile() || !/\.(?:md|txt|ya?ml|json)$/.test(path))
+          throw new FokerError('FKR-SKL-001', `Archivo inexistente en la skill ${name}: ${file}`);
+        const content = await readFile(join(skill.dir, path), 'utf8');
+        return { data: { name, file: path, content }, human: content, warnings: [], exitCode: 0 };
+      }
       return {
         data: skill,
         human: skill.markdown,
@@ -88,9 +101,32 @@ export const skillInstallCommand: Command = {
     return {
       data: { resolved: names, ...result },
       errors: result.missing.map((name) => ({ code: 'FKR-SKL-001', message: `Skill inexistente: ${name}` })),
-      human: `${dryRun ? 'Se instalarían' : 'Instaladas'}: ${result.installed.join(', ') || '—'}\nYa presentes: ${result.existing.join(', ') || '—'}\n`,
+      human: `${dryRun ? 'Se instalarían' : 'Instaladas'}: ${result.installed.join(', ') || '—'}\n${dryRun ? 'Se actualizarían' : 'Actualizadas'}: ${result.updated.join(', ') || '—'}\nYa presentes: ${result.existing.join(', ') || '—'}\n`,
       warnings: [],
       exitCode: result.missing.length ? 3 : 0,
+    };
+  },
+};
+
+/** Brings the unedited copies of `foker/skills/` to the installed version of Foker; edited ones are kept. */
+export const skillUpdateCommand: Command = {
+  name: 'skill update',
+  description: 'Actualiza las copias sin editar de foker/skills/ a la versión instalada; conserva las editadas',
+  maxArgs: 0,
+  flags: [],
+  async run(ctx) {
+    const dryRun = Boolean(ctx.flags['dry-run']);
+    const updated = await refreshSkills(ctx.cwd, {
+      dryRun,
+      ...(ctx.flags['config'] ? { configPath: String(ctx.flags['config']) } : {}),
+    });
+    return {
+      data: { updated, dry_run: dryRun },
+      human: updated.length
+        ? `${dryRun ? 'Se actualizarían' : 'Actualizadas'}: ${updated.join(', ')}\n${dryRun ? '' : 'Copia previa en .foker/backups/skills/. Ejecuta foker sync.\n'}`
+        : 'Sin copias pendientes de actualizar\n',
+      warnings: [],
+      exitCode: 0,
     };
   },
 };

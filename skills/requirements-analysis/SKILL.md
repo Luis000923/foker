@@ -1,34 +1,26 @@
 ---
 name: requirements-analysis
-description: Turns needs into clear requirements, user stories and verifiable acceptance criteria, detecting ambiguities.
+description: Turns needs into requirements, user stories and verifiable criteria. Use before planning or when a request is ambiguous.
 license: MIT
 metadata:
-  foker-skill-version: "1.0.0"
+  foker-skill-version: "1.1.0"
   foker-contract: "foker.skill.yaml"
   foker-category: "management"
 ---
 
 # requirements-analysis
 
-## Goal
-Unambiguous, verifiable requirements.
-
-## Inputs
-Sections identity, problem, audience, functional and mvp of PROJECT.md.
-
-## Outputs
-Updated PROJECT.md and stories in `foker/project/stories/`.
-
 ## Procedure
-1. List each requirement as "actor + action + result".
-2. Flag ambiguities: vague terms, quantities without a number, roles without permissions.
-3. Resolve with reasonable defaults and record them as assumptions.
-4. Write one story per MVP feature with 2–4 binary criteria.
-5. Move non-essential items to "Future features".
+1. Read PROJECT.md sections identity, problem, audience, functional and mvp. Do not ask what they answer.
+2. Write each requirement as actor + action + result.
+3. Find ambiguities: vague terms, quantities without a number, roles without permissions.
+4. Resolve them with reasonable defaults and record each as an assumption. Ask only when the answer changes scope, cost or security, in one message.
+5. Write one story per MVP feature in `foker/project/stories/`, with 2–4 binary criteria, including one failure case.
+6. Move non-essential items to "Future features".
 
 ## Validation
 Every criterion can be checked with a test or a command.
 
 ## Common mistakes
 - Subjective criteria ("fast", "pretty").
-- Duplicating information between sections.
+- Repeating information between sections.

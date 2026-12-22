@@ -1,7 +1,7 @@
 schema_version: 1
 name: responsive-design
-version: 1.0.0
-purpose: Adapts layouts from 320 px to desktop without losing content.
+version: 1.1.0
+purpose: "Adapts layouts from 320 px to desktop. Use when creating or changing a layout."
 triggers:
   keywords: [responsive-design]
 constraints:

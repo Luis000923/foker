@@ -107,12 +107,14 @@ async function directories(path: string) {
     throw error;
   }
 }
+/** Directory of the skills that ship with Foker. */
+export const includedSkillsDir = async () => ((await directories(packaged)).length ? packaged : development);
 export async function listSkills(
   root: string,
   options: { configPath?: string; config?: Awaited<ReturnType<typeof loadConfig>>['config'] } = {},
 ) {
   const config = options.config ?? (await loadConfig(root, options)).config;
-  const included = (await directories(packaged)).length ? packaged : development;
+  const included = await includedSkillsDir();
   const entries = new Map<string, { name: string; dir: string; source: string }>();
   const projectExists = await lstat(root).then(
     () => true,
@@ -162,4 +164,5 @@ export async function newSkill(root: string, name: string, dryRun = false) {
   }
   return files;
 }
+export { outdatedSkills, refreshSkills, skillDigest } from './refresh.js';
 export { type InstallSkillsResult, installSkills, resolveSkillNames } from './resolve.js';

@@ -1,7 +1,7 @@
 schema_version: 1
 name: regression-testing
-version: 1.0.0
-purpose: Pins fixed defects and risky behaviors with tests.
+version: 1.1.0
+purpose: "Pins a fixed defect with a test that fails without the fix. Use after fixing a bug or a finding."
 triggers:
   keywords: [regression-testing]
 constraints:

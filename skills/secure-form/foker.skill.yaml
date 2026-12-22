@@ -1,7 +1,7 @@
 schema_version: 1
 name: secure-form
-version: 1.0.0
-purpose: Builds forms with zod on client and server and safe output.
+version: 1.1.0
+purpose: "Builds forms with one zod schema for client and server. Use when adding or changing a form."
 triggers:
   keywords: [secure-form, formulario]
 constraints:
