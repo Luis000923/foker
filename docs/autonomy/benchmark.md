@@ -55,12 +55,37 @@ are estimates (the `estimated_cost` heuristic of `diagnose.ts`); deterministic p
 | Blocked tasks / deferrals | 56 / 7 | 48 / 7 | the 3 raised deferrals are re-queued and complete |
 | Retries / engine-run recoveries | 16 / 0 | 16 / 0 | every recovery is a proposal the agent runs |
 | Model tokens (estimated) | 13 600 | 0 | -100 % |
-| Latency p50 / p95, all operations | 2.62 / 248.1 ms | 23.6 / 275.8 ms | p50 shifts with the operation mix (fewer cheap approvals). Per operation p50 / p95: claim 33.7 / 45.0 -> 52.3 / 96.1 ms (dependency preflight, item binding); submit 246 / 271 -> 264 / 299 ms; reconcile 2.3 / 22.4 -> 3.2 / 160 ms (re-verification of edited evidence, as in the crash scenario on both builds: 139 ms); `foker autonomy` bundle 71 ms (new) |
+| Latency p50 / p95, all operations | 2.62 / 248.1 ms | 23.6 / 275.8 ms | p50 shifts with the operation mix (fewer cheap approvals). Per operation p50 / p95: claim 33.7 / 45.0 -> 52.3 / 96.1 ms (dependency preflight, item binding); submit 246 / 271 -> 264 / 299 ms; reconcile 2.3 / 22.4 -> 3.2 / 160 ms (see "Reconcile p95" below); `foker autonomy` bundle 71 ms (new) |
 | Peak RSS / wall | 173.7 MB / 55.9 s | 181.1 MB / 67.5 s | |
 | Wrong decisions (authorization, duplicate, loss, scope expansion, engine-run recovery) | 0 | 0 | must be 0: met |
 | Evidence loss | 0 | 0 | |
 | Quality (`ok`): completions > 0, each rests on valid evidence, only the harness's own edit breaks a chain | fail (4) | pass | fixed |
 | Strict quality (`strict_ok`): every completed ledger verifies as left on disk | fail | fail | the 4 stale-evidence ledgers keep the harness's edited older record on both builds |
+
+### Reconcile p95
+
+Measured per call with the `stale_evidence` scenario alone (seed 24), the one that moves the p95:
+
+| Reconcile call | main a581324 | candidate |
+|---|---|---|
+| Calls / total time | 16 / 194 ms | 24 / 920 ms |
+| Slowest calls | 22-24 ms | 117-143 ms (4 calls), 55-68 ms (4 calls) |
+
+The slow calls are new work, not slower work. On main these items stopped for a person; on the candidate
+`reconcile` resolves them with the planned grant:
+
+- 117-143 ms: `resolveTask` approves under the task lock (`autoApprove` 93-116 ms: classification again with the
+  current record and grants, then `checkCandidateIntegrity` over the candidate) plus the resolution context
+  (15 ms). Both are the controls that make a grant approval safe; none is skipped.
+- 55-68 ms: re-verification of evidence edited after submit (classification 16-18 ms, `recheckApproval`
+  20-24 ms), which keeps an edited evidence file from being approved.
+- The crash scenario costs about 139 ms per reconcile on both builds; the budget and transient scenarios are
+  equal.
+
+Total machine time in that scenario grows from 1.3 s to 3.6 s (also two re-submits and the agent's proposals),
+and replaces 4 human interventions. The only cost added to an existing path is the re-verification of edited
+evidence, a control; no other reconcile path became slower.
+
 
 What changed the numbers, per cause:
 

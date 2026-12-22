@@ -28,6 +28,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Full history: the privacy step reads the commit messages the push or pull request adds.
+          fetch-depth: 0
       # Node antes que pnpm: el instalador de pnpm/action-setup ejecuta `npm ci` y los contenedores
       # (rust:1.98.0-bookworm) no traen Node; en ubuntu-24.04-arm fallaba con `spawn npm ENOENT`.
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
@@ -38,6 +40,19 @@ jobs:
         with:
           node-version: 22.14.0
           cache: pnpm
+      # Agent session links and identifiers never reach files, commit messages or the pull request text.
+      # Untrusted text goes through the environment, never into the script.
+      - name: Privacy
+        env:
+          PR_TEXT: ${{ github.event.pull_request.title }} ${{ github.event.pull_request.body }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          node scripts/check-privacy.mjs --all --text-env PR_TEXT
+          if [ -n "$BASE_SHA" ] && ! printf '%s' "$BASE_SHA" | grep -Eq '^0+$' && git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            node scripts/check-privacy.mjs --range "$BASE_SHA..$HEAD_SHA"
+          fi
       - name: Toolchain de Rust (rust-toolchain.toml)
         run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2

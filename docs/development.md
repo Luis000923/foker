@@ -21,11 +21,13 @@ Resumen de FOKER-SPEC §7.7 y §19.
 | `pnpm typecheck` | `tsc` sobre todo el código TS, tests y scripts incluidos |
 | `pnpm lint` / `pnpm format` | Biome |
 | `pnpm check:deps` | Regla de dependencias entre módulos (REQ-REPO-001) |
+| `pnpm check:privacy` | Rechaza enlaces e identificadores de sesiones de agentes en los archivos rastreados (también en `pnpm verify` y en CI) |
+| `pnpm hooks:install` | Activa `.githooks/pre-push` en el clon: antes de cada push revisa los mensajes de commit y los archivos que el push añade |
 | `pnpm build:native` | Compila el addon `foker-napi` para la plataforma local (`packages/core/*.node`) |
 | `pnpm clean` | Borra `dist/` y `target/` |
 | `pnpm smoke:install` | Empaqueta con `pack-local`, instala `@foker/cli` con npm fuera del monorepo y ejecuta el binario instalado (requiere `pnpm build` y `pnpm build:native`) |
 | `pnpm --filter @foker/cli run manifest` | Regenera `packages/cli/src/command-manifest.generated.ts` (metadatos de comandos para el registro perezoso) tras `pnpm build`; `test/command-manifest.test.ts` falla si queda desactualizado |
-| `pnpm verify` | Todo lo que exige la Definition of Done: fmt, clippy, Biome, tsc, regla de dependencias, generados y tests |
+| `pnpm verify` | Todo lo que exige la Definition of Done: fmt, clippy, Biome, tsc, regla de dependencias, privacidad, generados y tests |
 
 ## Organización del código TS
 

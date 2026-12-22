@@ -1,0 +1,89 @@
+/**
+ * scripts/check-privacy.mjs: agent session links and identifiers are refused in files, commit messages and pull
+ * request text, and the report never repeats the matched text.
+ */
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterEach, describe, expect, it } from 'vitest';
+import { scanText } from '../../../scripts/check-privacy.mjs';
+
+const SCRIPT = fileURLToPath(new URL('../../../scripts/check-privacy.mjs', import.meta.url));
+// Built from parts: this test file must pass the check it tests.
+const id = `${'session'}_01${'A'.repeat(24)}`;
+const link = `https://${'claude'}.ai/code/${id}`;
+const trailer = `${'Claude'}-Session: ${link}`;
+
+const dirs: string[] = [];
+afterEach(() => {
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+});
+
+function repo(): { root: string; git: (...a: string[]) => string } {
+  const root = mkdtempSync(join(tmpdir(), 'foker-privacy-'));
+  dirs.push(root);
+  const git = (...a: string[]) => execFileSync('git', a, { cwd: root, encoding: 'utf8' });
+  git('init', '-q', '-b', 'main');
+  git('config', 'user.email', 't@example.invalid');
+  git('config', 'user.name', 't');
+  git('config', 'commit.gpgsign', 'false');
+  writeFileSync(join(root, 'a.txt'), 'clean\n');
+  git('add', '-A');
+  git('commit', '-qm', 'base');
+  return { root, git };
+}
+const run = (root: string, args: string[], input = '', extraEnv: Record<string, string> = {}) =>
+  spawnSync(process.execPath, [SCRIPT, ...args], {
+    cwd: root,
+    input,
+    encoding: 'utf8',
+    env: { ...process.env, ...extraEnv },
+  });
+
+describe('check-privacy', () => {
+  it('flags session links, trailers and identifiers by line, and leaves ordinary links alone', () => {
+    expect(scanText(`ok\n${link}\n`).map((f: { line: number }) => f.line)).toContain(2);
+    expect(scanText(trailer).map((f: { kind: string }) => f.kind)).toContain('session trailer');
+    expect(scanText(`id ${id}`).map((f: { kind: string }) => f.kind)).toEqual(['session identifier']);
+    expect(scanText('see https://claude.com/claude-code and https://github.com/x/y')).toEqual([]);
+  });
+
+  it('refuses a commit message or a file in the range, and pull request text, without printing the match', () => {
+    const { root, git } = repo();
+    const base = git('rev-parse', 'HEAD').trim();
+    writeFileSync(join(root, 'b.txt'), 'fine\n');
+    git('add', '-A');
+    git('commit', '-qm', `feat: x\n\n${trailer}`);
+    const msg = run(root, ['--range', `${base}..HEAD`]);
+    expect(msg.status).toBe(1);
+    expect(msg.stderr).toMatch(/message:3: session trailer/);
+    expect(msg.stderr).not.toContain(id);
+    git('reset', '-q', '--hard', base);
+    writeFileSync(join(root, 'c.md'), `notes\n${link}\n`);
+    git('add', '-A');
+    git('commit', '-qm', 'docs: notes');
+    const file = run(root, ['--range', `${base}..HEAD`]);
+    expect(file.status).toBe(1);
+    expect(file.stderr).toMatch(/c\.md:2: agent session link/);
+    expect(run(root, ['--text-env', 'PR_TEXT'], '', { PR_TEXT: `body ${link}` }).status).toBe(1);
+    expect(run(root, ['--text-env', 'PR_TEXT'], '', { PR_TEXT: 'clean body' }).status).toBe(0);
+  });
+
+  it('pre-push checks what the push adds, also for a new branch', () => {
+    const { root, git } = repo();
+    git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    writeFileSync(join(root, 'd.txt'), 'x\n');
+    git('add', '-A');
+    git('commit', '-qm', `fix: y\n\n${trailer}`);
+    const head = git('rev-parse', 'HEAD').trim();
+    const zero = '0'.repeat(40);
+    const out = run(root, ['--pre-push', 'origin'], `refs/heads/topic ${head} refs/heads/topic ${zero}\n`);
+    expect(out.status).toBe(1);
+    expect(out.stderr).toMatch(/session trailer/);
+    git('commit', '-q', '--amend', '-m', 'fix: y');
+    const clean = git('rev-parse', 'HEAD').trim();
+    expect(run(root, ['--pre-push', 'origin'], `refs/heads/topic ${clean} refs/heads/topic ${zero}\n`).status).toBe(0);
+  });
+});

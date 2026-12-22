@@ -1,0 +1,4 @@
+#!/bin/sh
+# Refuses a push that adds agent session links or identifiers (commit messages or files).
+# Enable once per clone: pnpm hooks:install
+exec node "$(git rev-parse --show-toplevel)/scripts/check-privacy.mjs" --pre-push "$1"
