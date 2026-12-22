@@ -51,6 +51,18 @@ export function scanText(text) {
 /** @param {string[]} args */
 const git = (...args) =>
   execFileSync('git', args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] });
+/**
+ * git with revisions on standard input (`--stdin`): any number of them, never one argument each.
+ * @param {string[]} args
+ * @param {string[]} revs
+ */
+const gitRevs = (args, revs) =>
+  execFileSync('git', [...args, ...(revs.length ? ['--stdin'] : [])], {
+    encoding: 'utf8',
+    input: revs.length ? `${revs.join('\n')}\n` : '',
+    maxBuffer: 256 * 1024 * 1024,
+    stdio: ['pipe', 'pipe', 'ignore'],
+  });
 const ZERO = /^0+$/;
 
 /** A path as it may be printed: withheld when the name matches or holds characters that could hide a match. */
@@ -135,11 +147,12 @@ function scanTree(which, findings) {
  * Every commit `git log <args>` names: its message, and each file it adds or changes (against its first parent; the
  * whole tree for a root commit), read as the full blob that commit wrote. A link added in one commit and removed in a
  * later one is found, also in binary files or files that attributes mark as binary. Three git processes in all.
- * @param {string[]} revArgs
+ * @param {string[]} revArgs options and revisions on the command line (few)
  * @param {string[]} findings
+ * @param {string[]} [revs] revisions on standard input (any number, e.g. `^<tip>` for every remote tip)
  */
-function scanCommits(revArgs, findings) {
-  const messages = git('log', '-z', '--format=%H%n%B', ...revArgs)
+function scanCommits(revArgs, findings, revs = []) {
+  const messages = gitRevs(['log', '-z', '--format=%H%n%B', ...revArgs], revs)
     .split('\0')
     .filter(Boolean);
   for (const entry of messages) {
@@ -149,18 +162,21 @@ function scanCommits(revArgs, findings) {
       findings.push(`commit ${sha.slice(0, 12)} message:${f.line}: ${f.kind}`);
   }
   // Raw diffs, NUL-separated: paths arrive unquoted. `\x01<sha>` starts each commit.
-  const raw = git(
-    'log',
-    '-z',
-    '--raw',
-    '--no-abbrev',
-    '--no-renames',
-    '--diff-filter=ACMRT',
-    '-m',
-    '--first-parent',
-    '--root',
-    '--format=%x01%H',
-    ...revArgs,
+  const raw = gitRevs(
+    [
+      'log',
+      '-z',
+      '--raw',
+      '--no-abbrev',
+      '--no-renames',
+      '--diff-filter=ACMRT',
+      '-m',
+      '--first-parent',
+      '--root',
+      '--format=%x01%H',
+      ...revArgs,
+    ],
+    revs,
   ).split('\0');
   /** @type {{ sha: string, path: string, blob: string }[]} */
   const changes = [];
@@ -216,7 +232,9 @@ function remoteTips(remote) {
   try {
     listing = git('ls-remote', '--heads', '--tags', '--', remote);
   } catch {
-    console.error(`privacy: cannot list ${remote}: what this push adds cannot be told apart; push refused`);
+    console.error(
+      `privacy: cannot list the remote ${shown(remote)}: what this push adds cannot be told apart; push refused`,
+    );
     exit(1);
   }
   const advertised = listing
@@ -246,7 +264,7 @@ function pushRevs(remote, input) {
     }
     // A new branch, or a remote tip this clone does not have (force push, stale refs).
     tips ??= remoteTips(remote);
-    out.push(tips.length ? [local, '--not', ...tips] : [local]);
+    out.push([local, ...tips.map((t) => `^${t}`)]);
   }
   return out;
 }
@@ -270,7 +288,7 @@ async function main() {
   if (git('rev-parse', '--is-shallow-repository').trim() === 'true')
     console.error('privacy: shallow clone: commits beyond its boundary are not checked');
   const range = value('--range');
-  if (range) scanCommits([range], findings);
+  if (range) scanCommits([], findings, [range]);
   // Commits of HEAD on no other branch of origin (CI push with no usable base: a new branch, a force push). In CI the
   // remote-tracking refs come from the checkout's own full fetch, so they are current.
   const branch = value('--new-branch');
@@ -283,7 +301,7 @@ async function main() {
     }
   if (args.includes('--pre-push')) {
     const remote = value('--pre-push') ?? 'origin';
-    for (const revs of pushRevs(remote, await readStdin())) scanCommits(revs, findings);
+    for (const revs of pushRevs(remote, await readStdin())) scanCommits([], findings, revs);
   }
   if (findings.length) {
     console.error(`privacy: ${findings.length} finding(s); remove agent session links and identifiers:`);
