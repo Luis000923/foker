@@ -110,6 +110,12 @@ try {
   /** @param {string} dir */
   const snapshot = (dir) =>
     JSON.stringify(files(dir).map((p) => [p, statSync(join(dir, p)).size, statSync(join(dir, p)).mtimeMs]));
+  /** Paths whose entry differs between two snapshots (added, removed or rewritten). */
+  const changed = (before, after) => {
+    const a = new Map(JSON.parse(before).map((e) => [e[0], JSON.stringify(e)]));
+    const b = new Map(JSON.parse(after).map((e) => [e[0], JSON.stringify(e)]));
+    return [...new Set([...a.keys(), ...b.keys()])].filter((p) => a.get(p) !== b.get(p)).join(', ');
+  };
 
   // 1. Single command in a directory without package.json (also: path with spaces and Unicode).
   const empty = project('sin package json', null);
@@ -136,7 +142,8 @@ try {
   const snap = snapshot(empty);
   out = local(empty, ['session']);
   check('session context < 500 tokens (chars/4 estimate)', out.stdout.length / 4 < 500, String(out.stdout.length));
-  check('session without changes writes nothing', snapshot(empty) === snap);
+  const after = snapshot(empty);
+  check('session without changes writes nothing', after === snap, changed(snap, after));
 
   // 3. Existing project with custom config and a declared, older-looking version: kept as declared.
   const custom = project('custom', { name: 'custom', version: '1.0.0', scripts: { test: 'node -e 0' } });
