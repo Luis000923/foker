@@ -1,7 +1,7 @@
 schema_version: 1
 name: dev-commands
-version: 1.0.0
-purpose: 'Uses foker dev to run specialized commands (analyze, debug, security, review…) with the minimum agent, model and context.'
+version: 1.1.0
+purpose: "Runs a Foker developer command (analyze, debug, review, security…) from its brief. Use for /foker or `foker dev`."
 triggers:
   keywords: [dev-commands]
 constraints:

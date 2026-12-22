@@ -179,6 +179,12 @@ export const MANIFEST: ManifestEntry[] = [
           'Anfitrión: claude-code|codex|opencode|antigravity|devin; human: terminal de una persona (etiqueta, sin privilegios)',
         default: '',
       },
+      {
+        name: 'ref',
+        type: 'boolean',
+        description: 'claim: entrega el brief por referencia (orden `brief`) en vez de repetir su contexto',
+        default: false,
+      },
       { name: 'limit', type: 'string', description: 'Máximo de tareas listas en next (default 4)', default: '' },
       {
         name: 'gate',
@@ -1547,9 +1553,9 @@ export const MANIFEST: ManifestEntry[] = [
   },
   {
     name: 'skill show',
-    description: 'Muestra una skill',
+    description: 'Muestra una skill o uno de sus archivos: skill show <nombre> [archivo]',
     flags: [{ name: 'strict', type: 'boolean', description: 'Validación estricta', default: false }],
-    maxArgs: 1,
+    maxArgs: 2,
     exportName: 'skillCommands',
     load: () => import('./commands/skills.js'),
   },
@@ -1578,6 +1584,14 @@ export const MANIFEST: ManifestEntry[] = [
     ],
     maxArgs: 0,
     exportName: 'skillInstallCommand',
+    load: () => import('./commands/skills.js'),
+  },
+  {
+    name: 'skill update',
+    description: 'Actualiza las copias sin editar de foker/skills/ a la versión instalada; conserva las editadas',
+    flags: [],
+    maxArgs: 0,
+    exportName: 'skillUpdateCommand',
     load: () => import('./commands/skills.js'),
   },
   {
@@ -1655,6 +1669,22 @@ export const MANIFEST: ManifestEntry[] = [
     maxArgs: 1,
     exportName: 'languageCommand',
     load: () => import('./commands/language.js'),
+  },
+  {
+    name: 'models',
+    description:
+      'Muestra el modelo de cada agente o activa un catálogo: foker models [status] | foker models use anthropic (requiere una persona)',
+    flags: [
+      {
+        name: 'force',
+        type: 'boolean',
+        description: 'use: sustituye los modelos de Anthropic ya declarados (copia en .foker/backups/)',
+        default: false,
+      },
+    ],
+    maxArgs: 2,
+    exportName: 'modelsCommand',
+    load: () => import('./commands/models.js'),
   },
   {
     name: 'policy check',

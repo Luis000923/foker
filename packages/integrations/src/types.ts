@@ -52,6 +52,8 @@ export interface SyncInput {
    * Sin entrada, el adaptador no escribe `model` y el subagente hereda el de la sesión.
    */
   models?: Partial<Record<HostId, Record<string, string>>>;
+  /** Effort per role, from the catalogue. Only the Claude Code adapter has a field for it. */
+  claudeEffort?: Record<string, string>;
   /**
    * Idioma de comunicación con el usuario. Sin valor no se genera nada relativo al idioma
    * (proyectos anteriores conservan su salida byte a byte).

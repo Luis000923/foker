@@ -12,9 +12,9 @@ import type { Desired, HostAdapter, Role, SyncInput } from '../types.js';
 
 const HOOK = 'npx --no-install foker policy check --hook claude-code';
 
-function agent(role: Role, model: string | undefined): string {
-  const native =
-    role.native === 'edit' ? ['Read', 'Glob', 'Grep', 'Edit', 'MultiEdit', 'Write', 'Bash'] : ['Read', 'Glob', 'Grep'];
+function agent(role: Role, model: string | undefined, effort: string | undefined): string {
+  // No role lists `Agent`: a subagent cannot spawn another one, so delegation has a single level.
+  const native = role.native === 'edit' ? ['Read', 'Glob', 'Grep', 'Edit', 'Write', 'Bash'] : ['Read', 'Glob', 'Grep'];
   const tools = [...native, ...role.fokerTools.map((t) => `mcp__foker__${t}`)].join(', ');
   return [
     '---',
@@ -22,6 +22,7 @@ function agent(role: Role, model: string | undefined): string {
     `description: ${yamlString(role.description)}`,
     `tools: ${tools}`,
     ...(model ? [`model: ${yamlString(model)}`] : []),
+    ...(effort ? [`effort: ${effort}`] : []),
     '---',
     '',
     roleBody(role),
@@ -81,7 +82,7 @@ export const claudeCode: HostAdapter = {
       desired.push({
         kind: 'file',
         path: `.claude/agents/${role.name}.md`,
-        content: agent(role, input.models?.['claude-code']?.[role.name]),
+        content: agent(role, input.models?.['claude-code']?.[role.name], input.claudeEffort?.[role.name]),
       });
     }
     return desired;

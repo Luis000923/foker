@@ -1,34 +1,25 @@
 ---
 name: performance-optimization
-description: Optimizes performance from a measured bottleneck, never by speculation.
+description: Improves a measured bottleneck. Use when something is slow or heavy, never by speculation.
 license: MIT
 metadata:
-  foker-skill-version: "1.0.0"
+  foker-skill-version: "1.1.0"
   foker-contract: "foker.skill.yaml"
   foker-category: "development"
 ---
 
 # performance-optimization
 
-## Goal
-Measurable performance gain.
-
-## Inputs
-Target (frontend, backend, database), measurement command.
-
-## Outputs
-Before and after measurement, minimal change.
-
 ## Procedure
-1. Choose a metric and a reproducible command.
-2. Measure the baseline.
-3. Locate the bottleneck (profile, EXPLAIN, bundle analyzer).
-4. Apply one change and measure again.
-5. Revert if it does not improve.
+1. Choose one metric and a reproducible command.
+2. Measure the baseline several times and note the spread.
+3. Locate the bottleneck with a profile, `EXPLAIN` or a bundle analyzer.
+4. Apply one change and measure again under the same conditions.
+5. Revert it if the gain is not larger than the spread.
 
 ## Validation
-The metric improves and tests still pass.
+Report before, after and spread. Tests still pass.
 
 ## Common mistakes
 - Optimizing without measuring.
-- Changing several things at once.
+- A cache without an invalidation rule.

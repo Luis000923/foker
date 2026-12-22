@@ -1,7 +1,7 @@
 schema_version: 1
 name: accessibility
-version: 1.0.0
-purpose: 'Ensures WCAG AA: contrast, semantics, keyboard, visible focus and alt text.'
+version: 1.1.0
+purpose: "Makes interfaces meet WCAG AA. Use when building, changing or reviewing UI."
 triggers:
   keywords: [accessibility]
 constraints:

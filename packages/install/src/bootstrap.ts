@@ -7,6 +7,7 @@ import {
   trustStatus as classifyTrust,
   hasRunChecks,
   loadConfig,
+  refreshSkills,
   resolveAuthz,
   type TrustStatus as TrustClass,
   trustPreflight,
@@ -373,6 +374,12 @@ export async function setup(options: Options): Promise<Report> {
         actions.push(`targets += ${targets.filter((t) => !saved.targets.includes(t)).join(', ')}`);
         writes.add('foker.config.yaml');
       }
+      // Copies in foker/skills/ hide the included skills: refresh the ones nobody edited, keep the rest.
+      const refreshed = await refreshSkills(root, { dryRun });
+      if (refreshed.length) {
+        actions.push(`skills updated: ${refreshed.join(', ')}`);
+        for (const name of refreshed) writes.add(`foker/skills/${name}/`);
+      }
       // Incremental sync: plan first; write only when the plan differs (no change = zero writes).
       const check = await runSync(root, { check: true });
       conflicts = check.plan.conflicts.map((c) => ({ path: c.path, reason: c.reason }));
@@ -400,6 +407,10 @@ export async function setup(options: Options): Promise<Report> {
     const finalLanguage = language ?? (await configTargets(root)).language;
     if (!finalLanguage)
       warnings.push('framework language not set: run "npx foker language es" or "npx foker language en"');
+
+    // Only next to a real change: a repeated run reports nothing.
+    if (actions.length && targets.includes('claude-code') && !existsSync(join(root, 'foker/config/models.yaml')))
+      actions.push('models: agents inherit the session model; a person can run "npx foker models use anthropic"');
 
     const trust = await trustStatus(root, options.trustBaseDir);
     if (!dryRun) {

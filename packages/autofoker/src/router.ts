@@ -18,14 +18,15 @@ const tierAt = (index: number): ModelTier =>
 /** Nivel base por tipo de tarea (tabla orientativa del encargo, §6). */
 export const KIND_BASE: Readonly<Record<Kind, number>> = {
   docs: 0,
-  test: 0,
-  fix: 0,
   approval: 0,
-  component: 0,
+  // Writing code or tests is never economy work (ADR-057); a wide refactor still reaches `advanced` by its scope.
+  test: 1,
+  fix: 1,
+  component: 1,
   design: 1,
   data: 1,
   feature: 1,
-  refactor: 2,
+  refactor: 1,
   architecture: 2,
   security: 2,
   orchestration: 3,
@@ -379,12 +380,33 @@ export function roleModels(
   host: 'claude-code' | 'codex' | 'opencode',
 ): Record<string, string> {
   const out: Record<string, string> = {};
-  if (!config?.models?.length) return out;
-  for (const role of roles) {
-    if (!role.tier) continue;
-    const features = classifyTask({ title: '', kind: 'docs', scope: [], deps: [], escalations: 0 }, role.tier);
-    const decision = route({ config, features, agent: role.name, host, spent: { tokens: 0, cost: 0 } });
-    if (decision.host_model) out[role.name] = decision.host_model;
+  for (const [name, decision] of roleDecisions(config, roles, host))
+    if (decision.host_model) out[name] = decision.host_model;
+  return out;
+}
+
+/** Effort per role for the Claude Code adapter: the one declared by the model that {@link roleModels} binds. */
+export function roleEfforts(
+  config: AutofokerModels | null,
+  roles: { name: string; tier?: ModelTier }[],
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [name, decision] of roleDecisions(config, roles, 'claude-code')) {
+    const effort = config?.models?.find((m) => m.id === decision.model)?.effort;
+    if (decision.host_model && effort) out[name] = effort;
   }
   return out;
+}
+
+function roleDecisions(
+  config: AutofokerModels | null,
+  roles: { name: string; tier?: ModelTier }[],
+  host: 'claude-code' | 'codex' | 'opencode',
+): [string, RouteDecision][] {
+  if (!config?.models?.length) return [];
+  return roles.flatMap((role) => {
+    if (!role.tier) return [];
+    const features = classifyTask({ title: '', kind: 'docs', scope: [], deps: [], escalations: 0 }, role.tier);
+    return [[role.name, route({ config, features, agent: role.name, host, spent: { tokens: 0, cost: 0 } })]];
+  });
 }

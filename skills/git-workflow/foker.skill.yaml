@@ -1,7 +1,7 @@
 schema_version: 1
 name: git-workflow
-version: 1.0.0
-purpose: Prepares commits, branches and pull requests following repository conventions.
+version: 1.1.0
+purpose: "Writes commit messages, branch names and pull request text. Use when preparing changes for review."
 triggers:
   keywords: [git-workflow]
 constraints:

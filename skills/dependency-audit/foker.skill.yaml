@@ -1,7 +1,7 @@
 schema_version: 1
 name: dependency-audit
-version: 1.0.0
-purpose: 'Audits dependencies: vulnerabilities, licenses, typosquatting and updates with changelog.'
+version: 1.1.0
+purpose: "Audits third-party packages: vulnerabilities, licenses, typosquatting, updates. Use before adding or updating a dependency."
 triggers:
   keywords: [dependency-audit]
 constraints:

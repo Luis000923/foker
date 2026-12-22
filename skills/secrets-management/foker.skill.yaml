@@ -1,7 +1,7 @@
 schema_version: 1
 name: secrets-management
-version: 1.0.0
-purpose: 'Manages secrets: validated environment variables, `.env.example` without values and rotation after a leak.'
+version: 1.1.0
+purpose: "Keeps credentials out of the repository. Use when code needs a key or token, or after a leak."
 triggers:
   keywords: [secrets-management]
 constraints:

@@ -1,7 +1,7 @@
 schema_version: 1
 name: react-component
-version: 1.0.0
-purpose: Creates or modifies accessible React components with predictable state.
+version: 1.1.0
+purpose: "Creates or changes accessible React components with predictable state. Use for work on a single component."
 triggers:
   keywords: [react-component, componente]
 constraints:

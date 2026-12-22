@@ -1,33 +1,25 @@
 ---
 name: git-workflow
-description: Prepares commits, branches and pull requests following repository conventions.
+description: Writes commit messages, branch names and pull request text. Use when preparing changes for review.
 license: MIT
 metadata:
-  foker-skill-version: "1.0.0"
+  foker-skill-version: "1.1.0"
   foker-contract: "foker.skill.yaml"
   foker-category: "lifecycle"
 ---
 
 # git-workflow
 
-## Goal
-Clean, reviewable history.
-
-## Inputs
-Diff, recent history, detected convention.
-
-## Outputs
-Commit message, branch name or PR description.
-
 ## Procedure
-1. Read the convention from the history (for example Conventional Commits).
-2. Group only related changes.
-3. Write in the imperative and explain why.
-4. The human confirms destructive or publishing operations.
+1. Read the convention from the recent history (for example Conventional Commits) and follow it.
+2. Read the staged diff. Group only related changes; leave out secrets and unrelated files.
+3. Write the subject in the imperative; explain why in the body.
+4. In a pull request, state what changed, how it was tested and what was not.
+5. Push, reset, rebase, force and cherry-pick need the human's confirmation.
 
 ## Validation
 The message describes only the included diff.
 
 ## Common mistakes
-- Mixing unrelated changes.
-- Running git push, reset or cherry-pick without confirmation.
+- Claiming tests that were not run.
+- `git add -A` with unreviewed files.

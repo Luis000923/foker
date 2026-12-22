@@ -14,12 +14,13 @@ import { initCommand } from './commands/init.js';
 import { languageCommand } from './commands/language.js';
 import { mapCommand } from './commands/map.js';
 import { mcpCommand } from './commands/mcp.js';
+import { modelsCommand } from './commands/models.js';
 import { pendingCommands } from './commands/pending.js';
 import { policyCheckCommand } from './commands/policy.js';
 import { requirementsCommand } from './commands/requirements.js';
 import { resolveCommands } from './commands/resolve.js';
 import { checkSecurityCommand } from './commands/security.js';
-import { skillCommands, skillInstallCommand } from './commands/skills.js';
+import { skillCommands, skillInstallCommand, skillUpdateCommand } from './commands/skills.js';
 import { snapshotCommand } from './commands/snapshot.js';
 import { specCommand } from './commands/spec.js';
 import { syncCommand } from './commands/sync.js';
@@ -53,10 +54,12 @@ export const eagerCommands: Command[] = [
   recoverCommand,
   ...skillCommands,
   skillInstallCommand,
+  skillUpdateCommand,
   checkSecurityCommand,
   checkDepsCommand,
   syncCommand,
   languageCommand,
+  modelsCommand,
   policyCheckCommand,
   doctorCommand,
   execCommand,

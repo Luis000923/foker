@@ -38,6 +38,10 @@
             "currency": { "type": "string", "pattern": "^[A-Z]{3}$" }
           }
         },
+        "effort": {
+          "enum": ["low", "medium", "high", "xhigh", "max"],
+          "description": "Reasoning effort for the generated agents. Only the Claude Code adapter writes it; other hosts ignore it."
+        },
         "host_ids": {
           "type": "object",
           "additionalProperties": false,

@@ -1,7 +1,7 @@
 schema_version: 1
 name: technical-writing
-version: 1.0.0
-purpose: Writes verifiable technical documentation, without duplicating or inventing features.
+version: 1.1.0
+purpose: "Writes and updates technical documentation from verified facts. Use for README, API docs, guides and ADRs."
 triggers:
   keywords: [technical-writing]
 constraints:

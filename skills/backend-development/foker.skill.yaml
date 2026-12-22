@@ -1,7 +1,7 @@
 schema_version: 1
 name: backend-development
-version: 1.0.0
-purpose: Implements business logic and endpoints with server-side validation, authorization and error handling.
+version: 1.1.0
+purpose: "Implements endpoints, services and business logic. Use for server-side changes."
 triggers:
   keywords: [backend-development]
 constraints:

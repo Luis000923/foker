@@ -1,6 +1,7 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { approveLegacyTrust, loadConfig } from '@foker/engine';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
@@ -183,6 +184,25 @@ describe('setup / session / uninstall', () => {
     expect(preview.removed.length).toBeGreaterThan(0);
     expect(existsSync(join(root, '.claude/settings.json'))).toBe(true);
     expect((await readState(root))?.stage).toBe('complete');
+  });
+  it('an update refreshes the unedited skill copies of an existing project and keeps the edited ones', async () => {
+    const root = project();
+    await setup({ root, env: env(root), hosts: ['claude-code', 'opencode'], language: 'en' });
+    const released = fileURLToPath(new URL('../../engine/test/fixtures/skills-0.1.5/secure-form/', import.meta.url));
+    cpSync(released, join(root, 'foker/skills/secure-form'), { recursive: true });
+    const custom = '---\nname: write-tests\ndescription: Ours.\n---\n\n# write-tests\n\n## Procedure\n1. Ours.\n';
+    cpSync(released, join(root, 'foker/skills/write-tests'), { recursive: true });
+    writeFileSync(join(root, 'foker/skills/write-tests/SKILL.md'), custom);
+    const report = await setup({ root, env: env(root) });
+    expect(report.actions).toContain('skills updated: secure-form');
+    const read = (path: string) => readFileSync(join(root, path), 'utf8');
+    expect(read('foker/skills/write-tests/SKILL.md')).toBe(custom);
+    for (const host of ['.claude', '.agents']) {
+      expect(read(`${host}/skills/secure-form/SKILL.md`)).toContain('foker-skill-version: "1.1.0"');
+      expect(read(`${host}/skills/write-tests/SKILL.md`)).toContain('1. Ours.');
+      expect(read(`${host}/skills/autofoker/references/existing-project.md`)).toContain('--resume');
+    }
+    expect((await setup({ root, env: env(root) })).actions).toEqual([]);
   });
   it('session repairs deleted managed files', async () => {
     const root = project();
