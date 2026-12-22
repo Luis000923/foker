@@ -181,6 +181,10 @@ describe('continuity with one item waiting for a person', () => {
       items: ['B01'],
       command: `git add -- ${files} && git commit -m "Commit finished work with secret files" -- ${files}`,
     });
+    // Never reported as done while the person still owes that commit.
+    const owed = await autonomyStatus(env.root, grants(env));
+    expect(owed.state).not.toBe('done');
+    expect(owed.state).toMatch(/waiting_for_person|continuing_with_pending/);
     setMessageLanguage('en');
     expect(renderAutonomyPending(await autonomyStatus(env.root, grants(env)))).toContain(
       'Check they hold no credentials',

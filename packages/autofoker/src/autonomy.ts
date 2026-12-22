@@ -310,8 +310,9 @@ export async function autonomyStatus(root: string, options: AutonomyOptions = {}
     schema: 'foker.autonomy/1',
     mode: state.mode,
     phase,
+    // Done only when the person owes nothing either (a finished item can still wait on the person's commit).
     state:
-      phase === 'done'
+      phase === 'done' && !humanPending
         ? 'done'
         : humanPending && independent > 0
           ? 'continuing_with_pending'
