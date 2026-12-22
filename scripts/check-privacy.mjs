@@ -5,7 +5,7 @@
 //   node scripts/check-privacy.mjs --staged              staged files
 //   node scripts/check-privacy.mjs --all                 every tracked file
 //   node scripts/check-privacy.mjs --range BASE..HEAD    messages and added lines of every commit in the range
-//   node scripts/check-privacy.mjs --new-branch NAME     same, for commits of HEAD on no other origin branch
+//   node scripts/check-privacy.mjs --since BRANCH        same, for the commits of HEAD that origin/BRANCH lacks (CI)
 //   node scripts/check-privacy.mjs --pre-push REMOTE [--push-url URL]   git pre-push hook (refs read from stdin)
 //   node scripts/check-privacy.mjs --tag-ref REF         the annotated tag chain a ref points to (CI tag push)
 //   node scripts/check-privacy.mjs --text-env NAME       text in an environment variable (repeatable: title, body)
@@ -324,7 +324,7 @@ async function main() {
   if (args.includes('--staged')) scanTree('staged', findings);
   if (args.includes('--all')) scanTree('HEAD', findings);
   // History checks need the whole history: a shallow clone hides commits beyond its boundary.
-  const history = ['--pre-push', '--range', '--new-branch', '--tag-ref'].some((a) => args.includes(a));
+  const history = ['--pre-push', '--range', '--since', '--tag-ref'].some((a) => args.includes(a));
   if (history && git('rev-parse', '--is-shallow-repository').trim() === 'true') {
     console.error('privacy: shallow clone: commits beyond its boundary cannot be checked; fetch the full history');
     exit(1);
@@ -333,8 +333,11 @@ async function main() {
   if (range) scanCommits([], findings, [range]);
   // Commits of HEAD on no other branch of origin (CI push with no usable base: a new branch, a force push). In CI the
   // remote-tracking refs come from the checkout's own full fetch, so they are current.
-  const branch = value('--new-branch');
-  if (branch) scanCommits(['HEAD', '--not', `--exclude=origin/${branch}`, '--remotes=origin'], findings);
+  // Only the default branch is excluded, never other pushed branches: two branches pushed together at one tip
+  // would otherwise exclude each other's commits.
+  const since = value('--since');
+  const notIn = since ? [`refs/remotes/origin/${since}`] : ['--remotes=origin'];
+  if (since && !value('--tag-ref')) scanCommits(['HEAD', '--not', ...notIn], findings);
   // Each variable on its own: joining a title and a body could hide a trailer at the start of the body.
   for (const [i, arg] of args.entries())
     if (arg === '--text-env' && args[i + 1]) {
@@ -351,8 +354,8 @@ async function main() {
       exit(1);
     }
     scanPushedTags(`${tagRef} ${sha}`, findings);
-    // The commits it points to that no origin branch has.
-    if (present([`${sha}^{commit}`]).size) scanCommits([`${sha}^{commit}`, '--not', '--remotes=origin'], findings);
+    // The commits it points to that the default branch (or, without --since, every origin branch) lacks.
+    if (present([`${sha}^{commit}`]).size) scanCommits([`${sha}^{commit}`, '--not', ...notIn], findings);
   }
   if (args.includes('--pre-push')) {
     // The destination as the push sees it: its URL (a pushurl may differ from the fetch URL), else the remote name.

@@ -240,17 +240,22 @@ describe('check-privacy', () => {
     expect(out.stderr).not.toContain('nowhere');
   });
 
-  it('CI with no usable base checks the commits of HEAD that no other branch has', () => {
+  it('CI with no usable base checks what the default branch lacks, even if another branch has it', () => {
     const { root, git } = repo();
     git('update-ref', 'refs/remotes/origin/main', 'HEAD');
     git('checkout', '-qb', 'topic');
-    writeFileSync(join(root, 'e.txt'), 'x\n');
+    writeFileSync(join(root, 'e.txt'), `${link}\n`);
     git('add', '-A');
-    git('commit', '-qm', `feat: z\n\n${trailer}`);
+    git('commit', '-qm', 'feat: z');
+    writeFileSync(join(root, 'e.txt'), 'clean\n');
+    git('add', '-A');
+    git('commit', '-qm', 'feat: clean');
+    // Two branches pushed together at the same tip.
     git('update-ref', 'refs/remotes/origin/topic', 'HEAD');
-    const out = run(root, ['--new-branch', 'topic']);
+    git('update-ref', 'refs/remotes/origin/twin', 'HEAD');
+    const out = run(root, ['--since', 'main']);
     expect(out.status).toBe(1);
-    expect(out.stderr).toMatch(/session trailer/);
+    expect(out.stderr).toMatch(/e\.txt:1: agent session link/);
   });
 
   it('pre-push checks what the push adds, also for a new branch', () => {
