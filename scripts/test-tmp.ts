@@ -2,50 +2,37 @@
  * Private temporary directory per test run (vitest globalSetup).
  *
  * Every `os.tmpdir()` call in the test processes, and in the child processes they spawn with the inherited
- * environment, lands in `<TMPDIR>/foker-vitest-XXXXXX`, created here and removed when the run ends, also when
- * tests fail. The parent directory comes from TMPDIR/TMP/TEMP or the system default (`os.tmpdir()`).
+ * environment, lands in the run directory. The parent directory comes from TMPDIR/TMP/TEMP or the system default.
  *
- * Leak detection is a heuristic with a narrow contract: Foker fixture names (see FIXTURE) that appear during the
- * run, owned by this user, directly in the parent directory or in the system default temporary directory, outside
- * the run directory. They are reported at the end of the run; in CI or with FOKER_TEST_LEAKS=fail they, and an
- * incomplete cleanup, fail the run. Another process of the same user that creates such names at the same time is
- * indistinguishable; that is why local runs only warn.
+ * Two modes, and no recursive deletion in either:
  *
- * A run killed abruptly (SIGKILL, power loss) cannot clean up: the next run lists those directories (owner process
- * gone, owner file missing or older than a day) with the command to remove them. Nothing outside the run's own
- * directory is ever deleted, and symbolic links are never followed.
+ *  - Contained (Linux with unprivileged user namespaces): `scripts/test-namespace.ts` re-runs vitest inside a user
+ *    and mount namespace with a private tmpfs mounted on the run directory. rename(2) and link(2) cannot cross
+ *    file systems (EXDEV), so no file of anyone else can be moved or linked into it, and none of its files can be
+ *    moved out. When the last process of the namespace exits, the kernel frees the tmpfs and every inode in it.
+ *    The launcher then removes the empty mount point with rmdir, which never removes a file.
+ *  - Kept (macOS, Windows, Linux without user namespaces, FOKER_TEST_NAMESPACE=off): containment cannot be
+ *    shown, so the run directory is kept and reported with the command to remove it, and the next run lists it
+ *    again. Never a failure, not even in strict mode. CI runners are ephemeral.
  *
- * The run directory is removed only where the removal can be shown never to follow a link: on Linux with
- * /proc, through descriptors opened with O_NOFOLLOW at every level. Elsewhere (macOS, Windows, Linux without
- * procfs) a path-based recursive removal could be redirected by a link swapped in mid-removal, so the run
- * directory is kept and listed with the command to remove it. That is a documented limitation, not a failure.
+ * Leak detection is a heuristic with a narrow contract: Foker fixture names (see FIXTURE_PREFIX) that appear during
+ * the run, owned by this user, directly in the parent directory or in the system default temporary directory,
+ * outside the run directory. They are reported at the end of the run; in CI or with FOKER_TEST_LEAKS=fail they fail
+ * the run. Another process of the same user that creates such names at the same time is indistinguishable; that is
+ * why local runs only warn.
  *
- * Threat model: the run directory is created by mkdtemp with mode 0700, so only processes of the same user can
- * change it while it is removed. Against them the guarantee is: no link is ever followed, at any depth. A
- * concurrent process of the same user that renames real directories into or out of the tree mid-removal is
- * not covered (as with `rm -rf`); such a process can already delete those files itself.
+ * A kept run directory left by a run that was killed is listed by the next run (owner process gone, owner file
+ * missing or older than a day) with the command to remove it. Nothing is ever deleted for the person.
  */
-import {
-  closeSync,
-  constants,
-  fstatSync,
-  lstatSync,
-  mkdtempSync,
-  openSync,
-  readdirSync,
-  readFileSync,
-  rmdirSync,
-  rmSync,
-  type Stats,
-  statSync,
-  unlinkSync,
-  writeFileSync,
-} from 'node:fs';
+import { lstatSync, mkdtempSync, readdirSync, readFileSync, type Stats, statfsSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { launchedNamespaceDir, RUN_PREFIX } from './test-namespace.js';
 
-export const RUN_PREFIX = 'foker-vitest-';
+export { RUN_PREFIX };
 export const OWNER_FILE = '.foker-vitest-owner.json';
+/** Mount point name of a namespace run: `foker-vitest-ns<launcher pid>-XXXXXX`. */
+export const NS_NAME = /^foker-vitest-ns(\d+)-/;
 const ENV_KEYS = ['TMPDIR', 'TMP', 'TEMP'] as const;
 /**
  * What counts as a leaked fixture: known Foker prefixes, or the shape `mkdtemp` gives (a prefix ending in `-`,
@@ -69,52 +56,47 @@ export interface TestTmpOptions {
   watch?: string[];
   /** Environment to redirect; defaults to `process.env`. */
   env?: NodeJS.ProcessEnv;
-  /** Throw on leaks or on an incomplete cleanup instead of warning. */
+  /**
+   * Mount point of the namespace tmpfs prepared by `scripts/test-namespace.ts` for this process; used only when it
+   * really is a tmpfs mount of its own. `null` forces the kept mode.
+   */
+  namespaceDir?: string | null;
+  /** Throw on leaks instead of warning. */
   strict?: boolean;
   log?: (message: string) => void;
   /** Liveness probe for the owner of a run directory. */
   isAlive?: (pid: number) => boolean;
   now?: () => number;
-  /** Test seam: called during removal, after the run directory is pinned and before anything is deleted. */
-  onPinned?: (dir: string) => void;
-  /** Test seam: called when the run directory is empty, just before it is removed. */
-  onEmptied?: (dir: string) => void;
-  /** Test seam: called before a nested directory is opened during the removal. */
-  onDescend?: (path: string) => void;
-  /**
-   * Test seam: whether a removal that never follows a swapped link is possible here. Default: Linux with
-   * /proc/self/fd (macOS, Windows and Linux without procfs keep the run directory).
-   */
-  safeRemoval?: boolean;
 }
 
 export interface TestTmp {
   dir: string;
-  /** False where the removal cannot be shown to stay inside the run directory: it is then kept and listed. */
-  removable: boolean;
-  /** Run directories left by runs that were killed: reported, never removed. */
+  /** True when the run directory is a namespace tmpfs that the kernel frees; false when it is kept. */
+  contained: boolean;
+  /** Run directories left by earlier runs: reported, never removed. */
   stale: string[];
-  /** Restores the environment, removes the run directory and returns the leaked entries. */
+  /** Restores the environment and returns the leaked entries. Nothing is deleted. */
   teardown: () => string[];
 }
 
 /** Run directories of this process that are still active (several runs may share a parent). */
 const active = new Set<string>();
 
-/**
- * Whether directories can be listed through an O_NOFOLLOW descriptor (/proc/self/fd): a property of the system,
- * probed on the working directory.
- */
-export function probe(): boolean {
-  let fd: number | null = null;
+/** tmpfs magic number (statfs f_type). */
+const TMPFS_MAGIC = 0x01021994;
+
+/** Whether `dir` is a tmpfs mounted on its own (a different device from its parent), owned by this user. */
+export function isOwnTmpfs(dir: string): boolean {
   try {
-    fd = openSync('.', constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
-    readdirSync(`/proc/self/fd/${fd}`);
-    return true;
+    const st = lstatSync(dir);
+    return (
+      st.isDirectory() &&
+      mine(st) &&
+      st.dev !== lstatSync(dirname(dir)).dev &&
+      Number(statfsSync(dir).type) === TMPFS_MAGIC
+    );
   } catch {
     return false;
-  } finally {
-    if (fd !== null) closeSync(fd);
   }
 }
 
@@ -155,7 +137,11 @@ function staleRuns(parent: string, isAlive: (pid: number) => boolean, now: numbe
     if (!st?.isDirectory() || !mine(st)) continue;
     let dead = false;
     const ownerPath = join(dir, OWNER_FILE);
-    if (!lstat(ownerPath)?.isFile()) {
+    const launcher = NS_NAME.exec(name);
+    if (launcher) {
+      // A namespace mount point: its launcher's pid is in the name (nothing is written into it from outside).
+      dead = !isAlive(Number(launcher[1]));
+    } else if (!lstat(ownerPath)?.isFile()) {
       // Killed before the owner file was written, or after it was removed: report it once it is clearly idle.
       dead = now - st.mtimeMs > 60_000;
     } else {
@@ -202,223 +188,65 @@ export function createTestTmp(options: TestTmpOptions = {}): TestTmp {
   const env = options.env ?? process.env;
   const log = options.log ?? ((m: string) => process.stderr.write(`${m}\n`));
   const now = options.now ?? Date.now;
-  let removable = options.safeRemoval ?? process.platform === 'linux';
   const system = process.platform === 'win32' ? undefined : '/tmp';
   const watch = [parent, ...(options.watch ?? (system && system !== parent ? [system] : []))];
+  const ns = options.namespaceDir === undefined ? launchedNamespaceDir() : options.namespaceDir;
+  const contained = Boolean(ns && isOwnTmpfs(ns));
+  if (ns && !contained)
+    log(`foker tests: ${ns} is not a private tmpfs mount; it is not used and nothing in it is touched`);
 
   const stale = staleRuns(parent, options.isAlive ?? alive, now());
   if (stale.length > 0)
     log(
       `foker tests: ${stale.length} run director${stale.length === 1 ? 'y' : 'ies'} left by an earlier run ` +
-        `(interrupted, or kept where a safe removal is not possible). ` +
-        `Nothing was deleted. Remove ${stale.length === 1 ? 'it' : 'them'} with: ${removeCommand(stale)}`,
+        `(kept where containment cannot be shown, or interrupted). Nothing was deleted. ` +
+        `Remove ${stale.length === 1 ? 'it' : 'them'} with: ${removeCommand(stale)}`,
     );
 
   const started = Date.now() - 1000; // file times are real time; allow coarse timestamps
   const before = watch.map((d) => fixtureEntries(d));
-  const dir = mkdtempSync(join(parent, RUN_PREFIX));
+  const dir = contained ? (ns as string) : mkdtempSync(join(parent, RUN_PREFIX));
   active.add(dir);
-  // The capability is probed, not assumed: a descriptor-relative listing must work (procfs mounted and usable).
-  if (removable && options.safeRemoval === undefined) removable = probe();
-  const identity = lstatSync(dir);
-  // The directory the run directory was created in (resolved: TMPDIR may itself be a link, e.g. on macOS).
-  const parentIdentity = statSync(parent);
-  const owner = `${JSON.stringify({ pid: process.pid, started: new Date(now()).toISOString() })}\n`;
-  writeFileSync(join(dir, OWNER_FILE), owner, { flag: 'wx' });
+  if (!contained) {
+    const owner = `${JSON.stringify({ pid: process.pid, started: new Date(now()).toISOString() })}\n`;
+    writeFileSync(join(dir, OWNER_FILE), owner, { flag: 'wx' });
+  }
   const saved = Object.fromEntries(ENV_KEYS.map((k) => [k, env[k]]));
   for (const k of ENV_KEYS) env[k] = dir;
-
-  /** The run directory is still the one created here: a real directory with the same identity. */
-  const ours = () => {
-    const st = lstat(dir);
-    return st?.isDirectory() && st.dev === identity.dev && st.ino === identity.ino;
-  };
-
-  const NOFOLLOW_DIR = constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW;
-  /** Entries older than the run directory found while emptying it: kept, never removed. */
-  const doubtful: string[] = [];
-  // Without birth times (statx btime) entries moved in from outside cannot be told apart: keep the directory.
-  if (removable && !(identity.birthtimeMs > 0)) removable = false;
-
-  /**
-   * An O_NOFOLLOW descriptor of the run directory, verified to be the one created here. Paths under
-   * `/proc/self/fd/N` resolve against that inode, never through a link put in its place.
-   */
-  const pinned = (): number => {
-    const fd = openSync(dir, NOFOLLOW_DIR);
-    const st = fstatSync(fd);
-    if (st.dev !== identity.dev || st.ino !== identity.ino) {
-      closeSync(fd);
-      throw new Error('run directory replaced');
-    }
-    return fd;
-  };
-
-  /**
-   * Empties the directory open as `fd`. Every operation names an entry directly under a pinned descriptor, and
-   * each nested directory is opened with O_NOFOLLOW from its parent's descriptor before it is emptied: a
-   * directory swapped for a link at any depth is never traversed (the link itself is unlinked, or the removal
-   * stops). unlink and rmdir never follow the last component.
-   */
-  const empty = (fd: number, rel: string, keep?: string): void => {
-    const base = `/proc/self/fd/${fd}`;
-    for (const name of readdirSync(base)) {
-      if (name === keep) continue;
-      const path = `${base}/${name}`;
-      options.onDescend?.(join(dir, rel, name));
-      // Nothing born before the run directory is removed: an entry moved in from outside (a same-user rename,
-      // which no descriptor can prevent) keeps its birth time, so pre-existing data is kept and reported.
-      const born = (st: Stats) => st.birthtimeMs >= identity.birthtimeMs;
-      // Opened, never checked first: O_NOFOLLOW|O_DIRECTORY refuses a link (ELOOP) and anything that is not a
-      // directory (ENOTDIR); that entry is unlinked as it is (unlink never follows a link, nor removes a directory).
-      let child: number;
-      try {
-        child = openSync(path, NOFOLLOW_DIR);
-      } catch (error) {
-        const code = (error as NodeJS.ErrnoException).code;
-        if (code !== 'ELOOP' && code !== 'ENOTDIR') throw error;
-        if (born(lstatSync(path))) unlinkSync(path);
-        else doubtful.push(join(dir, rel, name));
-        continue;
-      }
-      try {
-        // Checked on the open descriptor: the directory that is emptied is the one whose birth time was read.
-        if (!born(fstatSync(child))) {
-          doubtful.push(join(dir, rel, name));
-          continue;
-        }
-        empty(child, join(rel, name));
-      } finally {
-        closeSync(child);
-      }
-      rmdirSync(path);
-    }
-  };
-
-  // Never throws. The owner file goes last: if a worker is still writing (Ctrl-C) and something cannot be
-  // removed, the directory keeps its owner file and the next run reports it.
-  let removed = false;
-  const remove = (): boolean => {
-    if (removed) return true;
-    if (!lstat(dir)) {
-      // Gone before teardown (renamed or deleted by someone else): its contents may survive under another name.
-      log(`foker tests: ${dir} disappeared before cleanup; if it was moved, its contents were not removed`);
-      return false;
-    }
-    if (!removable) return false;
-    if (!ours()) {
-      log(`foker tests: ${dir} is no longer the run directory created by this run; it was not touched`);
-      return false;
-    }
-    let fd: number | null = null;
-    let parentFd: number | null = null;
-    try {
-      fd = pinned();
-      // The parent is pinned too, reached from the pinned run directory (its `..`, never a path), and must be the
-      // one the run directory was created in: the final rmdir names the run directory under that descriptor, so
-      // no ancestor swapped for a link is resolved.
-      parentFd = openSync(`/proc/self/fd/${fd}/..`, constants.O_RDONLY | constants.O_DIRECTORY);
-      const p = fstatSync(parentFd);
-      if (p.dev !== parentIdentity.dev || p.ino !== parentIdentity.ino) throw new Error('parent replaced');
-      options.onPinned?.(dir);
-      empty(fd, '', OWNER_FILE);
-      const base = `/proc/self/fd/${fd}`;
-      if (readdirSync(base).some((name) => name !== OWNER_FILE)) throw new Error('still being written');
-      rmSync(`${base}/${OWNER_FILE}`, { force: true });
-      // The entry under the pinned parent must still be our (now empty) directory; rmdir never follows a link.
-      // The descriptor stays open so that a late write (rmdir fails) still gets its owner file back below.
-      const entry = `/proc/self/fd/${parentFd}/${basename(dir)}`;
-      const st = lstat(entry);
-      if (!st?.isDirectory() || st.dev !== identity.dev || st.ino !== identity.ino)
-        throw new Error('run directory replaced');
-      options.onEmptied?.(dir);
-      rmdirSync(entry);
-      closeSync(fd);
-      closeSync(parentFd);
-      removed = true;
-      return true;
-    } catch {
-      if (parentFd !== null) {
-        try {
-          closeSync(parentFd);
-        } catch {
-          // Already closed.
-        }
-      }
-      if (fd !== null) {
-        try {
-          // Restored through the pinned descriptor: never written through a swapped path.
-          const ownerPath = `/proc/self/fd/${fd}/${OWNER_FILE}`;
-          if (!lstat(ownerPath)) writeFileSync(ownerPath, owner, { flag: 'wx' });
-        } catch {
-          // The next run still reports it once it is idle (no owner file).
-        }
-        try {
-          closeSync(fd);
-        } catch {
-          // Already closed.
-        }
-      }
-      log(
-        doubtful.length
-          ? `foker tests: kept ${doubtful.length} entr${doubtful.length === 1 ? 'y' : 'ies'} older than the run ` +
-              `directory (moved in from outside?), with the directory itself; review before removing:\n  ` +
-              doubtful.slice(0, 20).join('\n  ')
-          : `foker tests: could not remove ${dir} completely; the next run lists it if it is still there under ` +
-              `that name. Remove it with: ${removeCommand([dir])}`,
-      );
-      return false;
-    }
-  };
-  /** Removes the run directory, or says where it was kept and how to remove it. */
-  const finish = (): boolean => {
-    const removed = remove();
-    if (!removable && lstat(dir))
-      log(
-        `foker tests: the run directory is kept: a removal that cannot follow a swapped link needs Linux with ` +
-          `/proc (here: ${process.platform}). Remove it with: ${removeCommand([dir])}`,
-      );
-    return removed;
-  };
-  const onExit = () => {
-    finish();
-  };
-  // Last resort for an orderly exit that skipped the teardown (e.g. an uncaught error in the runner).
-  process.once('exit', onExit);
 
   let done = false;
   const teardown = () => {
     if (done) return [];
     done = true;
-    process.removeListener('exit', onExit);
     for (const k of ENV_KEYS) {
       const value = saved[k];
       if (value === undefined) delete env[k];
       else env[k] = value;
     }
-    const removed = finish();
     // This run is over: a kept directory is listed by the next run, also in this process.
     active.delete(dir);
+    if (!contained)
+      log(
+        `foker tests: the run directory is kept: removing it safely needs a private tmpfs in a user namespace ` +
+          `(Linux; here: ${process.platform}${process.platform === 'linux' ? ', not available or turned off' : ''}). ` +
+          `Remove it with: ${removeCommand([dir])}`,
+      );
     const leaks: string[] = [];
     watch.forEach((d, i) => {
       for (const [path, e] of fixtureEntries(d))
         if (e.ctime >= started && before[i]?.get(path)?.id !== e.id) leaks.push(path);
     });
     leaks.sort();
-    const problems: string[] = [];
-    if (leaks.length > 0)
-      problems.push(
+    if (leaks.length > 0) {
+      const problem =
         `foker tests: ${leaks.length} temporary entr${leaks.length === 1 ? 'y' : 'ies'} written outside the run ` +
-          `directory (hard-coded path or a child process without the inherited TMPDIR):\n  ${leaks.slice(0, 20).join('\n  ')}`,
-      );
-    if (!removed && removable) problems.push(`foker tests: the run directory ${dir} was not removed completely`);
-    if (problems.length > 0) {
-      if (options.strict) throw new Error(problems.join('\n'));
-      for (const p of problems) log(p);
+        `directory (hard-coded path or a child process without the inherited TMPDIR):\n  ${leaks.slice(0, 20).join('\n  ')}`;
+      if (options.strict) throw new Error(problem);
+      log(problem);
     }
     return leaks;
   };
-  return { dir, removable, stale, teardown };
+  return { dir, contained, stale, teardown };
 }
 
 /** vitest globalSetup entry point. */

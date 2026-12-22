@@ -88,51 +88,37 @@ Los tests no dependen de red ni de la hora; los fixtures se crean en directorios
 
 ### Temporales de los tests
 
-Cada ejecución de vitest crea un directorio privado `<TMPDIR>/foker-vitest-XXXXXX` (`scripts/test-tmp.ts`,
-`globalSetup`). El padre es `TMPDIR`/`TMP`/`TEMP` o el temporal del sistema. Durante la ejecución,
-`TMPDIR`, `TMP` y `TEMP` apuntan a ese directorio, así que `os.tmpdir()` de los tests y de los procesos hijo
-que heredan el entorno escribe ahí. Al terminar, también con tests fallidos, se restaura el entorno y, en
-Linux con `/proc` utilizable (se comprueba al empezar), se borra entero; en otro caso se conserva (ver más abajo). Un test nuevo no necesita limpiar a mano, aunque conviene hacerlo si crea muchos ficheros.
+Cada ejecución de vitest tiene un directorio temporal propio. Durante la ejecución `TMPDIR`, `TMP` y `TEMP`
+apuntan a él, así que `os.tmpdir()` de los tests y de los procesos hijo que heredan el entorno escribe ahí. El
+padre es `TMPDIR`/`TMP`/`TEMP` o el temporal del sistema. Ningún modo borra ficheros de forma recursiva.
 
+- **Linux con espacios de nombres de usuario sin privilegios** (`scripts/test-namespace.ts`, llamado desde
+  `vitest.config.ts`). vitest se vuelve a lanzar dentro de un espacio de nombres de usuario y de montaje con un
+  `tmpfs` privado montado en `<TMPDIR>/foker-vitest-ns<pid>-XXXXXX`. El proceso de los tests vuelve a tu
+  uid/gid y no tiene capacidades. `rename(2)` y `link(2)` no cruzan sistemas de ficheros (`EXDEV`): nada de
+  fuera puede moverse ni enlazarse dentro y nada de dentro puede salir. Al salir el último proceso del espacio
+  de nombres, el kernel libera el `tmpfs` con todos sus inodos, también con tests fallidos, Ctrl-C o SIGKILL. El
+  lanzador solo borra el punto de montaje vacío con `rmdir`, que nunca borra un fichero. El `tmpfs` tiene
+  límites (`size=4g`, `nr_inodes=2097152`) y solo ocupa memoria por lo que se escribe. La capacidad se
+  comprueba al empezar. Un vitest anidado no reutiliza el montaje de otro: solo vale para el proceso que lanzó
+  su lanzador.
+- **macOS, Windows, Linux sin espacios de nombres o `FOKER_TEST_NAMESPACE=off`.** No se puede demostrar que
+  un borrado quede contenido: otro proceso del mismo usuario podría mover datos ajenos dentro a mitad del borrado.
+  El directorio `<TMPDIR>/foker-vitest-XXXXXX` se conserva y se informa al final con el comando para borrarlo.
+  La siguiente ejecución lo vuelve a listar. No es un fallo, ni siquiera en modo estricto. En CI los runners
+  son efímeros.
 - **Fugas.** Lo que un test escriba fuera (una ruta `/tmp` fija, o un hijo lanzado con un entorno vacío) se
-  informa al final con el total y las primeras 20 rutas. Se vigilan el directorio padre y `/tmp`. Solo cuentan las entradas propias creadas durante la
-  ejecución con un prefijo de fixture de Foker o con la forma que da `mkdtemp` (prefijo y 6 caracteres). Es una heurística: otro proceso del mismo
-  usuario que cree esos nombres a la vez no se distingue.
-- **Modo estricto.** Con `CI` o `FOKER_TEST_LEAKS=fail`, una fuga o un borrado incompleto hacen fallar la
-  ejecución. En local solo avisa; `FOKER_TEST_LEAKS=warn` fuerza el aviso también en CI.
-- **Ctrl-C.** Si algún worker sigue escribiendo y no se puede borrar todo, el directorio conserva
-  `.foker-vitest-owner.json` (pid e inicio). El fichero se borra el último.
-- **Interrupción abrupta** (SIGKILL, corte de luz). No hay limpieza posible. La siguiente ejecución lista los
-  `foker-vitest-*` propios en estos casos y da el comando para borrarlos (`rm -rf`, o `Remove-Item` en
-  Windows):
-  - el proceso dueño no existe;
-  - el dueño lleva más de 24 h (pid reutilizado);
-  - no hay fichero de dueño y el directorio lleva más de un minuto inactivo.
-- **Sin seguir enlaces.** Nunca se siguen enlaces simbólicos. En Linux el borrado se hace a través de un
-  descriptor abierto con `O_NOFOLLOW` (`/proc/self/fd/N`), también en cada subdirectorio. El directorio padre
-  también se fija: el `rmdir` final nombra la entrada bajo ese descriptor. Si alguien sustituye la ruta por un
-  enlace antes de fijarla, la limpieza se detiene sin tocar nada y avisa. Si la sustituye después, solo se vacía
-  el directorio original. En ambos casos el destino del enlace no se toca.
-- **macOS, Windows y Linux sin `/proc`.** No hay forma de fijar el directorio por descriptor, así que un borrado recursivo por ruta
-  podría desviarse si otro proceso del mismo usuario cambia la ruta por un enlace a mitad del borrado. Por eso
-  allí el directorio de la ejecución se conserva y se informa con el comando para borrarlo; la siguiente
-  ejecución lo vuelve a listar. No es un fallo, ni siquiera en modo estricto. En CI los runners son efímeros.
-- **Modelo de amenaza.** El directorio se crea con `mkdtemp` (permisos `0700`): solo procesos del mismo usuario
-  pueden cambiarlo durante el borrado. Frente a ellos se garantiza que nunca se sigue un enlace, a ninguna
-  profundidad. No se cubre que otro proceso del mismo usuario mueva directorios reales dentro o fuera del árbol
-  a mitad del borrado (igual que `rm -rf`); ese proceso ya podría borrar esos ficheros por sí mismo.
-  Límite de POSIX: no existe `rmdir` por descriptor. Entre la comprobación de identidad y el `rmdir` final ese
-  proceso podría colocar otro directorio en el mismo nombre. Como `rmdir` solo borra directorios vacíos, lo
-  único que podría eliminarse es un directorio vacío recién colocado allí; nunca un fichero ni contenido.
-- **Datos previos.** No se borra nada nacido antes del directorio de la ejecución (con la granularidad del
-  reloj del sistema de ficheros; fecha de nacimiento,
-  `statx` btime, leída sobre el descriptor ya abierto en los directorios). Un directorio o fichero que otro
-  proceso del mismo usuario mueva dentro del árbol conserva su fecha: se conserva y se lista para revisarlo, y
-  la ejecución cuenta como limpieza incompleta. Sin fechas de nacimiento en el sistema de ficheros, el
-  directorio se conserva entero. Límite residual: un fichero (no directorio) cambiado justo entre la lectura de
-  su fecha y el `unlink`, o un fichero creado después de empezar la ejecución y movido dentro.
-- **Desaparición.** Si el directorio desaparece antes de la limpieza (renombrado o borrado por otro proceso),
-  se avisa en vez de darlo por borrado: su contenido puede seguir con otro nombre.
+  informa al final con el total y las primeras 20 rutas. Se vigilan el directorio padre y `/tmp`. Solo cuentan
+  las entradas propias creadas durante la ejecución con un prefijo de fixture de Foker o con la forma que da
+  `mkdtemp` (prefijo y 6 caracteres). Es una heurística: otro proceso del mismo usuario que cree esos nombres a
+  la vez no se distingue.
+- **Modo estricto.** Con `CI` o `FOKER_TEST_LEAKS=fail`, una fuga hace fallar la ejecución. En local solo
+  avisa; `FOKER_TEST_LEAKS=warn` fuerza el aviso también en CI.
+- **Restos.** Cada ejecución lista los `foker-vitest-*` propios que quedaron y da el comando para borrarlos
+  (`rm -rf`, o `Remove-Item` en Windows); nunca los borra:
+  - un punto de montaje cuyo lanzador ya no existe (vacío: el `tmpfs` ya se liberó);
+  - un directorio conservado cuyo proceso dueño (`.foker-vitest-owner.json`) no existe o lleva más de 24 h;
+  - un directorio sin fichero de dueño que lleva más de un minuto inactivo.
 - **Sin limpieza automática.** Nunca se borra nada fuera del propio directorio de la ejecución: ni otros
   directorios de `/tmp` ni ejecuciones de otras sesiones.
 

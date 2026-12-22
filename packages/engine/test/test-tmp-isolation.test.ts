@@ -1,45 +1,36 @@
 /**
- * Test temporary files stay inside the per-run directory (scripts/test-tmp.ts) and are removed afterwards; writes
- * outside it are reported. Regression for test suites that left thousands of directories in /tmp.
+ * Test temporary files stay inside the per-run directory (scripts/test-tmp.ts, scripts/test-namespace.ts): on Linux a
+ * private tmpfs in a user namespace that the kernel frees, elsewhere a kept and reported directory. Nothing is ever
+ * deleted recursively. Writes outside it are reported. Regression for test suites that left thousands of
+ * directories in /tmp.
  */
 import { spawnSync } from 'node:child_process';
 import {
-  chmodSync,
   existsSync,
-  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
-  renameSync,
   rmSync,
   symlinkSync,
   utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createTestTmp, OWNER_FILE, probe, RUN_PREFIX } from '../../../scripts/test-tmp.js';
+import { createTestTmp, isOwnTmpfs, OWNER_FILE, RUN_PREFIX } from '../../../scripts/test-tmp.js';
 
 const REPO = fileURLToPath(new URL('../../../', import.meta.url));
-/** Removal needs descriptor pinning (Linux with /proc); elsewhere the run directory is kept and listed. */
-const linux = process.platform === 'linux' && probe();
-const linuxUser = linux && process.getuid?.() !== 0;
+/** This run itself is contained: the suite was started on Linux with user namespaces available. */
+const namespaces = isOwnTmpfs(tmpdir());
 /** Directory links: a junction on Windows needs no privilege; the type is ignored elsewhere. */
 const link = (target: string, path: string) => symlinkSync(target, path, 'junction');
 
 const made: string[] = [];
 afterEach(() => {
-  for (const d of made.splice(0)) {
-    // Only real directories (tests lock some read-only); links and junctions are removed, never followed.
-    for (const sub of existsSync(d) ? readdirSync(d) : []) {
-      const path = join(d, sub);
-      if (lstatSync(path).isDirectory()) chmodSync(path, 0o700);
-    }
-    rmSync(d, { recursive: true, force: true });
-  }
+  for (const d of made.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
 function parentDir(): string {
@@ -50,7 +41,7 @@ function parentDir(): string {
 
 /** Unit tests watch only their synthetic parent, never the real system temporary directory. */
 const quiet = (parent: string, extra: Partial<Parameters<typeof createTestTmp>[0]> = {}) =>
-  createTestTmp({ parent, watch: [], env: {}, log: () => {}, ...extra });
+  createTestTmp({ parent, watch: [], env: {}, log: () => {}, namespaceDir: null, ...extra });
 
 describe('test run temporary directory', () => {
   it('this process and its children write temporary files inside the private run directory', () => {
@@ -62,71 +53,58 @@ describe('test run temporary directory', () => {
     expect(child.stdout).toBe(tmpdir());
   });
 
-  it.skipIf(!linux)('removes the run directory and everything in it, and restores the environment', () => {
-    const parent = parentDir();
-    const env: NodeJS.ProcessEnv = { TMPDIR: '/original' };
-    const run = quiet(parent, { env });
-    expect(dirname(run.dir)).toBe(parent);
-    expect(env['TMPDIR']).toBe(run.dir);
-    expect(env['TMP']).toBe(run.dir);
-    mkdirSync(join(run.dir, 'autofoker-abc123', 'deep'), { recursive: true });
-    writeFileSync(join(run.dir, 'autofoker-abc123', 'deep', 'f'), 'x');
-    expect(run.teardown()).toEqual([]);
-    expect(existsSync(run.dir)).toBe(false);
-    expect(env['TMPDIR']).toBe('/original');
-    expect(env['TMP']).toBeUndefined();
-    expect(readdirSync(parent)).toEqual([]);
-  });
+  it.skipIf(process.platform !== 'linux' || process.env['FOKER_TEST_NAMESPACE'] === 'off')(
+    'on Linux the suite runs on a private tmpfs when user namespaces are available, or says why not',
+    () => {
+      const probe = spawnSync('unshare', ['--user', '--map-root-user', '--mount', '--', '/bin/true']);
+      expect(namespaces).toBe(probe.status === 0);
+    },
+  );
 
-  it.skipIf(!linux)('never follows a symbolic link inside the run directory', () => {
-    const parent = parentDir();
-    const outside = parentDir();
-    writeFileSync(join(outside, 'keep'), 'user data');
-    const run = quiet(parent);
-    link(outside, join(run.dir, 'autofoker-link'));
-    run.teardown();
-    expect(existsSync(run.dir)).toBe(false);
-    expect(existsSync(join(outside, 'keep'))).toBe(true);
-  });
-
-  it('does not touch a run directory that was replaced (by a link) before the teardown', () => {
+  it('outside a namespace the run directory is kept with its files, reported with its command, never deleted', () => {
     const parent = parentDir();
     const outside = parentDir();
     writeFileSync(join(outside, 'keep'), 'user data');
     const messages: string[] = [];
-    const run = quiet(parent, { log: (m) => messages.push(m) });
-    rmSync(run.dir, { recursive: true });
-    link(outside, run.dir);
-    run.teardown();
-    expect(existsSync(join(outside, 'keep'))).toBe(true);
-    expect(messages.join('\n')).toContain(linux ? 'was not touched' : 'run directory is kept');
-    rmSync(run.dir);
+    const run = quiet(parent, { strict: true, log: (m) => messages.push(m) });
+    expect(run.contained).toBe(false);
+    writeFileSync(join(run.dir, 'autofoker-file'), 'x');
+    link(outside, join(run.dir, 'autofoker-link'));
+    expect(() => run.teardown()).not.toThrow();
+    expect(existsSync(join(run.dir, 'autofoker-file'))).toBe(true);
+    expect(existsSync(join(run.dir, OWNER_FILE))).toBe(true);
+    expect(readFileSync(join(outside, 'keep'), 'utf8')).toBe('user data');
+    expect(messages.join('\n')).toMatch(/run directory is kept[\s\S]*Remove it with/);
+    // The next run lists it, also from this same (live) process; it still deletes nothing.
+    const next = quiet(parent);
+    expect(next.stale).toEqual([run.dir]);
+    next.teardown();
+    expect(existsSync(run.dir)).toBe(true);
   });
 
-  it.skipIf(!linux)(
-    'a run directory replaced by a link during the removal: only the original directory is emptied',
-    () => {
-      const parent = parentDir();
-      const outside = parentDir();
-      writeFileSync(join(outside, 'keep'), 'user data');
-      const moved = join(parent, 'moved-original');
-      const messages: string[] = [];
-      const run = quiet(parent, {
-        log: (m) => messages.push(m),
-        onPinned: (dir) => {
-          renameSync(dir, moved);
-          link(outside, dir);
-        },
-      });
-      writeFileSync(join(run.dir, 'autofoker-file'), 'x');
-      run.teardown();
-      expect(existsSync(join(outside, 'keep'))).toBe(true);
-      // Emptied; its owner file is restored through the pinned descriptor, so the next run lists it.
-      expect(readdirSync(moved)).toEqual([OWNER_FILE]);
-      expect(messages.join('\n')).toContain('could not remove');
-      rmSync(run.dir);
-    },
-  );
+  it('a namespace directory that is not a private tmpfs mount is never used nor touched', () => {
+    const parent = parentDir();
+    const fake = parentDir();
+    writeFileSync(join(fake, 'user-data'), 'keep');
+    const messages: string[] = [];
+    const run = quiet(parent, { namespaceDir: fake, log: (m) => messages.push(m) });
+    expect(run.contained).toBe(false);
+    expect(run.dir).not.toBe(fake);
+    run.teardown();
+    expect(readdirSync(fake)).toEqual(['user-data']);
+    expect(messages.join('\n')).toMatch(/not a private tmpfs mount/);
+  });
+
+  it('a namespace mount point is active while its launcher lives, and listed (empty) once it is gone', () => {
+    const parent = parentDir();
+    const live = join(parent, `${RUN_PREFIX}ns${process.pid}-abc123`);
+    const gone = join(parent, `${RUN_PREFIX}ns999999999-def456`);
+    mkdirSync(live);
+    mkdirSync(gone);
+    const run = quiet(parent, { isAlive: (pid) => pid === process.pid });
+    expect(run.stale).toEqual([gone]);
+    run.teardown();
+  });
 
   it('reports fixture entries written outside the run directory, and fails in strict mode', () => {
     const parent = parentDir();
@@ -149,7 +127,7 @@ describe('test run temporary directory', () => {
     const strict = quiet(parent, { strict: true });
     mkdirSync(join(parent, 'autofoker-leak02'));
     expect(() => strict.teardown()).toThrow(/written outside the run directory/);
-    expect(existsSync(strict.dir)).toBe(!strict.removable);
+    expect(existsSync(strict.dir)).toBe(true); // kept: nothing is ever deleted outside a namespace tmpfs
   });
 
   it('a run killed abruptly is reported by the next run (dead owner, no owner file once idle), never deleted', () => {
@@ -180,153 +158,6 @@ describe('test run temporary directory', () => {
     for (const d of [dead, fresh, idle, reused]) expect(existsSync(d)).toBe(true);
   });
 
-  it.skipIf(!linuxUser)(
-    'an incomplete cleanup keeps the owner file, is reported next time and fails strict mode',
-    () => {
-      const parent = parentDir();
-      const messages: string[] = [];
-      const run = quiet(parent, { log: (m) => messages.push(m) });
-      const locked = join(run.dir, 'autofoker-locked');
-      mkdirSync(locked);
-      writeFileSync(join(locked, 'f'), 'x');
-      chmodSync(locked, 0o500);
-      try {
-        expect(() => run.teardown()).not.toThrow();
-        expect(messages.join('\n')).toContain('could not remove');
-        expect(existsSync(join(run.dir, OWNER_FILE))).toBe(true);
-        const next = quiet(parent, { isAlive: () => false });
-        expect(next.stale).toEqual([run.dir]);
-        next.teardown();
-
-        const strict = quiet(parent, { strict: true });
-        const locked2 = join(strict.dir, 'autofoker-locked');
-        mkdirSync(locked2);
-        writeFileSync(join(locked2, 'f'), 'x');
-        chmodSync(locked2, 0o500);
-        expect(() => strict.teardown()).toThrow(/not removed completely/);
-        chmodSync(locked2, 0o700);
-        rmSync(strict.dir, { recursive: true, force: true });
-      } finally {
-        chmodSync(locked, 0o700);
-      }
-    },
-  );
-
-  it('where a safe removal is not possible the run directory is kept, listed with its command and never fails', () => {
-    const parent = parentDir();
-    const outside = parentDir();
-    writeFileSync(join(outside, 'keep'), 'user data');
-    const messages: string[] = [];
-    // macOS, Windows and Linux without /proc: same path.
-    const run = quiet(parent, { safeRemoval: false, strict: true, log: (m) => messages.push(m) });
-    expect(run.removable).toBe(false);
-    writeFileSync(join(run.dir, 'autofoker-file'), 'x');
-    link(outside, join(run.dir, 'autofoker-link'));
-    expect(() => run.teardown()).not.toThrow();
-    expect(existsSync(join(run.dir, 'autofoker-file'))).toBe(true);
-    expect(existsSync(join(run.dir, OWNER_FILE))).toBe(true);
-    expect(existsSync(join(outside, 'keep'))).toBe(true);
-    expect(messages.join('\n')).toMatch(/run directory is kept[\s\S]*Remove it with/);
-    // The next run lists it, also from this same (live) process; it still deletes nothing.
-    const next = quiet(parent, { safeRemoval: false });
-    expect(next.stale).toEqual([run.dir]);
-    next.teardown();
-    expect(existsSync(run.dir)).toBe(true);
-  });
-
-  it.skipIf(!linux)(
-    'a nested directory swapped for a link during the removal: the link is dropped, never followed',
-    () => {
-      const parent = parentDir();
-      const outside = parentDir();
-      writeFileSync(join(outside, 'keep'), 'user data');
-      const moved = join(parent, 'movednested');
-      const run = quiet(parent, {
-        onDescend: (path) => {
-          if (path !== join(run.dir, 'autofoker-a', 'b')) return;
-          renameSync(path, moved);
-          link(outside, path);
-        },
-      });
-      mkdirSync(join(run.dir, 'autofoker-a', 'b'), { recursive: true });
-      writeFileSync(join(run.dir, 'autofoker-a', 'b', 'f'), 'x');
-      expect(run.teardown()).toEqual([]);
-      expect(existsSync(join(outside, 'keep'))).toBe(true);
-      expect(readdirSync(moved)).toEqual(['f']);
-      expect(existsSync(run.dir)).toBe(false);
-    },
-  );
-
-  it.skipIf(!linux)('a write after the run directory was emptied: kept with its owner file, listed next time', () => {
-    const parent = parentDir();
-    const messages: string[] = [];
-    const run = quiet(parent, {
-      log: (m) => messages.push(m),
-      onEmptied: (dir) => writeFileSync(join(dir, 'late'), 'x'),
-    });
-    run.teardown();
-    expect(messages.join('\n')).toContain('could not remove');
-    expect(readdirSync(run.dir).sort()).toEqual([OWNER_FILE, 'late'].sort());
-    expect(quiet(parent).stale).toEqual([run.dir]);
-  });
-
-  it.skipIf(!linux)(
-    'an ancestor swapped for a link before the final rmdir: only the original run directory goes',
-    () => {
-      const top = parentDir();
-      const outside = parentDir();
-      const parent = join(top, 'p');
-      mkdirSync(parent);
-      let decoy = '';
-      const run = quiet(parent, {
-        onEmptied: (dir) => {
-          renameSync(parent, join(top, 'pmoved'));
-          link(outside, parent);
-          decoy = join(outside, basename(dir));
-          mkdirSync(decoy);
-        },
-      });
-      run.teardown();
-      // The empty directory at the swapped path is not ours: it stays; the original was removed under its parent.
-      expect(existsSync(decoy)).toBe(true);
-      expect(readdirSync(join(top, 'pmoved'))).toEqual([]);
-      rmSync(parent);
-    },
-  );
-
-  it.skipIf(!linux)('a run directory renamed away before teardown is reported, never taken as removed', () => {
-    const parent = parentDir();
-    const messages: string[] = [];
-    const run = quiet(parent, { strict: true, log: (m) => messages.push(m) });
-    renameSync(run.dir, join(parent, 'renamed'));
-    expect(() => run.teardown()).toThrow(/was not removed completely/);
-    expect(messages.join('\n')).toMatch(/disappeared before cleanup/);
-    // The moved directory is left as it is (it is no longer at the path this run owns).
-    expect(readdirSync(join(parent, 'renamed'))).toEqual([OWNER_FILE]);
-  });
-
-  it.skipIf(!linux)(
-    'data that existed before the run, renamed into its tree, is kept and reported, never removed',
-    () => {
-      const parent = parentDir();
-      const outside = parentDir();
-      mkdirSync(join(outside, 'precious'));
-      writeFileSync(join(outside, 'precious', 'keep.txt'), 'user data');
-      writeFileSync(join(outside, 'old.txt'), 'user data');
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 30);
-      const messages: string[] = [];
-      const run = quiet(parent, { strict: true, log: (m) => messages.push(m) });
-      writeFileSync(join(run.dir, 'new.txt'), 'test output');
-      renameSync(join(outside, 'precious'), join(run.dir, 'precious'));
-      renameSync(join(outside, 'old.txt'), join(run.dir, 'old.txt'));
-      expect(() => run.teardown()).toThrow(/was not removed completely/);
-      expect(readFileSync(join(run.dir, 'precious', 'keep.txt'), 'utf8')).toBe('user data');
-      expect(readFileSync(join(run.dir, 'old.txt'), 'utf8')).toBe('user data');
-      expect(existsSync(join(run.dir, 'new.txt'))).toBe(false);
-      expect(messages.join('\n')).toMatch(/older than the run directory/);
-    },
-  );
-
   it('two active runs of one process in the same parent are not listed as stale', () => {
     const parent = parentDir();
     const first = quiet(parent);
@@ -349,21 +180,32 @@ describe('test run temporary directory: real vitest runs', () => {
   function runVitest(pool: 'forks' | 'threads', extraEnv: NodeJS.ProcessEnv = {}) {
     const root = parentDir();
     const parent = parentDir();
+    // Same entry points as the repository config: the namespace launcher, then the run directory setup.
     writeFileSync(
       join(root, 'vitest.config.mjs'),
-      `export default { test: { include: ['*.test.mjs'], globals: true, pool: ${JSON.stringify(pool)}, ` +
+      `import { enterTestNamespace } from ${JSON.stringify(join(REPO, 'scripts/test-namespace.ts'))};\n` +
+        'enterTestNamespace();\n' +
+        `export default { test: { include: ['*.test.mjs'], globals: true, pool: ${JSON.stringify(pool)}, ` +
         `globalSetup: [${JSON.stringify(join(REPO, 'scripts/test-tmp.ts'))}] } };\n`,
     );
     writeFileSync(
       join(root, 'a.test.mjs'),
       [
-        "import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';",
+        "import { linkSync, mkdirSync, mkdtempSync, renameSync, statfsSync, writeFileSync } from 'node:fs';",
         "import { tmpdir } from 'node:os';",
         "import { join } from 'node:path';",
         "test('writes temporary files, then fails', () => {",
         "  const d = mkdtempSync(join(tmpdir(), 'autofoker-'));",
         "  writeFileSync(join(d, 'f'), 'x');",
         "  if (process.env.LEAK_TO) mkdirSync(join(process.env.LEAK_TO, 'foker-leak-' + process.pid));",
+        '  if (process.env.PROBE_OUTSIDE) {',
+        "    const code = (f) => { try { f(); return 'done'; } catch (e) { return e.code; } };",
+        "    const src = join(process.env.PROBE_OUTSIDE, 'user-data');",
+        '    const tmpfs = Number(statfsSync(tmpdir()).type) === 0x01021994;',
+        "    const rename = code(() => renameSync(src, join(tmpdir(), 'moved')));",
+        "    const link = code(() => linkSync(src, join(tmpdir(), 'linked')));",
+        "    writeFileSync(join(process.env.PROBE_OUTSIDE, 'report.json'), JSON.stringify({ tmpfs, rename, link }));",
+        '  }',
         '  if (!process.env.PASS) expect(1).toBe(2);',
         '});',
         '',
@@ -391,17 +233,28 @@ describe('test run temporary directory: real vitest runs', () => {
     return { out, parent, left };
   }
 
-  it.each(['forks', 'threads'] as const)('pool %s: a failing run removes its run directory completely', (pool) => {
+  it.each(['forks', 'threads'] as const)('pool %s: a failing run leaves nothing behind in a namespace', (pool) => {
     const { out, left } = runVitest(pool);
     expect(out.status).not.toBe(0); // the fixture test fails on purpose
     expect(`${out.stdout}${out.stderr}`).toContain('writes temporary files, then fails');
-    if (linux) expect(left).toEqual([]);
+    if (namespaces) expect(left).toEqual([]);
     else {
-      // Kept and listed where a safe removal is not possible; nothing else is left.
+      // Kept and listed where containment cannot be shown; nothing else is left.
       expect(left).toHaveLength(1);
       expect(left[0]).toMatch(new RegExp(`^${RUN_PREFIX}`));
       expect(`${out.stdout}${out.stderr}`).toContain('run directory is kept');
     }
+  });
+
+  it.skipIf(!namespaces)('the tests run on a private tmpfs that no rename or link from outside can enter', () => {
+    const outside = parentDir();
+    writeFileSync(join(outside, 'user-data'), 'keep');
+    const { out, left } = runVitest('forks', { PASS: '1', PROBE_OUTSIDE: outside });
+    expect(out.status).toBe(0);
+    const report = JSON.parse(readFileSync(join(outside, 'report.json'), 'utf8'));
+    expect(report).toEqual({ tmpfs: true, rename: 'EXDEV', link: 'EXDEV' });
+    expect(readFileSync(join(outside, 'user-data'), 'utf8')).toBe('keep');
+    expect(left).toEqual([]);
   });
 
   it('passing tests with a write outside the run directory: strict mode alone fails the run, warn mode passes', () => {
@@ -411,8 +264,8 @@ describe('test run temporary directory: real vitest runs', () => {
     const { out, left } = runVitest('forks', { FOKER_TEST_LEAKS: 'fail', LEAK_TO: 'PARENT', PASS: '1' });
     expect(out.status).not.toBe(0);
     expect(`${out.stdout}${out.stderr}`).toMatch(/written outside the run directory[\s\S]*foker-leak-/);
-    // The leak itself is left for the person to see; the run directory is still removed.
-    expect(left.filter((n) => n.startsWith(RUN_PREFIX))).toHaveLength(linux ? 0 : 1);
+    // The leak itself is left for the person to see; the run directory goes with the namespace.
+    expect(left.filter((n) => n.startsWith(RUN_PREFIX))).toHaveLength(namespaces ? 0 : 1);
     expect(left.some((n) => n.startsWith('foker-leak-'))).toBe(true);
   });
 });
