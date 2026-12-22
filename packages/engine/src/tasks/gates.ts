@@ -479,7 +479,21 @@ export async function evaluate(
         baselineText(root, task, path),
       );
       policy.findings.push(...result.findings);
-      if (result.blocking && policy.status !== 'blocked') policy.status = 'fail';
+      // A blocking dependency finding the agent can fix fails the gate (it fixes and resubmits). When every one of
+      // them is in a secret file (policy.secret_globs, such as .npmrc), the agent cannot read or write it by policy:
+      // retrying only burns attempts, so the task waits for a person, who changes that file and unblocks it.
+      const blocking = result.findings.filter((f) => f.severity === 'error' && f.code?.startsWith('FKR-DEP-'));
+      const personOnly =
+        blocking.length > 0 && blocking.every((f) => f.file && matchGlobs(f.file, loaded.policy.secret_globs));
+      if (result.blocking && personOnly) {
+        policy.status = 'blocked';
+        for (const file of new Set(blocking.map((f) => f.file as string)))
+          policy.findings.push({
+            file,
+            rule: 'policy/secret-file-fix',
+            message: `Only a person can change ${file}: agents may not read or write secret files. Apply the fix above, then unblock the task.`,
+          });
+      } else if (result.blocking && policy.status !== 'blocked') policy.status = 'fail';
     }
     gates.push(scope, policy);
     let packages: string[] = [];

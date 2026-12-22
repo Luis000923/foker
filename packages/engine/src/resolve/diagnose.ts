@@ -284,7 +284,20 @@ function blockedBlockers(task: TaskRecord): BlockerBase[] {
           authority: 'human',
           action: 'Ruta protegida modificada: revierte el cambio y pide a una persona foker task unblock',
         });
-      else if (finding.rule?.startsWith('secret/'))
+      else if (finding.rule === 'policy/secret-file-fix') {
+        // What to change comes from the blocking finding on the same file (e.g. FKR-DEP-004 on .npmrc).
+        const fix = (task.last_gates ?? [])
+          .flatMap((g) => g.findings)
+          .find((f) => f.file === finding.file && f.code?.startsWith('FKR-DEP-') && f.severity === 'error');
+        blockers.push({
+          kind: 'secret_file_fix',
+          ...(finding.file ? { file: finding.file } : {}),
+          risk: 'high',
+          reversible: true,
+          authority: 'human',
+          action: `Solo una persona puede cambiar ${finding.file ?? 'el archivo secreto'} (los agentes no leen ni escriben archivos secretos)${fix?.message ? `: ${fix.message}` : ''}. Después: foker task unblock ${task.task_id}`,
+        });
+      } else if (finding.rule?.startsWith('secret/'))
         blockers.push({
           kind: 'secret_added',
           ...(finding.file ? { file: finding.file } : {}),
@@ -320,6 +333,7 @@ const ROOT_CAUSES: Record<string, [string, string[]]> = {
   unexpected_finding: ['unclassified_finding', []],
   protected_path: ['protected_path_modified', ['revert_change']],
   secret_added: ['secret_in_diff', ['remove_secret', 'rotate_credential']],
+  secret_file_fix: ['secret_file_needs_person', ['person_edits_file_then_unblock']],
   baseline_tampered: ['baseline_tampered', ['cancel_and_reopen']],
   stale_lease: ['lease_inactive', ['review_then_unblock']],
   check_unavailable: ['check_binary_or_environment_missing', ['fix_environment']],

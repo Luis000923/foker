@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { approveLegacyTrust, checkSecurity, SECURITY_RULES, submitTask, TaskStore } from '@foker/engine';
+import { approveLegacyTrust, checkSecurity, diagnoseTask, SECURITY_RULES, submitTask, TaskStore } from '@foker/engine';
 import { test } from 'vitest';
 
 const SHA = `sha512-${Buffer.alloc(64, 2).toString('base64')}`;
@@ -75,6 +75,39 @@ test('registro no autorizado: el gate falla (no AWAITING_APPROVAL)', async () =>
   const policy = result.gates.find((g) => g.gate === 'policy');
   assert.equal(policy?.status, 'fail');
   assert.ok(policy?.findings.some((f) => f.code === 'FKR-DEP-003' && f.severity === 'error'));
+});
+
+test('a blocking finding only a person can fix (a secret file such as .npmrc) blocks for a person, never loops the agent', async () => {
+  const { root, trustBaseDir, write, task } = await setup();
+  // pnpm 9 without ignore-scripts: FKR-DEP-004 points at .npmrc, a secret file agents may not read or write.
+  const deps = { zod: '3.23.8', 'left-pad': '1.3.0' };
+  write('package.json', JSON.stringify({ name: 'app', packageManager: 'pnpm@9.0.0', dependencies: deps }));
+  write('pnpm-lock.yaml', lock(deps));
+  const result = await submitTask(root, task.task_id, { trustBaseDir });
+  assert.equal(result.state, 'BLOCKED');
+  const policy = result.gates.find((g) => g.gate === 'policy');
+  assert.equal(policy?.status, 'blocked');
+  assert.ok(policy?.findings.some((f) => f.code === 'FKR-DEP-004' && f.file === '.npmrc'));
+  assert.ok(policy?.findings.some((f) => f.rule === 'policy/secret-file-fix' && f.file === '.npmrc'));
+  // The diagnosis tells the person what to change and that only they can; it never offers the agent a fix.
+  const diagnosis = await diagnoseTask(root, task.task_id, { grantsBaseDir: trustBaseDir, authzBaseDir: trustBaseDir });
+  const blocker = diagnosis.blockers.find((b) => b.kind === 'secret_file_fix');
+  assert.equal(blocker?.authority, 'human');
+  assert.equal(blocker?.file, '.npmrc');
+  assert.match(blocker?.action ?? '', /ignore-scripts=true/);
+  assert.match(blocker?.action ?? '', new RegExp(`foker task unblock ${task.task_id}`));
+});
+
+test('a secret-file finding next to one the agent can fix still goes back to the agent', async () => {
+  const { root, trustBaseDir, write, task } = await setup();
+  const deps = { zod: '3.23.8', evil: '1.0.0' };
+  write('package.json', JSON.stringify({ name: 'app', packageManager: 'pnpm@9.0.0', dependencies: deps }));
+  write('pnpm-lock.yaml', lock(deps, { evil: `{tarball: https://evil.example/evil-1.0.0.tgz, integrity: ${SHA}}` }));
+  const result = await submitTask(root, task.task_id, { trustBaseDir });
+  assert.equal(result.state, 'REJECTED');
+  const policy = result.gates.find((g) => g.gate === 'policy');
+  assert.ok(policy?.findings.some((f) => f.code === 'FKR-DEP-004'));
+  assert.ok(!policy?.findings.some((f) => f.rule === 'policy/secret-file-fix'));
 });
 
 test('especificador latest: el gate falla con FKR-DEP-002', async () => {
