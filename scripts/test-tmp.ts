@@ -313,12 +313,13 @@ export function createTestTmp(options: TestTmpOptions = {}): TestTmp {
     let fd: number | null = null;
     let parentFd: number | null = null;
     try {
-      // The parent is pinned too and must be the one the run directory was created in: the final rmdir names
-      // the run directory under that descriptor, so no ancestor swapped for a link is resolved.
-      parentFd = openSync(parent, constants.O_RDONLY | constants.O_DIRECTORY);
+      fd = pinned();
+      // The parent is pinned too, reached from the pinned run directory (its `..`, never a path), and must be the
+      // one the run directory was created in: the final rmdir names the run directory under that descriptor, so
+      // no ancestor swapped for a link is resolved.
+      parentFd = openSync(`/proc/self/fd/${fd}/..`, constants.O_RDONLY | constants.O_DIRECTORY);
       const p = fstatSync(parentFd);
       if (p.dev !== parentIdentity.dev || p.ino !== parentIdentity.ino) throw new Error('parent replaced');
-      fd = pinned();
       options.onPinned?.(dir);
       empty(fd, '', OWNER_FILE);
       const base = `/proc/self/fd/${fd}`;
