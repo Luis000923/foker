@@ -305,6 +305,7 @@ export async function evaluate(
   const gates: GateResult[] = [];
   let changes: TaskChange[] = [];
   let map_hash = hash({});
+  let secretFixOnly = false;
   try {
     changes = await diffSinceBaseline(root, task, options.configPath);
     if (ctx.dropChanges) changes = changes.filter((c) => !ctx.dropChanges?.has(c.path));
@@ -486,6 +487,8 @@ export async function evaluate(
       const personOnly =
         blocking.length > 0 && blocking.every((f) => f.file && matchGlobs(f.file, loaded.policy.secret_globs));
       if (result.blocking && personOnly) {
+        // A block already set (protected path, secret in the diff) stays a block of its own kind.
+        secretFixOnly = policy.status !== 'blocked';
         policy.status = 'blocked';
         for (const file of new Set(blocking.map((f) => f.file as string)))
           policy.findings.push({
@@ -539,9 +542,12 @@ export async function evaluate(
   // A block caused only by missing trust (no command ran) never hides a failure the agent can fix itself (scope,
   // policy, secrets): the task is REJECTED so the agent sees and fixes it first; the trust finding stays in the
   // gates and the next submit blocks again until a person trusts the commands. Nothing is approved or run.
+  // The same holds for a block that only asks a person to change a secret file (policy/secret-file-fix): a failure
+  // the agent can fix in the same submit (scope, map, checks) is rejected first, so a human stop never hides it.
   const trustOnly = (g: GateResult) => g.findings.length > 0 && g.findings.every((f) => f.code === 'FKR-POL-010');
+  const deferrable = (g: GateResult) => trustOnly(g) || (g.gate === 'policy' && secretFixOnly);
   const blocked = gates.filter((g) => g.status === 'blocked');
-  const fixable = blocked.length > 0 && blocked.every(trustOnly) && gates.some((g) => g.status === 'fail');
+  const fixable = blocked.length > 0 && blocked.every(deferrable) && gates.some((g) => g.status === 'fail');
   const result =
     blocked.length && !fixable
       ? 'BLOCKED'

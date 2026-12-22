@@ -28,7 +28,7 @@ function lock(deps: Record<string, string>, resolution: Record<string, string> =
   ].join('\n');
 }
 
-async function setup(checks: string[] = ['security']) {
+async function setup(checks: string[] = ['security'], scope: [string, ...string[]] = ['**']) {
   const root = mkdtempSync(join(tmpdir(), 'foker-depgate-'));
   const trustBaseDir = mkdtempSync(join(tmpdir(), 'foker-trust-'));
   const write = (path: string, text: string) => writeFileSync(join(root, path), text);
@@ -47,7 +47,7 @@ async function setup(checks: string[] = ['security']) {
   git('-c', 'user.email=t@t', '-c', 'user.name=t', 'add', '-A');
   git('-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'base');
   await approveLegacyTrust(root, { trustBaseDir: trustBaseDir, approvedBy: 'test' });
-  const task = await new TaskStore(root).begin({ description: 'Añadir dependencia', scope: { paths: ['**'] } });
+  const task = await new TaskStore(root).begin({ description: 'Añadir dependencia', scope: { paths: scope } });
   return { root, trustBaseDir, write, task };
 }
 
@@ -96,6 +96,33 @@ test('a blocking finding only a person can fix (a secret file such as .npmrc) bl
   assert.equal(blocker?.file, '.npmrc');
   assert.match(blocker?.action ?? '', /ignore-scripts=true/);
   assert.match(blocker?.action ?? '', new RegExp(`foker task unblock ${task.task_id}`));
+});
+
+test('the person fixes the secret file and unblocks: the task revalidates and the dependency still needs approval', async () => {
+  const { root, trustBaseDir, write, task } = await setup();
+  const deps = { zod: '3.23.8', 'left-pad': '1.3.0' };
+  write('package.json', JSON.stringify({ name: 'app', packageManager: 'pnpm@9.0.0', dependencies: deps }));
+  write('pnpm-lock.yaml', lock(deps));
+  assert.equal((await submitTask(root, task.task_id, { trustBaseDir })).state, 'BLOCKED');
+  write('.npmrc', 'ignore-scripts=true\n');
+  await new TaskStore(root).unblock(task.task_id, 'cli:test');
+  const again = await submitTask(root, task.task_id, { trustBaseDir });
+  assert.equal(again.state, 'AWAITING_APPROVAL');
+  const policy = again.gates.find((g) => g.gate === 'policy');
+  assert.ok(!policy?.findings.some((f) => f.code === 'FKR-DEP-004' || f.rule === 'policy/secret-file-fix'));
+  assert.ok(policy?.findings.some((f) => f.rule === 'policy/approval-required' && f.file === 'package.json'));
+});
+
+test('a scope failure in the same submit is rejected first, never hidden behind the secret-file block', async () => {
+  const { root, trustBaseDir, write, task } = await setup(['security'], ['package.json', 'pnpm-lock.yaml', '.npmrc']);
+  const deps = { zod: '3.23.8', 'left-pad': '1.3.0' };
+  write('package.json', JSON.stringify({ name: 'app', packageManager: 'pnpm@9.0.0', dependencies: deps }));
+  write('pnpm-lock.yaml', lock(deps));
+  write('index.ts', 'export const x = 2;\n');
+  const result = await submitTask(root, task.task_id, { trustBaseDir });
+  assert.equal(result.state, 'REJECTED');
+  assert.equal(result.gates.find((g) => g.gate === 'scope')?.status, 'fail');
+  assert.ok(result.gates.find((g) => g.gate === 'policy')?.findings.some((f) => f.rule === 'policy/secret-file-fix'));
 });
 
 test('a secret-file finding next to one the agent can fix still goes back to the agent', async () => {
