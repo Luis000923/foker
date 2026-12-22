@@ -371,7 +371,8 @@ describe('who stopped an item: the person, an agent, a policy, the budget or an 
     expect(eventOrigin('mcp:codex', 'cancel')).toEqual({ kind: 'agent', host: 'codex' });
     expect(eventOrigin('foker', 'cancel')).toEqual({ kind: 'system' });
     expect(eventOrigin('id:ana', 'cancel:agent:codex')).toEqual({ kind: 'agent', host: 'codex' });
-    expect(eventOrigin('id:ana', 'cancel')).toEqual({ kind: 'terminal' });
+    expect(eventOrigin('id:ana', 'cancel')).toEqual({ kind: 'unconfirmed' });
+    expect(eventOrigin('id:ana', 'cancel:terminal')).toEqual({ kind: 'terminal' });
     expect(eventOrigin('foker', 'cancel:agent:codex')).toEqual({ kind: 'agent', host: 'codex' });
     expect(eventOrigin('foker', 'cancel:budget')).toEqual({ kind: 'system' });
   });
@@ -405,6 +406,15 @@ describe('who stopped an item: the person, an agent, a policy, the budget or an 
     expect(
       ((await new StateStore(env.root).load()).items.find((i) => i.id === 'A01') as AutofokerItem).stop,
     ).toBeUndefined();
+  }, 120_000);
+
+  it("cancelling an item whose task an agent already cancelled keeps the agent's decision", async () => {
+    const env = await scenario();
+    const a01 = (await new StateStore(env.root).load()).items.find((i) => i.id === 'A01') as AutofokerItem;
+    await new TaskStore(env.root, { actor: 'cli:ana' }).cancel(a01.task_id as string, 'cancel:agent:claude-code');
+    await cancelItem(env.root, 'A01', { actor: 'cli:ana', origin: { kind: 'terminal' } });
+    const after = (await new StateStore(env.root).load()).items.find((i) => i.id === 'A01') as AutofokerItem;
+    expect(after).toMatchObject({ status: 'cancelled', stop: { cause: 'agent_cancel', actor: 'agent:claude-code' } });
   }, 120_000);
 
   it('a cancellation from an interactive terminal is the person; a script or an older record is unconfirmed', async () => {

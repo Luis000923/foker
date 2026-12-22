@@ -4,7 +4,7 @@ import { parse } from 'yaml';
 import { msg } from './messages.js';
 import { topoOrder } from './planner.js';
 import { sanitizeText } from './protect.js';
-import { actorOf, causeOf } from './stop.js';
+import { actorOf, cancellationStop, causeOf, type ItemStop } from './stop.js';
 import { StateStore } from './store.js';
 
 export { sanitizeText };
@@ -576,6 +576,8 @@ export async function cancelItem(
     if (item.status === 'done') throw new FokerError('FKR-TSK-002', msg('tasks.cancelDone', { id }));
     if (item.kind === 'approval') throw new FokerError('FKR-INP-001', msg('tasks.cancelApproval', { id }));
     let taskCancelled = false;
+    // A task someone already cancelled keeps that decision's origin: a later cancel never re-attributes it.
+    let earlier: ItemStop | null = null;
     if (item.task_id) {
       const tasks = new TaskStore(root, {
         actor: options.actor ?? 'foker',
@@ -584,7 +586,8 @@ export async function cancelItem(
       const task = await tasks.get(item.task_id);
       // Completed work is never discarded: it must be reconciled (done), not cancelled.
       if (task.state === 'COMPLETED') throw new FokerError('FKR-TSK-002', msg('tasks.cancelCompletedTask', { id }));
-      if (!['FAILED', 'CANCELLED'].includes(task.state)) {
+      if (task.state === 'CANCELLED') earlier = await cancellationStop(tasks, item.task_id, store.now());
+      else if (task.state !== 'FAILED') {
         await tasks.cancel(item.task_id, originReason('cancel', origin));
         taskCancelled = true;
       }
@@ -592,7 +595,7 @@ export async function cancelItem(
     item.status = 'cancelled';
     item.paused_from = null;
     item.next_action = null;
-    item.stop = {
+    item.stop = earlier ?? {
       cause: causeOf(origin),
       actor: actorOf(origin, options.actor ?? 'unknown'),
       action: 'cancel',

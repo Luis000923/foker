@@ -35,8 +35,9 @@ export function originReason(action: string, origin: ActionOrigin): string {
 
 /**
  * The origin of a recorded ledger event. A reason that records an agent is an agent whatever the actor. Otherwise
- * `foker` (an automatic transition) is `system`, `mcp:` is an agent and a signed identity (`id:`) is the person; a
- * `cli:` actor is read from the reason it recorded, and a bare reason (older records, scripts) stays unconfirmed.
+ * `foker` (an automatic transition) is `system` and `mcp:` is an agent. Any other actor (a signed identity included:
+ * it names a credential, not who decided) is the person only with a recorded terminal origin; a bare reason (older
+ * records, scripts) stays unconfirmed.
  */
 export function eventOrigin(actor: string, reason: string | null): ActionOrigin | { kind: 'system' } {
   // A recorded agent origin wins over any actor (foker and signed identities included): an agent's decision is
@@ -45,7 +46,6 @@ export function eventOrigin(actor: string, reason: string | null): ActionOrigin 
   if (agent?.[1]) return { kind: 'agent', host: agent[1] };
   if (actor === 'foker') return { kind: 'system' };
   if (actor.startsWith('mcp:')) return { kind: 'agent', host: actor.slice(4) || 'mcp' };
-  if (actor.startsWith('id:')) return { kind: 'terminal' };
   if ((reason ?? '').endsWith(':terminal')) return { kind: 'terminal' };
   return { kind: 'unconfirmed' };
 }
