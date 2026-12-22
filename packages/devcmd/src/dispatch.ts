@@ -339,6 +339,7 @@ export async function dispatch(root: string, name: string, options: DispatchOpti
   const models = await loadModels(root);
   const stateStore = new StateStore(root);
   const cooldowns = (await stateStore.exists()) ? (await stateStore.load()).cooldowns : {};
+  const used = await spent(root);
   const routed = route({
     config: models,
     features: classifyTask(
@@ -355,7 +356,7 @@ export async function dispatch(root: string, name: string, options: DispatchOpti
     ...(options.host ? { host: options.host } : {}),
     cooldowns,
     now: started,
-    spent: await spent(root),
+    spent: used,
   });
   const { decision, delegation } = await bindDelegation(root, agentName, routed, options.host);
   if (decision.blocked && status === 'dispatched') status = 'blocked';
@@ -591,6 +592,7 @@ export async function dispatch(root: string, name: string, options: DispatchOpti
             ...(options.host ? { host: options.host } : {}),
             cooldowns,
             now: started,
+            spent: used,
           }),
           options.host,
         );

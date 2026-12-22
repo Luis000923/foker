@@ -77,6 +77,11 @@ describe('refresh of the skills copied by an earlier version (ADR-057)', () => {
 });
 
 describe('included skills', () => {
+  it('autofoker keeps the design approval in the part that every run reads', () => {
+    const skill = readFileSync(join(catalog, 'autofoker/SKILL.md'), 'utf8');
+    expect(skill).toMatch(/Never delegate the design approval `D02`.*approve-design --gate/);
+  });
+
   it('are strictly valid, say when to use them and link only to files that exist', async () => {
     const root = mkdtempSync(join(tmpdir(), 'foker-skill-catalog-'));
     try {

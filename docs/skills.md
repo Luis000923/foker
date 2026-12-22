@@ -59,6 +59,7 @@ Una copia en `foker/skills/` oculta la versión incluida. Para que un proyecto r
 - `foker skill update` sustituye las copias que **nadie editó** (su huella coincide con la de una versión publicada) y
   guarda la anterior en `.foker/backups/skills/`. Una copia editada nunca se toca. `--dry-run` solo lista.
 - El instalador (`npx @foker/install`), `foker init` y `foker skill install` hacen lo mismo. `foker sync` solo avisa.
+- Desinstalar Foker no toca `foker/skills/` ni sus copias previas: son archivos del proyecto.
 - Después de cada tag de versión, quien mantiene Foker ejecuta `node scripts/generate-skill-history.mjs`.
 
 ## Escribir una skill

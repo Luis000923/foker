@@ -60,6 +60,7 @@ export async function refreshSkills(
 ): Promise<string[]> {
   const names = (await outdatedSkills(root, options)).filter((n) => !options.only || options.only.includes(n));
   if (options.dryRun) return names;
+  const done: string[] = [];
   for (const name of names) {
     const source = join(await includedSkillsDir(), name);
     const check = await validateSkill(source);
@@ -79,6 +80,13 @@ export async function refreshSkills(
         await rename(backup, dest);
         throw error;
       });
+      done.push(name);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      throw new FokerError(
+        'FKR-SKL-002',
+        `No se pudo actualizar ${name}: ${reason}. Actualizadas: ${done.join(', ') || '—'}`,
+      );
     } finally {
       await rm(staged, { recursive: true, force: true });
     }

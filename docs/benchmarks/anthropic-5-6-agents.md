@@ -10,11 +10,11 @@ the base and `--compare before.json` on the change.
 | Metric | Before | After | Change |
 |---|---|---|---|
 | Rows of the responsibility matrix routed as requested | 9/14 | 14/14 | +5 |
-| 17 generated agents, bytes | 28,556 | 30,133 | +5.5 % |
-| 37 `SKILL.md` files, bytes | 32,841 | 34,870 | +6.2 % |
+| 17 generated agents, bytes | 28,556 | 30,162 | +5.6 % |
+| 37 `SKILL.md` files, bytes | 32,841 | 35,082 | +6.8 % |
 | 37 skill descriptions, bytes always in context | 3,191 | 3,899 | +22.2 % |
-| `autofoker` skill for a new project, bytes read | 4,218 | 4,108 | −2.6 % |
-| `autofoker` skill for an existing project or resume, bytes read | 4,218 | 4,388 | +4.0 % |
+| `autofoker` skill for a new project, bytes read | 4,218 | 4,167 | −1.2 % |
+| `autofoker` skill for an existing project or resume, bytes read | 4,218 | 4,600 | +9.1 % |
 | Product sections in 15 claims of a sample plan, bytes read by the main session | 15,789 | 1,020 | −93.5 % |
 
 The static text grew: agents say when to escalate and what to report, and every skill description says when to use it.

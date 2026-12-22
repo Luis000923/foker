@@ -10,7 +10,5 @@
    `.foker/backups/`). If it lists other files, ask the human.
 4. No answers and no tasks: `--plan` returns `needs_answers` with grouped `questions`. Ask only those, in one message.
    `REQUIREMENTS.md` is optional (`npx foker requirements init`).
-5. When D02 is ready: `npx foker autofoker approve-design --gate`. In guided mode the human approves in a terminal;
-   with `--full` the gate is enough.
 
 Then go back to the loop in `SKILL.md`.
