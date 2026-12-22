@@ -110,10 +110,17 @@ try {
   /** @param {string} dir */
   const snapshot = (dir) =>
     JSON.stringify(files(dir).map((p) => [p, statSync(join(dir, p)).size, statSync(join(dir, p)).mtimeMs]));
-  /** Paths whose entry differs between two snapshots (added, removed or rewritten). */
+  /**
+   * Paths whose entry differs between two snapshots (added, removed or rewritten).
+   * @param {string} before
+   * @param {string} after
+   */
   const changed = (before, after) => {
-    const a = new Map(JSON.parse(before).map((e) => [e[0], JSON.stringify(e)]));
-    const b = new Map(JSON.parse(after).map((e) => [e[0], JSON.stringify(e)]));
+    /** @param {string} snap */
+    const entries = (snap) =>
+      new Map(JSON.parse(snap).map((/** @type {[string, number, number]} */ e) => [e[0], JSON.stringify(e)]));
+    const a = entries(before);
+    const b = entries(after);
     return [...new Set([...a.keys(), ...b.keys()])].filter((p) => a.get(p) !== b.get(p)).join(', ');
   };
 
