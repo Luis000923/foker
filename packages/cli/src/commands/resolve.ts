@@ -23,6 +23,8 @@ import {
 
 import { type Command, type Context, flag } from '../types.js';
 
+const SETTLED = new Set(['COMPLETED', 'VALIDATED', 'APPROVED']);
+
 const configPath = (ctx: Context) => (ctx.flags['config'] ? { configPath: String(ctx.flags['config']) } : {});
 const resolveOptions = (ctx: Context) => ({
   ...(ctx.trustBaseDir ? { grantsBaseDir: ctx.trustBaseDir, authzBaseDir: ctx.trustBaseDir } : {}),
@@ -79,7 +81,8 @@ const resolveCommand: Command = {
     return {
       data: { record: r.record, diagnosis: r.diagnosis, state: r.task.state },
       warnings: [],
-      exitCode: r.record.outcome === 'auto_approved' ? 0 : 6,
+      // A task already past approval (e.g. reconcile applied the grant first) needs nobody: exit 0, not 6.
+      exitCode: r.record.outcome === 'auto_approved' || SETTLED.has(r.task.state) ? 0 : 6,
       human,
     };
   },

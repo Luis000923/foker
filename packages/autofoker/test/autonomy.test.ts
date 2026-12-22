@@ -147,6 +147,30 @@ describe('continuity with one item waiting for a person', () => {
     setMessageLanguage('es');
   }, 120_000);
 
+  it('finished work with a secret file an agent may not commit is a decision for the person', async () => {
+    const env = await scenario();
+    await new StateStore(env.root).update((state) => {
+      Object.assign(state.items.find((i) => i.id === 'B01') as AutofokerItem, {
+        scope: ['b/**', '.npmrc'],
+        status: 'done',
+      });
+    });
+    env.write('b/x.md', 'done\n');
+    // Plain finished work: the agent commits it itself, nothing for the person.
+    expect((await autonomyStatus(env.root, grants(env))).pending.some((p) => p.category === 'commit')).toBe(false);
+    env.write('.npmrc', 'ignore-scripts=true\n');
+    const status = await autonomyStatus(env.root, grants(env));
+    const commit = status.pending.find((p) => p.category === 'commit');
+    expect(commit).toMatchObject({
+      items: ['B01'],
+      command: 'git add -- .npmrc b/x.md && git commit -m "B01: finished work"',
+    });
+    expect(status.state).not.toBe('idle');
+    setMessageLanguage('en');
+    expect(renderAutonomyPending(status)).toContain('Check they hold no credentials');
+    setMessageLanguage('es');
+  }, 120_000);
+
   it('a real secret-file block shows the person a trusted manual step before unblock, never the finding text', async () => {
     const env = await scenario();
     const tasks = new TaskStore(env.root, { authzBaseDir: env.trustBaseDir });

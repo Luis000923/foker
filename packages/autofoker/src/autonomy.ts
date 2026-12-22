@@ -28,11 +28,12 @@ import {
   nextItems,
   shortTitle,
   taskDescription,
+  uncommittedSecretWork,
   type WaitingEntry,
   waitingItems,
 } from './workflow.js';
 
-export type PendingCategory = 'trust' | 'approval' | 'unblock' | 'budget' | 'router';
+export type PendingCategory = 'trust' | 'approval' | 'unblock' | 'budget' | 'router' | 'commit';
 export type Authority = 'human' | 'grant' | 'agent' | 'foker';
 
 export interface BlockedEntry {
@@ -283,6 +284,16 @@ export async function autonomyStatus(root: string, options: AutonomyOptions = {}
   const taskItem = new Map(blocked.filter((b) => b.task_id).map((b) => [b.task_id as string, b.id]));
   const bundled = new Set((bundle?.entries ?? []).flatMap((e) => e.tasks));
   const pending = groupPending(blocked, { trust, bundle, bundled, taskItem, requests, state });
+  // Finished work an agent may not commit (secret files) waits for the person: never reported as "nothing to do".
+  const secretWork = await uncommittedSecretWork(root, state).catch(() => null);
+  if (secretWork)
+    pending.push({
+      key: `commit:${secretWork.command}`,
+      category: 'commit',
+      command: secretWork.command,
+      items: secretWork.items,
+      tasks: [],
+    });
   const auto = blocked.filter((b) => b.who === 'foker' || b.who === 'grant').map((b) => b.id);
   const independent = ready.length + running.length;
   const phase = computePhase(state.items);

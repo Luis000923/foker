@@ -397,6 +397,32 @@ function blockedOwners(state: AutofokerState, item: AutofokerItem, dirty: string
   ];
 }
 
+const COMMITTABLE_PATH = /^[\w.@/-]{1,200}$/;
+
+/**
+ * Finished work that only a person can commit: uncommitted files in the scope of done items, at least one of them a
+ * secret file (policy secret_globs). Agents may not touch secret files, so the commit is a person's decision (they
+ * check first that the file holds no credentials). Null when there is none, or when a path is not plain enough to
+ * put in a command.
+ */
+export async function uncommittedSecretWork(
+  root: string,
+  state: AutofokerState,
+): Promise<{ files: string[]; items: string[]; command: string } | null> {
+  const loaded = await loadConfig(root);
+  const all = await uncommittedPaths(root);
+  const done = state.items.filter((i) => i.status === 'done' && all.some((p) => matchGlobs(p, i.scope)));
+  const files = all.filter((p) => done.some((i) => matchGlobs(p, i.scope)));
+  if (!files.some((p) => matchGlobs(p, loaded.policy.secret_globs))) return null;
+  if (!files.every((p) => COMMITTABLE_PATH.test(p))) return null;
+  const items = done.map((i) => i.id);
+  return {
+    files,
+    items,
+    command: `git add -- ${files.join(' ')} && git commit -m "${items.join(', ')}: finished work"`,
+  };
+}
+
 /**
  * Ready items that `claim` would refuse in this worktree because uncommitted files lie outside their scope. With
  * owners, those files are a blocked item's unvalidated work: the item goes on in another worktree or once a

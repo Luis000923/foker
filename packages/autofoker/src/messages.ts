@@ -841,6 +841,7 @@ export const MESSAGES = {
   'autonomy.cat.unblock': { es: 'desbloqueo', en: 'unblock' },
   'autonomy.cat.budget': { es: 'presupuesto', en: 'budget' },
   'autonomy.cat.router': { es: 'modelo', en: 'model' },
+  'autonomy.cat.commit': { es: 'commit', en: 'commit' },
   'autonomy.why.trust': {
     es: 'Los comandos de validación cambiaron o nunca se aprobaron: solo una persona puede confiar en ellos.',
     en: 'Validation commands changed or were never approved: only a person can trust them.',
@@ -856,6 +857,10 @@ export const MESSAGES = {
   'autonomy.why.budget': {
     es: 'El presupuesto de tokens exige que una persona suba el límite o decida.',
     en: 'The token budget needs a person to raise the limit or decide.',
+  },
+  'autonomy.why.commit': {
+    es: 'Trabajo terminado con archivos secretos sin commitear: los agentes no pueden tocarlos. Revisa que no contengan credenciales y haz tú el commit.',
+    en: 'Finished work with uncommitted secret files: agents may not touch them. Check they hold no credentials, then commit them yourself.',
   },
   'autonomy.why.router': {
     es: 'Ningún modelo permitido está disponible: espera al enfriamiento o ajusta models.yaml.',

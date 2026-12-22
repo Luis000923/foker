@@ -125,6 +125,22 @@ describe('foker autonomy', () => {
     expect(explain.raw).toContain('run foker autofoker reconcile');
   }, 120_000);
 
+  it('task resolve on a task already past approval exits 0, not 6 (nobody is needed)', async () => {
+    await approveLegacyTrust(root, { trustBaseDir: trustDir, approvedBy: 'test' });
+    const tasks = new TaskStore(root, { authzBaseDir: trustDir });
+    const done = await tasks.begin({ description: 'plain', scope: { paths: ['b/**'] } });
+    write('b/x.md', 'x\n');
+    expect((await submitTask(root, done.task_id, { trustBaseDir: trustDir })).state).toBe('COMPLETED');
+    const r = await run(['task', 'resolve', done.task_id]);
+    expect(r.data['state']).toBe('COMPLETED');
+    expect(r.code).toBe(0);
+    // A task still waiting for a person keeps exit 6.
+    git('add', '-A');
+    git('commit', '-qm', 'plain');
+    const parked = await backlog();
+    expect((await run(['task', 'resolve', parked])).code).toBe(6);
+  }, 120_000);
+
   it('pending and status text follow integrations.language (en, then es)', async () => {
     await backlog();
     const en = await run(['autonomy', 'pending'], false);
