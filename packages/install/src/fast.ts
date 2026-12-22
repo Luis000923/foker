@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileHash, type InstallState, STATE_FILE, sha256 } from './state.js';
@@ -43,9 +43,56 @@ export function sessionKey(root: string, env: NodeJS.ProcessEnv, version: string
   } catch {
     // No trust store yet.
   }
-  // package.json scripts feed the effective-command binding (ADR-056): a change can make trust stale.
-  const pkg = fileHash(join(root, 'package.json')) ?? 'none';
-  return sha256(`${version}\n${config}\n${trust}\n${pkg}`);
+  // Files that feed the effective-command binding (ADR-056): a change can make trust stale.
+  return sha256(`${version}\n${config}\n${trust}\n${bindingFilesKey(root)}`);
+}
+
+/** Root files read by the command binding (package manager config and workspace layout). */
+const BINDING_ROOT_FILES = ['package.json', '.npmrc', '.yarnrc', '.yarnrc.yml', 'pnpm-workspace.yaml'];
+
+/**
+ * Workspace directories named by `pnpm-workspace.yaml` or `package.json#workspaces`, read cheaply: an exact path
+ * or a one-level `dir/*` pattern. Other patterns are skipped here; the submit-time trust check still covers them.
+ */
+function workspaceDirs(root: string): string[] {
+  const patterns: string[] = [];
+  try {
+    const yaml = readFileSync(join(root, 'pnpm-workspace.yaml'), 'utf8');
+    for (const m of yaml.matchAll(/^\s*-\s*['"]?([^'"#\n]+?)['"]?\s*$/gm)) if (m[1]) patterns.push(m[1]);
+  } catch {
+    // No pnpm workspace.
+  }
+  try {
+    const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as {
+      workspaces?: string[] | { packages?: string[] };
+    };
+    const ws = Array.isArray(pkg.workspaces) ? pkg.workspaces : (pkg.workspaces?.packages ?? []);
+    for (const p of ws) if (typeof p === 'string') patterns.push(p);
+  } catch {
+    // No or unreadable package.json: its own hash already reflects that.
+  }
+  const dirs = new Set<string>();
+  for (const raw of patterns) {
+    const pattern = raw.replace(/^\.\//, '').replace(/\/+$/, '');
+    if (!pattern || pattern.startsWith('!') || pattern.includes('..')) continue;
+    if (!/[*?{[]/.test(pattern)) dirs.add(pattern);
+    else if (/^[^*?{[]+\/\*$/.test(pattern)) {
+      const parent = pattern.slice(0, -2);
+      try {
+        for (const e of readdirSync(join(root, parent), { withFileTypes: true }))
+          if (e.isDirectory()) dirs.add(`${parent}/${e.name}`);
+      } catch {
+        // Missing directory: nothing to read.
+      }
+    }
+  }
+  return [...dirs].sort();
+}
+
+/** Hash of the binding's root files and workspace manifests: any edit recomputes the session context. */
+export function bindingFilesKey(root: string): string {
+  const files = [...BINDING_ROOT_FILES, ...workspaceDirs(root).map((d) => `${d}/package.json`)];
+  return sha256(files.map((f) => `${f}=${fileHash(join(root, f)) ?? 'none'}`).join('\n'));
 }
 
 export function cachedSession(root: string, env: NodeJS.ProcessEnv, version: string): string | undefined {

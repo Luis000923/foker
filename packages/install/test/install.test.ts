@@ -208,6 +208,29 @@ describe('setup / session / uninstall', () => {
     rmSync(join(root, 'CLAUDE.md'));
     expect(cachedSession(root, e, version)).toBeUndefined();
   });
+  it('session cache is invalidated by files that feed the command binding, workspace manifests included', async () => {
+    const root = project({
+      'package.json': JSON.stringify({ name: 'ws', private: true, workspaces: ['packages/*'] }),
+      'pnpm-workspace.yaml': "packages:\n  - 'apps/web'\n",
+      'packages/a/package.json': JSON.stringify({ name: 'a', scripts: { test: 'node a.js' } }),
+      'apps/web/package.json': JSON.stringify({ name: 'web', scripts: { test: 'node w.js' } }),
+    });
+    const e = env(root);
+    await setup({ root, env: e, hosts: ['claude-code'], language: 'en' });
+    const version = (await readState(root))?.version ?? '';
+    const edits: [string, string][] = [
+      ['packages/a/package.json', JSON.stringify({ name: 'a', scripts: { test: 'node other.js' } })],
+      ['apps/web/package.json', JSON.stringify({ name: 'web', scripts: { test: 'node other.js' } })],
+      ['.npmrc', 'ignore-scripts=true\n'],
+      ['pnpm-workspace.yaml', "packages:\n  - 'apps/*'\n"],
+    ];
+    for (const [file, text] of edits) {
+      await session({ root, env: e });
+      expect(cachedSession(root, e, version)).toContain('Foker');
+      writeFileSync(join(root, file), text);
+      expect(cachedSession(root, e, version)).toBeUndefined();
+    }
+  });
   it('migrates its own legacy hook and keeps user hooks that merely mention it', async () => {
     const legacy = 'npx --no-install foker-install session --host claude-code';
     const mine = 'echo run foker-install session later';
