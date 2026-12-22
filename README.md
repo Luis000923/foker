@@ -73,7 +73,8 @@ Estos cambios están en `main` y saldrán en la próxima versión. El detalle es
   anfitrión (por ejemplo, empezar en Claude Code y terminar en Codex).
 - **Confianza ligada a los comandos reales**: si cambia lo que ejecuta `npm test` (scripts, `.npmrc`,
   workspaces), la confianza se renueva con `foker trust` ([ADR-056](docs/adr/ADR-056-trust-bound-to-effective-commands.md)).
-- **Instalador zero-config** `npx @foker/install` (en preparación, aún no publicado en npm).
+- **Instalación con un solo comando**: `npx @foker/install` sustituye a `npm install`, `foker init` y `foker sync`
+  ([guía](docs/install.md)).
 - **Verificación formal**: modelos TLA+ de presupuestos y autonomía comprobados con TLC
   ([autonomía](docs/autonomy/formal-verification.md), [presupuestos](docs/budget/formal-verification.md)).
 - **Inglés primero en el código**: instrucciones de agentes, skills y código nuevo en inglés; Foker responde en
@@ -105,19 +106,26 @@ Estos cambios están en `main` y saldrán en la próxima versión. El detalle es
 
 ## Inicio rápido
 
-Requisitos: Node.js 22.14 o superior y Git, en macOS, Linux (glibc) o Windows x64. Desde la raíz del proyecto:
+Requisitos: Node.js 22.14 o superior y Git, en macOS, Linux (glibc) o Windows x64. Un solo comando, desde la raíz
+del proyecto:
 
 ```sh
-npm install -D @foker/cli
-npx foker init --targets claude-code   # también codex, opencode, antigravity
-npx foker trust                        # una persona revisa y autoriza los comandos
-npx foker map
+npx @foker/install
 ```
 
-Instalador zero-config en preparación (`@foker/install`, **aún sin publicar en npm**): un solo comando,
-`npx @foker/install`, instala Foker con el gestor del proyecto y sustituye `init` y `sync`; Claude Code recibe un
-hook de sesión. Detalles, compatibilidad
-real por anfitrión y desinstalación en [Instalación con @foker/install](docs/install.md).
+Instala Foker con el gestor del proyecto (npm, pnpm, Yarn o Bun), detecta tus agentes y los deja configurados.
+No concede confianza: una persona revisa y autoriza los comandos con `npx foker trust`. Opciones, compatibilidad
+por anfitrión y desinstalación en [Instalación con @foker/install](docs/install.md).
+
+> **Disponible con la próxima versión.** `@foker/install` aún no está publicado en npm y hoy el comando falla con
+> `E404`. Hasta entonces, instala la 0.1.5 así:
+>
+> ```sh
+> npm install -D @foker/cli
+> npx foker init --targets claude-code   # también codex, opencode, antigravity
+> npx foker trust                        # una persona revisa y autoriza los comandos
+> npx foker map
+> ```
 
 Abre el proyecto en el agente. El agente sigue este flujo en cada tarea (también puedes ejecutarlo tú):
 
