@@ -331,7 +331,7 @@ async function main() {
   for (let i = 0; i < args.length; i++) {
     const a = args[i] ?? '';
     if (SWITCHES.has(a)) continue;
-    if (VALUED.has(a) && i + 1 < args.length) {
+    if (VALUED.has(a) && i + 1 < args.length && !(args[i + 1] ?? '').startsWith('--')) {
       i++;
       continue;
     }

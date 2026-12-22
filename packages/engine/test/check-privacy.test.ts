@@ -241,6 +241,7 @@ describe('check-privacy', () => {
     const { root } = repo();
     expect(run(root, ['--all', '--new-option', 'x']).status).toBe(2);
     expect(run(root, ['--since']).status).toBe(2);
+    expect(run(root, ['--text-env', '--all']).status).toBe(2);
     expect(run(root, []).status).toBe(2);
   });
 
