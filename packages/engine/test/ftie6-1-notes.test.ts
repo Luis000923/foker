@@ -196,18 +196,20 @@ describe('FTIE-6.1 · publishNote con CAS', () => {
     expect(heldLockMessage("fatal: update_ref failed for ref 'refs/notes/foker-attest': but expected abc")).toBe(false);
   });
 
-  it('a lock taken by another process for one attempt is retried, then published', async () => {
+  it('a lock released before it is checked is still retried, then published', async () => {
     const { root, commits } = plainRepo(1);
     const lock = join(root, '.git', 'refs', 'notes', 'foker-attest.lock');
     let calls = 0;
+    // The holder releases the lock right after Git refused it, without moving the ref (its own CAS failed).
     const run = await publishNote(root, commits[0] as string, note(0), {
       beforeCas: async () => {
         calls++;
         if (calls === 1) {
           mkdirSync(dirname(lock), { recursive: true });
           writeFileSync(lock, '');
-        } else rmSync(lock, { force: true });
+        }
       },
+      afterCasFailure: async () => rmSync(lock, { force: true }),
     });
     expect(run.conflicts).toBe(1);
     expect(await publishedNote(root, commits[0] as string)).toBe(note(0));

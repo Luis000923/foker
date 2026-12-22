@@ -46,6 +46,8 @@ export interface PublishOptions {
   maxAttempts?: number;
   /** Prueba: se ejecuta tras construir el nuevo árbol de notas y antes del CAS (barreras deterministas). */
   beforeCas?: () => Promise<void>;
+  /** Test hook: runs after a failed CAS and before the failure is classified (lets a test release a lock). */
+  afterCasFailure?: () => Promise<void>;
 }
 
 /** El texto de la nota del commit en una ref de notas concreta, o `null` si no hay. */
@@ -151,6 +153,7 @@ export async function publishNote(
           env: C_LOCALE,
         });
       } catch (error) {
+        await options.afterCasFailure?.();
         const moved = (await refOid(root, NOTES_REF)) !== old;
         const message = (error as Error).message;
         const identified = moved || heldLockMessage(message) || (CAS_FAILURE.test(message) && (await refLocked(root)));
