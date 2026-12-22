@@ -9,10 +9,12 @@ import {
   hashCanonicalJson,
   loadConfig,
   matchGlobs,
+  type PreflightNotice,
   protectedPathsInScope,
   renderTokensCss,
   resolveTask,
   TaskStore,
+  trustPreflightNotice,
   writeFileAtomic,
 } from '@foker/engine';
 import { loadRoles, type ModelTier } from '@foker/integrations';
@@ -25,6 +27,7 @@ import {
   adaptiveSettings,
   bindingUtilization,
   planAdaptive,
+  protectedShareReserve,
   reservationViews,
 } from './budget/adaptive.js';
 import { estimateTask, featuresFromItem, historyFromReservations } from './budget/estimate.js';
@@ -32,6 +35,7 @@ import { scopeKeys } from './budget/ledger.js';
 import { costOfTokens, formatMoney } from './budget/money.js';
 import { applyEffect } from './budget/operations.js';
 import { catalogPrices, openBudget } from './budget/project.js';
+import { guardRecovery, type RecoveryGate } from './budget/recovery.js';
 import { designGate, prototypeFiles } from './design.js';
 import { type AgentFloors, DEFAULT_FLOORS, planItems, renderBacklog, renderPlan, topoOrder } from './planner.js';
 import { PROJECT_MARKER, projectSections, renderArchitecture, renderProject, resolveProject } from './project.js';
@@ -209,6 +213,46 @@ export function scopesOverlap(a: readonly string[], b: readonly string[]): boole
   return protectedPathsInScope([...a], [...b]).length > 0 || protectedPathsInScope([...b], [...a]).length > 0;
 }
 
+export type WaitingReason = 'depends_on_blocked' | 'depends_on_paused' | 'depends_on_failed';
+
+export interface WaitingEntry {
+  id: string;
+  title: string;
+  reason: WaitingReason;
+  waits_on: string[];
+}
+
+const MAX_TITLE = 80;
+export const shortTitle = (text: string): string =>
+  text.length > MAX_TITLE ? `${text.slice(0, MAX_TITLE - 1)}…` : text;
+
+/** Pending items that depend (directly or through other items) on a stopped item. Derived, never persisted. */
+export function waitingItems(items: AutofokerItem[], stopped: Set<string>): WaitingEntry[] {
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const roots = (id: string, seen: Set<string>): string[] => {
+    if (seen.has(id)) return [];
+    seen.add(id);
+    const item = byId.get(id);
+    if (!item) return [];
+    return item.deps.flatMap((d) => (stopped.has(d) ? [d] : roots(d, seen)));
+  };
+  const out: WaitingEntry[] = [];
+  for (const item of items) {
+    if (item.status !== 'pending' || item.kind === 'approval') continue;
+    const waitsOn = [...new Set(roots(item.id, new Set()))].sort();
+    if (!waitsOn.length) continue;
+    const first = byId.get(waitsOn[0] as string);
+    const reason: WaitingReason =
+      first?.status === 'paused'
+        ? 'depends_on_paused'
+        : first?.status === 'failed'
+          ? 'depends_on_failed'
+          : 'depends_on_blocked';
+    out.push({ id: item.id, title: shortTitle(item.title), reason, waits_on: waitsOn });
+  }
+  return out.sort((a, b) => a.id.localeCompare(b.id));
+}
+
 export interface NextResult {
   phase: AutofokerPhase;
   ready: AutofokerItem[];
@@ -216,6 +260,8 @@ export interface NextResult {
   held: { id: string; conflicts_with: string }[];
   awaiting_approval: string[];
   blocked: { id: string; reason: string | null }[];
+  /** Pending items that depend on a blocked, failed or paused item: kept (never failed), derived on each read. */
+  waiting: WaitingEntry[];
   claimed: string[];
 }
 
@@ -223,7 +269,9 @@ export interface NextResult {
 export function nextItems(state: AutofokerState, limit = 4): NextResult {
   const items = state.items;
   const isReady = (i: AutofokerItem) => i.status === 'pending' && i.deps.every((d) => done(items, d));
-  const claimed = items.filter((i) => i.status === 'claimed');
+  // A blocked item that still owns a task keeps its uncommitted work and its scope: independent items may
+  // continue, items that touch the same files wait until a person resolves it.
+  const claimed = items.filter((i) => i.status === 'claimed' || (i.status === 'blocked' && i.task_id));
   const candidates = items
     .filter((i) => isReady(i) && i.kind !== 'approval')
     .sort((a, b) => a.priority - b.priority || (a.id < b.id ? -1 : 1));
@@ -243,7 +291,11 @@ export function nextItems(state: AutofokerState, limit = 4): NextResult {
     held,
     awaiting_approval: items.filter((i) => isReady(i) && i.kind === 'approval').map((i) => i.id),
     blocked: items.filter((i) => i.status === 'blocked').map((i) => ({ id: i.id, reason: i.blocked_reason ?? null })),
-    claimed: claimed.map((i) => i.id),
+    waiting: waitingItems(
+      items,
+      new Set(items.filter((i) => ['blocked', 'failed', 'paused'].includes(i.status)).map((i) => i.id)),
+    ),
+    claimed: items.filter((i) => i.status === 'claimed').map((i) => i.id),
   };
 }
 
@@ -261,6 +313,8 @@ export interface Brief {
   context: string;
   references: string[];
   steps: string[];
+  /** FKR-POL-010 preflight (read-only; never grants). `notice` is present while a person must act. */
+  trust_preflight?: PreflightNotice;
 }
 
 /** Brief mínimo para el subagente: referencias, no conversaciones. */
@@ -322,6 +376,23 @@ export interface ClaimOptions {
   actor?: string;
   clock?: () => number;
   floors?: AgentFloors;
+  /** Trust store directory (tests); defaults to the user's config directory. */
+  trustBaseDir?: string;
+}
+
+/**
+ * Adds the read-only trust preflight to a brief so the agent learns before editing that validation would block
+ * at submit. Never blocks the claim, never touches trust; the human text appears on every claim while needed.
+ */
+async function withTrustPreflight(
+  root: string,
+  brief: Brief,
+  language: 'es' | 'en',
+  trustBaseDir?: string,
+): Promise<Brief> {
+  const pre = await trustPreflightNotice(root, { language, ...(trustBaseDir ? { trustBaseDir } : {}) });
+  if (pre.state === 'trusted' || pre.state === 'not_needed') return brief;
+  return { ...brief, trust_preflight: pre, steps: pre.notice ? [...brief.steps, pre.notice] : brief.steps };
 }
 
 /** Reclama una tarea lista: decide modelo, crea la tarea Foker con su alcance y devuelve el brief. */
@@ -418,7 +489,12 @@ export async function claimItem(root: string, id: string, options: ClaimOptions 
       agent: item.agent,
     });
     state.phase = computePhase(state.items);
-    return buildBrief(root, item, decision);
+    return withTrustPreflight(
+      root,
+      await buildBrief(root, item, decision),
+      loaded.config.integrations.language === 'en' ? 'en' : 'es',
+      options.trustBaseDir,
+    );
   });
 }
 
@@ -440,6 +516,11 @@ async function evidenceHash(root: string, taskId: string): Promise<string | null
 export interface ReconcileResult {
   phase: AutofokerPhase;
   changes: { id: string; from: AutofokerItem['status']; to: AutofokerItem['status']; task_state: string }[];
+  /** Recovery gate per blocked item with an agent or engine recovery (issue #26); absent when there is none. */
+  recoveries?: (Pick<RecoveryGate, 'allowed' | 'reason' | 'tokens_estimate' | 'accounting'> & {
+    id: string;
+    task_id: string;
+  })[];
 }
 
 /**
@@ -456,6 +537,7 @@ export async function reconcile(
   const tasks = new TaskStore(root, options.clock ? { clock: options.clock } : {});
   return store.update(async (state) => {
     const changes: ReconcileResult['changes'] = [];
+    const recoveries: NonNullable<ReconcileResult['recoveries']> = [];
     const before = state.phase;
     for (const item of state.items) {
       if (!item.task_id || !['claimed', 'blocked'].includes(item.status)) continue;
@@ -464,7 +546,13 @@ export async function reconcile(
       // Issue #24 (ADR-051): antes de pedir nada a la persona, el motor determinista aplica las
       // preautorizaciones humanas vigentes. Sin ellas, conserva el bloqueo y deja la causa concreta.
       let diagnosis: Diagnosis | null = null;
-      if (task.state === 'AWAITING_APPROVAL' || task.state === 'BLOCKED') {
+      // A task that never failed a gate has nothing to diagnose: the read-only diagnosis only runs after a failure.
+      const isRetryable =
+        (task.state === 'REJECTED' || task.state === 'RUNNING') &&
+        (task.last_gates ?? []).some((g) => g.status !== 'pass' && g.status !== 'skipped');
+      // REJECTED/RUNNING keep the item claimed (the agent fixes and resubmits); it is only diagnosed, read-only, so the
+      // recovery gate below can tell a retry with new information from a repeat.
+      if (task.state === 'AWAITING_APPROVAL' || task.state === 'BLOCKED' || isRetryable) {
         const resolveOptions = {
           ...(options.clock ? { now: options.clock } : {}),
           ...(options.grantsBaseDir ? { grantsBaseDir: options.grantsBaseDir } : {}),
@@ -487,12 +575,32 @@ export async function reconcile(
         } catch (error) {
           diagnosis = null;
           task = await tasks.get(item.task_id);
-          await store.event('item.blocked', {
-            id: item.id,
-            task_id: item.task_id,
-            resolver_error: error instanceof Error ? error.message.slice(0, 200) : 'error',
-          });
+          if (!isRetryable)
+            await store.event('item.blocked', {
+              id: item.id,
+              task_id: item.task_id,
+              resolver_error: error instanceof Error ? error.message.slice(0, 200) : 'error',
+            });
         }
+      }
+      // Same fingerprint as the previous attempt = no new information: the recovery is refused and recorded once.
+      if (diagnosis && (diagnosis.resolution === 'agent' || diagnosis.recovery)) {
+        // Keyed to the task attempt: reconciling again without a new attempt only observes.
+        const gate = await guardRecovery(root, diagnosis, {
+          attempt: task.attempt,
+          session_id: runBudgetScope(state),
+          ...(options.clock ? { clock: options.clock } : {}),
+        });
+        recoveries.push({
+          id: item.id,
+          task_id: item.task_id,
+          allowed: gate.allowed,
+          reason: gate.reason,
+          tokens_estimate: gate.tokens_estimate,
+          accounting: gate.accounting,
+        });
+        if (gate.recorded && !gate.allowed)
+          await store.event('item.retry_refused', { id: item.id, task_id: item.task_id, reason: gate.reason });
       }
       if (task.state === 'COMPLETED') {
         const hash = await evidenceHash(root, item.task_id);
@@ -545,7 +653,7 @@ export async function reconcile(
     }
     state.phase = computePhase(state.items);
     if (state.phase !== before) await store.event('phase.changed', { from: before, to: state.phase });
-    return { phase: state.phase, changes };
+    return { phase: state.phase, changes, ...(recoveries.length ? { recoveries } : {}) };
   });
 }
 
@@ -727,18 +835,7 @@ async function reserveClaim(
   // Tokens kept for testing/review: pending QA estimates, or the unused protected shares when allocation is on.
   const qaPending = remainingWork.filter((w) => w.kind === 'test' || w.kind === 'review');
   let qaReserve = qaPending.reduce((n, w) => n + Math.max(w.expected, w.conservative), 0);
-  if (state.settings.allocation && binding.scope) {
-    const limit = ledger.view(state, totals, binding.scope).limit?.tokens;
-    if (limit !== undefined) {
-      let unused = 0;
-      for (const p of state.settings.protected_phases) {
-        const v = ledger.view(state, totals, `phase:${p}`);
-        const share = Math.floor(limit * Number(state.settings.allocation[p] ?? 0));
-        unused += Math.max(0, share - v.used_tokens - v.held_tokens);
-      }
-      qaReserve = Math.max(qaReserve, unused);
-    }
-  }
+  qaReserve = Math.max(qaReserve, protectedShareReserve(ledger, state, totals, binding.scope));
   const plan = planAdaptive({
     mode: state.mode,
     thresholds: adaptiveSettings(state.settings),

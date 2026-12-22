@@ -708,6 +708,139 @@ export const MESSAGES = {
     es: 'El resumen con tope no es menor que el completo; no se cuenta como aplicado.',
     en: 'The capped summary is not smaller than the full one; not counted as applied.',
   },
+  // Autonomy: what runs without a person, what needs one and why (issues #24/#26).
+  'autonomy.title': { es: 'Autonomía · fase {phase} · modo {mode}', en: 'Autonomy · phase {phase} · mode {mode}' },
+  'autonomy.state.done': { es: 'Todo el trabajo está terminado.', en: 'All work is finished.' },
+  'autonomy.state.working': {
+    es: 'Foker avanza sin ti: {independent} tarea(s) independiente(s) lista(s) o en curso.',
+    en: 'Foker keeps going without you: {independent} independent task(s) ready or running.',
+  },
+  'autonomy.state.continuing_with_pending': {
+    es: 'Hay {pending} decisión(es) tuya(s) pendiente(s), pero {independent} tarea(s) independiente(s) continúan.',
+    en: '{pending} decision(s) are waiting for you, but {independent} independent task(s) keep going.',
+  },
+  'autonomy.state.waiting_for_person': {
+    es: 'El trabajo se detiene hasta que decidas {pending} cosa(s): no queda nada independiente.',
+    en: 'Work stops until you decide {pending} thing(s): nothing independent is left.',
+  },
+  'autonomy.state.idle': {
+    es: 'Nada listo ni pendiente de ti: revisa foker autofoker --status.',
+    en: 'Nothing ready and nothing waiting for you: check foker autofoker --status.',
+  },
+  'autonomy.more': {
+    es: '  … y {n} más (foker autonomy status --json)',
+    en: '  … and {n} more (foker autonomy status --json)',
+  },
+  'autonomy.running': { es: 'En curso: {ids}', en: 'Running: {ids}' },
+  'autonomy.ready': { es: 'Listas para empezar: {ids}', en: 'Ready to start: {ids}' },
+  'autonomy.auto': { es: 'Foker lo resuelve solo: {ids}', en: 'Foker resolves it on its own: {ids}' },
+  'autonomy.waitingHead': { es: 'En espera por dependencias ({n}):', en: 'Waiting on dependencies ({n}):' },
+  'autonomy.waitReason.depends_on_blocked': { es: 'depende de bloqueada {ids}', en: 'depends on blocked {ids}' },
+  'autonomy.waitReason.depends_on_paused': { es: 'depende de pausada {ids}', en: 'depends on paused {ids}' },
+  'autonomy.waitReason.depends_on_failed': { es: 'depende de fallida {ids}', en: 'depends on failed {ids}' },
+  'autonomy.pendingHead': {
+    es: 'Decisiones tuyas ({n}), una por comando:',
+    en: 'Decisions for you ({n}), one per command:',
+  },
+  'autonomy.noPending': { es: 'Sin decisiones humanas pendientes.', en: 'No human decisions pending.' },
+  'autonomy.noCommand': {
+    es: '(sin comando: espera o ajusta la configuración)',
+    en: '(no command: wait or adjust the configuration)',
+  },
+  'autonomy.affects': { es: 'Afecta a: {ids}', en: 'Affects: {ids}' },
+  'autonomy.planned': {
+    es: 'También preautoriza trabajo planificado, ruta a ruta y una vez por elemento: {ids}',
+    en: 'Also preauthorizes planned work, path by path and once per item: {ids}',
+  },
+  'autonomy.ifWait': {
+    es: 'Si esperas: siguen {continue} tarea(s) independiente(s); {blocked} quedan bloqueadas y {waiting} esperan a otra.',
+    en: 'If you wait: {continue} independent task(s) go on; {blocked} stay blocked and {waiting} wait on another.',
+  },
+  'autonomy.paused': {
+    es: 'Pausadas por ti (nunca se reanudan solas): {ids}',
+    en: 'Paused by you (never resumed automatically): {ids}',
+  },
+  'autonomy.advisoryCost': {
+    es: 'Coste orientativo de recuperaciones que haría un agente externo: ~{tokens} tokens (no medido por Foker).',
+    en: 'Advisory cost of recoveries an external agent would do: ~{tokens} tokens (not measured by Foker).',
+  },
+  'autonomy.cat.trust': { es: 'confianza', en: 'trust' },
+  'autonomy.cat.approval': { es: 'aprobación', en: 'approval' },
+  'autonomy.cat.unblock': { es: 'desbloqueo', en: 'unblock' },
+  'autonomy.cat.budget': { es: 'presupuesto', en: 'budget' },
+  'autonomy.cat.router': { es: 'modelo', en: 'model' },
+  'autonomy.why.trust': {
+    es: 'Los comandos de validación cambiaron o nunca se aprobaron: solo una persona puede confiar en ellos.',
+    en: 'Validation commands changed or were never approved: only a person can trust them.',
+  },
+  'autonomy.why.approval': {
+    es: 'Cambios en rutas o dependencias protegidas que ninguna preautorización cubre.',
+    en: 'Changes to protected paths or dependencies that no pre-authorization covers.',
+  },
+  'autonomy.why.unblock': {
+    es: 'La tarea está BLOCKED y su causa exige una decisión humana.',
+    en: 'The task is BLOCKED and its cause needs a human decision.',
+  },
+  'autonomy.why.budget': {
+    es: 'El presupuesto de tokens exige que una persona suba el límite o decida.',
+    en: 'The token budget needs a person to raise the limit or decide.',
+  },
+  'autonomy.why.router': {
+    es: 'Ningún modelo permitido está disponible: espera al enfriamiento o ajusta models.yaml.',
+    en: 'No allowed model is available: wait for the cooldown or adjust models.yaml.',
+  },
+  'autonomy.who.human': { es: 'una persona', en: 'a person' },
+  'autonomy.who.grant': { es: 'una preautorización vigente', en: 'a valid pre-authorization' },
+  'autonomy.who.agent': { es: 'el agente', en: 'the agent' },
+  'autonomy.who.foker': { es: 'Foker (local, 0 tokens de modelo)', en: 'Foker (local, 0 model tokens)' },
+  'autonomy.yes': { es: 'sí', en: 'yes' },
+  'autonomy.no': { es: 'no', en: 'no' },
+  'autonomy.explain.head': { es: '{id} · {title} · estado {status}', en: '{id} · {title} · status {status}' },
+  'autonomy.explain.cause': {
+    es: 'Causa: {cause}. Quién puede resolverlo: {who}.',
+    en: 'Cause: {cause}. Who can resolve it: {who}.',
+  },
+  'autonomy.explain.risk': {
+    es: 'Riesgo: {risk}; reversible: {reversible}.',
+    en: 'Risk: {risk}; reversible: {reversible}.',
+  },
+  'autonomy.explain.evidence': { es: 'Evidencia: {refs}', en: 'Evidence: {refs}' },
+  'autonomy.explain.alternatives': { es: 'Alternativas seguras: {list}', en: 'Safe alternatives: {list}' },
+  'autonomy.explain.costManaged': {
+    es: 'Coste: 0 tokens de modelo (lo gestiona Foker).',
+    en: 'Cost: 0 model tokens (managed by Foker).',
+  },
+  'autonomy.explain.costAdvisory': {
+    es: 'Coste orientativo: ~{tokens} tokens si lo hace un agente externo (recomendación, no medido).',
+    en: 'Advisory cost: ~{tokens} tokens if an external agent does it (recommendation, not measured).',
+  },
+  'autonomy.explain.next': { es: 'Siguiente paso exacto: {command}', en: 'Exact next step: {command}' },
+  'autonomy.explain.then': { es: 'Después, y solo entonces: {command}', en: 'Then, and only then: {command}' },
+  'autonomy.explain.reconcile': {
+    es: 'El backlog aún no lo refleja: ejecuta foker autofoker reconcile.',
+    en: 'The backlog does not show it yet: run foker autofoker reconcile.',
+  },
+  'autonomy.explain.holdsBack': { es: 'Mantiene en espera a: {ids}', en: 'Holds back: {ids}' },
+  'autonomy.explain.notStopped': {
+    es: 'No está detenida: no necesita ninguna intervención.',
+    en: 'It is not stopped: no intervention needed.',
+  },
+  'autonomy.retry.same_fingerprint': {
+    es: 'Reintentar sin información nueva se desaconseja: el fallo es idéntico al del intento anterior.',
+    en: 'A retry without new information is advised against: the failure is identical to the previous attempt.',
+  },
+  'autonomy.retry.qa_reserve': {
+    es: 'Reintentar se aplaza: gastaría tokens reservados para pruebas y revisión.',
+    en: 'A retry is deferred: it would spend tokens reserved for testing and review.',
+  },
+  'autonomy.retry.history_unreadable': {
+    es: 'Reintentar se aplaza: el historial de actividad no se puede leer y no se sabe si ya se intentó.',
+    en: 'A retry is deferred: the activity history cannot be read, so whether it was already tried is unknown.',
+  },
+  'autonomy.retry.budget_unreadable': {
+    es: 'Reintentar se aplaza: el presupuesto de tokens existe pero no se puede leer; revísalo con foker budget status.',
+    en: 'A retry is deferred: the token budget exists but cannot be read; check it with foker budget status.',
+  },
 } as const satisfies Record<string, Template>;
 
 export type MessageKey = keyof typeof MESSAGES;

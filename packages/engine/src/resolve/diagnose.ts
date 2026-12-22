@@ -8,13 +8,20 @@
  */
 import { hashCanonicalJson, matchGlobs } from '@foker/core';
 import type { TaskRecord } from '@foker/schemas';
-import { type ApprovalGrant, type GrantCategory, grantCovers, grantInvalidity } from './grants.js';
+import {
+  type ApprovalGrant,
+  assertGrantablePath,
+  type GrantCategory,
+  type GrantPolicy,
+  grantCovers,
+  grantInvalidity,
+} from './grants.js';
 
 export type Risk = 'low' | 'medium' | 'high' | 'critical';
 export type Authority = 'agent' | 'grant' | 'human';
 export type Resolution = 'none' | 'agent' | 'auto' | 'human';
 
-export interface Blocker {
+export interface BlockerBase {
   kind: string;
   file?: string;
   risk: Risk;
@@ -24,6 +31,75 @@ export interface Blocker {
   categories?: GrantCategory[];
   grants?: string[];
   action: string;
+}
+
+/** Phase-2 description of a blocker (issue #24): every field is derived locally, with no model and no network. */
+export interface Blocker extends BlockerBase {
+  /** Stable machine code of the cause (localizable by the client). */
+  root_cause: string;
+  /** References that prove the cause: `gate:<name>`, `file:<path>`, `blocked_reason:<code>`, `ledger:<task>`. */
+  evidence: string[];
+  /** Who has to act: same value as `authority`, kept explicit for consumers that only read this block. */
+  permissions_needed: Authority;
+  /** Stable codes of safe alternatives that do not widen any permission. */
+  safe_alternatives: string[];
+  estimated_cost: { tokens_estimate: number; deterministic: boolean };
+  /** Exact command the actor may run next, or `wait_for_human`. */
+  next_allowed_action: string;
+}
+
+export const RECOVERY_CASES = [
+  'orphan_intent',
+  'regenerate_artifacts',
+  'pending_build',
+  'transient_retry',
+  'revalidate_evidence',
+] as const;
+export type RecoveryCase = (typeof RECOVERY_CASES)[number];
+/**
+ * `applicable`: the engine may apply it now (it closes an orphan intent in its own journal).
+ * `proposed`: only the agent may run it, inside its own claimed task. The engine never runs a recovery command.
+ */
+export type RecoveryStatus = 'applicable' | 'proposed' | 'not_applicable' | 'cycle' | 'limit';
+
+/** Attempts per task and cause. A transient failure is retried once: a second one is not transient. */
+export const MAX_RECOVERY_ATTEMPTS: Record<RecoveryCase, number> = {
+  orphan_intent: 3,
+  regenerate_artifacts: 2,
+  pending_build: 2,
+  transient_retry: 1,
+  revalidate_evidence: 1,
+};
+
+export interface RecoveryOption {
+  case: RecoveryCase;
+  /** `engine` runs it inside `foker task resolve`; `agent` only gets the exact command. */
+  executor: 'engine' | 'agent';
+  status: RecoveryStatus;
+  /** Stable reason (`evidence_proved`, `trust_missing`, `check_not_declared`, `no_new_evidence`, `attempt_limit`…). */
+  reason: string;
+  /** Declared validation check the engine would run (never invented). */
+  check?: string;
+  command: string | null;
+  /** BLAKE3 of the evidence that proves the case: the same key twice means no new evidence. */
+  key: string;
+  attempts: number;
+  evidence: string[];
+  /** Who must act: the engine never needs a permission, a proposal needs the agent inside its task. */
+  permissions_needed?: 'agent';
+  estimated_cost?: { tokens_estimate: number; deterministic: boolean };
+}
+
+/** Facts gathered by the I/O layer so that the classification stays pure. */
+export interface RecoveryFacts {
+  /** `trustStatus` of the workspace commands (`trusted`, `missing`, `commands_changed`…). */
+  trust: string;
+  /** Names of validation checks that declare a command (`run`). */
+  declared_checks: string[];
+  /** Intents of the resolutions journal without a closing record. */
+  open_intents: number;
+  /** Recovery runs already recorded for this task (an interrupted one counts as an attempt). */
+  history: { case: RecoveryCase; key: string }[];
 }
 
 export interface Diagnosis {
@@ -40,8 +116,20 @@ export interface Diagnosis {
   /** Preautorizaciones del repositorio descartadas y por qué (caducada, revocada, política cambiada…). */
   ignored_grants: { id: string; reason: string }[];
   command: string | null;
+  /** Recovery cases proven by local evidence (applicable or not, with the reason). */
+  recoveries: RecoveryOption[];
+  /** First applicable recovery, if any. */
+  recovery: RecoveryOption | null;
+  /** Exact command the next actor may run, or `wait_for_human`. */
+  next_allowed_action: string;
   /** BLAKE3 de las entradas que deciden el diagnóstico: reproducible y comparable entre ejecuciones. */
   fingerprint: string;
+  /**
+   * Digest of the cause alone: blocked reason, gate results without per-run metadata (durations, log refs) and
+   * blocker kinds. Unlike `fingerprint` it ignores the attempt number, so the same failure after a new attempt
+   * has the same key: the "no new information" test for retries.
+   */
+  failure_key: string;
 }
 
 export interface ClassifyContext {
@@ -49,6 +137,8 @@ export interface ClassifyContext {
   policyHash: string;
   now: number;
   grants: ApprovalGrant[];
+  /** Validation commands hash: grants bound to it stop applying when the commands change. */
+  commandsHash?: string;
   /** Registro de autorización activo: task.approve exige firma y no se resuelve automáticamente. */
   enforced: boolean;
   /** Aprobaciones automáticas ya aplicadas a esta tarea (prevención de ciclos). */
@@ -61,13 +151,15 @@ export interface ClassifyContext {
    * automáticamente (el registro no es la evidencia sellada). undefined → no comprobado (solo diagnóstico).
    */
   evidenceMatches?: boolean;
+  /** Local facts for the recovery catalog. Absent → no recovery is evaluated. */
+  recovery?: RecoveryFacts;
 }
 
 /** Límite de aprobaciones automáticas por tarea: más indica un ciclo invalidar → revalidar → aprobar. */
 export const MAX_AUTO_APPROVALS = 3;
 const DEPENDENCY_FILE = /(^|\/)(package\.json|pnpm-lock\.yaml|package-lock\.json|yarn\.lock)$/;
 
-const BLOCKED_REASONS: Record<string, Omit<Blocker, 'action'> & { action: (id: string) => string }> = {
+const BLOCKED_REASONS: Record<string, Omit<BlockerBase, 'action'> & { action: (id: string) => string }> = {
   stale: {
     kind: 'stale_lease',
     risk: 'low',
@@ -100,9 +192,9 @@ const BLOCKED_REASONS: Record<string, Omit<Blocker, 'action'> & { action: (id: s
   },
 };
 
-function approvalBlockers(task: TaskRecord, valid: ApprovalGrant[], approvalPaths: string[]): Blocker[] {
-  const blockers: Blocker[] = [];
-  const human = (kind: string, action: string, file?: string, risk: Risk = 'high'): Blocker => ({
+function approvalBlockers(task: TaskRecord, valid: ApprovalGrant[], approvalPaths: string[]): BlockerBase[] {
+  const blockers: BlockerBase[] = [];
+  const human = (kind: string, action: string, file?: string, risk: Risk = 'high'): BlockerBase => ({
     kind,
     ...(file ? { file } : {}),
     risk,
@@ -174,9 +266,9 @@ function approvalBlockers(task: TaskRecord, valid: ApprovalGrant[], approvalPath
   return blockers;
 }
 
-function blockedBlockers(task: TaskRecord): Blocker[] {
+function blockedBlockers(task: TaskRecord): BlockerBase[] {
   const reason = task.blocked_reason ?? 'BLOCKED';
-  const blockers: Blocker[] = [];
+  const blockers: BlockerBase[] = [];
   for (const gate of task.last_gates ?? [])
     for (const finding of gate.findings) {
       if (finding.rule === 'policy/protected-path')
@@ -214,6 +306,207 @@ function blockedBlockers(task: TaskRecord): Blocker[] {
   return blockers;
 }
 
+const ROOT_CAUSES: Record<string, [string, string[]]> = {
+  approval_path: ['approval_policy_path', ['revert_change', 'request_grant', 'human_approval']],
+  dependency_change: ['dependency_manifest_changed', ['revert_change', 'request_grant', 'human_approval']],
+  deletion_outside_scope: ['deletion_outside_scope', ['restore_file', 'reduce_scope']],
+  pre_begin_change: ['change_before_begin', ['revert_change', 'begin_new_task']],
+  dependency_security: ['dependency_advisory', ['pin_safe_version', 'remove_dependency']],
+  unexpected_gate: ['unclassified_gate', []],
+  unexpected_finding: ['unclassified_finding', []],
+  protected_path: ['protected_path_modified', ['revert_change']],
+  secret_added: ['secret_in_diff', ['remove_secret', 'rotate_credential']],
+  baseline_tampered: ['baseline_tampered', ['cancel_and_reopen']],
+  stale_lease: ['lease_inactive', ['review_then_unblock']],
+  check_unavailable: ['check_binary_or_environment_missing', ['fix_environment']],
+  trust_missing: ['trust_missing', ['renew_trust']],
+  attempts_exhausted: ['attempts_exhausted', ['replan_task']],
+  unknown_block: ['unknown', []],
+};
+/** Rough per-finding token cost of an agent fix. A heuristic: it never gates any decision. */
+const AGENT_TOKENS = { base: 600, perFinding: 250, cap: 4000 };
+
+/** Adds the phase-2 fields to a blocker from the task alone (pure). */
+function describeBlocker(b: BlockerBase, task: TaskRecord): Blocker {
+  const parts = b.kind.split('+');
+  const known = parts.map((k) => ROOT_CAUSES[k]).filter((v): v is [string, string[]] => !!v);
+  const gateFailed = /^(scope|policy|map|checks|skill)_failed$/.test(b.kind);
+  const root_cause = gateFailed ? 'validation_failed' : known.length ? known.map((k) => k[0]).join('+') : 'unknown';
+  const alternatives = gateFailed ? ['fix_findings'] : [...new Set(known.flatMap((k) => k[1]))];
+  const gates = (task.last_gates ?? []).filter((g) =>
+    b.file ? g.findings.some((f) => f.file === b.file) : g.status !== 'pass' && g.status !== 'skipped',
+  );
+  const findings = gates.reduce((n, g) => n + g.findings.length, 0);
+  const evidence = [
+    `task:${task.task_id}#${task.state}`,
+    ...gates.map((g) => `gate:${g.gate}`),
+    ...(b.file ? [`file:${b.file}`] : []),
+    ...(task.state === 'BLOCKED' && task.blocked_reason ? [`blocked_reason:${task.blocked_reason}`] : []),
+    `ledger:.foker/tasks/${task.task_id}.events.jsonl`,
+  ];
+  const next =
+    b.authority === 'grant'
+      ? `foker task resolve ${task.task_id}`
+      : b.authority === 'agent'
+        ? `foker task submit ${task.task_id}`
+        : 'wait_for_human';
+  return {
+    ...b,
+    root_cause,
+    evidence,
+    permissions_needed: b.authority,
+    safe_alternatives: alternatives,
+    estimated_cost:
+      b.authority === 'agent'
+        ? {
+            tokens_estimate: Math.min(AGENT_TOKENS.cap, AGENT_TOKENS.base + AGENT_TOKENS.perFinding * findings),
+            deterministic: false,
+          }
+        : { tokens_estimate: 0, deterministic: b.authority === 'grant' },
+    next_allowed_action: next,
+  };
+}
+
+/** The finding every failing check gets: it says nothing about the cause. */
+const GENERIC_CHECK_FINDING = 'check/failed';
+const failedChecks = (task: TaskRecord) =>
+  (task.last_gates ?? [])
+    .filter((g) => g.gate === 'checks')
+    .flatMap((g) => g.checks ?? [])
+    .filter((c) => c.status === 'fail' || c.status === 'timeout');
+
+const evidenceKey = (kind: string, checks: ReturnType<typeof failedChecks>) =>
+  hashCanonicalJson(
+    JSON.stringify({
+      kind,
+      checks: checks.map((c) => ({
+        check: c.check,
+        status: c.status,
+        exit: c.exit_code,
+        findings: c.findings.map((f) => [f.rule ?? null, f.file ?? null, f.line ?? null, f.code ?? null]),
+      })),
+    }),
+  );
+
+/**
+ * Evaluates the recovery catalog from local evidence only. A case is listed only when the evidence proves it.
+ * It is `applicable` only when the command already exists in the project's validation config, the workspace
+ * commands are trusted, the same evidence was not already tried (cycle) and the attempt limit is not reached.
+ * Nothing here approves, unblocks, widens scope or touches a protected path.
+ */
+function recoveryOptions(task: TaskRecord, facts: RecoveryFacts, ctx: ClassifyContext): RecoveryOption[] {
+  const id = task.task_id;
+  const options: RecoveryOption[] = [];
+  const engineRun = (
+    kind: RecoveryCase,
+    target: string,
+    checks: ReturnType<typeof failedChecks>,
+    evidence: string[],
+    executor: 'engine' | 'agent' = 'engine',
+  ) => {
+    const key = evidenceKey(kind, checks);
+    const tried = facts.history.filter((h) => h.case === kind);
+    const base = { case: kind, executor, check: target, key, attempts: tried.length, evidence };
+    const declared = facts.declared_checks.includes(target);
+    const status = (s: RecoveryStatus, reason: string, command: string | null = null): RecoveryOption => ({
+      ...base,
+      status: s,
+      reason,
+      command,
+    });
+    if (!declared) return status('not_applicable', 'check_not_declared');
+    if (facts.trust !== 'trusted') return status('not_applicable', `trust_${facts.trust}`);
+    if (tried.some((h) => h.key === key)) return status('cycle', 'no_new_evidence');
+    if (tried.length >= MAX_RECOVERY_ATTEMPTS[kind]) return status('limit', 'attempt_limit');
+    // Commands that may write files are never run by the engine: the agent runs them inside its claimed task,
+    // so the scope, protected-path and secret gates of `submit` judge whatever they change.
+    if (executor === 'agent')
+      return {
+        ...status('proposed', 'evidence_proved', `foker exec ${target}`),
+        permissions_needed: 'agent' as const,
+        estimated_cost: { tokens_estimate: 0, deterministic: true },
+      };
+    return status('applicable', 'evidence_proved', `foker exec ${target}`);
+  };
+  if (task.state === 'REJECTED' || task.state === 'RUNNING') {
+    const failed = failedChecks(task);
+    const stale = failed.filter((c) => /^generate-check$/.test(c.check));
+    if (stale.length)
+      options.push(
+        engineRun(
+          'regenerate_artifacts',
+          'generate',
+          stale,
+          stale.map((c) => `check:${c.check}`),
+          'agent',
+        ),
+      );
+    const unbuilt = failed.filter((c) =>
+      c.findings.some(
+        (f) =>
+          f.code === 'TS6305' || f.rule?.endsWith('TS6305') || /has not been built from source/.test(f.message ?? ''),
+      ),
+    );
+    if (unbuilt.length)
+      options.push(
+        engineRun(
+          'pending_build',
+          'build',
+          unbuilt,
+          unbuilt.map((c) => `check:${c.check}`),
+          'agent',
+        ),
+      );
+    // Only a result without findings can be transient: a timeout or a kill by signal, never an assertion.
+    const transient = failed.filter(
+      (c) =>
+        c.findings.every((f) => f.rule === GENERIC_CHECK_FINDING) &&
+        (c.status === 'timeout' || c.exit_code === null || [137, 143].includes(c.exit_code)),
+    );
+    // Proposed, never run by the engine: a retried check may write files, and only the agent's submit judges them.
+    for (const c of transient)
+      options.push(
+        engineRun('transient_retry', c.check, [c], [`check:${c.check}`, `exit:${c.exit_code ?? c.status}`], 'agent'),
+      );
+  }
+  // The sealed evidence differs from the record: re-verification is read-only and needs no approval. It is
+  // proposed once per task (journaled like any proposal): verifying again brings no new evidence.
+  if (task.state === 'AWAITING_APPROVAL' && !ctx.enforced && ctx.evidenceMatches === false) {
+    const key = evidenceKey('revalidate_evidence', []);
+    const tried = facts.history.filter((h) => h.case === 'revalidate_evidence');
+    const [status, reason]: [RecoveryStatus, string] =
+      facts.trust !== 'trusted'
+        ? ['not_applicable', `trust_${facts.trust}`]
+        : tried.some((h) => h.key === key)
+          ? ['cycle', 'no_new_evidence']
+          : tried.length >= MAX_RECOVERY_ATTEMPTS.revalidate_evidence
+            ? ['limit', 'attempt_limit']
+            : ['proposed', 'evidence_mismatch'];
+    options.push({
+      case: 'revalidate_evidence',
+      executor: 'agent',
+      status,
+      reason,
+      command: status === 'proposed' ? `foker task verify ${id}` : null,
+      key,
+      attempts: tried.length,
+      evidence: [`task:${id}#${task.state}`],
+    });
+  }
+  if (facts.open_intents > 0)
+    options.push({
+      case: 'orphan_intent',
+      executor: 'engine',
+      status: 'applicable',
+      reason: 'open_intent_in_journal',
+      command: `foker task resolve ${id}`,
+      key: hashCanonicalJson(JSON.stringify({ open: facts.open_intents })),
+      attempts: facts.history.filter((h) => h.case === 'orphan_intent').length,
+      evidence: [`journal:.foker/resolutions/${id}.jsonl`],
+    });
+  return options;
+}
+
 export function classifyBlockers(task: TaskRecord, ctx: ClassifyContext): Diagnosis {
   const ignored: { id: string; reason: string }[] = [];
   const valid: ApprovalGrant[] = [];
@@ -222,7 +515,7 @@ export function classifyBlockers(task: TaskRecord, ctx: ClassifyContext): Diagno
     if (why) ignored.push({ id: grant.id, reason: why });
     else valid.push(grant);
   }
-  let blockers: Blocker[] = [];
+  let blockers: BlockerBase[] = [];
   let resolution: Resolution = 'none';
   let reason = 'no_blockers';
   let command: string | null = null;
@@ -299,6 +592,8 @@ export function classifyBlockers(task: TaskRecord, ctx: ClassifyContext): Diagno
       break;
   }
   const grants = resolution === 'auto' ? [...new Set(blockers.flatMap((b) => b.grants ?? []))].sort() : [];
+  const recoveries = ctx.recovery ? recoveryOptions(task, ctx.recovery, ctx) : [];
+  const recovery = recoveries.find((r) => r.status === 'applicable' || r.status === 'proposed') ?? null;
   const fingerprint = hashCanonicalJson(
     JSON.stringify({
       task: {
@@ -314,6 +609,26 @@ export function classifyBlockers(task: TaskRecord, ctx: ClassifyContext): Diagno
       auto: ctx.autoApprovals,
       approval_paths: [...(ctx.approvalPaths ?? [])].sort(),
       evidence: ctx.evidenceMatches ?? null,
+      // Added only when facts are supplied, so fingerprints of callers without recovery stay unchanged.
+      ...(ctx.recovery
+        ? {
+            recovery: {
+              trust: ctx.recovery.trust,
+              declared: [...ctx.recovery.declared_checks].sort(),
+              open: ctx.recovery.open_intents,
+              history: ctx.recovery.history.map((h) => `${h.case}:${h.key}`).sort(),
+            },
+          }
+        : {}),
+    }),
+  );
+  const described = blockers.map((b) => describeBlocker(b, task));
+  const failure_key = hashCanonicalJson(
+    JSON.stringify({
+      id,
+      blocked_reason: task.blocked_reason ?? null,
+      gates: withoutRunMetadata(task.last_gates ?? []),
+      blockers: described.map((b) => [b.kind, b.root_cause, b.file ?? null]),
     }),
   );
   return {
@@ -323,10 +638,181 @@ export function classifyBlockers(task: TaskRecord, ctx: ClassifyContext): Diagno
     attempt: task.attempt,
     resolution,
     reason,
-    blockers,
+    blockers: described,
     grants,
     ignored_grants: ignored,
     command,
+    recoveries,
+    recovery,
+    next_allowed_action: recovery?.command ?? (resolution === 'human' ? 'wait_for_human' : (command ?? 'none')),
     fingerprint,
+    failure_key,
+  };
+}
+
+/** Per-run metadata that changes on every execution without changing the cause. */
+const RUN_METADATA = new Set(['duration_ms', 'log_ref', 'ref', 'started_at', 'finished_at', 'at', 'ts']);
+function withoutRunMetadata(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withoutRunMetadata);
+  if (value && typeof value === 'object')
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>)
+        .filter(([k]) => !RUN_METADATA.has(k))
+        .map(([k, v]) => [k, withoutRunMetadata(v)]),
+    );
+  return value;
+}
+
+export interface BundleProposalEntry {
+  category: GrantCategory;
+  paths: string[];
+  ttl: string;
+  max_uses: number;
+  reason: string;
+  risks: string;
+  tasks: string[];
+  /** Planned work items (not started yet) whose declared exact paths this entry also covers. */
+  planned_items: string[];
+}
+/** Work planned but not started, with the exact paths its task will be limited to (its declared scope). */
+export interface PlannedWork {
+  item_id: string;
+  paths: string[];
+}
+export interface BundleProposal {
+  entries: BundleProposalEntry[];
+  /** Tasks that a bundle cannot unblock (a human-only blocker remains) and why. */
+  excluded: { task_id: string; reason: string }[];
+  /** Planned items left out (a glob scope, or a path a grant may never cover) and why. */
+  excluded_planned: { item_id: string; reason: string }[];
+  /** ONE command that covers every compatible task, with exact paths (never `**`). */
+  command: string;
+}
+
+const BUNDLE_RISKS: Record<GrantCategory, string> = {
+  approval_path: 'Cambios en rutas que exigen aprobación sin revisión por tarea; reversibles con git.',
+  dependency_change: 'Cambios en manifiestos y lockfiles sin revisión por tarea; reversibles con git.',
+};
+const PROPOSAL_TTL_DAYS = 7;
+const shellQuote = (text: string) => `'${text.replaceAll("'", "'\\''")}'`;
+
+/** Approval categories a change to `path` will need under `policy` (empty: none needed). Same rule as findings. */
+function plannedCategories(path: string, policy: GrantPolicy): GrantCategory[] {
+  const categories: GrantCategory[] = [];
+  if (policy.approval_required.dependency_changes && DEPENDENCY_FILE.test(path)) categories.push('dependency_change');
+  if (matchGlobs(path, policy.approval_required.paths)) categories.push('approval_path');
+  return categories;
+}
+const GLOB_CHARS = /[*?[\]{}!]/;
+
+/**
+ * Groups the pending approvals that only need a grant into one bundle proposal (pure). A task joins only when
+ * every one of its blockers is a grantable category on an exact, grantable file: otherwise a bundle would not
+ * unblock it. Paths are the exact files found in the findings, so the proposal is never broader than the need.
+ *
+ * `planned` lets the person decide, in the same review, on work already planned but not started: an item joins
+ * only with an exact-file scope (its task can write nothing else) whose every approval-requiring path is
+ * grantable. Its paths are listed one by one and each item adds exactly one use. Nothing is proposed for planned
+ * work alone: only when a person is already asked about a pending approval.
+ */
+export function proposeBundle(
+  diagnoses: Diagnosis[],
+  policy: GrantPolicy,
+  enforced: boolean,
+  planned: PlannedWork[] = [],
+): BundleProposal | null {
+  if (enforced) return null;
+  const excluded: BundleProposal['excluded'] = [];
+  const excludedPlanned: BundleProposal['excluded_planned'] = [];
+  const need = new Map<GrantCategory, { paths: Set<string>; tasks: Set<string>; items: Set<string> }>();
+  for (const d of diagnoses) {
+    if (d.state !== 'AWAITING_APPROVAL' || d.resolution === 'auto') continue;
+    const blocked = d.blockers.filter((b) => b.authority !== 'grant');
+    const unfit = d.blockers.find((b) => {
+      if (!b.categories?.length || !b.file) return true;
+      try {
+        assertGrantablePath(b.file, policy);
+        return false;
+      } catch {
+        return true;
+      }
+    });
+    if (!blocked.length) continue;
+    if (unfit) {
+      excluded.push({ task_id: d.task_id, reason: `not_grantable:${unfit.kind}` });
+      continue;
+    }
+    for (const b of d.blockers)
+      for (const category of b.categories ?? []) {
+        const entry = need.get(category) ?? {
+          paths: new Set<string>(),
+          tasks: new Set<string>(),
+          items: new Set<string>(),
+        };
+        entry.paths.add(b.file as string);
+        entry.tasks.add(d.task_id);
+        need.set(category, entry);
+      }
+  }
+  if (!need.size) return null;
+  for (const item of planned) {
+    if (!item.paths.length || item.paths.some((p) => GLOB_CHARS.test(p))) {
+      excludedPlanned.push({ item_id: item.item_id, reason: 'scope_not_exact' });
+      continue;
+    }
+    // Every declared path is checked, not only those needing approval: an item that may touch a protected or
+    // secret path is never preauthorized, whatever else it touches.
+    const unfit = item.paths.find((path) => {
+      try {
+        assertGrantablePath(path, policy);
+        return false;
+      } catch {
+        return true;
+      }
+    });
+    if (unfit) {
+      excludedPlanned.push({ item_id: item.item_id, reason: `not_grantable:${unfit}` });
+      continue;
+    }
+    const relevant = item.paths
+      .map((path) => ({ path, categories: plannedCategories(path, policy) }))
+      .filter((w) => w.categories.length);
+    if (!relevant.length) continue;
+    for (const w of relevant)
+      for (const category of w.categories) {
+        const entry = need.get(category) ?? {
+          paths: new Set<string>(),
+          tasks: new Set<string>(),
+          items: new Set<string>(),
+        };
+        entry.paths.add(w.path);
+        entry.items.add(item.item_id);
+        need.set(category, entry);
+      }
+  }
+  const entries: BundleProposalEntry[] = [...need.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([category, e]) => ({
+      category,
+      paths: [...e.paths].sort(),
+      ttl: `${PROPOSAL_TTL_DAYS}d`,
+      // One approval per task or planned item, however many of its files share the category: no spare use.
+      max_uses: e.tasks.size + e.items.size,
+      reason: e.items.size
+        ? `Resolver aprobaciones pendientes: ${[...e.tasks].sort().join(', ') || '-'}; trabajo planificado: ${[...e.items].sort().join(', ')}`
+        : `Resolver aprobaciones pendientes: ${[...e.tasks].sort().join(', ')}`,
+      risks: BUNDLE_RISKS[category],
+      tasks: [...e.tasks].sort(),
+      planned_items: [...e.items].sort(),
+    }));
+  // The command carries only what `approvals grant --bundle` reads (no task ids).
+  const payload = JSON.stringify({
+    entries: entries.map(({ tasks: _t, planned_items: _p, ...entry }) => entry),
+  });
+  return {
+    entries,
+    excluded,
+    excluded_planned: excludedPlanned,
+    command: `foker approvals grant --bundle ${shellQuote(payload)}`,
   };
 }

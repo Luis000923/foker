@@ -161,6 +161,7 @@ function parse(out) {
   const version = /TLC2 Version (\S+)/.exec(out)?.[1] ?? null;
   const violated =
     /(?:Invariant|Action property) (\w+) is violated/.exec(out)?.[1] ??
+    /Temporal property (\w+) was violated/.exec(out)?.[1] ??
     (/Temporal properties were violated/.test(out) ? 'temporal' : null);
   return {
     version,

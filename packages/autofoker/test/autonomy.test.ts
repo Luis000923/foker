@@ -1,0 +1,348 @@
+/**
+ * Intelligent continuity (issues #24/#26): one item needs a person, the independent ones keep going, dependents
+ * wait with a reason, pending decisions are grouped and nothing the person decided is undone.
+ */
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { submitTask, TaskStore } from '@foker/engine';
+import type { AutofokerItem } from '@foker/schemas';
+import { describe, expect, it } from 'vitest';
+import {
+  autonomyStatus,
+  claimItem,
+  explainAutonomy,
+  nextItems,
+  PATHS,
+  reconcile,
+  renderAutonomyExplain,
+  renderAutonomyPending,
+  renderAutonomyStatus,
+  StateStore,
+  setMessageLanguage,
+  writeCheckpoint,
+} from '../src/index.js';
+import { commitAll, planned, project, work } from './helpers.js';
+
+type Env = Awaited<ReturnType<typeof project>>;
+const grants = (env: Env) => ({
+  trustBaseDir: env.trustBaseDir,
+  grantsBaseDir: env.trustBaseDir,
+  authzBaseDir: env.trustBaseDir,
+});
+
+/**
+ * A01 owns a real task parked in AWAITING_APPROVAL (it edits AGENTS.md). B01 and C01 are independent, D01
+ * depends on A01 and E01 touches files inside A01's scope.
+ */
+async function scenario(extraBlocked = 0) {
+  const env = await project();
+  await planned(env.root, 'full');
+  const tasks = new TaskStore(env.root, { authzBaseDir: env.trustBaseDir });
+  const parked: string[] = [];
+  for (let i = 0; i <= extraBlocked; i++)
+    parked.push((await tasks.begin({ description: `blocked ${i}`, scope: { paths: ['a/**'] } })).task_id);
+  env.write('a/AGENTS.md', '# Rules\n');
+  for (const id of parked)
+    expect((await submitTask(env.root, id, { trustBaseDir: env.trustBaseDir })).state).toBe('AWAITING_APPROVAL');
+  await new StateStore(env.root).update((state) => {
+    const template = state.items[0] as AutofokerItem;
+    const make = (id: string, over: Partial<AutofokerItem>): AutofokerItem => ({
+      ...template,
+      id,
+      title: `Task ${id}`,
+      deps: [],
+      status: 'pending',
+      task_id: null,
+      attempts: 0,
+      escalations: 0,
+      evidence_hash: null,
+      blocked_reason: null,
+      origin: 'user',
+      priority: 1,
+      ...over,
+    });
+    state.items = [
+      ...parked.map((task_id, i) => make(`A0${i + 1}`, { scope: ['a/**'], status: 'claimed', task_id })),
+      make('B01', { scope: ['b/**'] }),
+      make('C01', { scope: ['c/**'] }),
+      make('D01', { scope: ['d/**'], deps: ['A01'] }),
+      make('E01', { scope: ['a/x/**'] }),
+    ];
+  });
+  commitAll(env.root, 'scenario');
+  await reconcile(env.root, grants(env));
+  return env;
+}
+
+const complete = async (env: Env, id: string) => {
+  await claimItem(env.root, id, { trustBaseDir: env.trustBaseDir });
+  const item = (await new StateStore(env.root).load()).items.find((i) => i.id === id) as AutofokerItem;
+  const out = await work(env.root, env.trustBaseDir, item.task_id as string, item.scope, env.write);
+  expect(out.state).toBe('COMPLETED');
+  await reconcile(env.root, grants(env));
+};
+
+describe('continuity with one item waiting for a person', () => {
+  it('lists independent work, waiting dependents, held scopes and one grouped decision; changes nothing', async () => {
+    const env = await scenario();
+    const stateBefore = readFileSync(join(env.root, PATHS.state), 'utf8');
+    const status = await autonomyStatus(env.root, grants(env));
+    expect(readFileSync(join(env.root, PATHS.state), 'utf8')).toBe(stateBefore);
+    expect(status.state).toBe('continuing_with_pending');
+    expect(status.blocked).toMatchObject([{ id: 'A01', category: 'approval', who: 'human', reconcile_needed: false }]);
+    expect(status.blocked[0]?.command).toEqual(expect.any(String));
+    expect(status.continues.ready).toEqual(['B01', 'C01']);
+    expect(status.waiting).toEqual([{ id: 'D01', title: 'Task D01', reason: 'depends_on_blocked', waits_on: ['A01'] }]);
+    // E01 is independent by dependencies but touches A01's scope, so it is held, not failed or claimed.
+    expect(status.continues.held).toEqual([{ id: 'E01', conflicts_with: 'A01' }]);
+    expect(status.pending).toHaveLength(1);
+    expect(status.pending[0]).toMatchObject({ category: 'approval', items: ['A01'] });
+    expect(status.if_wait).toEqual({ continue: 2, blocked: 1, waiting: 1 });
+    const task = await new TaskStore(env.root, { authzBaseDir: env.trustBaseDir }).inspect(
+      status.blocked[0]?.task_id as string,
+    );
+    expect(task.state).toBe('AWAITING_APPROVAL');
+  }, 120_000);
+
+  it('the two independent items complete while the blocked one keeps its task, evidence and reservation', async () => {
+    const env = await scenario();
+    await complete(env, 'B01');
+    await complete(env, 'C01');
+    const after = (await new StateStore(env.root).load()).items;
+    expect(after.filter((i) => i.status === 'done').map((i) => i.id)).toEqual(['B01', 'C01']);
+    const a01 = after.find((i) => i.id === 'A01') as AutofokerItem;
+    expect(a01.status).toBe('blocked');
+    expect(a01.task_id).toMatch(/^tsk_/);
+    expect(after.find((i) => i.id === 'D01')?.status).toBe('pending');
+    await expect(claimItem(env.root, 'D01', { trustBaseDir: env.trustBaseDir })).rejects.toThrow(/no está listo/);
+    const status = await autonomyStatus(env.root, grants(env));
+    expect(status.state).toBe('waiting_for_person');
+    expect(status.if_wait).toEqual({ continue: 0, blocked: 1, waiting: 1 });
+    // nextItems keeps the dependents out of `ready` and reports them as waiting, never failed.
+    const next = nextItems(await new StateStore(env.root).load());
+    expect(next.ready).toEqual([]);
+    expect(next.waiting.map((w) => w.id)).toEqual(['D01']);
+  }, 240_000);
+
+  it('groups pending decisions: one bundle for two approvals and one trust command for every active item', async () => {
+    const env = await scenario(1);
+    const approval = await autonomyStatus(env.root, grants(env));
+    expect(approval.blocked.map((b) => b.id)).toEqual(['A01', 'A02']);
+    // Two approvals that a grant bundle can cover are one decision with one command, not one per task.
+    expect(approval.pending).toHaveLength(1);
+    expect(approval.pending[0]).toMatchObject({ category: 'approval', items: ['A01', 'A02'] });
+    expect(approval.pending[0]?.command).toContain('approvals grant');
+    // Stale trust adds exactly one more decision, whatever the number of active items.
+    env.write('package.json', JSON.stringify({ name: 'tarea-app', private: true, scripts: { test: 'node a.js' } }));
+    env.write(
+      'foker.config.yaml',
+      'version: 1\nvalidation:\n  profiles:\n    default: {checks: [t]}\n  checks:\n    t: {run: [npm, test]}\n',
+    );
+    const empty = mkdtempSync(join(tmpdir(), 'autofoker-empty-trust-'));
+    try {
+      const status = await autonomyStatus(env.root, { ...grants(env), trustBaseDir: empty });
+      const trust = status.pending.filter((p) => p.category === 'trust');
+      expect(trust).toHaveLength(1);
+      expect(trust[0]).toMatchObject({ command: 'foker trust', items: ['A01', 'A02'] });
+      expect(new Set(status.pending.map((p) => p.key)).size).toBe(status.pending.length);
+      expect(status.trust).toMatchObject({ human_required: true });
+      // Work that does not need the person still continues.
+      expect(status.continues.ready).toEqual(['B01', 'C01']);
+    } finally {
+      rmSync(empty, { recursive: true, force: true });
+    }
+  }, 120_000);
+
+  it('a cancelled task is paused, never resumed, and its dependents wait on it', async () => {
+    const env = await scenario();
+    const tasks = new TaskStore(env.root, { authzBaseDir: env.trustBaseDir });
+    const a01 = (await new StateStore(env.root).load()).items.find((i) => i.id === 'A01') as AutofokerItem;
+    await tasks.cancel(a01.task_id as string);
+    // Before reconcile the ledger already says CANCELLED: reported as paused, not as a pending decision.
+    const early = await autonomyStatus(env.root, grants(env));
+    expect(early.paused.map((p) => p.id)).toEqual(['A01']);
+    expect(early.blocked).toEqual([]);
+    expect(early.waiting[0]).toMatchObject({ id: 'D01', waits_on: ['A01'] });
+    await reconcile(env.root, grants(env));
+    await reconcile(env.root, grants(env));
+    const items = (await new StateStore(env.root).load()).items;
+    expect(items.find((i) => i.id === 'A01')).toMatchObject({ status: 'paused', task_id: null });
+    expect(nextItems(await new StateStore(env.root).load()).ready.map((i) => i.id)).not.toContain('A01');
+    const later = await autonomyStatus(env.root, grants(env));
+    expect(later.paused).toEqual([{ id: 'A01', command: 'foker autofoker unpause A01' }]);
+    expect(later.waiting[0]?.reason).toBe('depends_on_paused');
+    expect(later.pending).toEqual([]);
+  }, 120_000);
+
+  it('the checkpoint keeps independent work and the stopped item; another session lease is left untouched', async () => {
+    const env = await scenario();
+    const lease = join(env.root, PATHS.session);
+    const foreign = {
+      schema_version: 1,
+      session_id: 'ses_01HZ7ZZZZZZZZZZZZZZZZZZZZA',
+      host: 'codex',
+      actor: null,
+      pid: process.pid,
+      machine: 'other',
+      started_at: new Date().toISOString(),
+      heartbeat_at: new Date().toISOString(),
+      epoch: 1,
+      worktree: 'x',
+    };
+    writeFileSync(lease, JSON.stringify(foreign));
+    const before = readFileSync(lease, 'utf8');
+    const status = await autonomyStatus(env.root, grants(env));
+    const { checkpoint } = await writeCheckpoint(env.root, 'blocked');
+    expect(readFileSync(lease, 'utf8')).toBe(before);
+    expect(checkpoint.session.id).toBe(foreign.session_id);
+    expect(checkpoint.next_action).toContain('foker autofoker claim B01');
+    expect(checkpoint.next_action).toContain('foker autonomy pending');
+    expect(checkpoint.state.items.find((i) => i.id === 'A01')?.status).toBe('blocked');
+    expect(status.checkpoint).toBeNull();
+    expect((await autonomyStatus(env.root, grants(env))).checkpoint?.id).toBe(checkpoint.id);
+  }, 120_000);
+
+  it('explains the stopped item and the waiting one, in both languages', async () => {
+    const env = await scenario();
+    const blocked = await explainAutonomy(env.root, 'A01', grants(env));
+    expect(blocked).toMatchObject({ id: 'A01', status: 'blocked', holds_back: ['D01'], retry: null });
+    expect(blocked?.blocked?.evidence.length).toBeGreaterThan(0);
+    const waiting = await explainAutonomy(env.root, 'D01', grants(env));
+    expect(waiting?.waiting?.waits_on).toEqual(['A01']);
+    expect(await explainAutonomy(env.root, 'Z99', grants(env))).toBeNull();
+    const status = await autonomyStatus(env.root, grants(env));
+    setMessageLanguage('en');
+    expect(renderAutonomyStatus(status)).toMatch(
+      /keep going.*If you wait: 2 independent task\(s\) go on; 1 stay blocked/s,
+    );
+    expect(renderAutonomyPending(status)).toContain('Decisions for you (1)');
+    setMessageLanguage('es');
+    expect(renderAutonomyStatus(status)).toMatch(/Si esperas: siguen 2 tarea\(s\) independiente\(s\)/);
+  }, 120_000);
+});
+
+describe('pending trust comes before unblock', () => {
+  it('a task BLOCKED by FKR-POL-010: the next step is `foker trust`, the unblock only after it', async () => {
+    const env = await project();
+    await planned(env.root, 'full');
+    // A run check whose commands were never trusted: submit blocks on trust.
+    env.write(
+      'foker.config.yaml',
+      'version: 1\nvalidation:\n  profiles:\n    default: {checks: [security, ok]}\n  checks:\n    security: {builtin: static-security}\n    ok: {run: ["node", "-e", "0"], timeout_s: 30}\n',
+    );
+    commitAll(env.root, 'run check');
+    const tasks = new TaskStore(env.root, { authzBaseDir: env.trustBaseDir });
+    const id = (await tasks.begin({ description: 'needs trust', scope: { paths: ['src/**'] } })).task_id;
+    env.write('src/a.ts', 'export const a = 1;\n');
+    const submitted = await submitTask(env.root, id, { trustBaseDir: env.trustBaseDir });
+    expect(submitted.state).toBe('BLOCKED');
+    await new StateStore(env.root).update((state) => {
+      const template = state.items[0] as AutofokerItem;
+      state.items = [
+        { ...template, id: 'A01', title: 'Task A01', deps: [], status: 'claimed', task_id: id, scope: ['src/**'] },
+      ];
+    });
+    const status = await autonomyStatus(env.root, grants(env));
+    expect(status.trust.human_required).toBe(true);
+    expect(status.blocked[0]).toMatchObject({
+      id: 'A01',
+      command: status.trust.fix,
+      after: `foker task unblock ${id}`,
+    });
+    // The grouped list keeps both decisions, trust first, and never turns the unblock into a second trust.
+    expect(status.pending.map((p) => [p.category, p.command])).toEqual([
+      ['trust', status.trust.fix],
+      ['unblock', `foker task unblock ${id}`],
+    ]);
+    setMessageLanguage('en');
+    try {
+      const text = await explainAutonomy(env.root, 'A01', grants(env));
+      const rendered = text ? renderAutonomyExplain(text) : '';
+      expect(rendered).toContain(`Exact next step: ${status.trust.fix}`);
+      expect(rendered).toContain(`Then, and only then: foker task unblock ${id}`);
+    } finally {
+      setMessageLanguage('es');
+    }
+  });
+});
+
+describe('decisions the person is shown are exact', () => {
+  it('a pending approval bundle also lists planned items with an exact-file scope, never glob scopes', async () => {
+    const env = await scenario();
+    await new StateStore(env.root).update((state) => {
+      const template = state.items.find((i) => i.id === 'B01') as AutofokerItem;
+      state.items.push({ ...template, id: 'F01', title: 'Task F01', scope: ['x/AGENTS.md'] });
+    });
+    const status = await autonomyStatus(env.root, grants(env));
+    const entries = status.bundle?.entries ?? [];
+    expect(entries.flatMap((e) => e.planned_items)).toEqual(['F01']);
+    expect(entries.flatMap((e) => e.paths)).toContain('x/AGENTS.md');
+    // B01..E01 declare glob scopes: listed apart, never preauthorized.
+    expect(status.bundle?.excluded_planned.map((e) => e.item_id).sort()).toEqual(['B01', 'C01', 'D01', 'E01']);
+    const approval = status.pending.find((p) => p.category === 'approval');
+    expect(approval?.planned).toEqual(['F01']);
+    expect(renderAutonomyPending(status)).toContain('F01');
+  });
+
+  it('with several open budget requests no single request is named: the person inspects them', async () => {
+    const env = await project();
+    await planned(env.root, 'full');
+    await new StateStore(env.root).update((state) => {
+      const template = state.items[0] as AutofokerItem;
+      state.items = ['A01', 'B01'].map((id) => ({
+        ...template,
+        id,
+        title: `Task ${id}`,
+        deps: [],
+        status: 'blocked' as const,
+        task_id: null,
+        blocked_reason: 'Token Budget: Budget reservation rejected',
+        scope: [`${id.toLowerCase()}/**`],
+      }));
+    });
+    const { openBudget } = await import('../src/budget/project.js');
+    const { ledger } = await openBudget(env.root);
+    for (const scope of ['project', 'session:other'])
+      await ledger.request({
+        scope,
+        original: { tokens: 10 },
+        confirmed_tokens: 10,
+        estimated_pending_tokens: 100,
+        remaining_tokens: 0,
+        increase: { tokens: 100 },
+        reason: 'more work',
+        pending_work: [],
+        alternatives: [],
+      });
+    const status = await autonomyStatus(env.root, grants(env));
+    expect(status.pending.filter((p) => p.category === 'budget').map((p) => p.command)).toEqual([
+      'foker budget status',
+    ]);
+  });
+});
+
+describe('an unreadable task record is never reported as running', () => {
+  it('is listed as needing reconciliation', async () => {
+    const env = await scenario();
+    const a01 = (await new StateStore(env.root).load()).items.find((i) => i.id === 'A01') as AutofokerItem;
+    writeFileSync(join(env.root, '.foker/tasks', `${a01.task_id}.json`), '{damaged');
+    const status = await autonomyStatus(env.root, grants(env));
+    expect(status.continues.running).not.toContain('A01');
+    expect(status.blocked.find((b) => b.id === 'A01')).toMatchObject({
+      cause: 'ledger_unreadable',
+      command: 'foker autofoker reconcile',
+      reconcile_needed: true,
+    });
+    // Same when the backlog item is already marked blocked.
+    await new StateStore(env.root).update((state) => {
+      const item = state.items.find((i) => i.id === 'A01') as AutofokerItem;
+      item.status = 'blocked';
+    });
+    const again = await autonomyStatus(env.root, grants(env));
+    expect(again.blocked.find((b) => b.id === 'A01')).toMatchObject({
+      cause: 'ledger_unreadable',
+      reconcile_needed: true,
+    });
+  });
+});

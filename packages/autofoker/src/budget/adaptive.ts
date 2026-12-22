@@ -519,6 +519,29 @@ export function bindingUtilization(
     : { utilization: null, scope: null, remaining: null };
 }
 
+/**
+ * Tokens of the binding scope kept for protected phases (testing/review) that no non-QA work may consume:
+ * the unused part of each protected share (share of the scope limit minus used and held tokens). 0 when the
+ * allocation is off or the scope has no token limit.
+ */
+export function protectedShareReserve(
+  ledger: BudgetLedger,
+  state: BudgetState,
+  totals: Map<string, ScopeTotals>,
+  bindingScope: string | null,
+): number {
+  if (!state.settings.allocation || !bindingScope) return 0;
+  const limit = ledger.view(state, totals, bindingScope).limit?.tokens;
+  if (limit === undefined) return 0;
+  let unused = 0;
+  for (const p of state.settings.protected_phases) {
+    const v = ledger.view(state, totals, `phase:${p}`);
+    const share = Math.floor(limit * Number(state.settings.allocation[p] ?? 0));
+    unused += Math.max(0, share - v.used_tokens - v.held_tokens);
+  }
+  return unused;
+}
+
 export function reservationViews(state: BudgetState, now: number): AdaptiveReservationView[] {
   return Object.values(state.reservations).map((r) => ({
     operation_id: r.operation_id,

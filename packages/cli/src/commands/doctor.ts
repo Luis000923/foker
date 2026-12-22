@@ -42,6 +42,11 @@ export interface Check {
   hint?: string;
   /** Shared trust classification; only on the `trust` check. */
   trust_status?: string;
+  /** Only on the `trust` check: effective-command locators that changed since trust was granted. */
+  renewal_needed_for?: string[];
+  /** Only on the `trust` check: exact command the person runs (doctor never grants). */
+  fix?: string;
+  human_required?: boolean;
 }
 
 type Probe = (command: string, args: string[]) => Promise<void>;
@@ -245,11 +250,14 @@ export async function runDoctor(
       message: `Workspace no confiado (FKR-POL-010): ${message}`,
       hint,
       trust_status: status,
+      renewal_needed_for: moved,
+      fix: trust?.mode === 'enforced' ? 'foker auth challenge trust.grant --identity <id>' : 'foker trust',
+      human_required: true,
     });
     const renew = 'Revisa los comandos y renueva con foker trust';
     add(
       status === 'trusted'
-        ? { id: 'trust', status: 'ok', message: 'Workspace confiado', trust_status: status }
+        ? { id: 'trust', status: 'ok', message: 'Workspace confiado', trust_status: status, human_required: false }
         : status === 'not_applicable'
           ? { id: 'trust', status: 'ok', message: 'Sin checks que confiar', trust_status: status }
           : status === 'binding_missing'
@@ -376,6 +384,29 @@ export async function runDoctor(
       ? { id: 'gitignore', status: 'ok', message: '.foker/ está en .gitignore' }
       : { id: 'gitignore', status: 'warn', message: '.foker/ no está en .gitignore', hint: 'foker doctor --fix' },
   );
+  // Only when an Autofoker run exists: how many decisions wait for a person and how much work still continues.
+  if (existsSync(join(root, '.foker/autofoker/state.json'))) {
+    try {
+      const { autonomyStatus } = await import('@foker/autofoker');
+      const status = await autonomyStatus(root, options.trustBaseDir ? { trustBaseDir: options.trustBaseDir } : {});
+      add(
+        status.pending.length
+          ? {
+              id: 'autonomy',
+              status: 'warn',
+              message: `${status.pending.length} decisión(es) humana(s) pendiente(s); ${status.if_wait.continue} tarea(s) independiente(s) continúan`,
+              hint: 'foker autonomy pending',
+            }
+          : { id: 'autonomy', status: 'ok', message: 'Sin decisiones humanas pendientes' },
+      );
+    } catch (error) {
+      add({
+        id: 'autonomy',
+        status: 'warn',
+        message: error instanceof Error ? error.message.slice(0, 200) : String(error),
+      });
+    }
+  }
   return { checks, fixed, proposed };
 }
 

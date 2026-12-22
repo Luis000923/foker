@@ -710,6 +710,30 @@ export class TaskStore {
    * `decide` se evalúa bajo el lock de la tarea, con el registro fresco: si devuelve null no cambia nada.
    * La Approval Integrity Gate se aplica igual que a una aprobación humana.
    */
+  /**
+   * Re-runs the Approval Integrity Gate (FTIE-4) on a task awaiting approval and approves nothing. When the
+   * validated candidate no longer holds (edited evidence, another tree or HEAD), the task goes back to RUNNING
+   * exactly as a refused approval would, so nobody is asked to approve what cannot be approved; otherwise
+   * nothing changes. Returns the invalidation reason, or null.
+   */
+  async recheckApproval(id: string): Promise<string | null> {
+    const mode = await resolveAuthz(this.root, this.authzOptions());
+    let reason: string | null = null;
+    await this.mutate(id, async (task) => {
+      if (task.state !== 'AWAITING_APPROVAL') return;
+      try {
+        await checkCandidateIntegrity(this.root, task, await this.events(id), {
+          profile: mode.profile,
+          ...(this.options.configPath ? { configPath: this.options.configPath } : {}),
+        });
+      } catch (error) {
+        if (!(error instanceof AuthorizationError) || !INVALIDATING.has(error.reason)) throw error;
+        reason = error.reason;
+        await this.move(task, 'RUNNING', 'foker', `approval_invalidated: ${error.reason}`);
+      }
+    });
+    return reason;
+  }
   async autoApprove(
     id: string,
     decide: (task: TaskRecord) => Promise<{

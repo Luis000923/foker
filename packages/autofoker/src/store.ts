@@ -116,6 +116,7 @@ export type EventType =
   | 'item.released'
   | 'item.verified'
   | 'item.auto_approved'
+  | 'item.retry_refused'
   | 'item.added'
   | 'design.approved'
   | 'model.cooldown'

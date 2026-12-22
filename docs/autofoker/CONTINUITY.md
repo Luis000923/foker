@@ -260,3 +260,34 @@ switches provider or spends on a model the person did not authorize.
 - MCP tools for `--tasks` and `--resume` are a later task; today hosts use the CLI and the skill.
 - Information that was never persisted (for example an unfinished thought of the previous agent) cannot
   be recovered; the handoff says what the ledger and checkpoints prove.
+
+## Continuing while a person decides
+
+When an item needs a person (a task in `AWAITING_APPROVAL` that no grant covers, a `BLOCKED` task, stale trust, or a budget decision), Foker keeps going with everything that does not depend on it. Nothing is cancelled and no reservation is released.
+
+- **State kept.** The blocked item keeps its task, scope, evidence and reservations. Its scope stays held, so another item that touches the same files is reported as `held`, not claimed.
+- **Independent work continues.** `next` and `claim` only offer items whose dependencies are done. Items that depend (directly or not) on a blocked, failed or paused item are listed in `waiting` with the reason (`depends_on_blocked`, `depends_on_paused`, `depends_on_failed`). `waiting` is derived on every read: the backlog is never rewritten and the items are never marked failed.
+- **Checkpoint.** `reconcile` already writes a `blocked` checkpoint. Its `next_action` names the next ready item first and then the stopped ones (`foker autonomy pending`), so a session that resumes later sees both.
+- **Cancellation is final.** A cancelled task parks its item as `paused`; only `foker autofoker unpause <id>` brings it back.
+- **The ledger decides.** `autonomy` reads the task ledger, not only `state.json`: a `claimed` item whose task is already `AWAITING_APPROVAL` is reported as blocked with `reconcile_needed`.
+
+### `foker autonomy`
+
+Read-only; it never approves, trusts, unblocks or resumes anything. Text follows `integrations.language` (es/en); `--json` is stable (`foker.autonomy/1`).
+
+| Command | Answers |
+|---|---|
+| `foker autonomy status` | What runs without you, what is blocked or waiting and why, the grouped decisions, and what happens if you wait (`if_wait`). Also holds the report: `recovery_cost`, `checkpoint`. |
+| `foker autonomy pending` | Only the decisions for a person, one exact command each, plus the bundle proposal when grants can cover several approvals. |
+| `foker autonomy explain <item\|task>` | Cause, evidence, who can resolve it, safe alternatives, estimated cost, exact next command and which items it holds back. |
+
+`foker doctor` adds an `autonomy` check when a run exists. Decisions are deduplicated by command: one `foker trust` for every active item, one approval bundle for every approval a grant can cover, one `task approve|unblock` per remaining task, one budget decision per open request.
+
+Rejected options: separate `doctor`/`report` subcommands (folded into `foker doctor` and `status --json`) and any MCP tool (the tool catalog is budgeted, ADR-030).
+
+### Recovery cost and retries (token budget)
+
+- A recovery whose diagnosis has no model cost is **Foker-managed**: 0 model tokens, recorded as a `foker_managed` activity event.
+- A recovery an external agent would perform is **advisory**: its `estimated_cost` is recorded with source `external_unobservable` and is never a saving.
+- A new attempt that fails exactly like an earlier one (same failure key: cause and gate results, not the attempt number) is advised against; the advice is recorded once (`item.retry_refused`). Reconciling again within the same attempt only observes. The advice blocks nothing by itself: the hard limits are the engine's (`max_attempts`, recovery attempt limits and cycle detection).
+- An advisory recovery never draws from the protected testing/review shares (`qa_reserve`). Skipped or deferred work is never counted as savings.

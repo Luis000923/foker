@@ -1,6 +1,8 @@
 export {
+  isHumanTerminal,
   type Language,
   type Options,
+  offerTrust,
   type Report,
   SESSION_COMMAND,
   session,

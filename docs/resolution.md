@@ -23,6 +23,45 @@ Exit 6 si hace falta una persona. MCP: `foker_task_resolve` sin `apply`.
 | `stale_lease`, `check_unavailable`, `trust_missing` (BLOCKED) | bajo/medio | persona (`task unblock`) |
 | `checks_failed`, `scope_failed` (REJECTED) | bajo | agente |
 
+Cada bloqueo añade (fase 2, aditivo) `root_cause` (código estable), `evidence` (referencias `gate:…`, `file:…`,
+`ledger:…`), `permissions_needed` (`agent`, `grant`, `human`), `safe_alternatives` (códigos que no amplían
+permisos), `estimated_cost` (`tokens_estimate`, `deterministic`) y `next_allowed_action` (comando exacto o
+`wait_for_human`). El diagnóstico añade `recoveries`, `recovery` y `next_allowed_action`. Ante un bloqueo sin
+regla (`unknown_block`) la causa es `unknown` y la acción `wait_for_human`: la duda conserva el bloqueo.
+
+## Recuperación autónoma
+
+Solo se evalúa con evidencia local; no hay modelo ni red. Un caso aparece únicamente si la evidencia lo
+prueba, y es `applicable` solo si el comando ya está declarado en `validation.checks`, la confianza de los
+comandos es válida, la misma evidencia no se probó antes y no se alcanzó el límite de intentos.
+
+| Caso | Evidencia | Acción |
+|---|---|---|
+| `regenerate_artifacts` | falla el check `generate-check` y existe el check declarado `generate` | **propuesta** al agente: `foker exec generate` dentro de su tarea reclamada |
+| `pending_build` | un check falla con `TS6305` y existe el check declarado `build` | **propuesta** al agente: `foker exec build` dentro de su tarea reclamada |
+| `transient_retry` | un check muere por señal o `timeout`, sin hallazgos de causa | **propuesta** al agente: `foker exec <check>` dentro de su tarea reclamada y nuevo `submit`; una vez |
+| `orphan_intent` | intent del diario sin cierre | `resolveTask` lo cierra (`aborted`/`auto_approved`) |
+| `revalidate_evidence` | la evidencia difiere del registro (solo sin `enforced`) | `resolveTask` repite el Approval Integrity Gate sin aprobar nada: si la evidencia ya no vale, la tarea vuelve a RUNNING como tras una aprobación rechazada (`invalidated`) y el agente revalida con un nuevo `submit` antes de que se pida nada a una persona; si el gate pasa, se propone `foker task verify` |
+
+El motor **nunca** ejecuta comandos de recuperación (`generate`, `build` ni el check que falló por señal o
+`timeout`): cualquiera puede escribir fuera del alcance de la tarea, y una inspección posterior solo detectaría el
+daño ya hecho. Se proponen (`status: proposed`, `permissions_needed: agent`, `next_allowed_action` = el comando
+exacto, `estimated_cost` determinista) y el agente los ejecuta dentro de su tarea, donde los gates de alcance,
+rutas protegidas y secretos de `submit` juzgan lo que cambien. La propuesta se anota en el diario
+(`recovery_proposed`) bajo el lock de la tarea y cuenta como intento.
+
+Garantías: límites por tarea y causa (`MAX_RECOVERY_ATTEMPTS`; `transient_retry` = 1). La misma evidencia dos
+veces es un ciclo (`no_new_evidence`): se detiene. Repetir `resolve` no propone de nuevo (idempotente). Sin
+confianza (`trust_missing`, `commands_changed`…) no es aplicable y la siguiente acción es humana. Nunca aprueba,
+desbloquea, amplía el alcance ni sustituye `task unblock`. Los registros llevan `tokens: 0`.
+
+La invalidación es la misma transición que aplica el gate de aprobación (FTIE-4) cuando la persona intenta
+aprobar: no aprueba, no desbloquea y no ejecuta comandos, y no necesita confianza. Solo evita que la persona
+gaste una aprobación en algo que no se puede aprobar. Cualquier otro fallo del gate deja la tarea como estaba.
+
+Descartado por no poder probarse localmente: esperas entre tareas (el registro de tarea no declara
+dependencias), cachés obsoletas (requeriría inventar un comando de limpieza) y cualquier caso `BLOCKED`.
+
 ## Preautorizaciones
 
 ```sh
@@ -38,6 +77,41 @@ foker approvals revoke <grt_id>
 - No se admiten rutas protegidas, de secretos ni globs sin primer segmento literal (`**/*.json`, `*/**`).
 - Un archivo de dependencias que además está en `approval_required.paths` exige ambas categorías.
 - Con registro de autorización (`enforced`) no se crean ni se aplican.
+- Toda preautorización nueva (suelta o de bundle) queda vinculada al hash de los comandos de validación
+  (`commands_hash`, ADR-056) y deja de valer si estos cambian (`commands_changed`). Las creadas antes de este
+  vínculo no tienen hash: se invalidan (`commands_unbound`) en vez de aceptarlas para siempre, porque ya no se
+  puede probar bajo qué comandos se concedieron; `approvals list` las marca y hay que volver a concederlas.
+
+### Bundles (una confirmación, varias preautorizaciones)
+
+```sh
+foker approvals propose
+foker approvals grant --bundle '{"entries":[{"category":"dependency_change","paths":["package.json","pnpm-lock.yaml"],"ttl":"7d","max_uses":2,"reason":"actualizar deps","risks":"cambios de manifiesto sin revisión por tarea"}]}'
+foker approvals grant --bundle @bundle.json
+foker approvals list
+foker approvals revoke <grt_id|bndl_id>
+```
+
+- Cada entrada exige `ttl` (≤ 30d) y `risks`; admite `exclusions`, `max_uses` y varias categorías. Se valida todo
+  antes de escribir nada: o se crea el bundle entero o ninguna entrada.
+- Una sola confirmación en terminal, tras imprimir el resumen (operaciones, rutas, exclusiones, caducidad, usos,
+  riesgos). `--non-interactive`, sin TTY y MCP lo rechazan (exit 6). No hay herramienta MCP para crear; revocar
+  solo reduce permisos.
+- Se invalida por cambio de `approval_required`, `protected_paths` o `secret_globs`, por cambio de los comandos
+  de validación (`commands_changed`, ADR-056), por revocación, por caducidad o por agotar usos. Los usos se
+  consumen bajo el lock del almacén: dos resoluciones concurrentes nunca superan `max_uses`.
+- `approvals propose` (solo lectura) agrupa las aprobaciones pendientes que una preautorización puede cubrir y
+  propone UN comando con las rutas exactas (nunca `**`); las tareas con un bloqueo no preautorizable quedan fuera
+  con el motivo. No hay categoría nueva: `regenerate_artifacts` no necesita aprobación porque solo ejecuta checks
+  ya declarados y confiados.
+- `foker autonomy` (Autofoker) añade a esa misma propuesta el **trabajo planificado** que la persona puede decidir
+  en la misma revisión: solo elementos aún no empezados cuyo alcance declarado son archivos exactos (su tarea no
+  podrá escribir nada más), cuyas rutas que exigen aprobación son todas preautorizables, una ruta por línea y un
+  uso por elemento (`planned_items`). Nunca se propone trabajo planificado sin una aprobación pendiente, nunca en
+  `enforced`, y un alcance con comodines o con una ruta protegida o de secretos queda fuera (`excluded_planned`).
+  La aprobación posterior la hace el motor con esa preautorización (`grant:<id>`): cuenta como decisión humana
+  anticipada, no como resolución sin persona. Riesgo: los usos no están ligados a una tarea concreta; otra tarea
+  que cambie exactamente esas rutas antes podría consumirlos (igual que cualquier preautorización con `max_uses`).
 
 ## Resolución
 

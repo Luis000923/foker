@@ -12,6 +12,7 @@
  */
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { hashCanonicalJson } from '@foker/core';
 import { DEFAULT_POLICY } from '@foker/policy';
 import type { SealedEvidence, TaskEvent, TaskEvidence, TaskRecord } from '@foker/schemas';
 import { currentConfig, taskSubject } from '../authz/authority.js';
@@ -55,6 +56,10 @@ export async function sealedFromLedger(root: string, events: TaskEvent[]) {
     | (TaskEvidence & { sealed?: { ref: string; evidence_digest: string } })
     | null;
   if (!v1) throw new AuthorizationError('evidence_invalid', `Evidencia ilegible: ${event.evidence_ref}`);
+  // The record the person reads must be the one the ledger sealed at submit: an edited evidence.json (gates,
+  // results) no longer matches its ledger hash, so the approval is invalidated and validation must run again.
+  if (event.evidence_hash && hashCanonicalJson(JSON.stringify(v1)) !== event.evidence_hash)
+    throw new AuthorizationError('evidence_invalid', `Evidencia modificada tras el submit: ${event.evidence_ref}`);
   if (!v1.sealed)
     throw new AuthorizationError('evidence_unsealed', 'La evidencia no está sellada: vuelve a ejecutar task submit');
   const stored = await loadSealed(join(root, dirname(v1.sealed.ref))).catch((error: Error) => {

@@ -263,6 +263,7 @@ describe('resolución determinista de bloqueos (issue #24)', () => {
       const ok = await f.grants.consume([g.id], {
         repo: g.repo,
         policyHash: g.policy_hash,
+        commandsHash: g.commands_hash as string,
         now: Date.now(),
       });
       expect(ok).toBe(true);
@@ -389,6 +390,7 @@ describe('resolución determinista de bloqueos (issue #24)', () => {
     const ctx = {
       repo: g.repo,
       policyHash: g.policy_hash,
+      commandsHash: g.commands_hash as string,
       now: Date.now(),
       grants: [g],
       enforced: true,

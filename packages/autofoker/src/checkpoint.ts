@@ -525,7 +525,7 @@ export function deriveNextAction(state: AutofokerState, host?: string | null): s
   if (claimed)
     return `Continue ${claimed.id} (task ${claimed.task_id ?? '—'}): foker context --task ${claimed.task_id ?? '<id>'}, edit within scope, then foker task submit ${claimed.task_id ?? '<id>'} and foker autofoker reconcile`;
   const ready = next.ready[0];
-  if (ready) return `foker autofoker claim ${ready.id}${host ? ` --host ${host}` : ''}`;
+  if (ready) return `foker autofoker claim ${ready.id}${host ? ` --host ${host}` : ''}${pendingHint(next)}`;
   if (next.awaiting_approval.length) return `A person approves ${next.awaiting_approval.join(', ')}`;
   if (next.blocked.length)
     return `Resolve blocked ${next.blocked.map((b) => b.id).join(', ')}: foker autofoker reconcile`;
@@ -534,6 +534,17 @@ export function deriveNextAction(state: AutofokerState, host?: string | null): s
   if (paused.length)
     return `No ready item: paused ${paused.join(', ')} (foker autofoker unpause <id> to retry), or check foker autofoker --status`;
   return 'No ready item: check paused or failed items with foker autofoker --status';
+}
+
+/**
+ * Independent work continues while a person still has to decide: the checkpoint keeps both, so a session that
+ * resumes later knows what is waiting for a person (`foker autonomy pending`) without re-deriving it.
+ */
+function pendingHint(next: ReturnType<typeof nextItems>): string {
+  const stopped = [...next.awaiting_approval, ...next.blocked.map((b) => b.id)];
+  return stopped.length
+    ? `; then ${stopped.length} stopped for a person (${stopped.slice(0, 4).join(', ')}): foker autonomy pending`
+    : '';
 }
 
 /** Manual steps for a terminal used directly by a person: plain localized text, no privilege implied. */

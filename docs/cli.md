@@ -116,6 +116,30 @@ Autofoker: de la idea al MVP con agentes especializados. Sin acción: descubre y
 | --supersedes | string | "" | decide: id de la decisión que reemplaza |
 | --apply | boolean | false | protect: reescribe los logs locales sin redactar (originales en .foker/backups/) |
 
+## foker autonomy status
+
+Qué hace Foker sola, qué espera una decisión tuya y cuánto trabajo independiente sigue (solo lectura)
+
+| Flag | Tipo | Default | Descripción |
+|---|---|---|---|
+
+
+## foker autonomy pending
+
+Decisiones humanas pendientes, agrupadas y sin duplicados: un comando exacto por decisión (solo lectura)
+
+| Flag | Tipo | Default | Descripción |
+|---|---|---|---|
+
+
+## foker autonomy explain
+
+Explica por qué una tarea o elemento está detenido, quién puede resolverlo y qué pasa si esperas (solo lectura)
+
+| Flag | Tipo | Default | Descripción |
+|---|---|---|---|
+
+
 ## foker budget status
 
 Estado del presupuesto: modo, límites, uso, reservas, solicitudes e integridad del registro (solo lectura)
@@ -632,6 +656,7 @@ Preautoriza (persona, TTY) cambios repetitivos de bajo riesgo: --category depend
 | --ttl | string | "" | Caducidad: <n>m, <n>h o <n>d (máximo 30d) |
 | --max-uses | string | "" | Número máximo de aprobaciones automáticas (opcional) |
 | --reason | string | "" | Motivo (queda en el ledger de cada aprobación automática) |
+| --bundle | string | "" | Varias preautorizaciones en una sola confirmación: JSON {"entries":[{category,paths,ttl,max_uses,reason,risks,exclusions?}]} o @archivo.json (ttl y risks obligatorios) |
 
 ## foker approvals list
 
@@ -641,9 +666,17 @@ Lista las preautorizaciones del repositorio
 |---|---|---|---|
 
 
+## foker approvals propose
+
+Propone UN comando de bundle que cubre las aprobaciones pendientes resolubles con preautorización (solo lectura)
+
+| Flag | Tipo | Default | Descripción |
+|---|---|---|---|
+
+
 ## foker approvals revoke
 
-Revoca una preautorización (efecto inmediato)
+Revoca una preautorización (grt_…) o todas las de un bundle (bndl_…), con efecto inmediato
 
 | Flag | Tipo | Default | Descripción |
 |---|---|---|---|

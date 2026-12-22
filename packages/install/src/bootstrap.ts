@@ -9,6 +9,8 @@ import {
   loadConfig,
   resolveAuthz,
   type TrustStatus as TrustClass,
+  trustPreflight,
+  trustPreflightText,
   trustState,
   writeFileAtomic,
 } from '@foker/engine';
@@ -167,6 +169,80 @@ export async function trustStatus(root: string, trustBaseDir?: string): Promise<
       action: `config not readable: ${(error as Error).message}`,
     };
   }
+}
+
+/** Environment variables that mark an agent or automation session; trust is never offered inside one. */
+const AGENT_ENV = ['CLAUDE_CODE_SESSION_ID', 'CODEX_THREAD_ID', 'FOKER_HOST_SESSION', 'CI'] as const;
+
+/** True only for a person at a real terminal: stdin and stdout are TTYs and no agent or CI marker is set. */
+export function isHumanTerminal(env: NodeJS.ProcessEnv, tty: { stdin: boolean; stdout: boolean }): boolean {
+  return tty.stdin && tty.stdout && !AGENT_ENV.some((k) => Boolean(env[k]));
+}
+
+export interface TrustOffer {
+  /** `granted`/`declined`/`failed`: the existing interactive flow ran. `instruction`: it was not offered. */
+  outcome: 'granted' | 'declined' | 'failed' | 'instruction';
+  message: string;
+}
+
+/**
+ * Offers the existing interactive `foker trust` flow to a person at a terminal. It reuses the command as is (it
+ * lists the commands and asks its own confirmation); it never passes `--yes`, never simulates an answer and never
+ * runs without a human terminal. `--yes`, `--ci`, no TTY, an agent session and enforced mode only print the
+ * instruction. Trust stays a human act (ADR-050/051).
+ */
+export async function offerTrust(
+  options: Options & {
+    tty: { stdin: boolean; stdout: boolean };
+    /** Disables the offer (`--yes`, `--ci`, `--non-interactive`, `--json`, `--dry-run`). */
+    suppress?: boolean;
+    /** Runs the interactive trust command; defaults to the in-process CLI with a real confirmation. */
+    runTrust?: (confirm: (message: string) => Promise<boolean>) => Promise<number>;
+  },
+): Promise<TrustOffer> {
+  const status = await trustStatus(options.root, options.trustBaseDir);
+  if (status.state !== 'pending') return { outcome: 'instruction', message: '' };
+  // The person reads a security question: in the framework language (configured or chosen at install).
+  const language =
+    options.language ?? (await configTargets(options.root).catch(() => ({ language: undefined }))).language;
+  const es = language === 'es';
+  const action = status.action ? ` (${status.action})` : '';
+  const instruction = es
+    ? `confianza pendiente: ejecuta "npx foker trust" en tu propia terminal${action}`
+    : `trust pending: run "npx foker trust" in your own terminal${action}`;
+  const human = isHumanTerminal(options.env, options.tty);
+  if (
+    options.suppress ||
+    !human ||
+    !options.prompt ||
+    status.mode !== 'legacy' ||
+    status.trust_status === 'binding_unverifiable'
+  )
+    return { outcome: 'instruction', message: instruction };
+  const prompt = options.prompt;
+  const answer = (
+    await prompt(
+      es
+        ? 'La validación de Foker aún no es de confianza. ¿Revisar y confiar en sus comandos ahora? [s/N] '
+        : 'Foker validation is not trusted yet. Review and trust its commands now? [y/N] ',
+    )
+  ).trim();
+  if (!/^(y|yes|s|si|sí)$/i.test(answer)) return { outcome: 'declined', message: instruction };
+  const confirm = async (message: string) => /^(y|yes|s|si|sí)$/i.test((await prompt(message)).trim());
+  const run =
+    options.runTrust ??
+    ((confirmFn) =>
+      main(['trust', '--cwd', options.root], options.env, {
+        stdout: (t) => process.stdout.write(t),
+        stderr: (t) => process.stderr.write(t),
+        isTTY: true,
+        confirm: confirmFn,
+        ...(options.trustBaseDir ? { trustBaseDir: options.trustBaseDir } : {}),
+      }));
+  const code = await run(confirm);
+  return code === 0
+    ? { outcome: 'granted', message: es ? 'confianza concedida por la persona' : 'trust granted by the person' }
+    : { outcome: 'failed', message: instruction };
 }
 
 /** Idempotently adds the Claude Code SessionStart hook. Returns the file hash it left, or undefined if unchanged. */
@@ -393,10 +469,15 @@ export async function session(options: Options): Promise<{ context: string; ran:
     lines.push(
       'Framework language is not set. Ask the user once: "Español (1) / English (2)", then run `npx foker language es` or `npx foker language en`. This does not change the language of the app being built.',
     );
-  if (trust.state === 'pending')
+  if (trust.state === 'pending') {
+    // Read-only preflight: names the renewal cause and the exact command. Never grants; silent when trusted.
+    const pre = await trustPreflight(options.root, options.trustBaseDir ? { trustBaseDir: options.trustBaseDir } : {});
     lines.push(
-      `Workspace trust is pending, so Foker will not run this repository's validation commands. Do not grant it yourself: ${trust.action}.`,
+      pre.human_required
+        ? `${trustPreflightText(pre, 'en')} Do not grant it yourself.`
+        : `Workspace trust is pending, so Foker will not run this repository's validation commands. Do not grant it yourself: ${trust.action}.`,
     );
+  }
   for (const w of warnings) lines.push(`Note: ${w}.`);
   const context = `${lines.join('\n')}\n`;
   // Cache the block for the zero-write fast path; written only when something changed since the last session.

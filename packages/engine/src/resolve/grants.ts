@@ -21,6 +21,7 @@ import { mkdir, readFile, realpath, rename, unlink, writeFile } from 'node:fs/pr
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { FokerError, hashCanonicalJson, matchGlobs } from '@foker/core';
+import { loadConfig } from '../config.js';
 import { withLock } from '../tasks/storage.js';
 
 export const GRANT_CATEGORIES = ['dependency_change', 'approval_path'] as const;
@@ -42,6 +43,14 @@ export interface ApprovalGrant {
   max_uses: number | null;
   uses: number;
   revoked_at: string | null;
+  /** Bundle identifier (`bndl_…`): grants created together in one human confirmation share it. */
+  bundle?: string;
+  /** Globs excluded from `paths` (the grant never covers a path matching any of them). */
+  exclusions?: string[];
+  /** Risks the person accepted, shown in `approvals list` and in the confirmation summary. */
+  risks?: string;
+  /** Validation commands hash at creation: the grant stops applying when the commands change (ADR-056). Always set on new grants. */
+  commands_hash?: string;
   /** BLAKE3 canónico de las condiciones (todo salvo `uses`, `revoked_at` y el propio digest). */
   digest: string;
 }
@@ -90,6 +99,10 @@ function isGrant(value: unknown): value is ApprovalGrant {
     typeof g.expires_at === 'string' &&
     typeof g.uses === 'number' &&
     (g.max_uses === null || typeof g.max_uses === 'number') &&
+    (g.bundle === undefined || typeof g.bundle === 'string') &&
+    (g.risks === undefined || typeof g.risks === 'string') &&
+    (g.commands_hash === undefined || typeof g.commands_hash === 'string') &&
+    (g.exclusions === undefined || (Array.isArray(g.exclusions) && g.exclusions.every((p) => typeof p === 'string'))) &&
     typeof g.digest === 'string'
   );
 }
@@ -97,12 +110,16 @@ function isGrant(value: unknown): value is ApprovalGrant {
 /** Motivo por el que una preautorización no es aplicable ahora (null si lo es). */
 export function grantInvalidity(
   grant: ApprovalGrant,
-  context: { repo: string; policyHash: string; now: number },
+  context: { repo: string; policyHash: string; now: number; commandsHash?: string },
 ): string | null {
   if (grantDigest(grant) !== grant.digest) return 'tampered';
   if (grant.revoked_at) return 'revoked';
   if (!sameRepo(grant.repo, context.repo)) return 'other_repo';
   if (grant.policy_hash !== context.policyHash) return 'policy_changed';
+  // Fail closed (ADR-056): a grant is only valid while the validation commands it was granted under are
+  // unchanged. Grants created before the binding existed have no hash and can no longer be proven safe.
+  if (grant.commands_hash === undefined) return 'commands_unbound';
+  if (grant.commands_hash !== context.commandsHash) return 'commands_changed';
   const expires = Date.parse(grant.expires_at);
   if (!Number.isFinite(expires) || expires <= context.now) return 'expired';
   const created = Date.parse(grant.created_at);
@@ -113,7 +130,11 @@ export function grantInvalidity(
 }
 
 export function grantCovers(grant: ApprovalGrant, category: GrantCategory, path: string): boolean {
-  return grant.categories.includes(category) && matchGlobs(path, grant.paths);
+  return (
+    grant.categories.includes(category) &&
+    matchGlobs(path, grant.paths) &&
+    !(grant.exclusions?.length && matchGlobs(path, grant.exclusions))
+  );
 }
 
 export interface CreateGrantInput {
@@ -128,6 +149,46 @@ export interface CreateGrantInput {
   /** Punto de entrada: MCP nunca crea preautorizaciones. */
   origin: 'cli' | 'mcp' | 'api';
   now?: number;
+  exclusions?: string[];
+  risks?: string;
+  commandsHash?: string;
+}
+
+/** One entry of a bundle: every field is explicit (expiry and risks are mandatory). */
+export interface BundleEntryInput {
+  categories: GrantCategory[];
+  paths: string[];
+  exclusions?: string[];
+  reason: string;
+  risks: string;
+  ttlMs: number;
+  maxUses: number | null;
+}
+export interface CreateBundleInput {
+  root: string;
+  entries: BundleEntryInput[];
+  createdBy: string;
+  policy: GrantPolicy;
+  origin: 'cli' | 'mcp' | 'api';
+  commandsHash: string;
+  now?: number;
+}
+/** Upper bound of entries in one confirmation: a longer list is not something a person can review. */
+export const MAX_BUNDLE_ENTRIES = 8;
+
+/** Rejects globs that are not specific enough to be authorized (see {@link BROAD}). */
+export function assertGrantablePath(path: string, policy: GrantPolicy): void {
+  // A literal first segment is required (`docs/**`, `package.json`): `**/*.json`, `*/**` or `src*/**`
+  // would authorize paths the person did not name.
+  if (
+    BROAD.test(path) ||
+    path.startsWith('/') ||
+    path.split('/').includes('..') ||
+    /[*?[{]/.test(path.split('/')[0] ?? '')
+  )
+    throw new FokerError('FKR-INP-001', `Ruta demasiado amplia o fuera del repositorio: ${path}`);
+  if (matchGlobs(path, policy.protected_paths) || matchGlobs(path, policy.secret_globs))
+    throw new FokerError('FKR-POL-010', `Ruta protegida o de secretos: no se puede preautorizar (${path})`);
 }
 
 /**
@@ -174,28 +235,21 @@ export class GrantStore {
       await unlink(temp).catch(() => {});
     }
   }
-  async create(input: CreateGrantInput): Promise<ApprovalGrant> {
+  /** Validates one grant request and builds the signed-by-digest record (no I/O besides `realpath`). */
+  private async build(
+    input: Omit<CreateGrantInput, 'maxUses'> & { maxUses?: number | null; bundle?: string },
+  ): Promise<ApprovalGrant> {
     if (input.origin === 'mcp') throw new FokerError('FKR-POL-010', 'MCP nunca puede crear preautorizaciones');
     if (!/^cli:.+/.test(input.createdBy))
       throw new FokerError('FKR-INP-001', 'Una preautorización exige actor humano cli:<usuario>');
     const categories = [...new Set(input.categories)].sort() as GrantCategory[];
     if (!categories.length || !categories.every((c) => (GRANT_CATEGORIES as readonly string[]).includes(c)))
       throw new FokerError('FKR-INP-001', `Categorías admitidas: ${GRANT_CATEGORIES.join(', ')}`);
-    const paths = [...new Set(input.paths.map((p) => p.trim()).filter(Boolean))].sort();
+    const clean = (list: string[]) => [...new Set(list.map((p) => p.trim()).filter(Boolean))].sort();
+    const paths = clean(input.paths);
     if (!paths.length) throw new FokerError('FKR-INP-001', 'Indica las rutas autorizadas (--paths)');
-    for (const path of paths) {
-      // Exige un primer segmento literal (`docs/**`, `package.json`): `**/*.json`, `*/**` o `src*/**`
-      // autorizarían rutas que la persona no ha nombrado.
-      if (
-        BROAD.test(path) ||
-        path.startsWith('/') ||
-        path.split('/').includes('..') ||
-        /[*?[{]/.test(path.split('/')[0] ?? '')
-      )
-        throw new FokerError('FKR-INP-001', `Ruta demasiado amplia o fuera del repositorio: ${path}`);
-      if (matchGlobs(path, input.policy.protected_paths) || matchGlobs(path, input.policy.secret_globs))
-        throw new FokerError('FKR-POL-010', `Ruta protegida o de secretos: no se puede preautorizar (${path})`);
-    }
+    for (const path of paths) assertGrantablePath(path, input.policy);
+    const exclusions = clean(input.exclusions ?? []);
     if (!Number.isFinite(input.ttlMs) || input.ttlMs <= 0 || input.ttlMs > MAX_GRANT_TTL_MS)
       throw new FokerError('FKR-INP-001', 'La caducidad debe estar entre 1 minuto y 30 días');
     const maxUses = input.maxUses ?? null;
@@ -203,6 +257,8 @@ export class GrantStore {
       throw new FokerError('FKR-INP-001', '--max-uses debe ser un entero positivo');
     const reason = input.reason.trim();
     if (!reason) throw new FokerError('FKR-INP-001', 'Indica el motivo (--reason)');
+    const risks = input.risks?.trim();
+    if (input.bundle && !risks) throw new FokerError('FKR-INP-001', 'Cada entrada del bundle declara sus riesgos');
     const now = input.now ?? Date.now();
     const body: Omit<ApprovalGrant, 'digest'> = {
       schema: 'foker.grant/1',
@@ -218,27 +274,73 @@ export class GrantStore {
       max_uses: maxUses,
       uses: 0,
       revoked_at: null,
+      ...(input.bundle ? { bundle: input.bundle } : {}),
+      ...(exclusions.length ? { exclusions } : {}),
+      ...(risks ? { risks } : {}),
+      commands_hash: input.commandsHash ?? (await loadConfig(input.root)).commandsHash,
     };
-    const grant: ApprovalGrant = { ...body, digest: grantDigest(body) };
+    return { ...body, digest: grantDigest(body) };
+  }
+  async create(input: CreateGrantInput): Promise<ApprovalGrant> {
+    const grant = await this.build(input);
     await this.locked(async () => this.write([...(await this.entries()), grant]));
     return grant;
   }
+  /**
+   * Creates several compatible grants in one confirmation. All entries are validated before anything is
+   * written, then appended in a single atomic write: either the whole bundle exists or none of it does.
+   */
+  async createBundle(input: CreateBundleInput): Promise<ApprovalGrant[]> {
+    if (input.origin === 'mcp') throw new FokerError('FKR-POL-010', 'MCP nunca puede crear preautorizaciones');
+    if (!input.entries.length || input.entries.length > MAX_BUNDLE_ENTRIES)
+      throw new FokerError('FKR-INP-001', `Un bundle admite entre 1 y ${MAX_BUNDLE_ENTRIES} entradas`);
+    const bundle = `bndl_${randomUUID().replaceAll('-', '').slice(0, 20)}`;
+    const grants: ApprovalGrant[] = [];
+    for (const entry of input.entries)
+      grants.push(
+        await this.build({
+          root: input.root,
+          categories: entry.categories,
+          paths: entry.paths,
+          exclusions: entry.exclusions ?? [],
+          reason: entry.reason,
+          risks: entry.risks,
+          ttlMs: entry.ttlMs,
+          maxUses: entry.maxUses,
+          createdBy: input.createdBy,
+          policy: input.policy,
+          origin: input.origin,
+          commandsHash: input.commandsHash,
+          bundle,
+          ...(input.now !== undefined ? { now: input.now } : {}),
+        }),
+      );
+    await this.locked(async () => this.write([...(await this.entries()), ...grants]));
+    return grants;
+  }
   /** Revocar solo reduce permisos: cualquier punto de entrada puede hacerlo. Idempotente. */
   async revoke(id: string, now = Date.now()): Promise<ApprovalGrant> {
+    return (await this.revokeAll(id, now))[0] as ApprovalGrant;
+  }
+  /** Revokes a grant (`grt_…`) or every grant of a bundle (`bndl_…`) in one write. Idempotent. */
+  async revokeAll(id: string, now = Date.now()): Promise<ApprovalGrant[]> {
     return this.locked(async () => {
       const entries = await this.entries();
-      const grant = entries.find((g) => g.id === id);
-      if (!grant) throw new FokerError('FKR-INP-001', `Preautorización desconocida: ${id}`);
-      grant.revoked_at ??= new Date(now).toISOString();
+      const hits = entries.filter((g) => (id.startsWith('bndl_') ? g.bundle === id : g.id === id));
+      if (!hits.length) throw new FokerError('FKR-INP-001', `Preautorización desconocida: ${id}`);
+      for (const grant of hits) grant.revoked_at ??= new Date(now).toISOString();
       await this.write(entries);
-      return grant;
+      return hits;
     });
   }
   /**
    * Consume un uso de cada preautorización indicada si sigue siendo válida bajo el lock del almacén.
    * Devuelve false (sin escribir nada) si alguna dejó de valer entretanto.
    */
-  async consume(ids: string[], context: { repo: string; policyHash: string; now: number }): Promise<boolean> {
+  async consume(
+    ids: string[],
+    context: { repo: string; policyHash: string; now: number; commandsHash?: string },
+  ): Promise<boolean> {
     return this.locked(async () => {
       const entries = await this.entries();
       const used = ids.map((id) => entries.find((g) => g.id === id));

@@ -124,3 +124,6 @@ Money and cost limits, task/agent/model scopes, export/import, torn log lines an
 wall-clock TTLs, more than one reservation per agent, adaptive planning, larger bounds. The real
 ledger is covered for these by unit, randomized conformance and multi-process tests
 (`packages/autofoker/test/budget-*.test.ts`).
+
+The autonomy model (leases, grants, recovery and human-only operations) is documented in
+[docs/autonomy/formal-verification.md](../autonomy/formal-verification.md).

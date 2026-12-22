@@ -43,7 +43,9 @@ export function sessionKey(root: string, env: NodeJS.ProcessEnv, version: string
   } catch {
     // No trust store yet.
   }
-  return sha256(`${version}\n${config}\n${trust}`);
+  // package.json scripts feed the effective-command binding (ADR-056): a change can make trust stale.
+  const pkg = fileHash(join(root, 'package.json')) ?? 'none';
+  return sha256(`${version}\n${config}\n${trust}\n${pkg}`);
 }
 
 export function cachedSession(root: string, env: NodeJS.ProcessEnv, version: string): string | undefined {

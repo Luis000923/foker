@@ -157,6 +157,22 @@ describe('formal profiles (formal/budget/checks.json)', () => {
       .map((c) => c.cfg)
       .sort();
     expect(controls).toEqual([
+      'AutonomyControlAgentunblock.cfg',
+      'AutonomyControlAutoreopen.cfg',
+      'AutonomyControlEnforcedgrant.cfg',
+      'AutonomyControlExpired.cfg',
+      'AutonomyControlNobudget.cfg',
+      'AutonomyControlNoevidence.cfg',
+      'AutonomyControlNofence.cfg',
+      'AutonomyControlNolease.cfg',
+      'AutonomyControlNolimit.cfg',
+      'AutonomyControlRacyuses.cfg',
+      'AutonomyControlReset.cfg',
+      'AutonomyControlSelftrust.cfg',
+      'AutonomyControlSerial.cfg',
+      'AutonomyControlTrustapproves.cfg',
+      'AutonomyControlUnbound.cfg',
+      'AutonomyControlUniversal.cfg',
       'BudgetFeasibleNoReserve.cfg',
       'BudgetFeasibleThreshold.cfg',
       'BudgetImportNoCheck.cfg',

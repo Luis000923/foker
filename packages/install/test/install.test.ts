@@ -11,6 +11,7 @@ import {
   detectPackageManager,
   isUnsafeRoot,
   nodeSupported,
+  offerTrust,
   packageName,
   parseHosts,
   planProvision,
@@ -321,5 +322,126 @@ describe('trust status (ADR-056)', () => {
       state: 'none',
       trust_status: 'not_applicable',
     });
+  });
+});
+
+describe('trust preflight in the installer (FKR-POL-010)', () => {
+  const withChecks = () =>
+    project({
+      'package.json': JSON.stringify({ name: 'app', scripts: { test: 'node a.js' } }),
+      'foker.config.yaml':
+        'version: 1\nvalidation:\n  profiles:\n    default: { checks: [t] }\n  checks:\n    t: { run: [npm, test] }\n',
+    });
+  const tty = { stdin: true, stdout: true };
+
+  it('session prints the notice only when trust is not granted', async () => {
+    const root = withChecks();
+    const base = join(root, '.cfg');
+    const pending = await session({ root, env: env(root), trustBaseDir: base });
+    expect(pending.context).toContain('`foker trust`');
+    expect(pending.context).toContain('BLOCKED at submit');
+    await approveLegacyTrust(root, { trustBaseDir: base, approvedBy: 'x' });
+    const trusted = await session({ root, env: env(root), trustBaseDir: base });
+    expect(trusted.context).not.toMatch(/trust/i);
+    const free = project();
+    expect((await session({ root: free, env: env(free), trustBaseDir: join(free, '.cfg') })).context).not.toMatch(
+      /trust/i,
+    );
+  });
+
+  it('never grants without a TTY, in an agent session, with --yes/--ci, or when the person declines', async () => {
+    const root = withChecks();
+    const base = join(root, '.cfg');
+    let asked = 0;
+    const runTrust = async () => {
+      asked++;
+      return 0;
+    };
+    const prompt = async () => 'y';
+    const common = { root, trustBaseDir: base, prompt, runTrust };
+    expect((await offerTrust({ ...common, env: env(root), tty: { stdin: false, stdout: true } })).outcome).toBe(
+      'instruction',
+    );
+    for (const marker of ['CLAUDE_CODE_SESSION_ID', 'CODEX_THREAD_ID', 'FOKER_HOST_SESSION', 'CI'])
+      expect((await offerTrust({ ...common, env: { ...env(root), [marker]: '1' }, tty })).outcome).toBe('instruction');
+    expect((await offerTrust({ ...common, env: env(root), tty, suppress: true })).outcome).toBe('instruction');
+    expect((await offerTrust({ ...common, env: env(root), tty, prompt: async () => 'n' })).outcome).toBe('declined');
+    const { prompt: _none, ...noPrompt } = common;
+    expect((await offerTrust({ ...noPrompt, env: env(root), tty })).outcome).toBe('instruction');
+    expect(asked).toBe(0);
+    expect(existsSync(join(base, 'foker', 'trust.json'))).toBe(false);
+  });
+
+  it('a person at a TTY runs the existing trust flow with a real confirmation', async () => {
+    const root = withChecks();
+    const base = join(root, '.cfg');
+    const answers: string[] = [];
+    const seen: boolean[] = [];
+    const offer = await offerTrust({
+      root,
+      env: env(root),
+      tty,
+      trustBaseDir: base,
+      prompt: async (m) => {
+        answers.push(m);
+        return 'y';
+      },
+      runTrust: async (confirm) => {
+        seen.push(await confirm('Trust these commands? [y/N] '));
+        return 0;
+      },
+    });
+    expect(offer.outcome).toBe('granted');
+    expect(seen).toEqual([true]);
+    expect(answers).toHaveLength(2);
+  });
+
+  it('asks the security question in the framework language', async () => {
+    const root = withChecks();
+    const asked: string[] = [];
+    const prompt = async (m: string) => {
+      asked.push(m);
+      return 'n';
+    };
+    const es = await offerTrust({
+      root,
+      env: env(root),
+      tty,
+      trustBaseDir: join(root, '.cfg'),
+      prompt,
+      language: 'es',
+    });
+    expect(asked[0]).toContain('¿Revisar y confiar');
+    expect(es).toMatchObject({ outcome: 'declined' });
+    expect(es.message).toContain('confianza pendiente');
+    const en = await offerTrust({
+      root,
+      env: env(root),
+      tty,
+      trustBaseDir: join(root, '.cfg'),
+      prompt,
+      language: 'en',
+    });
+    expect(asked[1]).toContain('Review and trust');
+    expect(en.message).toContain('trust pending');
+  });
+
+  it('the real flow in-process: confirmation "n" leaves trust ungranted and a trusted project is not offered', async () => {
+    const root = withChecks();
+    const base = join(root, '.cfg');
+    const replies = ['y', 'n'];
+    const failed = await offerTrust({
+      root,
+      env: env(root),
+      tty,
+      trustBaseDir: base,
+      prompt: async () => replies.shift() ?? 'n',
+    });
+    expect(failed.outcome).toBe('failed');
+    expect((await trustStatus(root, base)).state).toBe('pending');
+    await approveLegacyTrust(root, { trustBaseDir: base, approvedBy: 'x' });
+    expect((await offerTrust({ root, env: env(root), tty, trustBaseDir: base, prompt: async () => 'y' })).message).toBe(
+      '',
+    );
   });
 });

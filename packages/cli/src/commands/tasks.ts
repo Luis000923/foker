@@ -14,6 +14,7 @@ import {
   recoverRepository,
   submitTask,
   TaskStore,
+  trustPreflightNotice,
   validateProfile,
   verifyCommit,
   verifyTask,
@@ -169,6 +170,7 @@ export const taskCommands: Command[] = [
     if (!id && !['list', 'status'].includes(action)) throw new FokerError('FKR-INP-001', 'Falta descripción o task_id');
     let data: unknown;
     let code = 0;
+    const warnings: { code: string; message: string }[] = [];
     const scope = ctx.flags['scope'] as [string, ...string[]];
     if (['approve', 'reject', 'unblock'].includes(action)) {
       // FTIE-3: --ci y CI=true ya no sustituyen una autorización humana (ADR-048, decisión 6).
@@ -215,7 +217,17 @@ export const taskCommands: Command[] = [
         { commit_required: Boolean(ctx.flags['commit']) },
       );
       // ADR-049: misma proyección que MCP; la lista completa sigue en `task status ID`.
-      data = { ...(data as TaskRecord), baseline: projectBaseline((data as TaskRecord).baseline) };
+      // FKR-POL-010 preflight: read-only, never blocks and never grants. The text is shown while a person must act.
+      const preflight = await trustPreflightNotice(ctx.cwd, {
+        ...options(ctx),
+        language: loaded.config.integrations.language === 'en' ? 'en' : 'es',
+      });
+      if (preflight.notice) warnings.push({ code: 'FKR-POL-010', message: preflight.notice });
+      data = {
+        ...(data as TaskRecord),
+        baseline: projectBaseline((data as TaskRecord).baseline),
+        trust_preflight: preflight,
+      };
     } else if (action === 'submit') {
       const isolation = ctx.flags['isolation'] ? String(ctx.flags['isolation']) : undefined;
       if (isolation !== undefined && isolation !== 'in_place' && isolation !== 'snapshot')
@@ -258,7 +270,7 @@ export const taskCommands: Command[] = [
       data = id ? await store.get(id) : await store.list();
       if (id) code = exit((data as { state: string }).state);
     }
-    return { data, warnings: [], exitCode: code, human: formatTask(data) };
+    return { data, warnings, exitCode: code, human: formatTask(data) };
   },
 }));
 
