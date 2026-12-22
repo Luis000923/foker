@@ -131,6 +131,8 @@ describe('foker autonomy', () => {
     expect(en.raw).toContain('Decisions for you (1), one per command:');
     expect(en.raw).toContain('If you wait: 1 independent task(s) go on; 1 stay blocked and 1 wait on another.');
     write('foker.config.yaml', config('es'));
+    // Committed: an uncommitted change outside U02's scope would hold it in this worktree (claim refuses it).
+    git('commit', '-qam', 'language es');
     const es = await run(['autonomy', 'pending'], false);
     expect(es.raw).toContain('Decisiones tuyas (1), una por comando:');
     expect(es.raw).toContain('Si esperas: siguen 1 tarea(s) independiente(s)');
