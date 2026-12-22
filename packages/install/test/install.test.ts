@@ -385,7 +385,7 @@ describe('trust preflight in the installer (FKR-POL-010)', () => {
     expect((await offerTrust({ ...common, env: env(root), tty: { stdin: false, stdout: true } })).outcome).toBe(
       'instruction',
     );
-    for (const marker of ['CLAUDE_CODE_SESSION_ID', 'CODEX_THREAD_ID', 'FOKER_HOST_SESSION', 'CI'])
+    for (const marker of ['CLAUDE_CODE_SESSION_ID', 'CLAUDECODE', 'CODEX_THREAD_ID', 'FOKER_HOST_SESSION', 'CI'])
       expect((await offerTrust({ ...common, env: { ...env(root), [marker]: '1' }, tty })).outcome).toBe('instruction');
     expect((await offerTrust({ ...common, env: env(root), tty, suppress: true })).outcome).toBe('instruction');
     expect((await offerTrust({ ...common, env: env(root), tty, prompt: async () => 'n' })).outcome).toBe('declined');

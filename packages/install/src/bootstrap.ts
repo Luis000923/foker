@@ -172,7 +172,7 @@ export async function trustStatus(root: string, trustBaseDir?: string): Promise<
 }
 
 /** Environment variables that mark an agent or automation session; trust is never offered inside one. */
-const AGENT_ENV = ['CLAUDE_CODE_SESSION_ID', 'CODEX_THREAD_ID', 'FOKER_HOST_SESSION', 'CI'] as const;
+const AGENT_ENV = ['CLAUDE_CODE_SESSION_ID', 'CLAUDECODE', 'CODEX_THREAD_ID', 'FOKER_HOST_SESSION', 'CI'] as const;
 
 /** True only for a person at a real terminal: stdin and stdout are TTYs and no agent or CI marker is set. */
 export function isHumanTerminal(env: NodeJS.ProcessEnv, tty: { stdin: boolean; stdout: boolean }): boolean {
