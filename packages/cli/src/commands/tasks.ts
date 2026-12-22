@@ -3,12 +3,14 @@ import { userInfo } from 'node:os';
 import { resolve } from 'node:path';
 import { FokerError } from '@foker/core';
 import {
+  actionOrigin,
   assertProfileExists,
   assertUnprotectedScope,
   describeChallenge,
   type HumanOptions,
   loadConfig,
   openEngine,
+  originReason,
   parseChallenge,
   projectBaseline,
   recoverRepository,
@@ -265,7 +267,7 @@ export const taskCommands: Command[] = [
         attestation_digest: out.commit.attestation.attestation_digest,
         level: out.commit.attestation.level,
       };
-    } else if (action === 'cancel') data = await store.cancel(id as string);
+    } else if (action === 'cancel') data = await store.cancel(id as string, originReason('cancel', actionOrigin()));
     else {
       data = id ? await store.get(id) : await store.list();
       if (id) code = exit((data as { state: string }).state);

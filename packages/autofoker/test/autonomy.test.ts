@@ -5,21 +5,24 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { submitTask, TaskStore } from '@foker/engine';
+import { actionOrigin, eventOrigin, originReason, submitTask, TaskStore } from '@foker/engine';
 import type { AutofokerItem } from '@foker/schemas';
 import { describe, expect, it } from 'vitest';
 import {
   autonomyStatus,
+  cancelItem,
   claimItem,
   explainAutonomy,
   nextItems,
   PATHS,
+  pauseItem,
   reconcile,
   renderAutonomyExplain,
   renderAutonomyPending,
   renderAutonomyStatus,
   StateStore,
   setMessageLanguage,
+  unpauseItem,
   writeCheckpoint,
 } from '../src/index.js';
 import { commitAll, planned, project, work } from './helpers.js';
@@ -170,7 +173,10 @@ describe('continuity with one item waiting for a person', () => {
     expect(items.find((i) => i.id === 'A01')).toMatchObject({ status: 'paused', task_id: null });
     expect(nextItems(await new StateStore(env.root).load()).ready.map((i) => i.id)).not.toContain('A01');
     const later = await autonomyStatus(env.root, grants(env));
-    expect(later.paused).toEqual([{ id: 'A01', command: 'foker autofoker unpause A01' }]);
+    // Cancelled by Foker's own store (actor foker): an interruption, never the person.
+    expect(later.paused).toEqual([
+      { id: 'A01', command: 'foker autofoker unpause A01', cause: 'interrupted', actor: 'foker' },
+    ]);
     expect(later.waiting[0]?.reason).toBe('depends_on_paused');
     expect(later.pending).toEqual([]);
   }, 120_000);
@@ -345,4 +351,104 @@ describe('an unreadable task record is never reported as running', () => {
       reconcile_needed: true,
     });
   });
+});
+
+describe('who stopped an item: the person, an agent, a policy, the budget or an interruption', () => {
+  it('tells the origin of a command apart; only an interactive terminal outside agents and CI is the person', () => {
+    expect(actionOrigin({ CLAUDE_CODE_SESSION_ID: 'x' }, true)).toEqual({ kind: 'agent', host: 'claude-code' });
+    expect(actionOrigin({ CLAUDECODE: '1' }, true)).toEqual({ kind: 'agent', host: 'claude-code' });
+    expect(actionOrigin({ CODEX_THREAD_ID: 'x' }, false)).toEqual({ kind: 'agent', host: 'codex' });
+    expect(actionOrigin({ FOKER_HOST_SESSION: 'x' }, true)).toEqual({ kind: 'agent', host: 'host' });
+    expect(actionOrigin({ CI: 'true' }, true)).toEqual({ kind: 'unconfirmed' });
+    expect(actionOrigin({}, false)).toEqual({ kind: 'unconfirmed' });
+    expect(actionOrigin({}, true)).toEqual({ kind: 'terminal' });
+    expect(originReason('cancel', { kind: 'agent', host: 'codex' })).toBe('cancel:agent:codex');
+    expect(originReason('cancel', { kind: 'terminal' })).toBe('cancel:terminal');
+    expect(originReason('cancel', { kind: 'unconfirmed' })).toBe('cancel');
+    expect(eventOrigin('cli:ana', 'cancel:agent:claude-code')).toEqual({ kind: 'agent', host: 'claude-code' });
+    expect(eventOrigin('cli:ana', 'cancel:terminal')).toEqual({ kind: 'terminal' });
+    expect(eventOrigin('cli:ana', 'cancel')).toEqual({ kind: 'unconfirmed' });
+    expect(eventOrigin('mcp:codex', 'cancel')).toEqual({ kind: 'agent', host: 'codex' });
+    expect(eventOrigin('foker', 'cancel')).toEqual({ kind: 'system' });
+  });
+
+  it("an agent's cancellation is reported as the agent's, never as the person's", async () => {
+    const env = await scenario();
+    const a01 = (await new StateStore(env.root).load()).items.find((i) => i.id === 'A01') as AutofokerItem;
+    // A01 waits for an approval: blocked by policy, recorded as such.
+    expect(a01.stop).toMatchObject({ cause: 'security_policy', actor: 'foker', action: 'block', task_id: a01.task_id });
+    // The agent cancels its own task from the command line (as `foker task cancel` records it).
+    await new TaskStore(env.root, { actor: 'cli:ana' }).cancel(a01.task_id as string, 'cancel:agent:claude-code');
+    const early = await autonomyStatus(env.root, grants(env));
+    expect(early.paused).toEqual([
+      { id: 'A01', command: 'foker autofoker unpause A01', cause: 'agent_cancel', actor: 'agent:claude-code' },
+    ]);
+    await reconcile(env.root, grants(env));
+    const item = (await new StateStore(env.root).load()).items.find((i) => i.id === 'A01') as AutofokerItem;
+    expect(item).toMatchObject({ status: 'paused', stop: { cause: 'agent_cancel', actor: 'agent:claude-code' } });
+    const status = await autonomyStatus(env.root, grants(env));
+    setMessageLanguage('en');
+    try {
+      const text = renderAutonomyStatus(status);
+      expect(text).toContain('Stopped by an agent (agent:claude-code), not by you');
+      expect(text).not.toContain('Paused by you');
+    } finally {
+      setMessageLanguage('es');
+    }
+    expect(renderAutonomyStatus(status)).not.toContain('Pausadas por ti');
+    // The person decides: unpause clears the record.
+    await unpauseItem(env.root, 'A01');
+    expect(
+      ((await new StateStore(env.root).load()).items.find((i) => i.id === 'A01') as AutofokerItem).stop,
+    ).toBeUndefined();
+  }, 120_000);
+
+  it('a cancellation from an interactive terminal is the person; a script or an older record is unconfirmed', async () => {
+    for (const [reason, cause] of [
+      ['cancel:terminal', 'person_request'],
+      ['cancel', 'unconfirmed_request'],
+    ] as const) {
+      const env = await scenario();
+      const a01 = (await new StateStore(env.root).load()).items.find((i) => i.id === 'A01') as AutofokerItem;
+      await new TaskStore(env.root, { actor: 'cli:ana' }).cancel(a01.task_id as string, reason);
+      await reconcile(env.root, grants(env));
+      const status = await autonomyStatus(env.root, grants(env));
+      expect(status.paused[0]).toMatchObject({ id: 'A01', cause, actor: 'cli:ana' });
+      setMessageLanguage('en');
+      try {
+        const text = renderAutonomyStatus(status);
+        if (cause === 'person_request') expect(text).toContain('Paused by you');
+        else expect(text).toMatch(/Stopped by an unconfirmed actor .*cli:ana/);
+        if (cause !== 'person_request') expect(text).not.toContain('Paused by you');
+      } finally {
+        setMessageLanguage('es');
+      }
+    }
+  }, 240_000);
+
+  it('pause and cancel record their origin; the ledger keeps who asked; an old pause without a record is not the person', async () => {
+    const env = await scenario();
+    await pauseItem(env.root, 'B01', { origin: { kind: 'agent', host: 'codex' }, actor: 'cli:ana' });
+    await pauseItem(env.root, 'C01', { origin: { kind: 'terminal' }, actor: 'cli:ana' });
+    await pauseItem(env.root, 'E01');
+    const items = (await new StateStore(env.root).load()).items;
+    const stop = (id: string) => (items.find((i) => i.id === id) as AutofokerItem).stop;
+    expect(stop('B01')).toMatchObject({ cause: 'agent_cancel', actor: 'agent:codex', action: 'pause' });
+    expect(stop('C01')).toMatchObject({ cause: 'person_request', actor: 'cli:ana', action: 'pause' });
+    expect(stop('E01')).toMatchObject({ cause: 'unconfirmed_request', action: 'pause' });
+    // An agent cancels a claimed item: the ledger event names the agent.
+    const a01 = items.find((i) => i.id === 'A01') as AutofokerItem;
+    await cancelItem(env.root, 'A01', { actor: 'cli:ana', origin: { kind: 'agent', host: 'codex' } });
+    const event = await new TaskStore(env.root).cancellation(a01.task_id as string);
+    expect(event).toMatchObject({ actor: 'cli:ana', reason: 'cancel:agent:codex' });
+    const cancelled = (await new StateStore(env.root).load()).items.find((i) => i.id === 'A01') as AutofokerItem;
+    expect(cancelled).toMatchObject({ status: 'cancelled', stop: { cause: 'agent_cancel', actor: 'agent:codex' } });
+    // A paused item recorded before this change (no stop) is never reported as the person's.
+    await new StateStore(env.root).update((state) => {
+      const c01 = state.items.find((i) => i.id === 'C01') as AutofokerItem;
+      delete c01.stop;
+    });
+    const status = await autonomyStatus(env.root, grants(env));
+    expect(status.paused.find((p) => p.id === 'C01')).toMatchObject({ cause: 'unconfirmed_request', actor: 'unknown' });
+  }, 120_000);
 });

@@ -124,6 +124,21 @@
             "reason": { "type": "string", "maxLength": 500 }
           }
         },
+        "stop": {
+          "description": "Why the item stopped (paused, cancelled or blocked) and who caused it, as recorded: person_request (an interactive terminal outside agent sessions, or a signed identity), agent_cancel (an agent session or MCP), unconfirmed_request (a script, CI or an older record: never reported as the person), security_policy (a gate or approval blocked its task), budget (the Token Budget refused its claim) or interrupted (Foker itself ended its task). Declarative: it authorizes nothing.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["cause", "actor", "at"],
+          "properties": {
+            "cause": {
+              "enum": ["person_request", "agent_cancel", "unconfirmed_request", "security_policy", "budget", "interrupted"]
+            },
+            "actor": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "action": { "enum": ["pause", "cancel", "block"] },
+            "at": { "type": "string", "format": "date-time" },
+            "task_id": { "type": ["string", "null"], "pattern": "^tsk_[0-9A-HJKMNP-TV-Z]{26}$" }
+          }
+        },
         "budget_requeues": {
           "description": "Times the item was re-queued after a human budget raise.",
           "type": "integer",

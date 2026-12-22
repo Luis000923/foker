@@ -45,6 +45,7 @@ import { msg } from './messages.js';
 import { type AgentFloors, DEFAULT_FLOORS, planItems, renderBacklog, renderPlan, topoOrder } from './planner.js';
 import { PROJECT_MARKER, projectSections, renderArchitecture, renderProject, resolveProject } from './project.js';
 import { classifyTask, type HostTarget, type RouteDecision, retryRatesFromItems, route, tierIndex } from './router.js';
+import { cancellationStop } from './stop.js';
 import { loadModels, PATHS, readInside, StateStore, validateProject } from './store.js';
 import { spentSoFar } from './usage.js';
 
@@ -514,6 +515,7 @@ export async function claimItem(root: string, id: string, options: ClaimOptions 
         session: runBudgetScope(state),
         reason: item.blocked_reason,
       };
+      item.stop = { cause: 'budget', actor: 'foker', action: 'block', at: store.now(), task_id: task.task_id };
       await store.event('item.blocked', { id, reason: item.blocked_reason });
       return buildBrief(root, item, {
         ...decision,
@@ -524,6 +526,7 @@ export async function claimItem(root: string, id: string, options: ClaimOptions 
     item.task_id = task.task_id;
     item.status = 'claimed';
     delete item.budget_hold;
+    delete item.stop;
     item.tier = decision.tier;
     item.model = decision.model;
     item.blocked_reason = null;
@@ -696,6 +699,7 @@ export async function reconcile(
           item.escalations += 1;
           item.status = 'pending';
           item.task_id = null;
+          delete item.stop;
           await store.event('item.reopened', { id: item.id, escalations: item.escalations, reason: 'FAILED' });
         } else {
           item.status = 'failed';
@@ -703,9 +707,10 @@ export async function reconcile(
           await store.event('item.failed', { id: item.id });
         }
       } else if (task.state === 'CANCELLED') {
-        // A cancelled task is user intent: park the item (paused), never re-run it automatically. The task id
-        // survives in the event log; the person decides with `unpause`.
+        // A cancelled task is parked (paused), never re-run automatically; the person decides with `unpause`. Who
+        // cancelled it is read from the ledger event: an agent's cancellation is never reported as the person's.
         const cancelledTask = item.task_id;
+        item.stop = await cancellationStop(tasks, cancelledTask, store.now());
         item.attempts += 1;
         item.paused_from = 'pending';
         item.status = 'paused';
@@ -715,6 +720,15 @@ export async function reconcile(
         await store.event('item.released', { id: item.id, reason: 'CANCELLED', task_id: cancelledTask, to: 'paused' });
       } else if (task.state === 'AWAITING_APPROVAL' || task.state === 'BLOCKED') {
         item.status = 'blocked';
+        // A gate, trust or a required approval blocked the task: Foker's policy, not anyone's request.
+        if (item.stop?.cause !== 'security_policy' || item.stop.task_id !== item.task_id)
+          item.stop = {
+            cause: 'security_policy',
+            actor: 'foker',
+            action: 'block',
+            at: store.now(),
+            task_id: item.task_id,
+          };
         const base =
           task.state === 'BLOCKED' ? (task.blocked_reason ?? 'BLOCKED') : 'AWAITING_APPROVAL: la persona debe aprobar';
         item.blocked_reason = diagnosis
@@ -723,6 +737,7 @@ export async function reconcile(
       } else {
         item.status = 'claimed';
         item.blocked_reason = null;
+        delete item.stop;
       }
       if (from !== item.status) changes.push({ id: item.id, from, to: item.status, task_state: task.state });
     }
@@ -738,6 +753,7 @@ export async function reconcile(
       item.next_action = null;
       item.budget_requeues = (item.budget_requeues ?? 0) + 1;
       delete item.budget_hold;
+      delete item.stop;
       changes.push({ id: item.id, from: 'blocked', to: 'pending', task_state: 'CANCELLED' });
       await store.event('item.requeued', { id: item.id, reason: 'budget_raised', since: hold.at });
     }

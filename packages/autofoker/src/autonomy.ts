@@ -19,6 +19,7 @@ import { openBudget } from './budget/project.js';
 import { guardRecovery, recoveryEstimate } from './budget/recovery.js';
 import { latestCheckpoint } from './checkpoint.js';
 import { msg } from './messages.js';
+import { cancellationStop, type StopCause } from './stop.js';
 import { StateStore } from './store.js';
 import { computePhase, nextItems, shortTitle, taskDescription, type WaitingEntry, waitingItems } from './workflow.js';
 
@@ -71,7 +72,8 @@ export interface AutonomyStatus {
   continues: { ready: string[]; running: string[]; held: { id: string; conflicts_with: string }[] };
   blocked: BlockedEntry[];
   waiting: WaitingEntry[];
-  paused: { id: string; command: string }[];
+  /** Stopped items that never resume alone, with why and by whom (never "the person" for an agent's decision). */
+  paused: { id: string; command: string; cause: StopCause; actor: string }[];
   /** Blockers that Foker resolves by itself (pre-authorization or deterministic recovery). */
   auto_resolvable: string[];
   pending: PendingDecision[];
@@ -168,12 +170,20 @@ export async function autonomyStatus(root: string, options: AutonomyOptions = {}
   const paused: AutonomyStatus['paused'] = [];
 
   for (const item of state.items) {
-    if (item.status === 'paused') paused.push({ id: item.id, command: `foker autofoker unpause ${item.id}` });
+    if (item.status === 'paused')
+      paused.push({
+        id: item.id,
+        command: `foker autofoker unpause ${item.id}`,
+        // An older record without a stop never names the person.
+        cause: item.stop?.cause ?? 'unconfirmed_request',
+        actor: item.stop?.actor ?? 'unknown',
+      });
     const ledger = await ledgerState(item, tasks);
-    // A CANCELLED task is a person's intent: the item is reported as paused and never resumed here.
+    // A CANCELLED task is reported as paused and never resumed here; who cancelled it comes from the ledger.
     if (ledger === 'CANCELLED') {
       ledgerBlocked.add(item.id);
-      paused.push({ id: item.id, command: `foker autofoker unpause ${item.id}` });
+      const stop = await cancellationStop(tasks, item.task_id as string, new Date(0).toISOString());
+      paused.push({ id: item.id, command: `foker autofoker unpause ${item.id}`, cause: stop.cause, actor: stop.actor });
       continue;
     }
     const unknown = ledger === 'UNKNOWN';
@@ -286,6 +296,14 @@ export async function autonomyStatus(root: string, options: AutonomyOptions = {}
   };
 }
 
+const PAUSE_ORDER: StopCause[] = [
+  'person_request',
+  'agent_cancel',
+  'unconfirmed_request',
+  'interrupted',
+  'security_policy',
+  'budget',
+];
 const dedupePaused = (list: AutonomyStatus['paused']) => [...new Map(list.map((p) => [p.id, p])).values()];
 
 /**
@@ -454,7 +472,17 @@ export function renderAutonomyStatus(status: AutonomyStatus): string {
       }),
     );
   } else lines.push(msg('autonomy.noPending'));
-  if (status.paused.length) lines.push(msg('autonomy.paused', { ids: list(status.paused.map((p) => p.id)) }));
+  for (const cause of PAUSE_ORDER) {
+    const group = status.paused.filter((p) => p.cause === cause);
+    if (!group.length) continue;
+    const actors = [...new Set(group.map((p) => p.actor))].join(', ');
+    lines.push(
+      msg(`autonomy.paused.${cause}` as 'autonomy.paused.person_request', {
+        ids: list(group.map((p) => p.id)),
+        actors,
+      }),
+    );
+  }
   if (status.recovery_cost.advisory_tokens > 0)
     lines.push(msg('autonomy.advisoryCost', { tokens: status.recovery_cost.advisory_tokens }));
   return `${lines.join('\n')}\n`;

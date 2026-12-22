@@ -800,9 +800,29 @@ export const MESSAGES = {
     es: 'Si esperas: siguen {continue} tarea(s) independiente(s); {blocked} quedan bloqueadas y {waiting} esperan a otra.',
     en: 'If you wait: {continue} independent task(s) go on; {blocked} stay blocked and {waiting} wait on another.',
   },
-  'autonomy.paused': {
+  'autonomy.paused.person_request': {
     es: 'Pausadas por ti (nunca se reanudan solas): {ids}',
     en: 'Paused by you (never resumed automatically): {ids}',
+  },
+  'autonomy.paused.agent_cancel': {
+    es: 'Detenidas por un agente ({actors}), no por ti; no se reanudan solas, decides tú: {ids}',
+    en: 'Stopped by an agent ({actors}), not by you; never resumed automatically, you decide: {ids}',
+  },
+  'autonomy.paused.unconfirmed_request': {
+    es: 'Detenidas sin confirmar quién (script, CI o registro antiguo: {actors}); no se reanudan solas: {ids}',
+    en: 'Stopped by an unconfirmed actor (script, CI or older record: {actors}); never resumed automatically: {ids}',
+  },
+  'autonomy.paused.interrupted': {
+    es: 'Interrumpidas: Foker terminó su tarea sin entrega; no se reanudan solas: {ids}',
+    en: 'Interrupted: Foker ended their task without a delivery; never resumed automatically: {ids}',
+  },
+  'autonomy.paused.security_policy': {
+    es: 'Detenidas por una política de seguridad; no se reanudan solas: {ids}',
+    en: 'Stopped by a security policy; never resumed automatically: {ids}',
+  },
+  'autonomy.paused.budget': {
+    es: 'Detenidas por el presupuesto; no se reanudan solas: {ids}',
+    en: 'Stopped by the budget; never resumed automatically: {ids}',
   },
   'autonomy.advisoryCost': {
     es: 'Coste orientativo de recuperaciones que haría un agente externo: ~{tokens} tokens (no medido por Foker).',

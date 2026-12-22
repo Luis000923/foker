@@ -2273,6 +2273,16 @@ session: string
 reason: string
 }
 /**
+ * Why the item stopped (paused, cancelled or blocked) and who caused it, as recorded: person_request (an interactive terminal outside agent sessions, or a signed identity), agent_cancel (an agent session or MCP), unconfirmed_request (a script, CI or an older record: never reported as the person), security_policy (a gate or approval blocked its task), budget (the Token Budget refused its claim) or interrupted (Foker itself ended its task). Declarative: it authorizes nothing.
+ */
+stop?: {
+cause: ("person_request" | "agent_cancel" | "unconfirmed_request" | "security_policy" | "budget" | "interrupted")
+actor: string
+action?: ("pause" | "cancel" | "block")
+at: string
+task_id?: (string | null)
+}
+/**
  * Times the item was re-queued after a human budget raise.
  */
 budget_requeues?: number

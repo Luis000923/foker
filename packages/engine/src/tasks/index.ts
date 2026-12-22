@@ -48,6 +48,7 @@ import { taskId } from './ulid.js';
 
 export { BASELINE_DIRTY_SAMPLE, BaselineTamperedError, diffSinceBaseline, projectBaseline } from './baseline.js';
 export { assertTransition, nextAction, TRANSITIONS } from './fsm.js';
+export { type ActionOrigin, actionOrigin, eventOrigin, originReason } from './origin.js';
 export { atomicJson, withLock } from './storage.js';
 export { taskId } from './ulid.js';
 
@@ -330,8 +331,15 @@ export class TaskStore {
       await this.save(task);
     });
   }
-  async cancel(id: string) {
-    return this.mutate(id, async (task) => this.move(task, 'CANCELLED', this.actor, 'cancel'));
+  /** Cancels a task. `reason` records who asked (see origin.ts); the bare `cancel` when unknown. */
+  async cancel(id: string, reason = 'cancel') {
+    return this.mutate(id, async (task) => this.move(task, 'CANCELLED', this.actor, reason));
+  }
+  /** Actor and reason of the event that cancelled a task, or null if it was not cancelled (read-only). */
+  async cancellation(id: string): Promise<{ actor: string; reason: string | null; ts: string } | null> {
+    const events = await this.events(id);
+    const last = [...events].reverse().find((e) => e.to === 'CANCELLED');
+    return last ? { actor: last.actor, reason: last.reason, ts: last.ts } : null;
   }
   async submit(id: string, deferBaselineCheck = false) {
     return this.mutate(id, async (task) => {
