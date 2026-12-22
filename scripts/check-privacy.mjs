@@ -6,7 +6,7 @@
 //   node scripts/check-privacy.mjs --all                 every tracked file
 //   node scripts/check-privacy.mjs --range BASE..HEAD    messages and added lines of every commit in the range
 //   node scripts/check-privacy.mjs --new-branch NAME     same, for commits of HEAD on no other origin branch
-//   node scripts/check-privacy.mjs --pre-push REMOTE     git pre-push hook (ranges read from stdin)
+//   node scripts/check-privacy.mjs --pre-push REMOTE [--push-url URL]   git pre-push hook (refs read from stdin)
 //   node scripts/check-privacy.mjs --tag-ref REF         the annotated tag chain a ref points to (CI tag push)
 //   node scripts/check-privacy.mjs --text-env NAME       text in an environment variable (repeatable: title, body)
 //
@@ -355,7 +355,8 @@ async function main() {
     if (present([`${sha}^{commit}`]).size) scanCommits([`${sha}^{commit}`, '--not', '--remotes=origin'], findings);
   }
   if (args.includes('--pre-push')) {
-    const remote = value('--pre-push') ?? 'origin';
+    // The destination as the push sees it: its URL (a pushurl may differ from the fetch URL), else the remote name.
+    const remote = value('--push-url') || value('--pre-push') || 'origin';
     const input = await readStdin();
     scanPushedTags(input, findings);
     for (const revs of pushRevs(remote, input)) scanCommits([], findings, revs);

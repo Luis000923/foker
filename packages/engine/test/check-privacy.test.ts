@@ -204,6 +204,28 @@ describe('check-privacy', () => {
     expect(rel.stderr).toMatch(/commit [0-9a-f]{12} message:3: session trailer/);
   });
 
+  it('pre-push lists the push URL, not the fetch remote, when they differ', () => {
+    const { root, git } = repo();
+    const fetchRemote = mkdtempSync(join(tmpdir(), 'foker-privacy-fetch-'));
+    const pushRemote = mkdtempSync(join(tmpdir(), 'foker-privacy-push-'));
+    dirs.push(fetchRemote, pushRemote);
+    execFileSync('git', ['init', '-q', '--bare', fetchRemote]);
+    execFileSync('git', ['init', '-q', '--bare', pushRemote]);
+    git('remote', 'add', 'origin', fetchRemote);
+    git('remote', 'set-url', '--push', 'origin', pushRemote);
+    // The fetch remote already has a commit with a trailer; the push destination does not.
+    writeFileSync(join(root, 'k.txt'), 'x\n');
+    git('add', '-A');
+    git('commit', '-qm', `feat: k\n\n${trailer}`);
+    execFileSync('git', ['push', '-q', fetchRemote, 'HEAD:refs/heads/main'], { cwd: root });
+    const head = git('rev-parse', 'HEAD').trim();
+    const zero = '0'.repeat(40);
+    const input = `refs/heads/main ${head} refs/heads/main ${zero}\n`;
+    const out = run(root, ['--pre-push', 'origin', '--push-url', pushRemote], input);
+    expect(out.status).toBe(1);
+    expect(out.stderr).toMatch(/session trailer/);
+  });
+
   it('pre-push refuses when the remote cannot be listed (no stale base is trusted)', () => {
     const { root, git } = repo();
     git('update-ref', 'refs/remotes/nowhere/main', 'HEAD');
