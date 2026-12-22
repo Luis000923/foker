@@ -152,6 +152,27 @@ describe('check-privacy', () => {
     expect(out.stderr).toMatch(/tag [0-9a-f]{12} message:\d+: session trailer/);
   });
 
+  it('history checks refuse a shallow clone; nested annotated tags are followed to the end', () => {
+    const { root, git } = repo();
+    writeFileSync(join(root, 'g.txt'), 'x\n');
+    git('add', '-A');
+    git('commit', '-qm', 'second');
+    const shallow = mkdtempSync(join(tmpdir(), 'foker-privacy-shallow-'));
+    dirs.push(shallow);
+    execFileSync('git', ['clone', '-q', '--depth', '1', `file://${root}`, shallow]);
+    const out = run(shallow, ['--range', 'HEAD~0..HEAD']);
+    expect(out.status).toBe(1);
+    expect(out.stderr).toMatch(/shallow clone/);
+    // A tag whose message matches, behind twelve clean tags.
+    git('tag', '-a', 't0', '-m', `deep\n\n${trailer}`);
+    for (let i = 1; i <= 12; i++) git('tag', '-a', `t${i}`, '-m', 'clean', `t${i - 1}`);
+    const top = git('rev-parse', 't12').trim();
+    const head = git('rev-parse', 'HEAD').trim();
+    const tags = run(root, ['--pre-push', 'origin'], `refs/tags/t12 ${top} refs/tags/t12 ${head}\n`);
+    expect(tags.status).toBe(1);
+    expect(tags.stderr).toMatch(/session trailer/);
+  });
+
   it('pre-push refuses when the remote cannot be listed (no stale base is trusted)', () => {
     const { root, git } = repo();
     git('update-ref', 'refs/remotes/nowhere/main', 'HEAD');

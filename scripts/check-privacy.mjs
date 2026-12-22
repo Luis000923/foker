@@ -277,7 +277,10 @@ function pushRevs(remote, input) {
 function scanPushedTags(input, findings) {
   for (const row of input.split('\n')) {
     let sha = row.trim().split(/\s+/)[1] ?? '';
-    for (let depth = 0; depth < 10 && /^[0-9a-f]{40,64}$/.test(sha) && !ZERO.test(sha); depth++) {
+    // The whole chain of tag objects, however long (each object is visited once).
+    const seen = new Set();
+    while (/^[0-9a-f]{40,64}$/.test(sha) && !ZERO.test(sha) && !seen.has(sha)) {
+      seen.add(sha);
       let type = '';
       try {
         type = git('cat-file', '-t', sha).trim();
@@ -308,8 +311,12 @@ async function main() {
   const findings = [];
   if (args.includes('--staged')) scanTree('staged', findings);
   if (args.includes('--all')) scanTree('head', findings);
-  if (git('rev-parse', '--is-shallow-repository').trim() === 'true')
-    console.error('privacy: shallow clone: commits beyond its boundary are not checked');
+  // History checks need the whole history: a shallow clone hides commits beyond its boundary.
+  const history = args.includes('--pre-push') || args.includes('--range') || args.includes('--new-branch');
+  if (history && git('rev-parse', '--is-shallow-repository').trim() === 'true') {
+    console.error('privacy: shallow clone: commits beyond its boundary cannot be checked; fetch the full history');
+    exit(1);
+  }
   const range = value('--range');
   if (range) scanCommits([], findings, [range]);
   // Commits of HEAD on no other branch of origin (CI push with no usable base: a new branch, a force push). In CI the
