@@ -121,7 +121,8 @@ describe('check-privacy', () => {
     writeFileSync(join(root, 'payload.tmp'), `${link}\n`);
     const blob = git('hash-object', '-w', 'payload.tmp').trim();
     rmSync(join(root, 'payload.tmp'));
-    git('update-index', '--add', '--cacheinfo', `100644,${blob},odd\tname.md`);
+    // Git for Windows refuses such a path in the index unless NTFS protection is off for this one command.
+    git('-c', 'core.protectNTFS=false', 'update-index', '--add', '--cacheinfo', `100644,${blob},odd\tname.md`);
     git('commit', '-qm', 'docs: odd');
     const odd = run(root, ['--range', `${base}..HEAD`]);
     expect(odd.status).toBe(1);
