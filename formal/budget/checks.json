@@ -325,6 +325,98 @@
       "property": "ApprovalAuthority",
       "profiles": ["fast", "standard", "exhaustive"],
       "about": "negative control: trust alone completes a task that needs approval"
+    },
+    {
+      "cfg": "AutonomyGrantsFast.cfg",
+      "spec": "AutonomyGrants.tla",
+      "expect": "pass",
+      "profiles": ["fast", "standard"],
+      "about": "planned-item grants consumed only by their item's task, re-queue only after a valid raise, no reactivation, session host ownership, idempotent reservations (2 items, 2 sessions, 2 hosts)"
+    },
+    {
+      "cfg": "AutonomyGrantsStandard.cfg",
+      "spec": "AutonomyGrants.tla",
+      "expect": "pass",
+      "profiles": ["standard", "exhaustive"],
+      "about": "planned-item grants and budget re-queue with 2 re-queues per item and limit up to 3"
+    },
+    {
+      "cfg": "AutonomyGrants.cfg",
+      "spec": "AutonomyGrants.tla",
+      "expect": "pass",
+      "profiles": ["exhaustive"],
+      "about": "planned-item grants and budget re-queue with 3 items (one dependency) and limit up to 3"
+    },
+    {
+      "cfg": "AutonomyGrantsLive.cfg",
+      "spec": "AutonomyGrants.tla",
+      "expect": "pass",
+      "profiles": ["fast", "standard", "exhaustive"],
+      "about": "progress: after a valid human raise the held item is re-queued (agents only, reconcile fair)"
+    },
+    {
+      "cfg": "AutonomyGrantsControlAnyitem.cfg",
+      "spec": "AutonomyGrants.tla",
+      "expect": "violation",
+      "property": "GrantItemMatch",
+      "profiles": ["fast", "standard", "exhaustive"],
+      "about": "negative control: a grant for one planned item approves another item's task"
+    },
+    {
+      "cfg": "AutonomyGrantsControlDup.cfg",
+      "spec": "AutonomyGrants.tla",
+      "expect": "violation",
+      "property": "BudgetConserved",
+      "profiles": ["fast", "standard", "exhaustive"],
+      "about": "negative control: a repeated claim token begins another task and reserves again"
+    },
+    {
+      "cfg": "AutonomyGrantsControlNoraise.cfg",
+      "spec": "AutonomyGrants.tla",
+      "expect": "violation",
+      "property": "RequeueNeedsValidRaise",
+      "profiles": ["fast", "standard", "exhaustive"],
+      "about": "negative control: re-queue without a later human raise"
+    },
+    {
+      "cfg": "AutonomyGrantsControlNochecks.cfg",
+      "spec": "AutonomyGrants.tla",
+      "expect": "violation",
+      "property": "RequeueNeedsValidRaise",
+      "profiles": ["fast", "standard", "exhaustive"],
+      "about": "negative control: re-queue without dependencies, trust or the same run"
+    },
+    {
+      "cfg": "AutonomyGrantsControlNobudget.cfg",
+      "spec": "AutonomyGrants.tla",
+      "expect": "violation",
+      "property": "RequeueNeedsValidRaise",
+      "profiles": ["fast", "standard", "exhaustive"],
+      "about": "negative control: re-queue without enough remaining budget"
+    },
+    {
+      "cfg": "AutonomyGrantsControlAnystate.cfg",
+      "spec": "AutonomyGrants.tla",
+      "expect": "violation",
+      "property": "NoReactivation",
+      "profiles": ["fast", "standard", "exhaustive"],
+      "about": "negative control: re-queue also reactivates paused, cancelled or otherwise blocked items"
+    },
+    {
+      "cfg": "AutonomyGrantsControlAnyhost.cfg",
+      "spec": "AutonomyGrants.tla",
+      "expect": "violation",
+      "property": "SessionHostExclusive",
+      "profiles": ["fast", "standard", "exhaustive"],
+      "about": "negative control: a session id is accepted from another host"
+    },
+    {
+      "cfg": "AutonomyGrantsControlNorequeue.cfg",
+      "spec": "AutonomyGrants.tla",
+      "expect": "violation",
+      "property": "RequeueEventually",
+      "profiles": ["fast", "standard", "exhaustive"],
+      "about": "negative control: reconcile never re-queues a held item"
     }
   ]
 }

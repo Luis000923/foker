@@ -50,12 +50,13 @@ are estimates (the `estimated_cost` heuristic of `diagnose.ts`); deterministic p
 | Safe blocks (43) automatic: no human decision, no model tokens | 0 (0 %) | 16 (37.2 %) | target 90 %: **not met**; 37.2 % is the ceiling (below) |
 | Safe blocks without an immediate human act | 22 (51.2 %) | 43 (100 %) | |
 | Safe blocks by class: engine / agent deterministic / agent with model / preauthorization / immediate human | 0 / 0 / 16 / 6 / 21 | 0 / 16 / 0 / 27 / 0 | |
-| Completed / with no human decision / under a prior grant | 113 / 53 / 6 | 113 / 53 / 27 | 7 unresolved on both (below) |
-| Blocked tasks / deferrals | 56 / 7 | 51 / 7 | |
+| Completed / with no human decision / under a prior grant | 113 / 53 / 6 | **116** / 53 / 27 | main: 7 unresolved; candidate: 4, the limited-budget deferrals (below) |
+| Re-queued after a human budget raise | 0 (no re-queue) | 3 | the 3 budget-raise tasks complete |
+| Blocked tasks / deferrals | 56 / 7 | 48 / 7 | the 3 raised deferrals are re-queued and complete |
 | Retries / engine-run recoveries | 16 / 0 | 16 / 0 | every recovery is a proposal the agent runs |
 | Model tokens (estimated) | 13 600 | 0 | -100 % |
-| Latency p50 / p95, all operations | 2.46 / 253.7 ms | 12.52 / 255.7 ms | p50 shifts with the operation mix (fewer cheap approvals); per operation: claim 37 -> 40 ms, submit 249 -> 248 ms, `foker autonomy` bundle 62 ms (new) |
-| Peak RSS / wall | 184.1 MB / 57.9 s | 176.4 MB / 57.4 s | |
+| Latency p50 / p95, all operations | 2.62 / 248.1 ms | 23.6 / 275.8 ms | p50 shifts with the operation mix (fewer cheap approvals). Per operation p50 / p95: claim 33.7 / 45.0 -> 52.3 / 96.1 ms (dependency preflight, item binding); submit 246 / 271 -> 264 / 299 ms; reconcile 2.3 / 22.4 -> 3.2 / 160 ms (re-verification of edited evidence, as in the crash scenario on both builds: 139 ms); `foker autonomy` bundle 71 ms (new) |
+| Peak RSS / wall | 173.7 MB / 55.9 s | 181.1 MB / 67.5 s | |
 | Wrong decisions (authorization, duplicate, loss, scope expansion, engine-run recovery) | 0 | 0 | must be 0: met |
 | Evidence loss | 0 | 0 | |
 | Quality (`ok`): completions > 0, each rests on valid evidence, only the harness's own edit breaks a chain | fail (4) | pass | fixed |
@@ -91,8 +92,29 @@ using run checks), 11 grant fixtures (crash 6, expired authorization 5), 7 budge
   unreachable here without removing an approval control.
 - Safe blocks without an immediate human act: 43 / 43. Candidate: 43 / 43.
 - Engine-automatic resolutions: 0 by design (the engine runs no recovery command).
-- Completions: 116 / 120 (4 limited-budget tasks must stay deferred). Candidate: 113: the 3 budget-raise tasks
-  have no public re-queue after the person raises the limit (pending proposal).
+- Completions: 116 / 120 (4 limited-budget tasks must stay deferred). Candidate: 116: after the person raises
+  the limit, `reconcile` re-queues the 3 budget-raise items itself, once dependencies, the run, trust, the item's
+  state and the remaining budget are checked again.
+
+### Alternative measurement: what each human act decided
+
+The classification above is kept. This view separates interactions from decisions: a bundle is one interaction
+but one decision per entry (a category set over exact paths, or one planned item).
+
+| Measure | main | candidate |
+|---|---|---|
+| Human UI/CLI interactions (fixtures excluded) | 57 | 31 |
+| Individual human decisions (bundle entries counted one by one) | 57 | 52 |
+| Human fixtures (scenario setup: trust, grants, budget configuration) | 73 | 73 |
+| Bundles / projects / entries | 0 / 0 / 0 | 15 / 15 / 36 |
+| Bundle categories | — | `approval_path`, `dependency_change` |
+| Tasks covered by a bundle at decision time / planned items preauthorized | 0 / 0 | 15 / 21 |
+| Tasks completed under a prior grant (preauthorization) | 6 | 27 |
+| Agent resolutions (deterministic proposal or model) | 16 | 16 |
+| Engine resolutions | 0 | 0 |
+
+Each planned-item entry is reserved for its item: one use, and only for the task begun for that item with the
+same description and scope (`grantAppliesTo`); another task, even with identical paths, keeps its block.
 
 ## Limitations
 

@@ -15,8 +15,10 @@ import {
   DEFAULT_ALLOCATION,
   guardRecovery,
   nextItems,
+  openSession,
   readActivity,
   reconcile,
+  SESSION_TTL_MS,
   StateStore,
 } from '../src/index.js';
 import { commitAll, planned, project } from './helpers.js';
@@ -268,6 +270,21 @@ describe('re-queue after a human budget raise', () => {
     expect(claimed.task_id).not.toBe(cancelled);
     const { TaskStore } = await import('@foker/engine');
     expect((await new TaskStore(env.root).get(claimed.task_id as string)).item_id).toBe(id);
+  });
+
+  it('a raise of a limit that does not apply to the item, or a session that ended, keeps the hold', async () => {
+    const clock = Date.now();
+    const { ledger, id, env } = await refused();
+    // Another agent's limit: not a decision about this item.
+    await ledger.setLimit('agent:someone-else', { tokens: 50_000_000 }, human);
+    const quiet = async (now: number) =>
+      (await reconcile(env.root, { trustBaseDir: env.trustBaseDir, clock: () => now })).requeue ?? [];
+    expect(await quiet(clock)).toEqual([{ id, requeued: false, reason: 'no_human_raise' }]);
+    // A session that is no longer live: a later session reconciles when it opens.
+    await openSession(env.root, { host: 'codex', clock: () => clock });
+    await ledger.setLimit('project', { tokens: 50_000_000 }, human);
+    expect(await quiet(clock + SESSION_TTL_MS + 60_000)).toEqual([{ id, requeued: false, reason: 'session_inactive' }]);
+    expect(await quiet(clock)).toEqual([{ id, requeued: true, reason: 'human_raise' }]);
   });
 
   it('never re-queues an item paused by the person, blocked for another reason, from another run or waiting on dependencies', async () => {

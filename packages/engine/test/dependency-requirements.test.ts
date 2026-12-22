@@ -46,6 +46,12 @@ describe('dependencyRequirements (read-only, before editing)', () => {
     expect(both?.lockfiles_outside_scope).toEqual([]);
     expect(both?.existing_blocking.filter((f) => f.rule === 'FKR-DEP-004').every((f) => f.in_scope)).toBe(true);
     expect(await dependencyRequirements(root, ['src/**', 'a.js'], policy)).toBeNull();
+    // A lockfile-only scope still changes dependencies.
+    expect(await dependencyRequirements(root, ['pnpm-lock.yaml'], policy)).toMatchObject({
+      files: ['pnpm-lock.yaml'],
+      approval_required: true,
+      lockfiles_outside_scope: [],
+    });
     expect(
       (await dependencyRequirements(root, ['package.json'], { approval_required: { dependency_changes: false } }))
         ?.approval_required,

@@ -112,3 +112,60 @@ with `GrantMatches`, `ApprovalAuthority` and four more controls. Every configura
 - Budget reservations, phases and QA shares are modelled in `Budget.tla`/`BudgetFeasible.tla`; this model only
   charges recovery cost against a bound.
 - Requirements, planning and the installer are outside the model.
+
+## Planned-item grants, budget re-queue and session ownership (`AutonomyGrants.tla`)
+
+A second, smaller model covers what changed with the item binding of preauthorizations and the re-queue after
+a budget raise. It is separate so that `Autonomy.tla` keeps its domains and run times.
+
+| Model element | Code it stands for |
+|---|---|
+| `HumanGrant(i)`, `grant`, `consumer` | A planned-item entry of a bundle: one use, bound to the item id and the hashes of its description and scope (`grants.ts` `itemBinding`, `grantAppliesTo`) |
+| `Claim`, `task`, `taskItem`, `Tok(i)` | `claimItem` → `TaskStore.begin` with the client token `autofoker-<id>-<esc>-<attempts>[-r<n>]` and the recorded `item_id`; a repeated token returns the same task |
+| `reservedBy`, `limit`, `history`, `hold` | `reserveClaim`: one reservation per claim; a refusal blocks the item with a `budget_hold` that records the ledger history length and the run |
+| `Requeue`, `RequeueOk` | `reconcile` → `budgetRequeueCheck`: a later human raise, dependencies done, trust, the same run and enough remaining budget |
+| `HumanPause`, `HumanUnpause`, `HumanCancel`, `OtherBlock` | Human-only status changes; another block reason replaces the budget hold |
+| `lease`, `OpenSession`, `Accept`, `writer` | The session lease and its host (`checkpoint.ts` `hostConflict`): a session id is accepted only from the host that opened it |
+
+| # | Property | Kind | Statement |
+|---|---|---|---|
+| 13 | `GrantItemMatch` | invariant | A planned-item grant is consumed only by the task begun for that item |
+| 14 | `NoForeignConsumption` | invariant | Its consumer is unique and belongs to that item: no other task, even one with the same paths |
+| 15 | `RequeueNeedsValidRaise` | action | A budget hold returns to pending only after a later human raise, with budget, dependencies, trust and the same run |
+| 16 | `NoReactivation` | action | Cancelled and done items never come back; paused or otherwise blocked items leave only by a person |
+| 17 | `SessionHostExclusive` | action | Every accepted write comes from the session and host that own the lease |
+| 18 | `BudgetConserved` | invariant | One reservation per claim token (idempotent claims), never more reserved than the limit, and the limit grows only by human raises |
+| 19 | `RequeueEventually` | liveness | After a valid raise the held item is re-queued (agents only, `reconcile` weakly fair) |
+
+| Variant | Defect | Must violate |
+|---|---|---|
+| `anyitem` | A planned-item grant approves another item's task | `GrantItemMatch` |
+| `dup` | A repeated claim token begins another task and reserves again | `BudgetConserved` |
+| `noraise` | Re-queue without a later human raise | `RequeueNeedsValidRaise` |
+| `nochecks` | Re-queue without dependencies, trust or the same run | `RequeueNeedsValidRaise` |
+| `nobudget` | Re-queue without enough remaining budget | `RequeueNeedsValidRaise` |
+| `anystate` | Re-queue also reactivates paused, cancelled or otherwise blocked items | `NoReactivation` |
+| `anyhost` | A session id is accepted from another host | `SessionHostExclusive` |
+| `norequeue` | `reconcile` never re-queues a held item | `RequeueEventually` |
+
+`noraise` runs without dependencies (a cancelled item releases its reservation, so budget exists without a
+raise) and `nobudget` with cost 2, limit 2 → 3 (a raise that is still short). The correct variant passes on both
+domains (287,777 and 318,145 distinct states).
+
+TLC 2026.12.16 on 2026-12-21, 16 threads:
+
+| Configuration | Profiles | Domain | Distinct states | Depth | Time |
+|---|---|---|---|---|---|
+| `AutonomyGrantsFast.cfg` | fast, standard | 2 items (one depends on the other, both need approval), 2 sessions, 2 hosts, 1 re-queue, limit 1 → 2, 2 runs | 71,345 | 17 | 2 s |
+| `AutonomyGrantsStandard.cfg` | standard, exhaustive | as fast, 2 re-queues per item, limit 1 → 3 | 118,657 | 18 | 2 s |
+| `AutonomyGrants.cfg` | exhaustive | 3 items (one dependency, two need approval), 1 re-queue, limit 1 → 3 | 6,651,681 | 24 | 58 s |
+| `AutonomyGrantsLive.cfg` | all | `RequeueEventually`, 1 item, limit 0 → 1 | 20 | 7 | < 1 s |
+| 8 `AutonomyGrantsControl*.cfg` | all | as fast (see above) | 17 – 15,697 | ≤ 10 | < 2 s each |
+
+Limits: items carry no paths; that a different description or scope breaks the binding, and that bundle
+categories and paths are honoured, is covered by unit tests (`resolve-bundle.test.ts`). Every session declares a host
+in the model; the code does not compare an undeclared host, which is not modelled; trust is one flag; budget scopes
+(session, agent, project) collapse into one limit, which `Budget.tla` models in detail. The host check guards
+an honest agent that reuses an id; it is not authentication. `hold.run` stands for the run; that the qualifying raise applies to the
+item's own scopes (project, the run's session, its agent) and that a lease that is no longer live keeps the hold
+are covered by `autonomy-budget.test.ts`.

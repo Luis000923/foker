@@ -34,11 +34,12 @@ import {
   reservationViews,
 } from './budget/adaptive.js';
 import { estimateTask, featuresFromItem, historyFromReservations } from './budget/estimate.js';
-import { isIncrease, scopeKeys } from './budget/ledger.js';
+import { BudgetLedger, isIncrease, scopeKeys } from './budget/ledger.js';
 import { costOfTokens, formatMoney } from './budget/money.js';
 import { applyEffect } from './budget/operations.js';
 import { catalogPrices, openBudget } from './budget/project.js';
 import { guardRecovery, type RecoveryGate } from './budget/recovery.js';
+import { readSession, sessionIsLive } from './checkpoint.js';
 import { designGate, prototypeFiles } from './design.js';
 import { msg } from './messages.js';
 import { type AgentFloors, DEFAULT_FLOORS, planItems, renderBacklog, renderPlan, topoOrder } from './planner.js';
@@ -893,6 +894,24 @@ async function budgetRequeueCheck(
   if (item.kind === 'approval') return 'not_eligible';
   if (hold.session !== runBudgetScope(state)) return 'other_run';
   if (!item.deps.every((d) => done(state.items, d))) return 'dependencies_pending';
+  // Under session control, the run's session must still be open (a later session reconciles when it starts).
+  // Without any lease, sessions are not in use here, as for a claim.
+  const lease = await readSession(root);
+  if (lease && !sessionIsLive(lease, (options.clock ?? Date.now)())) return 'session_inactive';
+  // Only a raise of a limit that applies to this item counts (project, this run's session or the item's agent).
+  const applies = new Set(scopeKeys({ session_id: runBudgetScope(state), agent: item.agent }));
+  const qualifying = (c: { scope: string; human: boolean; from: unknown; to: unknown }) =>
+    c.human && applies.has(c.scope) && isIncrease(c.from as never, c.to as never);
+  // The limit history alone first: an item that stays held (no raise yet) costs one state read per reconcile,
+  // not a full ledger snapshot.
+  let raised: boolean;
+  try {
+    const history = (await new BudgetLedger(root).loadState()).history;
+    raised = history.slice(hold.history).some(qualifying);
+  } catch {
+    return 'budget_unreadable';
+  }
+  if (!raised) return 'no_human_raise';
   let opened: Awaited<ReturnType<typeof openBudget>>;
   let snapshot: Awaited<ReturnType<Awaited<ReturnType<typeof openBudget>>['ledger']['snapshot']>>;
   try {
@@ -902,8 +921,8 @@ async function budgetRequeueCheck(
     return 'budget_unreadable';
   }
   const { state: budget, totals } = snapshot;
-  const raised = budget.history.slice(hold.history).some((c) => c.human && isIncrease(c.from, c.to));
-  if (!raised) return 'no_human_raise';
+  // Raised again in the full snapshot (a compaction may have folded history in between): never re-queue on doubt.
+  if (!budget.history.slice(hold.history).some(qualifying)) return 'no_human_raise';
   const trust = await trustPreflight(root, options.trustBaseDir ? { trustBaseDir: options.trustBaseDir } : {}).catch(
     () => null,
   );

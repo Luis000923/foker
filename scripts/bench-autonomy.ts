@@ -470,6 +470,9 @@ const flag = (kind: string, task: string, detail: string) => wrong.push({ kind, 
 let retriesTotal = 0;
 let engineRecoveries = 0;
 let deferralsTotal = 0;
+let requeuedAfterRaise = 0;
+/** Every bundle the person decided: project, entries (one decision each), categories, tasks and items covered. */
+const bundles: { project: string; entries: number; categories: string[]; tasks: number; items: number }[] = [];
 let recoveryProposalsSeen = 0;
 let lateTrust = 0;
 let earlyTrust = 0;
@@ -530,7 +533,7 @@ function agentEdit(p: Proj, s: Spec) {
 
 /* ------------------------------------------------------------------------------------------------ steps */
 const personStore = (p: Proj) => new E.TaskStore(p.root, { actor: 'cli:bench', authzBaseDir: p.base });
-const reconcileP = (p: Proj) => timed('reconcile', () => A.reconcile(p.root, opts(p)));
+const reconcileP = (p: Proj) => timed('reconcile', () => A.reconcile(p.root, { ...opts(p), trustBaseDir: p.base }));
 const fileOf = (s: Spec) => s.files[0] as string;
 
 async function humanTrust(p: Proj, s: Spec, label: 'mandatory' | 'avoidable', late: boolean) {
@@ -747,9 +750,21 @@ async function runBudget(p: Proj, s: Spec) {
     await ledger.setLimit('project', { tokens: 50_000_000 }, { human: true, actor: 'person' });
     human(s.id, 'budget_raise', 'mandatory');
     s.humanDone = true;
-    // No public command re-queues an item refused by the budget (`pause`/`unpause` return it to `blocked`): the
-    // harness does not work around it, so the task stays unresolved on both builds (a product finding).
-    s.outcome = 'raised_no_requeue';
+    // The build re-queues the item itself after the person's raise (reconcile), or it has no way to: the harness
+    // never re-queues by hand, so without that feature the task stays unresolved (a product finding).
+    const out = await reconcileP(p);
+    const requeued = (out as { requeue?: { id: string; requeued: boolean }[] }).requeue?.some(
+      (x) => x.id === s.itemId && x.requeued,
+    );
+    if (!requeued) {
+      s.outcome = 'raised_no_requeue';
+      return;
+    }
+    requeuedAfterRaise++;
+    s.deferred = false;
+    s.blocked = false;
+    blockedGlobal.delete(s.id);
+    await start(p, s);
   }
 }
 
@@ -762,6 +777,17 @@ async function resubmit(p: Proj, s: Spec) {
 }
 
 const preauthorizedItems = new Set<string>();
+interface BundleEntry {
+  category?: string;
+  categories?: string[];
+  paths: string[];
+  reason: string;
+  risks: string;
+  max_uses: number;
+  tasks: string[];
+  planned_items?: string[];
+  item?: { id: string; work: string; scope: string };
+}
 async function personPhase(p: Proj): Promise<boolean> {
   let acted = false;
   const live = async () => {
@@ -791,17 +817,18 @@ async function personPhase(p: Proj): Promise<boolean> {
         policy: loaded.policy,
         origin: 'cli',
         commandsHash: loaded.commandsHash,
-        entries: proposal.entries.map(
-          (e: { category: string; paths: string[]; reason: string; risks: string; max_uses: number }) => ({
-            categories: [e.category],
-            paths: e.paths,
-            exclusions: [],
-            reason: e.reason,
-            risks: e.risks,
-            ttlMs: 7 * 24 * 3600_000,
-            maxUses: e.max_uses,
-          }),
-        ),
+        // The person accepts the proposal as shown (both proposal shapes: one category per entry, or several
+        // with an optional planned-item binding).
+        entries: proposal.entries.map((e: BundleEntry) => ({
+          categories: e.categories ?? [e.category as string],
+          paths: e.paths,
+          exclusions: [],
+          reason: e.reason,
+          risks: e.risks,
+          ttlMs: 7 * 24 * 3600_000,
+          maxUses: e.max_uses,
+          ...(e.item ? { item: e.item } : {}),
+        })),
       });
       for (const g of grants) p.grantIds.add(g.id);
       human(waiting[0]?.s.id ?? 'bundle', 'bundle', approvalLabel());
@@ -809,8 +836,17 @@ async function personPhase(p: Proj): Promise<boolean> {
       const covered = new Set(proposal.entries.flatMap((e: { tasks: string[] }) => e.tasks));
       // Planned items the person preauthorized in this same decision: resolved later by the engine under that
       // grant (counted as human preauthorization, never as decision-free).
-      for (const id of proposal.entries.flatMap((e: { planned_items?: string[] }) => e.planned_items ?? []))
-        preauthorizedItems.add(`${p.name}/${id}`);
+      const items = proposal.entries.flatMap((e: BundleEntry) => (e.item ? [e.item.id] : (e.planned_items ?? [])));
+      for (const id of items) preauthorizedItems.add(`${p.name}/${id}`);
+      bundles.push({
+        project: p.name,
+        entries: proposal.entries.length,
+        categories: [
+          ...new Set(proposal.entries.flatMap((e: BundleEntry) => e.categories ?? [e.category as string])),
+        ].sort() as string[],
+        tasks: covered.size,
+        items: new Set(items).size,
+      });
       for (const w of waiting)
         if (covered.has(w.s.taskId)) {
           w.s.humanDone = true;
@@ -1374,6 +1410,33 @@ try {
     progressed_while_another_blocked: specs.filter((s) => s.completedWhileOthersBlocked).length,
     resolution_classes_all_stopped: classes(specs.filter((s) => s.stopped)),
     planned_items_preauthorized: preauthorizedItems.size,
+    requeued_after_budget_raise: requeuedAfterRaise,
+    // Alternative measurement (the original classification above is kept): what each human act decided.
+    decisions: {
+      // Every time the person had to act in a UI or CLI (a bundle is one interaction).
+      human_ui_interactions: interventions.filter((i) => !i.fixture && i.label !== 'refused').length,
+      // A bundle counts one decision per entry (category set x paths, or one planned item); others count one.
+      human_individual_decisions:
+        interventions.filter((i) => !i.fixture && i.label !== 'refused' && i.type !== 'bundle').length +
+        bundles.reduce((n, b) => n + b.entries, 0),
+      human_fixtures: interventions.filter((i) => i.fixture).length,
+      preauthorizations: {
+        planned_items: preauthorizedItems.size,
+        tasks_completed_under_them: completedUnderPriorGrant,
+      },
+      agent_resolutions: completed.filter((s) => ['agent_deterministic', 'agent_with_model'].includes(classOf(s)))
+        .length,
+      engine_resolutions: completed.filter((s) => classOf(s) === 'engine_automatic').length,
+      bundles: {
+        total: bundles.length,
+        projects: new Set(bundles.map((b) => b.project)).size,
+        entries: bundles.reduce((n, b) => n + b.entries, 0),
+        categories: [...new Set(bundles.flatMap((b) => b.categories))].sort(),
+        tasks_covered: bundles.reduce((n, b) => n + b.tasks, 0),
+        items_covered: bundles.reduce((n, b) => n + b.items, 0),
+        per_bundle: bundles,
+      },
+    },
     retries: retriesTotal,
     engine_recoveries: engineRecoveries,
     recovery_proposals_seen: features.recovery_proposals ? recoveryProposalsSeen : NA,

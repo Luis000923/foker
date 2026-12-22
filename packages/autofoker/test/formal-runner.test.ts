@@ -173,6 +173,14 @@ describe('formal profiles (formal/budget/checks.json)', () => {
       'AutonomyControlTrustapproves.cfg',
       'AutonomyControlUnbound.cfg',
       'AutonomyControlUniversal.cfg',
+      'AutonomyGrantsControlAnyhost.cfg',
+      'AutonomyGrantsControlAnyitem.cfg',
+      'AutonomyGrantsControlAnystate.cfg',
+      'AutonomyGrantsControlDup.cfg',
+      'AutonomyGrantsControlNobudget.cfg',
+      'AutonomyGrantsControlNochecks.cfg',
+      'AutonomyGrantsControlNoraise.cfg',
+      'AutonomyGrantsControlNorequeue.cfg',
       'BudgetFeasibleNoReserve.cfg',
       'BudgetFeasibleThreshold.cfg',
       'BudgetImportNoCheck.cfg',
@@ -197,5 +205,7 @@ describe('formal profiles (formal/budget/checks.json)', () => {
     expect(properties('BudgetUpgradeFast.cfg')).toEqual(properties('BudgetUpgrade.cfg'));
     expect(properties('BudgetImportFast.cfg')).toEqual(properties('BudgetImport.cfg'));
     expect(properties('BudgetMultiAdaptive.cfg')).toEqual(properties('BudgetMulti.cfg'));
+    expect(properties('AutonomyGrantsFast.cfg')).toEqual(properties('AutonomyGrants.cfg'));
+    expect(properties('AutonomyGrantsStandard.cfg')).toEqual(properties('AutonomyGrants.cfg'));
   });
 });
