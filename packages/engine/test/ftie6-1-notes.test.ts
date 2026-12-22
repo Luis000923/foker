@@ -16,7 +16,7 @@ import { builtPath } from '../../../scripts/lib/built.mjs';
 import { AuthorizationError } from '../src/authz/model.js';
 import { approveLegacyTrust } from '../src/authz/trust.js';
 import { canonicalDigest, canonicalJson } from '../src/integrity/canonical.js';
-import { NOTES_REF, publishedNote, publishNote } from '../src/integrity/notes.js';
+import { heldLockMessage, NOTES_REF, publishedNote, publishNote } from '../src/integrity/notes.js';
 import { verifyCommit } from '../src/integrity/verify-commit.js';
 import { recoverRepository, TaskStore } from '../src/tasks/index.js';
 import { submitTask } from '../src/tasks/transaction.js';
@@ -182,6 +182,35 @@ describe('FTIE-6.1 · publishNote con CAS', () => {
     const missing = '0'.repeat(git(root, 'rev-parse', 'HEAD').length);
     await expect(publishNote(root, missing, note(0))).rejects.toThrow(/no es un commit/);
     expect(git(root, 'for-each-ref', 'refs/notes/')).toBe('');
+    expect(tempRefs(root)).toBe('');
+  });
+
+  it('a lock held during the CAS counts as contention even if released before it is checked', async () => {
+    const win =
+      "fatal: update_ref failed for ref 'refs/notes/foker-attest': cannot lock ref 'refs/notes/foker-attest': Unable to create 'C:/Users/runner/AppData/Local/Temp/x/.git/refs/notes/foker-attest.lock': File exists.";
+    expect(heldLockMessage(win)).toBe(true);
+    expect(heldLockMessage(win.replaceAll('/', '\\'))).toBe(true);
+    expect(heldLockMessage("error: Unable to create '/repo/.git/packed-refs.lock': File exists.")).toBe(true);
+    expect(heldLockMessage("error: Unable to create '/repo/.git/index.lock': File exists.")).toBe(false);
+    expect(heldLockMessage('fatal: cannot lock ref: File exists')).toBe(false);
+    expect(heldLockMessage("fatal: update_ref failed for ref 'refs/notes/foker-attest': but expected abc")).toBe(false);
+  });
+
+  it('a lock taken by another process for one attempt is retried, then published', async () => {
+    const { root, commits } = plainRepo(1);
+    const lock = join(root, '.git', 'refs', 'notes', 'foker-attest.lock');
+    let calls = 0;
+    const run = await publishNote(root, commits[0] as string, note(0), {
+      beforeCas: async () => {
+        calls++;
+        if (calls === 1) {
+          mkdirSync(dirname(lock), { recursive: true });
+          writeFileSync(lock, '');
+        } else rmSync(lock, { force: true });
+      },
+    });
+    expect(run.conflicts).toBe(1);
+    expect(await publishedNote(root, commits[0] as string)).toBe(note(0));
     expect(tempRefs(root)).toBe('');
   });
 

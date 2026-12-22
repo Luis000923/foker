@@ -91,6 +91,18 @@ async function refLocked(root: string): Promise<boolean> {
 const CAS_FAILURE = /but expected|reference already exists|cannot lock ref|unable to create .*\.lock|file exists/i;
 
 /**
+ * Git names the lock it could not take. A held lock of the notes ref (or of packed-refs/reftable) is contention
+ * by itself: the holder may release it before `refLocked` looks, without moving the ref when its own CAS failed.
+ */
+const HELD_LOCK =
+  /unable to create '[^']*(?:refs\/notes\/foker-attest\.lock|packed-refs\.lock|reftable\/tables\.list\.lock)': file exists/i;
+
+/** True when a failed `update-ref` message shows that another process held the ref's lock at that moment. */
+export function heldLockMessage(message: string): boolean {
+  return HELD_LOCK.test(message.replaceAll('\\', '/'));
+}
+
+/**
  * Publica `text` como nota de `commit` en `refs/notes/foker-attest` con compare-and-swap. Idempotente: si la
  * misma nota ya está, no cambia nada. Nunca sobrescribe una nota distinta.
  * @throws {AuthorizationError} `attestation_conflict` (nota distinta ya publicada; `details` = texto existente)
@@ -140,7 +152,8 @@ export async function publishNote(
         });
       } catch (error) {
         const moved = (await refOid(root, NOTES_REF)) !== old;
-        const identified = moved || (CAS_FAILURE.test((error as Error).message) && (await refLocked(root)));
+        const message = (error as Error).message;
+        const identified = moved || heldLockMessage(message) || (CAS_FAILURE.test(message) && (await refLocked(root)));
         if (!identified) throw error;
         conflicts++;
         if (attempt >= max)
