@@ -193,6 +193,15 @@ describe('continuity with one item waiting for a person', () => {
     execFileSync('git', ['rm', '-q', '--cached', 'z.md'], { cwd: env.root });
     rmSync(join(env.root, 'z.md'));
     expect(await commitOf()).not.toBeNull();
+    // Another item, even one only planned (no task yet), that claims one of the files keeps the decision away.
+    await new StateStore(env.root).update((state) => {
+      (state.items.find((i) => i.id === 'C01') as AutofokerItem).scope = ['c/**', 'b/x.md'];
+    });
+    expect(await commitOf()).toBeNull();
+    await new StateStore(env.root).update((state) => {
+      (state.items.find((i) => i.id === 'C01') as AutofokerItem).scope = ['c/**'];
+    });
+    expect(await commitOf()).not.toBeNull();
     // Content changed after validation: not the validated candidate, so no commit is proposed.
     env.write('b/x.md', 'changed after validation\n');
     expect(await commitOf()).toBeNull();

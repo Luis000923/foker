@@ -404,7 +404,8 @@ const COMMITTABLE_PATH = /^[\w.@/-]{1,200}$/;
  * Finished work that only a person can commit: uncommitted files in the scope of one done item, at least one of
  * them a secret file (policy secret_globs). Agents may not touch secret files, so the commit is a person's decision;
  * they check first that the secret file holds no credentials. Proposed only when the rest is exactly the candidate
- * the item's task validated (sealed evidence, same HEAD), no other unfinished item claims any of the files and every
+ * the item's task validated (sealed evidence, same HEAD), no other item (done, started or planned) claims any of the
+ * files and every
  * path is plain; otherwise null. The command commits only the listed paths and carries no repository text.
  */
 export async function uncommittedSecretWork(
@@ -414,14 +415,15 @@ export async function uncommittedSecretWork(
 ): Promise<{ files: string[]; items: string[]; command: string } | null> {
   const loaded = await loadConfig(root);
   const all = await uncommittedPaths(root);
-  const done = state.items.filter((i) => i.status === 'done' && i.task_id && all.some((p) => matchGlobs(p, i.scope)));
-  if (done.length !== 1) return null;
-  const item = done[0] as AutofokerItem;
+  const done = state.items.filter((i) => i.status === 'done' && all.some((p) => matchGlobs(p, i.scope)));
+  if (done.length !== 1 || !done[0]?.task_id) return null;
+  const item = done[0];
   const files = all.filter((p) => matchGlobs(p, item.scope));
   if (files.length !== all.length) return null;
   if (!files.some((p) => matchGlobs(p, loaded.policy.secret_globs))) return null;
   if (!files.every((p) => COMMITTABLE_PATH.test(p))) return null;
-  const unfinished = state.items.filter((i) => i.id !== item.id && i.status !== 'done' && i.task_id);
+  // Any other unfinished item (started or only planned) that claims one of the files keeps the decision away.
+  const unfinished = state.items.filter((i) => i.id !== item.id && i.status !== 'done');
   if (files.some((p) => unfinished.some((i) => matchGlobs(p, i.scope)))) return null;
   const taskId = item.task_id as string;
   if (!(await completedCandidateIntact(root, await tasks.get(taskId), await tasks.ledger(taskId)))) return null;
