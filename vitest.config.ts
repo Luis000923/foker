@@ -17,6 +17,8 @@ export default defineConfig({
     include: ['packages/*/src/**/*.test.ts', 'packages/*/test/**/*.test.ts'],
     exclude: [...configDefaults.exclude],
     environment: 'node',
+    // Private temporary directory per run, removed at the end; reports writes outside it (scripts/test-tmp.ts).
+    globalSetup: ['./scripts/test-tmp.ts'],
     // Tests de integración (git, addon nativo, servidor MCP por stdio) necesitan más que el default de 5 s.
     testTimeout: 60_000,
     hookTimeout: 60_000,

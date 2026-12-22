@@ -86,6 +86,42 @@ herramientas MCP autocontenidos (sin `$ref`), como exigen los clientes.
 paquete; `tsc` los comprueba contra `src/` con la condición `@foker/source`) y después `cargo test`.
 Los tests no dependen de red ni de la hora; los fixtures se crean en directorios temporales.
 
+### Temporales de los tests
+
+Cada ejecución de vitest crea un directorio privado `<TMPDIR>/foker-vitest-XXXXXX` (`scripts/test-tmp.ts`,
+`globalSetup`). El padre es `TMPDIR`/`TMP`/`TEMP` o el temporal del sistema. Durante la ejecución,
+`TMPDIR`, `TMP` y `TEMP` apuntan a ese directorio, así que `os.tmpdir()` de los tests y de los procesos hijo
+que heredan el entorno escribe ahí. Al terminar, también con tests fallidos, se restaura el entorno y, en
+Linux con `/proc` utilizable (se comprueba al empezar), se borra entero; en otro caso se conserva (ver más abajo). Un test nuevo no necesita limpiar a mano, aunque conviene hacerlo si crea muchos ficheros.
+
+- **Fugas.** Lo que un test escriba fuera (una ruta `/tmp` fija, o un hijo lanzado con un entorno vacío) se
+  informa al final con el total y las primeras 20 rutas. Se vigilan el directorio padre y `/tmp`. Solo cuentan las entradas propias creadas durante la
+  ejecución con un prefijo de fixture de Foker o con la forma que da `mkdtemp` (prefijo y 6 caracteres). Es una heurística: otro proceso del mismo
+  usuario que cree esos nombres a la vez no se distingue.
+- **Modo estricto.** Con `CI` o `FOKER_TEST_LEAKS=fail`, una fuga o un borrado incompleto hacen fallar la
+  ejecución. En local solo avisa; `FOKER_TEST_LEAKS=warn` fuerza el aviso también en CI.
+- **Ctrl-C.** Si algún worker sigue escribiendo y no se puede borrar todo, el directorio conserva
+  `.foker-vitest-owner.json` (pid e inicio). El fichero se borra el último.
+- **Interrupción abrupta** (SIGKILL, corte de luz). No hay limpieza posible. La siguiente ejecución lista los
+  `foker-vitest-*` propios en estos casos y da el comando para borrarlos (`rm -rf`, o `Remove-Item` en
+  Windows):
+  - el proceso dueño no existe;
+  - el dueño lleva más de 24 h (pid reutilizado);
+  - no hay fichero de dueño y el directorio lleva más de un minuto inactivo.
+- **Sin seguir enlaces.** Nunca se siguen enlaces simbólicos. En Linux el borrado se hace a través de un
+  descriptor abierto con `O_NOFOLLOW` (`/proc/self/fd/N`), también en cada subdirectorio. Si alguien sustituye la ruta por un enlace durante
+  el borrado, solo se vacía el directorio original y el destino no se toca.
+- **macOS, Windows y Linux sin `/proc`.** No hay forma de fijar el directorio por descriptor, así que un borrado recursivo por ruta
+  podría desviarse si otro proceso del mismo usuario cambia la ruta por un enlace a mitad del borrado. Por eso
+  allí el directorio de la ejecución se conserva y se informa con el comando para borrarlo; la siguiente
+  ejecución lo vuelve a listar. No es un fallo, ni siquiera en modo estricto. En CI los runners son efímeros.
+- **Modelo de amenaza.** El directorio se crea con `mkdtemp` (permisos `0700`): solo procesos del mismo usuario
+  pueden cambiarlo durante el borrado. Frente a ellos se garantiza que nunca se sigue un enlace, a ninguna
+  profundidad. No se cubre que otro proceso del mismo usuario mueva directorios reales dentro o fuera del árbol
+  a mitad del borrado (igual que `rm -rf`); ese proceso ya podría borrar esos ficheros por sí mismo.
+- **Sin limpieza automática.** Nunca se borra nada fuera del propio directorio de la ejecución: ni otros
+  directorios de `/tmp` ni ejecuciones de otras sesiones.
+
 ## Addon nativo
 
 `pnpm build:native` ejecuta `napi build --platform --release` en `packages/core`. Genera:
