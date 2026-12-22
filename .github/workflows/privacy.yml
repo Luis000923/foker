@@ -13,9 +13,7 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: privacy-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+# No concurrency group: a group keeps one pending run, so a push queued behind others would go unchecked.
 
 jobs:
   privacy:
@@ -30,7 +28,7 @@ jobs:
           persist-credentials: false
           # Full history and every ref: the check reads the commits the push or pull request adds.
           fetch-depth: 0
-          # A tag may point to a tree or a blob, which cannot be checked out: tags run the default branch's script.
+          # A tag may point to a tree or a blob, which cannot be checked out: tag pushes check out the default branch.
           ref: ${{ github.ref_type == 'tag' && github.event.repository.default_branch || '' }}
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
@@ -46,16 +44,23 @@ jobs:
           REF_TYPE: ${{ github.ref_type }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
-          node scripts/check-privacy.mjs --all --text-env PR_TITLE --text-env PR_BODY
+          # The checker comes from the default branch, never from the revision it checks, which could change it to
+          # pass. Only the pull request that first adds it runs its own copy.
+          check="$RUNNER_TEMP/check-privacy.mjs"
+          if ! git show "refs/remotes/origin/$DEFAULT_BRANCH:scripts/check-privacy.mjs" > "$check" 2>/dev/null; then
+            echo "::warning::the default branch has no privacy checker yet; running this revision's copy"
+            cp scripts/check-privacy.mjs "$check"
+          fi
+          node "$check" --all --text-env PR_TITLE --text-env PR_BODY
           if [ "$REF_TYPE" = tag ] && [ "$GITHUB_EVENT_NAME" = push ]; then
             # The object this push sent, not what the tag names now (it may have been moved since): its tag chain, the
             # tree or blob it points to, or the commits the default branch lacks. A missing object fails the check.
             git fetch -q --no-tags origin "$PUSHED" 2>/dev/null || true
-            node scripts/check-privacy.mjs --tag-ref "$PUSHED" --since "$DEFAULT_BRANCH"
+            node "$check" --tag-ref "$PUSHED" --since "$DEFAULT_BRANCH"
           elif [ -n "$BASE_SHA" ] && ! printf '%s' "$BASE_SHA" | grep -Eq '^0+$' && git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
-            node scripts/check-privacy.mjs --range "$BASE_SHA..$HEAD_SHA"
+            node "$check" --range "$BASE_SHA..$HEAD_SHA"
           else
             # A new branch or a force push: every commit of HEAD that the default branch lacks (other pushed branches
             # are not trusted: they may have arrived in the same push).
-            node scripts/check-privacy.mjs --since "$DEFAULT_BRANCH"
+            node "$check" --since "$DEFAULT_BRANCH"
           fi
