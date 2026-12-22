@@ -44,7 +44,7 @@ const isFixtureName = (name: string) => FIXTURE_PREFIX.test(name) || MKDTEMP_SHA
  * Claude Code keep in /tmp while they run the tests (`claude-<uid>`).
  */
 const NOT_FIXTURE = /^(node-compile-cache|claude-)/;
-/** No test run lasts this long: an older owner file means a dead run even if its pid was reused. */
+/** Without a recorded start time, an owner pid alive for longer than this may have been reused: listed only. */
 const MAX_RUN_MS = 24 * 60 * 60 * 1000;
 
 export interface TestTmpOptions {
@@ -62,8 +62,8 @@ export interface TestTmpOptions {
   /** Throw on leaks instead of warning. */
   strict?: boolean;
   log?: (message: string) => void;
-  /** Liveness probe for the owner of a run directory. */
-  isAlive?: (pid: number) => boolean;
+  /** Liveness probe for the owner of a run directory: pid and, where recorded, its start time. */
+  isAlive?: (pid: number, start: string | undefined) => boolean;
   now?: () => number;
 }
 
@@ -71,8 +71,10 @@ export interface TestTmp {
   dir: string;
   /** True when the run directory is a namespace tmpfs that the kernel frees; false when it is kept. */
   contained: boolean;
-  /** Run directories left by earlier runs: reported, never removed. */
+  /** Run directories left by earlier runs whose owner is gone: reported with a command, never removed. */
   stale: string[];
+  /** Run directories whose owner may still run (pid alive, no start time, over a day old): reported only. */
+  uncertain: string[];
   /** Restores the environment and returns the leaked entries. Nothing is deleted. */
   teardown: () => string[];
 }
@@ -125,8 +127,41 @@ function removeCommand(dirs: string[]): string {
     : `rm -rf -- ${dirs.map((d) => `'${d.replaceAll("'", "'\\''")}'`).join(' ')}`;
 }
 
-function staleRuns(parent: string, isAlive: (pid: number) => boolean, now: number): string[] {
-  const out: string[] = [];
+/**
+ * Start time of a process (Linux: /proc/<pid>/stat field 22, clock ticks since boot): with the pid it identifies the
+ * process, also after the pid is reused. Undefined where it cannot be read.
+ */
+export function processStart(pid: number): string | undefined {
+  if (process.platform !== 'linux') return undefined;
+  try {
+    const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
+    // Fields after the command name, which is in parentheses and may contain spaces.
+    return stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19];
+  } catch {
+    return undefined;
+  }
+}
+
+/** Whether the owner of a run directory still runs: same pid and, where known, the same start time. */
+function ownerAlive(pid: number, start: string | undefined): boolean {
+  if (!alive(pid)) return false;
+  return start === undefined || processStart(pid) === undefined || processStart(pid) === start;
+}
+
+interface Leftovers {
+  /** Owner gone (or never recorded and idle): listed with the command to remove them. */
+  dead: string[];
+  /** Owner pid alive, without a start time to tell it apart from a reused pid, for over a day: listed only. */
+  uncertain: string[];
+}
+
+function staleRuns(
+  parent: string,
+  isAlive: (pid: number, start: string | undefined) => boolean,
+  now: number,
+): Leftovers {
+  const dead: string[] = [];
+  const uncertain: string[] = [];
   for (const name of readdirSync(parent)) {
     // The namespace mount point is permanent and empty on the host: never a leftover.
     if (!name.startsWith(RUN_PREFIX) || name === NS_DIR_NAME) continue;
@@ -134,31 +169,32 @@ function staleRuns(parent: string, isAlive: (pid: number) => boolean, now: numbe
     const st = lstat(dir);
     // Only real directories of this user; a symbolic link is never followed.
     if (!st?.isDirectory() || !mine(st)) continue;
-    let dead = false;
     const ownerPath = join(dir, OWNER_FILE);
     if (!lstat(ownerPath)?.isFile()) {
-      // Killed before the owner file was written, or after it was removed: report it once it is clearly idle.
-      dead = now - st.mtimeMs > 60_000;
-    } else {
-      // With an owner file, only the owner decides: a live owner that started less than a day ago is active.
-      // This process owns no live run in this parent yet (its own is created after this scan): a directory
-      // with its pid was kept by an earlier run of this same process.
-      try {
-        const owner = JSON.parse(readFileSync(ownerPath, 'utf8')) as { pid?: unknown; started?: unknown };
-        const started = typeof owner.started === 'string' ? Date.parse(owner.started) : Number.NaN;
-        dead ||=
-          typeof owner.pid !== 'number' ||
-          (owner.pid === process.pid && !active.has(dir)) ||
-          !isAlive(owner.pid) ||
-          Number.isNaN(started) ||
-          now - started > MAX_RUN_MS;
-      } catch {
-        dead = true;
-      }
+      // The owner file is written right after the directory and never removed: without it, an idle directory
+      // belongs to no run.
+      if (now - st.mtimeMs > 60_000) dead.push(dir);
+      continue;
     }
-    if (dead) out.push(dir);
+    // This process owns no live run in this parent yet (its own is created after this scan): a directory with its
+    // pid was kept by an earlier run of this same process.
+    let owner: { pid?: unknown; started?: unknown; start?: unknown };
+    try {
+      owner = JSON.parse(readFileSync(ownerPath, 'utf8'));
+    } catch {
+      dead.push(dir);
+      continue;
+    }
+    const pid = owner.pid;
+    const start = typeof owner.start === 'string' ? owner.start : undefined;
+    if (typeof pid !== 'number' || (pid === process.pid && !active.has(dir)) || !isAlive(pid, start)) {
+      dead.push(dir);
+      continue;
+    }
+    const started = typeof owner.started === 'string' ? Date.parse(owner.started) : Number.NaN;
+    if (start === undefined && (Number.isNaN(started) || now - started > MAX_RUN_MS)) uncertain.push(dir);
   }
-  return out.sort();
+  return { dead: dead.sort(), uncertain: uncertain.sort() };
 }
 
 /** Fixture entries of this user directly in `dir`, by path, with their identity. */
@@ -190,12 +226,18 @@ export function createTestTmp(options: TestTmpOptions = {}): TestTmp {
   if (ns && !contained)
     log(`foker tests: ${ns} is not a private tmpfs mount; it is not used and nothing in it is touched`);
 
-  const stale = staleRuns(parent, options.isAlive ?? alive, now());
+  const { dead: stale, uncertain } = staleRuns(parent, options.isAlive ?? ownerAlive, now());
   if (stale.length > 0)
     log(
       `foker tests: ${stale.length} run director${stale.length === 1 ? 'y' : 'ies'} left by an earlier run ` +
         `(kept where containment cannot be shown, or interrupted). Nothing was deleted. ` +
         `Remove ${stale.length === 1 ? 'it' : 'them'} with: ${removeCommand(stale)}`,
+    );
+  if (uncertain.length > 0)
+    log(
+      `foker tests: ${uncertain.length} run director${uncertain.length === 1 ? 'y' : 'ies'} over a day old whose ` +
+        `owner process id is in use (a long run, or a reused id). Nothing was deleted; check before removing:\n  ` +
+        uncertain.join('\n  '),
     );
 
   const started = Date.now() - 1000; // file times are real time; allow coarse timestamps
@@ -203,7 +245,8 @@ export function createTestTmp(options: TestTmpOptions = {}): TestTmp {
   const dir = contained ? (ns as string) : mkdtempSync(join(parent, RUN_PREFIX));
   active.add(dir);
   if (!contained) {
-    const owner = `${JSON.stringify({ pid: process.pid, started: new Date(now()).toISOString() })}\n`;
+    const start = processStart(process.pid);
+    const owner = `${JSON.stringify({ pid: process.pid, started: new Date(now()).toISOString(), ...(start ? { start } : {}) })}\n`;
     writeFileSync(join(dir, OWNER_FILE), owner, { flag: 'wx' });
   }
   const saved = Object.fromEntries(ENV_KEYS.map((k) => [k, env[k]]));
@@ -241,7 +284,7 @@ export function createTestTmp(options: TestTmpOptions = {}): TestTmp {
     }
     return leaks;
   };
-  return { dir, contained, stale, teardown };
+  return { dir, contained, stale, uncertain, teardown };
 }
 
 /** vitest globalSetup entry point. */

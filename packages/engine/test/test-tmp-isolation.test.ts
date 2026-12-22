@@ -21,17 +21,30 @@ import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { NS_DIR_NAME, namespaceAvailable } from '../../../scripts/test-namespace.js';
-import { createTestTmp, isOwnTmpfs, OWNER_FILE, RUN_PREFIX } from '../../../scripts/test-tmp.js';
+import { createTestTmp, isOwnTmpfs, OWNER_FILE, processStart, RUN_PREFIX } from '../../../scripts/test-tmp.js';
 
 const REPO = fileURLToPath(new URL('../../../', import.meta.url));
-/** This run itself is contained: the suite was started on Linux with user namespaces available. */
-const namespaces = isOwnTmpfs(tmpdir());
+/** This run itself is contained: its temporary directory is the private namespace tmpfs. */
+const contained = isOwnTmpfs(tmpdir());
+/** Fixture runs can start their own namespace here (probed with FOKER_TEST_NAMESPACE ignored). */
+const namespaces = (() => {
+  const saved = process.env['FOKER_TEST_NAMESPACE'];
+  delete process.env['FOKER_TEST_NAMESPACE'];
+  try {
+    return namespaceAvailable();
+  } finally {
+    if (saved !== undefined) process.env['FOKER_TEST_NAMESPACE'] = saved;
+  }
+})();
 /** Directory links: a junction on Windows needs no privilege; the type is ignored elsewhere. */
 const link = (target: string, path: string) => symlinkSync(target, path, 'junction');
 
 const made: string[] = [];
 afterEach(() => {
-  for (const d of made.splice(0)) rmSync(d, { recursive: true, force: true });
+  // Recursive removal only inside the namespace tmpfs, where nothing from outside can be moved in. Elsewhere the
+  // fixtures stay in the kept run directory, which is reported with the command to remove it.
+  const dirs = made.splice(0);
+  if (contained) for (const d of dirs) rmSync(d, { recursive: true, force: true });
 });
 
 function parentDir(): string {
@@ -57,7 +70,8 @@ describe('test run temporary directory', () => {
   it.skipIf(process.platform !== 'linux' || process.env['FOKER_TEST_NAMESPACE'] === 'off')(
     'on Linux the suite runs on a private tmpfs when user namespaces are available, or says why not',
     () => {
-      expect(namespaces).toBe(namespaceAvailable());
+      // The launcher probed the same chain at start-up: available means this run is contained.
+      expect(contained).toBe(namespaces);
     },
   );
 
@@ -93,6 +107,23 @@ describe('test run temporary directory', () => {
     run.teardown();
     expect(readdirSync(fake)).toEqual(['user-data']);
     expect(messages.join('\n')).toMatch(/not a private tmpfs mount/);
+  });
+
+  it.skipIf(process.platform !== 'linux')('a reused owner pid is told apart by its start time', () => {
+    const parent = parentDir();
+    const owner = (name: string, start: string | undefined) => {
+      const dir = join(parent, `${RUN_PREFIX}${name}`);
+      mkdirSync(dir);
+      const started = new Date().toISOString();
+      writeFileSync(join(dir, OWNER_FILE), JSON.stringify({ pid: process.ppid, started, ...(start ? { start } : {}) }));
+      return dir;
+    };
+    const live = owner('live01', processStart(process.ppid));
+    const reused = owner('reuse2', '1');
+    const run = quiet(parent);
+    expect(run.stale).toEqual([reused]);
+    expect(run.stale).not.toContain(live);
+    run.teardown();
   });
 
   it('the permanent namespace mount point is never listed as a leftover nor touched', () => {
@@ -140,18 +171,20 @@ describe('test run temporary directory', () => {
     const old = new Date(Date.now() - 10 * 60_000);
     utimesSync(idle, old, old);
     const reused = join(parent, `${RUN_PREFIX}reuse1`);
-    mkdirSync(reused); // live pid, but older than any run: the pid was reused
+    mkdirSync(reused); // live pid without a start time, over a day old: a long run or a reused pid
     writeFileSync(
       join(reused, OWNER_FILE),
-      JSON.stringify({ pid: process.pid, started: new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString() }),
+      JSON.stringify({ pid: 4242, started: new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString() }),
     );
     const outside = parentDir();
     link(outside, join(parent, `${RUN_PREFIX}link01`)); // never followed
 
     const messages: string[] = [];
-    const run = quiet(parent, { log: (m) => messages.push(m), isAlive: (pid) => pid === process.pid });
-    expect(run.stale).toEqual([dead, idle, reused]);
+    const run = quiet(parent, { log: (m) => messages.push(m), isAlive: (pid) => pid === 4242 });
+    expect(run.stale).toEqual([dead, idle]);
+    expect(run.uncertain).toEqual([reused]);
     expect(messages.join('\n')).toMatch(/Nothing was deleted/);
+    expect(messages.join('\n')).toMatch(/check before removing:\n {2}.*reuse1/);
     run.teardown();
     for (const d of [dead, fresh, idle, reused]) expect(existsSync(d)).toBe(true);
   });
@@ -219,6 +252,7 @@ describe('test run temporary directory: real vitest runs', () => {
       TMP: parent,
       TEMP: parent,
       CI: '',
+      FOKER_TEST_NAMESPACE: '',
       ...extraEnv,
       ...(extraEnv['LEAK_TO'] === 'PARENT' ? { LEAK_TO: parent } : {}),
     };
@@ -319,6 +353,7 @@ describe('test run temporary directory: real vitest runs', () => {
     );
     const env: NodeJS.ProcessEnv = { ...process.env, TMPDIR: dir };
     delete env['FOKER_TEST_NS_DIR'];
+    delete env['FOKER_TEST_NAMESPACE'];
     const out = spawnSync(process.execPath, ['--experimental-strip-types', '--no-warnings', script], {
       encoding: 'utf8',
       env,
