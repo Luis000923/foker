@@ -45,7 +45,9 @@ describe('Modelo por subagente (Model Router → foker sync)', () => {
     const architect = roles.find((r) => r.name === 'foker-architect');
     expect(architect?.tier).toBe('advanced');
     expect(architect?.skills?.length).toBeGreaterThan(0);
-    expect(roles.find((r) => r.name === 'foker-implementer')?.tier).toBeUndefined();
+    // ADR-057: every role has a tier, and a role that writes files is never economy work.
+    expect(roles.filter((r) => !r.tier).map((r) => r.name)).toEqual([]);
+    expect(roles.filter((r) => r.native === 'edit' && r.tier === 'economy').map((r) => r.name)).toEqual([]);
   });
 });
 

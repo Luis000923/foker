@@ -21,7 +21,7 @@ export const DEFAULT_FLOORS: AgentFloors = {
   'foker-frontend': 'standard',
   'foker-backend': 'standard',
   'foker-database': 'standard',
-  'foker-qa': 'economy',
+  'foker-qa': 'standard',
   'foker-security': 'advanced',
   'foker-lifecycle': 'standard',
 };

@@ -2188,6 +2188,10 @@ output_per_mtok?: number
 currency?: string
 }
 /**
+ * Reasoning effort for the generated agents. Only the Claude Code adapter writes it; other hosts ignore it.
+ */
+effort?: ("low" | "medium" | "high" | "xhigh" | "max")
+/**
  * Identificador que entiende cada anfitrión (alias o id). Sin entrada, ese anfitrión hereda su modelo.
  */
 host_ids?: {

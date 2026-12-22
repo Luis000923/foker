@@ -3,6 +3,17 @@ export const PACKAGE_NAME = '@foker/integrations';
 
 export { antigravity, RULE_MAX_BYTES } from './adapters/antigravity.js';
 export { claudeCode, claudeDenyRules } from './adapters/claude-code.js';
+export {
+  ANTHROPIC_CATALOG_DATE,
+  ANTHROPIC_MIN_CLAUDE_CODE,
+  ANTHROPIC_MODELS,
+  anthropicPreset,
+  claudeDelegation,
+  claudeModelAlias,
+  type Delegation,
+  EFFORT_LEVELS,
+  type Effort,
+} from './adapters/claude-models.js';
 export { codex } from './adapters/codex.js';
 export { opencode } from './adapters/opencode.js';
 export {

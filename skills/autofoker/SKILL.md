@@ -3,48 +3,41 @@ name: autofoker
 description: "Orchestrates Autofoker from idea to MVP, or on an existing project, with specialized agents. Use with /autofoker and its modes --full, --plan, --design, --tasks, --resume, --audit, --fix, --status and --cost."
 license: MIT
 metadata:
-  foker-skill-version: "1.1.0"
+  foker-skill-version: "1.2.0"
   foker-contract: "foker.skill.yaml"
   foker-category: "management"
 ---
 
 # autofoker
 
-## Goal
-Take an idea to a verified MVP, delegating each task to its agent and model, and assuming nothing is done without evidence.
-
-## Inputs
-The human's idea or `foker/project/project.answers.json`; requested mode.
-
-## Outputs
-PROJECT.md, ARCHITECTURE.md, PLAN.md, BACKLOG.md, prototype and COMPLETED tasks in the ledger.
+Take the work to COMPLETED tasks in the Foker ledger. Nothing is done without that evidence.
 
 ## Procedure
-1. Run `foker autofoker --status --json`. If there is no run, start with discovery.
-2. Discovery: group questions into 4 rounds (identity and audience; features and roles; design; technology, scope and criteria). Do not ask what is already known; offer defaults. With `--full`, do a single round with the essentials.
-3. Write the answers as `autofoker-project/v1` in a file and run `foker autofoker --plan --answers <file>`. In guided mode, show the plan and wait for confirmation. If it fails with `FKR-INP-001` "Existen con otro contenido" and lists only `foker/design-tokens.json` or `tokens.css` of a project just created from the template, repeat with `--force` (keeps a copy in `.foker/backups/`); if it lists other files, ask the human.
-4. Commit the plan (`git add -A && git commit -m plan`) before the first `claim`, and each COMPLETED task before the next: validation compares against the task's initial commit.
-5. Loop: `foker autofoker next --json` → for each item `foker autofoker claim <id> --host <host> --json` → delegate the brief to the `agent` subagent with model `decision.host_model` if present → `foker autofoker reconcile`.
-6. With D02 ready: `foker autofoker approve-design --gate`. In guided mode the human approves with a TTY; with `--full` the gate is enough.
-7. After development and at each milestone: `foker autofoker --audit`; `Fxx` tasks enter the loop.
-8. If a model fails on a limit: `foker autofoker model-error <id> --reason <text>` and claim again.
-9. Record the usage the host reports with `foker autofoker usage …`. Report progress in 3 lines: phase, done/total, blockers.
-10. Finish when `--status` reports phase `done`. Stop before any critical action and ask the human.
+1. Run `npx foker autofoker --status --json`, then read only the file your case needs:
+   - No run and no code yet, or `--full`, `--plan`, `--design`: [references/new-project.md](references/new-project.md).
+   - Existing project, `--tasks`, `--resume`, or an interrupted run: [references/existing-project.md](references/existing-project.md).
 
-## Existing projects, task lists and resume (ADR-054)
-- Existing project: run `foker autofoker --analyze --json` before planning. It is read-only. Do not ask what it already answers.
-- `/autofoker --tasks "<list>"`: run `foker autofoker --tasks "<list>" --host <host> --json`. Foker splits, deduplicates, orders and checks cycles. Use `--tasks-file tasks.yaml` for ids, deps, scope and acceptance. Then follow step 5.
-- No answers and no tasks: `--plan` returns `needs_answers` with grouped `questions`. Ask only those, in one message. `REQUIREMENTS.md` is optional (`foker requirements init`).
-- `/autofoker --resume`: run `foker autofoker --resume --host <host>`. Read only the handoff it prints and do its `Next action`. Add the `--session <id>` it gives to every later `foker autofoker` command; a refusal saying the session lost ownership means another session took over: stop writing. Exit 6 means a decision (for example `--takeover`): show `decisions_needed` to the person and wait.
-- Never restart an item listed as in flight. Never re-run a done item; for stale evidence run `foker task verify <task_id>`.
-- Before you stop for a usage limit or a break: `foker autofoker pause --note "<why>"`. Checkpoints are also automatic.
-- Record a technical decision with `foker autofoker decide "<text>"`. Pause, unpause or cancel one item with `pause|unpause|cancel <id>`.
-- `execution.mode: single` in `foker/config/models.yaml` means one agent with the session model and one task at a time.
+   If you cannot open it, run `npx foker skill show autofoker references/<file>.md`.
+2. Commit the plan before the first `claim`, and each COMPLETED task before the next: validation compares against the task's initial commit. Review `git status` first; never commit secrets.
+3. Loop until `next` returns no items:
+   1. `npx foker autofoker next --json`. Run in parallel only items that it returned together.
+   2. `npx foker autofoker claim <id> --ref --host <host> --json`.
+   3. Delegate to the `agent` subagent.
+   4. `npx foker autofoker reconcile`.
+4. Model: in Claude Code, pass `delegation.model` as the call's `model` only when it has a value (the agent file already pins the rest). In other hosts, use `decision.host_model` if present.
+5. Hand over by reference: send only `id`, `task_id`, the `handoff` command (it prints the full brief) and any `trust_preflight` notice. Do not copy the brief. If the agent has no shell, claim without `--ref` and pass the brief.
+6. Do an item yourself, in the main session, when its brief costs more than the work. Never let the author of a change validate it.
+7. If a model fails on a limit or is unavailable: `npx foker autofoker model-error <model> --reason <text>` and claim again. The router only moves to an equal or stronger authorized model; if it blocks, ask the human.
+8. For a conflict or a repeated failure, ask `foker-orchestrator` for a decision with the evidence. It advises; you run the commands.
+9. Never delegate the design approval `D02`: run `npx foker autofoker approve-design --gate` yourself. In guided mode a person approves in a terminal; with `--full` the gate is enough. Visual work waits for it.
+10. At each milestone run `npx foker autofoker --audit`; its `Fxx` tasks enter the loop.
+11. Record the usage the host reports with `npx foker autofoker usage …`. Report progress in 3 lines: phase, done/total, blockers.
+
+Stop and ask the human before spending, production, irreversible deletions, credentials or Foker approvals. `--full` does not change this. Never clear a pause that a person set.
 
 ## Validation
-`foker autofoker --status` in phase done; every task has `evidence_hash`.
+`npx foker autofoker --status` reports phase `done`, and every task has `evidence_hash`.
 
 ## Common mistakes
 - Editing `.foker/autofoker/state.json` by hand.
 - Treating a task as done because the subagent says so.
-- Launching in parallel tasks that `next` did not return together.

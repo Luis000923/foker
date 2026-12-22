@@ -1,7 +1,7 @@
 schema_version: 1
 name: requirements-analysis
-version: 1.0.0
-purpose: Turns needs into clear requirements, user stories and verifiable acceptance criteria, detecting ambiguities.
+version: 1.1.0
+purpose: "Turns needs into requirements, user stories and verifiable criteria. Use before planning or when a request is ambiguous."
 triggers:
   keywords: [requirements-analysis]
 constraints:

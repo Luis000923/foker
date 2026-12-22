@@ -1,7 +1,7 @@
 schema_version: 1
 name: project-planning
-version: 1.0.0
-purpose: Orders work into phases, parallel waves and critical path from the backlog.
+version: 1.1.0
+purpose: "Orders a backlog into waves with a critical path. Use after the backlog exists or when requirements change."
 triggers:
   keywords: [project-planning]
 constraints:

@@ -1,33 +1,24 @@
 ---
 name: database-design
-description: Designs schemas, relations, reversible migrations and indexes with integrity.
+description: Designs schemas, migrations, indexes and queries. Use when persistent data changes.
 license: MIT
 metadata:
-  foker-skill-version: "1.0.0"
+  foker-skill-version: "1.1.0"
   foker-contract: "foker.skill.yaml"
   foker-category: "development"
 ---
 
 # database-design
 
-## Goal
-Intact data and efficient queries.
-
-## Inputs
-Preliminary data model.
-
-## Outputs
-Types, schemas and migrations with tests.
-
 ## Procedure
-1. Define keys, relations and NOT NULL/UNIQUE constraints.
-2. Write reversible migrations.
-3. Add indexes only for known queries.
-4. Test validation of each entity.
+1. Define keys, relations and NOT NULL, UNIQUE and foreign key constraints in the database, not only in code.
+2. Write reversible migrations. Split a breaking change: add, backfill, switch, remove later.
+3. Add an index only for a known query, and check that the query uses it.
+4. Test constraints and migration up and down with existing rows, not only on an empty database.
 
 ## Validation
-Model tests pass.
+Model and migration tests pass.
 
 ## Common mistakes
-- Irreversible deletions without approval.
-- Speculative indexes.
+- Deleting data or a column without human approval.
+- A NOT NULL column without a default on a table with rows.

@@ -86,6 +86,7 @@ Autofoker: de la idea al MVP con agentes especializados. Sin acción: descubre y
 | --force | boolean | false | Sobrescribe documentos existentes (copia en .foker/backups/) |
 | --skip-attribution | boolean | false | No aplica Foker Attribution al crear el proyecto |
 | --host | string | "" | Anfitrión: claude-code|codex|opencode|antigravity|devin; human: terminal de una persona (etiqueta, sin privilegios) |
+| --ref | boolean | false | claim: entrega el brief por referencia (orden `brief`) en vez de repetir su contexto |
 | --limit | string | "" | Máximo de tareas listas en next (default 4) |
 | --gate | boolean | false | approve-design: aprueba solo con el gate determinista (modo --full) |
 | --checks | boolean | false | --audit: ejecuta también el perfil default (requiere trust) |
@@ -718,7 +719,7 @@ Lista las skills disponibles
 
 ## foker skill show
 
-Muestra una skill
+Muestra una skill o uno de sus archivos: skill show <nombre> [archivo]
 
 | Flag | Tipo | Default | Descripción |
 |---|---|---|---|
@@ -748,6 +749,14 @@ Instala las skills que exige architecture en foker.md (copia, sin enlaces simbó
 |---|---|---|---|
 | --yes | boolean | false | No pregunta (modo no interactivo) |
 | --from-spec | string | "" | Ruta del foker.md (por defecto foker.md) |
+
+## foker skill update
+
+Actualiza las copias sin editar de foker/skills/ a la versión instalada; conserva las editadas
+
+| Flag | Tipo | Default | Descripción |
+|---|---|---|---|
+
 
 ## foker check-security
 
@@ -786,6 +795,14 @@ Muestra o cambia el idioma (es/en) en que los agentes se comunican con el usuari
 | Flag | Tipo | Default | Descripción |
 |---|---|---|---|
 | --select | boolean | false | Abre el selector interactivo (requiere TTY) |
+
+## foker models
+
+Muestra el modelo de cada agente o activa un catálogo: foker models [status] | foker models use anthropic (requiere una persona)
+
+| Flag | Tipo | Default | Descripción |
+|---|---|---|---|
+| --force | boolean | false | use: sustituye los modelos de Anthropic ya declarados (copia en .foker/backups/) |
 
 ## foker policy check
 

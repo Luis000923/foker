@@ -24,7 +24,8 @@ no permite escrituras. network: false no habilita red.
 `--dry-run` lista los dos archivos sin escribir. Edita el procedimiento y errores
 comunes y ejecuta `foker skill validate mi-skill --strict`.
 Sin nombre, validate revisa todo el catálogo visible y sale con 3 si hay errores
-(FKR-SKL-002). list muestra orígenes y show entrega SKILL.md.
+(FKR-SKL-002). list muestra orígenes y show entrega SKILL.md; `foker skill show autofoker references/new-project.md` entrega
+un archivo de apoyo, para anfitriones que no lo leen del disco.
 
 Se avisa al superar 500 líneas o 5000 tokens (estimador nativo), ante campos no
 estándar y patrones sospechosos de descarga con shell, instrucciones anteriores,
@@ -51,12 +52,31 @@ skills, MCP ofrece `foker://skills/{name}` y devuelve FKR-SKL-001 si no está vi
 `workflow_ref: SKILL.md` referencia el documento completo. Si se indica un fragmento,
 el encabezado correspondiente debe existir. Los assets binarios conservan sus bytes al sincronizar.
 
+## Actualizar un proyecto existente (ADR-057)
+
+Una copia en `foker/skills/` oculta la versión incluida. Para que un proyecto reciba las mejoras:
+
+- `foker skill update` sustituye las copias que **nadie editó** (su huella coincide con la de una versión publicada) y
+  guarda la anterior en `.foker/backups/skills/`. Una copia editada nunca se toca. `--dry-run` solo lista.
+- El instalador (`npx @foker/install`), `foker init` y `foker skill install` hacen lo mismo. `foker sync` solo avisa.
+- Desinstalar Foker no toca `foker/skills/` ni sus copias previas: son archivos del proyecto.
+- Después de cada tag de versión, quien mantiene Foker ejecuta `node scripts/generate-skill-history.mjs`.
+
+## Escribir una skill
+
+- La descripción dice qué hace y cuándo usarla ("Use when…"), en tercera persona. Los anfitriones la mantienen siempre
+  en contexto: hazla corta.
+- El cuerpo se carga al usarla: incluye lo que el modelo no puede saber (comandos, archivos, límites) y no repitas la
+  descripción.
+- Si parte del contenido solo sirve en algunos casos, llévalo a `references/` y enlázalo desde `SKILL.md`, a un solo
+  nivel. `skills/autofoker` es el ejemplo.
+
 ## Instalación sin configuración (ADR-039)
 
 `foker.md` puede declarar `architecture` (`stack`, `orm`, `auth`, `security.owasp_asvs`).
 `foker skill install --yes` resuelve con una tabla fija las skills incluidas necesarias y las **copia**
 a `foker/skills/` (no enlaza: las skills no admiten symlinks, ADR-010). No sobrescribe las del
-proyecto. `foker init` hace lo mismo si `foker.md` declara `architecture`. `--dry-run` solo lista.
+proyecto que alguien editó. `foker init` hace lo mismo si `foker.md` declara `architecture`. `--dry-run` solo lista.
 Sin `--yes` y en modo no interactivo, el comando falla en lugar de preguntar.
 
 Las skills cargadas viajan en las secciones `static` del Context Pack (`rules`, `skill`), antes de

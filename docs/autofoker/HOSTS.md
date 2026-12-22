@@ -26,7 +26,7 @@ here is a Foker test result: it says what each host offers, not what Foker verif
 | Start/end events | NATIVE (SessionStart, SessionEnd hooks) | NOT_VERIFIED | NOT_VERIFIED | NOT_VERIFIED | NOT_VERIFIED | NOT_VERIFIED | UNSUPPORTED |
 | Own session resume | SUPPORTED (SessionStart source `resume`) | NATIVE (`codex resume`, `codex exec resume --last`) | NOT_VERIFIED | NOT_VERIFIED | NOT_VERIFIED | NOT_VERIFIED | UNSUPPORTED |
 | Delegation | NATIVE | NOT_VERIFIED | NOT_VERIFIED | SUPPORTED (subagent tool) | NOT_VERIFIED | NOT_VERIFIED | UNSUPPORTED |
-| Per-agent model | NATIVE (`model:` sonnet/opus/haiku/inherit/id) | NOT_VERIFIED | NOT_VERIFIED | NATIVE (command > agent > session) | NOT_VERIFIED | NOT_VERIFIED | UNSUPPORTED |
+| Per-agent model | NATIVE (`model:` alias/inherit/id; the call parameter takes only an alias) | NOT_VERIFIED | NOT_VERIFIED | NATIVE (command > agent > session) | NOT_VERIFIED | NOT_VERIFIED | UNSUPPORTED |
 | Approvals | NATIVE (permission modes, PermissionRequest hook) | NATIVE (`-a`, `-s` sandbox modes) | NOT_VERIFIED | NATIVE (allow/ask/deny rules) | NOT_VERIFIED | NOT_VERIFIED | UNSUPPORTED |
 | Context transfer between providers | UNSUPPORTED | UNSUPPORTED | UNSUPPORTED | UNSUPPORTED | UNSUPPORTED | UNSUPPORTED | UNSUPPORTED |
 

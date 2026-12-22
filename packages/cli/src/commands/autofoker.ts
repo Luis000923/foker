@@ -13,7 +13,6 @@ import {
   audit,
   autoCheckpoint,
   benchContext,
-  buildBrief,
   cancelItem,
   claimItem,
   classifyTask,
@@ -40,6 +39,7 @@ import {
   protectDeep,
   protectHistory,
   prototypeFiles,
+  readBrief,
   readCheckpoints,
   readInside,
   recognizeProject,
@@ -408,28 +408,29 @@ async function action(ctx: Context, root: string, name: string, id: string | und
           { before: 0, after: 1, unit: 'checkpoints', ref: written.id },
           { task_id: brief.task_id, agent: 'cli' },
         );
+      // `--ref`: the caller hands over a command instead of repeating the product sections as its own output.
+      const { context: _context, ...rest } = brief;
+      const reference =
+        ctx.flags['ref'] && !brief.decision.blocked
+          ? {
+              ...rest,
+              context_bytes: Buffer.byteLength(brief.context),
+              handoff: `npx --no-install foker autofoker brief ${brief.id}${routingHost(ctx) ? ` --host ${routingHost(ctx)}` : ''} --json`,
+            }
+          : brief;
       return ok(
-        brief,
+        reference,
         `${brief.id} → ${brief.agent} (${brief.decision.tier}${brief.decision.model ? ` · ${brief.decision.model}` : ''}) task ${brief.task_id ?? '—'}${brief.decision.blocked ? ` BLOQUEADA: ${brief.decision.blocked}` : ''}\n`,
         brief.decision.blocked ? 6 : 0,
         warnings,
       );
     }
     case 'brief': {
-      const state = await new StateStore(root).load();
-      const item = state.items.find((i) => i.id === need());
-      if (!item) throw new FokerError('FKR-INP-001', `Elemento inexistente: ${id}`);
-      const floors = await agentFloors();
-      const decision = route({
-        config: await loadModels(root),
-        features: classifyTask(item, floors[item.agent] ?? 'economy'),
-        agent: item.agent,
+      const brief = await readBrief(root, need(), {
         ...(routingHost(ctx) ? { host: routingHost(ctx) as HostTarget } : {}),
-        cooldowns: state.cooldowns,
-        spent: await spentSoFar(root),
+        ...(ctx.trustBaseDir ? { trustBaseDir: ctx.trustBaseDir } : {}),
       });
-      const brief = await buildBrief(root, item, decision);
-      return ok(brief, `${JSON.stringify(brief, null, 2)}\n`);
+      return ok(brief, `${JSON.stringify(brief, null, 2)}\n`, brief.decision.blocked ? 6 : 0);
     }
     case 'route': {
       // Decisiones del router para todo el backlog sin reclamar nada (inspección y benchmark de costes).
@@ -675,6 +676,7 @@ export const autofokerCommand: Command = {
       'string',
       'Anfitrión: claude-code|codex|opencode|antigravity|devin; human: terminal de una persona (etiqueta, sin privilegios)',
     ),
+    flag('ref', 'boolean', 'claim: entrega el brief por referencia (orden `brief`) en vez de repetir su contexto'),
     flag('limit', 'string', 'Máximo de tareas listas en next (default 4)'),
     flag('gate', 'boolean', 'approve-design: aprueba solo con el gate determinista (modo --full)'),
     flag('checks', 'boolean', '--audit: ejecuta también el perfil default (requiere trust)'),

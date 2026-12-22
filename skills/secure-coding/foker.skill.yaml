@@ -1,7 +1,7 @@
 schema_version: 1
 name: secure-coding
-version: 1.0.0
-purpose: 'Applies secure coding: validation, output encoding, authorization and error handling (OWASP ASVS).'
+version: 1.1.0
+purpose: "Applies OWASP ASVS defenses while writing code. Use for code that handles input, auth, files or external data."
 triggers:
   keywords: [secure-coding]
 constraints:

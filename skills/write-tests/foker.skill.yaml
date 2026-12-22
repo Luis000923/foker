@@ -1,7 +1,7 @@
 schema_version: 1
 name: write-tests
-version: 1.0.0
-purpose: Adds Vitest tests that prove regressions through fail-to-pass.
+version: 1.1.0
+purpose: "Adds tests that prove behavior and fail without the change. Use when code changes or lacks coverage."
 triggers:
   keywords: [write-tests, pruebas]
 constraints:

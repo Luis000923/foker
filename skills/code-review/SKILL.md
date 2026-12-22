@@ -1,34 +1,26 @@
 ---
 name: code-review
-description: Reviews a diff against requirements, project rules and risks; produces actionable comments without approving changes.
+description: Reviews a diff for defects, security and missing tests. Use to check a change that someone else wrote.
 license: MIT
 metadata:
-  foker-skill-version: "1.0.0"
+  foker-skill-version: "1.1.0"
   foker-contract: "foker.skill.yaml"
   foker-category: "management"
 ---
 
 # code-review
 
-## Goal
-Catch defects before the gates.
-
-## Inputs
-`task_id` and diff.
-
-## Outputs
-Comments per file and line.
-
 ## Procedure
-1. Read the task with `foker_task_get` and its scope.
-2. Review correctness, error handling, security and tests.
-3. Cite file:line and propose the fix.
-4. Do not approve: Foker gates decide.
-5. New identifiers, comments and tests follow the English-First Code Policy: English by default; do not mass-translate legacy code. Exceptions: localized UI text, user-requested content, proper nouns, external APIs, legacy contracts, legal texts.
+1. Read the task with `foker_task_get`: goal, scope and evidence. Then read the diff.
+2. Look for behavior that breaks a requirement, unhandled errors, missing authorization, regressions in consumers (`foker_impact`) and untested paths.
+3. Confirm each finding in the code before you report it. Mark what you could not confirm.
+4. Report by severity: `file:line`, the input that fails, the fix.
+5. New identifiers, comments and tests are in English unless the project or the user says otherwise.
+6. Do not approve: Foker gates decide.
 
 ## Validation
-Every comment is verifiable.
+Every finding names a concrete failure. If there are none, say so and list what you did not review.
 
 ## Common mistakes
 - Style opinions with no impact.
-- Approving your own changes.
+- Reviewing your own change.

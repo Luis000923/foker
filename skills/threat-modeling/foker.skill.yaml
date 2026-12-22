@@ -1,7 +1,7 @@
 schema_version: 1
 name: threat-modeling
-version: 1.0.0
-purpose: Models threats (STRIDE) over assets, actors and flows; prioritizes controls.
+version: 1.1.0
+purpose: "Models threats (STRIDE) and assigns controls. Use when a design adds an actor, a data flow or an integration."
 triggers:
   keywords: [threat-modeling]
 constraints:

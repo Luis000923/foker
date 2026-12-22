@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { loadModels, roleModels } from '@foker/autofoker';
-import { FokerError, listSkills, loadConfig, normalizePath } from '@foker/engine';
+import { loadModels, roleEfforts, roleModels } from '@foker/autofoker';
+import { FokerError, listSkills, loadConfig, normalizePath, outdatedSkills } from '@foker/engine';
 import { HOST_IDS, type HostId, loadRoles, planSync, type SkillInput } from '@foker/integrations';
+import type { AutofokerModels } from '@foker/schemas';
 import {
   applySyncTransaction,
   assertRecoveredCleanly,
@@ -52,6 +53,8 @@ export async function runSync(
     force?: boolean;
     configPath?: string;
     config?: Awaited<ReturnType<typeof loadConfig>>['config'];
+    /** Model catalogue to use instead of the file on disk (preview before writing it). */
+    catalog?: AutofokerModels;
     /** Test seam: fault injection for the transactional apply. */
     txHooks?: TxHooks;
   },
@@ -67,7 +70,7 @@ export async function runSync(
   }
   const roles = await loadRoles();
   // Modelo por rol desde foker/config/models.yaml (Autofoker, ADR-043); sin catálogo no se escribe `model`.
-  const catalog = await loadModels(root);
+  const catalog = options.catalog ?? (await loadModels(root));
   const models = Object.fromEntries(
     (['claude-code', 'codex', 'opencode'] as const).map((host) => [host, roleModels(catalog, roles, host)]),
   );
@@ -84,6 +87,7 @@ export async function runSync(
       skills,
       roles,
       models,
+      claudeEffort: roleEfforts(catalog, roles),
       protectedPaths: config.policy.protected_paths ?? [],
       secretGlobs: config.policy.secret_globs ?? [],
       ...(config.integrations.language ? { language: config.integrations.language } : {}),
@@ -93,7 +97,7 @@ export async function runSync(
   );
   const apply = !options.check && !options.dryRun && plan.conflicts.length === 0;
   if (apply) await applySyncTransaction(root, plan.writes, recorded.baseline, options.txHooks);
-  return { targets, plan, applied: apply };
+  return { targets, plan, applied: apply, outdated: await outdatedSkills(root, { config }) };
 }
 
 export const syncCommand: Command = {
@@ -106,7 +110,7 @@ export const syncCommand: Command = {
     flag('force', 'boolean', 'Sobrescribe contenido gestionado editado a mano'),
   ],
   async run(ctx) {
-    const { targets, plan, applied } = await runSync(ctx.cwd, {
+    const { targets, plan, applied, outdated } = await runSync(ctx.cwd, {
       targets: String(ctx.flags['target'] ?? ''),
       check: Boolean(ctx.flags['check']),
       dryRun: Boolean(ctx.flags['dry-run']),
@@ -114,11 +118,20 @@ export const syncCommand: Command = {
       ...(ctx.flags['config'] ? { configPath: String(ctx.flags['config']) } : {}),
     });
     const changes = plan.writes.map((w) => ({ path: w.path, action: w.content === null ? 'delete' : 'write' }));
-    const data = { targets, changes, conflicts: plan.conflicts, applied };
+    const data = { targets, changes, conflicts: plan.conflicts, applied, outdated_skills: outdated };
+    const warnings = outdated.length
+      ? [
+          {
+            code: 'FKR-SKL-002',
+            message: `foker/skills/ conserva copias sin editar de una versión anterior: ${outdated.join(', ')}`,
+            hint: 'foker skill update',
+          },
+        ]
+      : [];
     if (plan.conflicts.length > 0) {
       return {
         data,
-        warnings: [],
+        warnings,
         errors: plan.conflicts.map((c) => ({
           code: 'FKR-SYN-001',
           message: `${c.path}: ${c.reason}`,
@@ -130,6 +143,6 @@ export const syncCommand: Command = {
     const human = changes.length
       ? `${changes.map((c) => `${c.action === 'delete' ? '-' : '~'} ${c.path}`).join('\n')}\n`
       : 'sync: sin cambios\n';
-    return { data, warnings: [], human, exitCode: ctx.flags['check'] && changes.length > 0 ? 1 : 0 };
+    return { data, warnings, human, exitCode: ctx.flags['check'] && changes.length > 0 ? 1 : 0 };
   },
 };

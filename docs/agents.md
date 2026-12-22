@@ -16,7 +16,8 @@ Autofoker añade diez roles con nivel mínimo de modelo (`tier`) y skills bajo d
 `foker-database`, `foker-qa`, `foker-security` y `foker-lifecycle`. Cada uno trabaja sobre una tarea
 Foker con alcance propio y solo cuenta como hecho con COMPLETED y evidencia. Developer Commands
 (ADR-044) añade `foker-analyst` (solo lectura), `foker-debugger` y `foker-docs-writer`. El modo multiagente
-experimental (ADR-054) añade `foker-reader` y `foker-explorer`, ambos de solo lectura y nivel economy. Ver
+experimental (ADR-054) añade `foker-reader` y `foker-explorer`, ambos de solo lectura y nivel economy. Todo rol
+declara nivel, y ningún rol que escribe es economy ([ADR-057](adr/ADR-057-anthropic-5-6-agents.md)). Ver
 [Developer Commands](dev-commands/README.md), [Autofoker](autofoker/README.md) y [su arquitectura](autofoker/ARCHITECTURE.md).
 
 Sync exporta los roles MVP y los de Autofoker: subagentes en Claude Code/OpenCode/Codex y reglas en Antigravity.

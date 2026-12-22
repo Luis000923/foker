@@ -1,7 +1,7 @@
 schema_version: 1
 name: integration-testing
-version: 1.0.0
-purpose: Writes integration tests between real modules (API, data, auth) with deterministic fixtures.
+version: 1.1.0
+purpose: "Tests real modules together (API, data, auth). Use when a defect could hide between modules."
 triggers:
   keywords: [integration-testing]
 constraints:

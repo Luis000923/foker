@@ -1,7 +1,7 @@
 schema_version: 1
 name: release-management
-version: 1.0.0
-purpose: 'Prepares the MVP handoff: run instructions, release notes and final checks.'
+version: 1.1.0
+purpose: "Prepares a handoff: runbook, changelog and final checks. Use when a version or MVP is ready to deliver."
 triggers:
   keywords: [release-management]
 constraints:

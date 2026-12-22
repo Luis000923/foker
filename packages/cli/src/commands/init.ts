@@ -3,7 +3,9 @@ import { lstat, readdir, readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { PATHS as AUTOFOKER_PATHS, applyAnthropicPreset, modelsTemplate } from '@foker/autofoker';
 import {
+  actionOrigin,
   FOKER_GITIGNORE_RULES,
   FokerError,
   installHooks,
@@ -27,6 +29,7 @@ import { parse, stringify } from 'yaml';
 import { type Command, flag } from '../types.js';
 import { lifecycleAttribution } from './attribution.js';
 import { readSavedLanguage, resolveLanguage } from './language.js';
+import { PRESET_QUESTION, presetNotice } from './models.js';
 import { collectSpec, specFlags, specTarget, writeSpec } from './spec.js';
 import { runSync } from './sync.js';
 
@@ -342,7 +345,39 @@ export const initCommand: Command = {
       ? [...new Set([...templateFiles.map((file) => file.path), ...(needsIgnore ? ['.gitignore'] : [])])]
       : ['foker.config.yaml', ...(writeRules ? ['foker/rules.md'] : []), ...(needsIgnore ? ['.gitignore'] : [])];
     files.push(...specFiles.keys());
+    // Model catalogue (ADR-057): one question to a person at a terminal. An agent, CI or an existing catalogue skip it.
+    const askModels =
+      !dryRun &&
+      targets.includes('claude-code') &&
+      !ctx.nonInteractive &&
+      ctx.confirm &&
+      actionOrigin(ctx.env, true).kind === 'terminal' &&
+      !existsSync(join(root, AUTOFOKER_PATHS.models));
+    if (askModels) ctx.display(presetNotice());
+    const chosen =
+      askModels && (await ctx.confirm?.(PRESET_QUESTION))
+        ? applyAnthropicPreset(modelsTemplate(), { authorized: true })
+        : undefined;
+    // A catalogue that sync could not apply is not written: it would authorize models that no agent declares.
+    const preflight =
+      chosen && existsSync(root)
+        ? await runSync(root, {
+            check: true,
+            config: resolveConfig(result.value).config,
+            catalog: chosen.config,
+          })
+        : undefined;
+    const modelsWarnings: { code: string; message: string; hint?: string }[] = [];
+    const modelsText = preflight?.plan.conflicts.length ? undefined : chosen?.content;
+    if (preflight?.plan.conflicts.length)
+      modelsWarnings.push({
+        code: 'FKR-SYN-001',
+        message: 'Modelos sin activar: hay agentes editados a mano',
+        hint: 'foker models use anthropic',
+      });
+    if (modelsText) files.push(AUTOFOKER_PATHS.models);
     if (!dryRun) {
+      if (modelsText) await writeFileAtomic(root, AUTOFOKER_PATHS.models, modelsText);
       for (const file of templateFiles) await writeFileAtomic(root, file.path, file.content);
       await writeFileAtomic(root, 'foker.config.yaml', configText);
       if (writeRules && !template) await writeFileAtomic(root, 'foker/rules.md', RULES_TEMPLATE);
@@ -357,13 +392,13 @@ export const initCommand: Command = {
     const warnings: { code: string; message: string; hint?: string }[] = templateFiles
       .filter((file) => file.overwrite)
       .map((file) => ({ code: 'FKR-INP-001', message: `Se sobrescribe ${file.path}` }));
-    warnings.push(...(requirements?.warnings ?? []));
+    warnings.push(...modelsWarnings, ...(requirements?.warnings ?? []));
     if (saved.problem)
       warnings.push({ code: 'FKR-CFG-001', message: saved.problem, hint: 'foker language es | foker language en' });
     const skills = skillNames.length ? await installSkills(root, skillNames, { dryRun }) : undefined;
     for (const name of skills?.missing ?? [])
       warnings.push({ code: 'FKR-SKL-001', message: `Skill resuelta pero inexistente: ${name}` });
-    if (skills) files.push(...skills.installed.map((n) => `foker/skills/${n}/`));
+    if (skills) files.push(...[...skills.installed, ...skills.updated].map((n) => `foker/skills/${n}/`));
     const { plan, applied } = await runSync(root, { dryRun, config: resolveConfig(result.value).config });
     if (plan.conflicts.length) {
       return {
