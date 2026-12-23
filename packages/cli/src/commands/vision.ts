@@ -7,12 +7,14 @@ import {
   DETAIL_LEVELS,
   type DetailLevel,
   designColors,
+  imageData,
   levelEstimates,
   listImages,
   NOTE_KINDS,
   type NoteKind,
   PURPOSES,
   type Purpose,
+  printable,
   renderImage,
   scanImages,
   showImage,
@@ -42,6 +44,14 @@ const MESSAGES = {
   passed: { es: 'Comparación superada', en: 'Comparison passed' },
   failedCompare: { es: 'Comparación NO superada', en: 'Comparison FAILED' },
   usage: { es: 'Uso: {usage}', en: 'Usage: {usage}' },
+  rebuilt: {
+    es: 'El índice no era válido: se ha vuelto a escanear todo. Las notas se conservan.',
+    en: 'The index was invalid: everything was scanned again. Notes are kept.',
+  },
+  frames: {
+    es: 'fotogramas: {a} / {b} (solo se compara el primero)',
+    en: 'frames: {a} / {b} (only the first one is compared)',
+  },
 } satisfies Record<string, Record<MessageLanguage, string>>;
 
 type Say = (key: keyof typeof MESSAGES, values?: Record<string, string | number>) => string;
@@ -105,7 +115,13 @@ function command(
       const root = resolve(ctx.cwd);
       const say = speaker(await applyUiLanguage(root));
       if (ctx.args.length < minArgs || ctx.args.length > maxArgs) return bad(say('usage', { usage }));
-      return run(ctx, root, say);
+      try {
+        return await run(ctx, root, say);
+      } catch (error) {
+        // Messages carry file names, which can hold terminal escape sequences.
+        if (error instanceof Error) error.message = printable(error.message);
+        throw error;
+      }
     },
   };
 }
@@ -116,20 +132,25 @@ const noOcr = flag('no-ocr', 'boolean', 'No ejecutar OCR (tesseract local)');
 const scan = command(
   'scan',
   'Indexa las imágenes del proyecto (local, incremental, sin modificarlas)',
-  'foker vision scan [rutas...]',
-  [noOcr],
+  'foker vision scan [rutas...] [--no-ocr] [--prune-notes]',
+  [noOcr, flag('prune-notes', 'boolean', 'Borrar también las notas de imágenes que ya no existen (escaneo completo)')],
   [0, 64],
   async (ctx, root, say) => {
     const paths = ctx.args.map((p) => absolute(ctx, p)).filter((p) => p !== root);
-    const report = await scanImages(root, ctx.args.length === paths.length ? paths : [], options(ctx));
+    const report = await scanImages(root, ctx.args.length === paths.length ? paths : [], {
+      ...options(ctx),
+      pruneNotes: ctx.flags['prune-notes'] === true,
+    });
     const { total, analyzed, reused, removed, ocr } = report;
     const lines = [say('scan', { total, analyzed, reused, removed, ocr })];
     for (const image of report.images)
       lines.push(
-        `  ${image.path} [${image.category}]${image.sensitive.length ? ` sensitive: ${image.sensitive.join(', ')}` : ''}`,
+        `  ${printable(image.path)} [${image.category}]${image.sensitive.length ? ` sensitive: ${image.sensitive.join(', ')}` : ''}`,
       );
+    if (report.rebuilt) lines.push(say('rebuilt'));
     if (report.truncated) lines.push(say('truncated'));
-    if (report.failed.length) lines.push(say('failed'), ...report.failed.map((f) => `  ${f.message}`));
+    if (report.failed.length)
+      lines.push(say('failed'), ...report.failed.map((f) => `  ${printable(f.path)}: ${printable(f.message)}`));
     return ok(report, `${lines.join('\n')}\n`);
   },
 );
@@ -161,18 +182,7 @@ const show = command(
     const estimates = levelEstimates(view, rendering);
     const footer = `~${estimateTokens(body)} tokens (estimated; brief ${estimates.brief}, standard ${estimates.standard}, full ${estimates.full})`;
     return ok(
-      {
-        path: view.path,
-        detail,
-        for: purpose ?? null,
-        note: view.note,
-        category: view.entry.category,
-        sensitive: view.entry.sensitive,
-        estimated_tokens: estimates,
-        record: view.record,
-        ...(view.region ? { region: view.region } : {}),
-        untrusted: ['record.ocr.text', 'record.svg.text', 'record.notes'],
-      },
+      { ...imageData(view, detail), for: purpose ?? null, estimated_tokens: estimates },
       `${body}\n${footer}\n`,
     );
   },
@@ -198,7 +208,7 @@ const note = command(
       { kind, text: text(ctx, 'text'), host: text(ctx, 'host'), ...(where ? { region: where } : {}) },
       options(ctx),
     );
-    return ok(stored, `${say('noted', { path: stored.path, kind, host: stored.note.host })}\n`);
+    return ok(stored, `${say('noted', { path: printable(stored.path), kind, host: stored.note.host })}\n`);
   },
 );
 
@@ -228,11 +238,14 @@ const compare = command(
     );
     const size = (s: { width: number; height: number }) => `${s.width}x${s.height}`;
     const lines = [
-      `${say(report.passed ? 'passed' : 'failedCompare')}: ${report.referencePath} ↔ ${report.actualPath}`,
+      `${say(report.passed ? 'passed' : 'failedCompare')}: ${printable(report.referencePath)} ↔ ${printable(report.actualPath)}`,
       `size: ${size(report.reference)} / ${size(report.actual)}${report.sizeMismatch ? ' (mismatch)' : ''}`,
       `changed: ${(report.changedRatio * 100).toFixed(2)}% (threshold ${(report.threshold * 100).toFixed(2)}%); mean delta ${report.meanDelta}; dhash distance ${report.dhashDistance}`,
+      ...(report.referenceFrames !== report.actualFrames
+        ? [say('frames', { a: report.referenceFrames, b: report.actualFrames })]
+        : []),
       ...report.regions.slice(0, 8).map((r) => `  region ${r.x},${r.y} ${r.width}x${r.height}`),
-      ...(report.diffPath ? [`diff: ${report.diffPath}`] : []),
+      ...(report.diffPath ? [`diff: ${printable(report.diffPath)}`] : []),
     ];
     return ok(report, `${lines.join('\n')}\n`, report.passed ? 0 : 1);
   },
@@ -247,7 +260,7 @@ const list = command(
   async (_ctx, root, say) => {
     const { images, corrupt } = await listImages(root);
     const lines = images.map(
-      (i) => `${i.path} [${i.category}]${i.sensitive.length ? ` sensitive: ${i.sensitive.join(', ')}` : ''}`,
+      (i) => `${printable(i.path)} [${i.category}]${i.sensitive.length ? ` sensitive: ${i.sensitive.join(', ')}` : ''}`,
     );
     const human = corrupt ? say('corrupt') : lines.length ? lines.join('\n') : say('empty');
     return ok({ images, corrupt }, `${human}\n`);

@@ -851,7 +851,15 @@ export const MANIFEST: ManifestEntry[] = [
   {
     name: 'vision scan',
     description: 'Indexa las imágenes del proyecto (local, incremental, sin modificarlas)',
-    flags: [{ name: 'no-ocr', type: 'boolean', description: 'No ejecutar OCR (tesseract local)', default: false }],
+    flags: [
+      { name: 'no-ocr', type: 'boolean', description: 'No ejecutar OCR (tesseract local)', default: false },
+      {
+        name: 'prune-notes',
+        type: 'boolean',
+        description: 'Borrar también las notas de imágenes que ya no existen (escaneo completo)',
+        default: false,
+      },
+    ],
     maxArgs: 64,
     exportName: 'visionCommands',
     load: () => import('./commands/vision.js'),

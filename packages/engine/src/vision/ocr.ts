@@ -3,11 +3,12 @@
  * environment, timeout). It reads a private copy of the bytes already vetted, outside the project.
  */
 import { constants } from 'node:fs';
-import { access, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
+import { access, mkdtemp, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { delimiter, isAbsolute, join, relative } from 'node:path';
+import { delimiter, isAbsolute, join } from 'node:path';
 import { runCheck } from '@foker/policy';
 import type { VisionOcr } from '@foker/schemas';
+import { isInside } from '../security.js';
 import { cleanText, type Redactor } from './text.js';
 
 export const OCR_TIMEOUT_MS = 20_000;
@@ -21,16 +22,18 @@ export const noOcr = (status: 'unavailable' | 'skipped' | 'failed'): VisionOcr =
   untrusted: true,
 });
 
-/** Absolute path of `tesseract` on PATH. Relative entries and binaries inside the project are never used. */
+/**
+ * Real path of `tesseract` on PATH. Relative entries are ignored, and so is any binary that lives inside the
+ * project, however it is reached (links are resolved before the comparison).
+ */
 export async function findTesseract(root: string, env: NodeJS.ProcessEnv): Promise<string | undefined> {
   const path = env['PATH'] ?? env['Path'] ?? '';
   const name = process.platform === 'win32' ? 'tesseract.exe' : 'tesseract';
   for (const dir of path.split(delimiter)) {
     if (!isAbsolute(dir)) continue;
-    const inside = relative(root, dir);
-    if (!inside.startsWith('..') && !isAbsolute(inside)) continue;
-    const candidate = join(dir, name);
     try {
+      const candidate = await realpath(join(dir, name));
+      if (isInside(await realpath(root), candidate)) continue;
       await access(candidate, constants.X_OK);
       if ((await stat(candidate)).isFile()) return candidate;
     } catch {

@@ -42,6 +42,20 @@ const top = (map: Map<string, number>, max: number): [string, number][] =>
 
 const count = (map: Map<string, number>, key: string) => map.set(key, (map.get(key) ?? 0) + 1);
 
+const redactions = (text: string) => text.split('[REDACTED').length;
+
+/**
+ * Redacts the text element by element and then all of it run together. A secret that only shows up joined was
+ * split across elements: it cannot be cut out piece by piece, so the whole text is withheld.
+ */
+function redactElements(texts: string[], redact: Redactor | undefined) {
+  const clean = cleanText(texts.join('\n'), 4000, redact);
+  const joined = cleanText(texts.join(''), 64 * 1024, redact);
+  const apart = cleanText(texts.join('\n'), 64 * 1024, redact);
+  if (redactions(joined.text) <= redactions(apart.text)) return clean;
+  return { text: '[REDACTED:split-secret]', truncated: clean.truncated, redacted: true };
+}
+
 /** @throws {FokerError} `FKR-INP-001` when the document has no `<svg>` root element. */
 export function summarizeSvg(source: string, redact?: Redactor): VisionSvg {
   const elements = new Map<string, number>();
@@ -52,7 +66,8 @@ export function summarizeSvg(source: string, redact?: Redactor): VisionSvg {
   let externalReferences = 0;
   let scripts = 0;
   let textDepth = 0;
-  let textLength = 0;
+  // Text of the current outermost text element: its <tspan> pieces are one string.
+  let current = '';
   let truncated = false;
   let tags = 0;
   let at = 0;
@@ -62,10 +77,11 @@ export function summarizeSvg(source: string, redact?: Redactor): VisionSvg {
       count(colors, match[0].toLowerCase().slice(0, 32));
   };
   const addText = (value: string) => {
-    const text = decodeEntities(value).trim();
-    if (!text || textLength > 16_000) return;
-    textLength += text.length;
-    texts.push(text);
+    current += decodeEntities(value);
+  };
+  const endText = () => {
+    if (current.trim()) texts.push(current.trim());
+    current = '';
   };
 
   while (at < source.length) {
@@ -80,7 +96,9 @@ export function summarizeSvg(source: string, redact?: Redactor): VisionSvg {
     }
     if (source.startsWith('<![CDATA[', open)) {
       at = after(source, ']]>', open + 9);
-      addColors(source.slice(open + 9, at));
+      const data = source.slice(open + 9, source.startsWith(']]>', at - 3) ? at - 3 : at);
+      if (textDepth > 0) current += data;
+      else addColors(data);
       continue;
     }
     if (source[open + 1] === '!' || source[open + 1] === '?') {
@@ -101,7 +119,7 @@ export function summarizeSvg(source: string, redact?: Redactor): VisionSvg {
     if (!name) continue;
     const lower = name.toLowerCase();
     if (closing) {
-      if (TEXT_ELEMENTS.has(lower) && textDepth > 0) textDepth--;
+      if (TEXT_ELEMENTS.has(lower) && textDepth > 0 && --textDepth === 0) endText();
       continue;
     }
     count(elements, lower);
@@ -118,9 +136,10 @@ export function summarizeSvg(source: string, redact?: Redactor): VisionSvg {
     }
     if (lower === 'svg') root ??= attributes;
   }
+  endText();
   if (!root) throw new FokerError('FKR-INP-001', 'Not an SVG document: no <svg> element');
 
-  const clean = cleanText(texts.join('\n'), 4000, redact);
+  const clean = redactElements(texts, redact);
   const dimension = (value: string | undefined, max: number) =>
     value === undefined ? undefined : cleanText(value, max, redact).text || undefined;
   const viewBox = dimension(root.get('viewbox'), 64);

@@ -44,6 +44,32 @@ describe('foker vision', () => {
     expect((await foker(['vision', 'list'])).out.data.images).toHaveLength(2);
   });
 
+  it('prints no control characters from file names, names failed files and follows --detail', async () => {
+    const name = 'a\u001b[2J\nb.png';
+    await writeFile(join(root, name), page(), {}).catch(() => undefined);
+    await writeFile(join(root, 'broken.png'), 'nope');
+    const scan = await foker(['vision', 'scan'], false);
+    expect(scan.raw).toContain('broken.png: ');
+    const shown = await foker(['vision', 'show', 'design/home.png'], false);
+    for (const raw of [scan.raw, shown.raw, (await foker(['vision', 'list'], false)).raw]) {
+      expect(raw).not.toContain('\u001b');
+      expect(raw.split('\n')).not.toContain('b.png');
+    }
+    const missing = await foker(['vision', 'show', 'x\u001b[31m.png']);
+    expect(missing.out.errors[0].message).not.toContain('\u001b');
+
+    const show = async (detail: string, extra: string[] = []) =>
+      (await foker(['vision', 'show', 'design/home.png', '--detail', detail, ...extra])).out.data;
+    const [brief, standard, full] = [await show('brief'), await show('standard'), await show('full')];
+    expect(brief.blocks).toBeUndefined();
+    expect(standard.blocks.length).toBeGreaterThan(0);
+    expect(standard.dhash).toBeUndefined();
+    expect(full.dhash).toMatch(/^[0-9a-f]{16}$/);
+    const qa = await foker(['vision', 'show', 'design/home.png', '--for', 'qa'], false);
+    expect(qa.raw).toContain('validate: foker vision compare design/home.png');
+    expect(shown.raw).not.toContain('validate:');
+  });
+
   it('exits 1 when the comparison fails and writes the diff', async () => {
     const same = await foker(['vision', 'compare', 'design/home.png', 'design/home.png']);
     expect(same.code).toBe(0);

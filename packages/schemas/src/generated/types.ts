@@ -2827,6 +2827,7 @@ path: string
 hash: string
 size: number
 mtimeMs: number
+ctimeMs: number
 category: VisionCategory
 reason: string
 /**
@@ -2931,6 +2932,7 @@ text: string
 host: string
 region?: VisionRegion
 at: string
+path: string
 redacted: boolean
 untrusted: true
 }

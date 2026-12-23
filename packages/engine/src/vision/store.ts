@@ -52,26 +52,59 @@ export async function readRecord(root: string, hash: string): Promise<VisionReco
 export async function writeRecord(root: string, record: VisionRecord): Promise<void> {
   const id = recordId(record.hash);
   if ((await inspectPath(root, id, [])).stat && !(await readRecord(root, record.hash)))
-    await rename(join(root, id), join(root, `${id}.corrupt`));
+    await rename(join(root, id), join(root, `${id}.corrupt-${Date.now()}`));
+  await ignoreInGit(root);
   await writeFileAtomic(root, id, `${JSON.stringify(record)}\n`);
 }
 
+/**
+ * Records can describe sensitive screens. The directory ignores itself, also in repositories that Foker did
+ * not create; an existing file is left as the person wrote it.
+ */
+async function ignoreInGit(root: string): Promise<void> {
+  const id = `${VISION_DIR}/.gitignore`;
+  if (!(await inspectPath(root, id, [])).stat) await writeFileAtomic(root, id, '*\n');
+}
+
 export async function writeIndex(root: string, index: VisionIndex): Promise<void> {
+  await ignoreInGit(root);
   index.entries.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   await writeFileAtomic(root, INDEX, `${JSON.stringify(index)}\n`);
 }
 
-/** Removes records that no index entry points to. */
-export async function collectRecords(root: string, index: VisionIndex): Promise<number> {
-  const used = new Set(index.entries.flatMap((e) => [e.hash, ...(e.notedHash ? [e.notedHash] : [])]));
-  // inspectPath refuses a linked `records` directory before anything is removed from it.
+async function recordHashes(root: string): Promise<string[]> {
+  // inspectPath refuses a linked `records` directory before anything is read or removed in it.
   await inspectPath(root, `${RECORDS}/probe`, []);
   const names = await readdir(join(root, RECORDS)).catch(() => []);
+  return names.flatMap((name) => /^([0-9a-f]{64})\.json$/.exec(name)?.[1] ?? []).sort();
+}
+
+/**
+ * For each path that was ever noted, the record with its latest note. Notes carry their path, so the link to a
+ * note survives a lost index or a deleted and restored file.
+ */
+export async function notedPaths(root: string): Promise<Map<string, string>> {
+  const latest = new Map<string, { hash: string; at: string }>();
+  for (const hash of await recordHashes(root))
+    for (const note of (await readRecord(root, hash))?.notes ?? []) {
+      const known = latest.get(note.path);
+      if (!known || known.at < note.at) latest.set(note.path, { hash, at: note.at });
+    }
+  return new Map([...latest].map(([path, value]) => [path, value.hash]));
+}
+
+/**
+ * Removes records that no index entry points to. A record with notes is work of a person or an agent: it is
+ * only removed when `notes` says so, and an unreadable one is never removed.
+ */
+export async function collectRecords(root: string, index: VisionIndex, notes: boolean): Promise<number> {
+  const used = new Set(index.entries.flatMap((e) => [e.hash, ...(e.notedHash ? [e.notedHash] : [])]));
   let removed = 0;
-  for (const name of names) {
-    const hash = /^([0-9a-f]{64})\.json$/.exec(name)?.[1];
-    if (!hash || used.has(hash)) continue;
-    await rm(join(root, RECORDS, name), { force: true });
+  for (const hash of await recordHashes(root)) {
+    if (used.has(hash)) continue;
+    const record = await readRecord(root, hash);
+    if (!record || (record.notes.length && !notes)) continue;
+    await rm(join(root, RECORDS, `${hash}.json`), { force: true });
     removed++;
   }
   return removed;

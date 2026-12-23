@@ -425,6 +425,7 @@ Indexa las imágenes del proyecto (local, incremental, sin modificarlas)
 | Flag | Tipo | Default | Descripción |
 |---|---|---|---|
 | --no-ocr | boolean | false | No ejecutar OCR (tesseract local) |
+| --prune-notes | boolean | false | Borrar también las notas de imágenes que ya no existen (escaneo completo) |
 
 ## foker vision show
 

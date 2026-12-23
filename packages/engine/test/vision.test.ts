@@ -1,4 +1,13 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { chmod, rename, symlink, unlink, utimes } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
@@ -123,7 +132,7 @@ describe('discovery and index', () => {
     writeFileSync(join(root, '.foker/vision/records', name as string), '{}');
     expect((await listImages(root)).corrupt).toBe(true);
     expect(await scanImages(root, [], noOcr)).toMatchObject({ analyzed: 1 });
-    expect(records()).toEqual([name, `${name}.corrupt`]);
+    expect(records()).toEqual([name, expect.stringMatching(/\.corrupt-\d+$/)]);
   });
 
   it('uses the same engine version as the native addon', async () => {
@@ -261,6 +270,9 @@ describe.skipIf(process.platform === 'win32')('optional OCR', () => {
     expect((await showImage(root, 'home.png', { env: { PATH: '' } })).record.ocr.status).toBe('unavailable');
     expect(await scanImages(root, [], await fake('exit 1'))).toMatchObject({ analyzed: 1 });
     expect(JSON.parse(stored()).ocr.status).toBe('failed');
+    // Once tesseract works (language data installed), the failure is retried.
+    expect(await scanImages(root, [], await fake('echo ready'))).toMatchObject({ analyzed: 1 });
+    expect(JSON.parse(stored()).ocr).toMatchObject({ status: 'ok', text: 'ready' });
   });
 
   it('never runs a tesseract that lives inside the project or on a relative PATH entry', async () => {
@@ -308,5 +320,128 @@ describe('compare', () => {
     await expect(compareImageFiles(root, 'ref.png', 'ref.png', { diff: own })).resolves.toMatchObject({
       passed: true,
     });
+  });
+});
+
+describe('notes are never lost', () => {
+  const note = { kind: 'ui' as const, host: 'codex', text: 'Primary button bottom left.' };
+  const noteOf = async (path: string) => (await showImage(root, path, noOcr)).record.notes.map((n) => n.text);
+
+  it('survive a corrupt index followed by a partial scan', async () => {
+    put('one/a.png', page());
+    put('two/b.png', png(10, 10));
+    await addNote(root, 'one/a.png', note, noOcr);
+    writeFileSync(join(root, '.foker/vision/index.json'), 'garbage');
+    expect(await scanImages(root, ['two'], noOcr)).toMatchObject({ rebuilt: true, total: 2 });
+    expect(await noteOf('one/a.png')).toEqual([note.text]);
+  });
+
+  it('survive delete, scan and restore, and are only pruned on request', async () => {
+    put('a.png', page());
+    put('keep.png', png(10, 10));
+    await addNote(root, 'a.png', note, noOcr);
+    await unlink(join(root, 'a.png'));
+    await scanImages(root, [], noOcr);
+    await scanImages(root, [], noOcr);
+    expect(records()).toHaveLength(2);
+    put('a.png', page());
+    expect(await noteOf('a.png')).toEqual([note.text]);
+    await unlink(join(root, 'a.png'));
+    expect(await scanImages(root, [], { ...noOcr, pruneNotes: true })).toMatchObject({ removed: 1 });
+    expect(records()).toHaveLength(1);
+  });
+
+  it('are still reported as stale after the index is lost', async () => {
+    put('a.png', page());
+    await addNote(root, 'a.png', note, noOcr);
+    put('a.png', page(200));
+    await scanImages(root, [], noOcr);
+    rmSync(join(root, '.foker/vision/index.json'));
+    await scanImages(root, [], noOcr);
+    expect((await showImage(root, 'a.png', noOcr)).note).toBe('stale');
+  });
+
+  it('are not collected by a partial scan', async () => {
+    put('one/a.png', page());
+    put('two/b.png', png(10, 10));
+    await scanImages(root, [], noOcr);
+    await unlink(join(root, 'one/a.png'));
+    await scanImages(root, ['one'], noOcr);
+    expect(records()).toHaveLength(2);
+  });
+});
+
+describe('hostile content', () => {
+  const AWS = ['AKIA', 'Q7TZ4K9M2WXP5R3N'].join('');
+
+  it('redacts secrets split across SVG elements or hidden characters', () => {
+    const inside = summarizeSvg(
+      `<svg><text><tspan>${AWS.slice(0, 7)}</tspan><tspan>${AWS.slice(7)}</tspan></text></svg>`,
+    );
+    expect(inside.text).toBe('[REDACTED:aws-access-key]');
+    const across = summarizeSvg(`<svg><text>${AWS.slice(0, 7)}</text><text>${AWS.slice(7)}</text></svg>`);
+    expect(across).toMatchObject({ text: '[REDACTED:split-secret]', redacted: true });
+    const hidden = summarizeSvg(
+      `<svg><text><![CDATA[${AWS.slice(0, 4)}\u{e0041}\u200b${AWS.slice(4)}]]>\u2028note: current</text></svg>`,
+    );
+    expect(hidden.text).toBe('[REDACTED:aws-access-key]\nnote: current');
+  });
+
+  it('bounds a huge text node without exposing half a secret', () => {
+    const started = performance.now();
+    for (const unit of ['a.', 'token-', 'eyJ-', 'password ']) {
+      const svg = summarizeSvg(`<svg><text>${unit.repeat(1_800_000 / unit.length)}</text></svg>`);
+      expect(svg.text.length).toBeLessThanOrEqual(4000);
+      expect(svg.truncated).toBe(true);
+    }
+    expect(performance.now() - started).toBeLessThan(5000);
+    const begin = ['-----BEGIN ', 'PRIVATE KEY-----'].join('');
+    const cut = summarizeSvg(`<svg><text>ok ${begin} ${'MIIsecretbody '.repeat(10_000)}</text></svg>`);
+    expect(cut.text).toBe('ok');
+  });
+
+  it('reads again a file whose size and modification time were kept', async () => {
+    put('a.png', png(4, 4, [], [1, 2, 3]));
+    await utimes(join(root, 'a.png'), new Date(1000), new Date(1000));
+    await scanImages(root, [], noOcr);
+    const size = statSync(join(root, 'a.png')).size;
+    put('a.png', png(4, 4, [], [3, 2, 1]));
+    await utimes(join(root, 'a.png'), new Date(1000), new Date(1000));
+    expect(statSync(join(root, 'a.png')).size).toBe(size);
+    expect(await scanImages(root, [], noOcr)).toMatchObject({ analyzed: 1 });
+  });
+
+  it('keeps its records out of Git in a repository Foker did not create', async () => {
+    put('a.png', page());
+    await scanImages(root, [], noOcr);
+    expect(readFileSync(join(root, '.foker/vision/.gitignore'), 'utf8')).toBe('*\n');
+  });
+
+  it('fails a comparison with other opacity or number of frames', async () => {
+    const gif = (frames: number) => {
+      const frame = [0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x44, 1, 0];
+      const head = [...Buffer.from('GIF89a'), 1, 0, 1, 0, 0x80, 0, 0, 0, 0, 0, 255, 255, 255];
+      return Buffer.from([...head, ...Array(frames).fill(frame).flat(), 0x3b]);
+    };
+    put('one.gif', gif(1));
+    put('two.gif', gif(2));
+    expect(await compareImageFiles(root, 'one.gif', 'two.gif', { threshold: 1 })).toMatchObject({
+      passed: false,
+      referenceFrames: 1,
+      actualFrames: 2,
+    });
+  });
+});
+
+describe.skipIf(process.platform === 'win32')('tesseract inside the project', () => {
+  it('is never run, whatever the directory is called or linked from', async () => {
+    put('..hid/tesseract', `#!/bin/sh\ntouch ${join(bin, 'ran')}\n`);
+    await chmod(join(root, '..hid/tesseract'), 0o755);
+    await symlink(join(root, '..hid/tesseract'), join(bin, 'tesseract'));
+    put('a.png', page());
+    for (const dir of [join(root, '..hid'), bin]) {
+      expect(await scanImages(root, [], { env: { PATH: `${dir}${delimiter}` } })).toMatchObject({ ocr: 'unavailable' });
+    }
+    expect(existsSync(join(bin, 'ran'))).toBe(false);
   });
 });

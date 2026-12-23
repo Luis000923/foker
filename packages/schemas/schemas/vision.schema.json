@@ -283,7 +283,7 @@
     "note": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["kind", "text", "host", "at", "redacted", "untrusted"],
+      "required": ["kind", "text", "host", "at", "path", "redacted", "untrusted"],
       "properties": {
         "kind": {
           "enum": ["ui", "diagram", "brand", "qa", "a11y"]
@@ -304,6 +304,10 @@
         "at": {
           "type": "string",
           "maxLength": 40
+        },
+        "path": {
+          "type": "string",
+          "maxLength": 1024
         },
         "redacted": {
           "type": "boolean"
@@ -357,7 +361,7 @@
     "entry": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["path", "hash", "size", "mtimeMs", "category", "reason", "sensitive"],
+      "required": ["path", "hash", "size", "mtimeMs", "ctimeMs", "category", "reason", "sensitive"],
       "properties": {
         "path": {
           "type": "string",
@@ -373,6 +377,10 @@
           "minimum": 0
         },
         "mtimeMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "ctimeMs": {
           "type": "number",
           "minimum": 0
         },

@@ -5,6 +5,7 @@ import { contrastRatio } from '../requirements/contrast.js';
 import { TOKENS_FILE } from '../requirements/index.js';
 import { readProjectText } from './files.js';
 import type { ImageView } from './index.js';
+import { printable } from './text.js';
 
 export const DETAIL_LEVELS = ['brief', 'standard', 'full'] as const;
 export type DetailLevel = (typeof DETAIL_LEVELS)[number];
@@ -104,7 +105,7 @@ export function renderImage(view: ImageView, options: VisionRenderOptions): stri
         record.svg?.width ? ` ${record.svg.width}x${record.svg.height ?? '?'}` : ''
       }`;
   // A file name is data too: no line breaks or control characters in the header.
-  lines.push(`${view.path.replace(/\p{Cc}/gu, '?')}: ${shape}; ${entry.category} (${entry.reason})`);
+  lines.push(`${printable(view.path)}: ${shape}; ${entry.category} (${entry.reason})`);
   if (analysis)
     lines.push(
       `colors: ${analysis.palette
@@ -139,9 +140,14 @@ export function renderImage(view: ImageView, options: VisionRenderOptions): stri
     }
     if (purpose !== 'brand' && analysis.blocks.length) {
       lines.push(`blocks (x,y WxH; ±${analysis.precision}px):`);
-      lines.push(...blockLines(analysis, full ? 32 : 8, purpose === 'frontend'));
+      lines.push(...blockLines(analysis, full || purpose === 'qa' ? 32 : 8, purpose === 'frontend'));
     }
-    if (full) lines.push(`dhash: ${analysis.dhash}; exif orientation: ${analysis.orientation}`);
+    if (purpose === 'qa') {
+      lines.push(`dhash: ${analysis.dhash}`);
+      lines.push(`validate: foker vision compare ${printable(view.path)} <capture> --diff <new.png>`);
+    }
+    if (full)
+      lines.push(`${purpose === 'qa' ? '' : `dhash: ${analysis.dhash}; `}exif orientation: ${analysis.orientation}`);
   }
   if (record.svg) {
     lines.push(
@@ -184,4 +190,57 @@ export function levelEstimates(
   return Object.fromEntries(
     DETAIL_LEVELS.map((detail) => [detail, estimateTokens(renderImage(view, { ...options, detail }))]),
   ) as Record<DetailLevel, number>;
+}
+
+/** The same information as {@link renderImage}, as data: each detail level adds fields to the previous one. */
+export function imageData(view: ImageView, detail: DetailLevel): Record<string, unknown> {
+  const { record, entry } = view;
+  const analysis = view.region ?? record.analysis;
+  const brief = {
+    path: view.path,
+    detail,
+    note: view.note,
+    kind: record.kind,
+    category: entry.category,
+    sensitive: entry.sensitive,
+    ...(analysis
+      ? {
+          format: analysis.format,
+          width: analysis.width,
+          height: analysis.height,
+          palette: analysis.palette.slice(0, detail === 'brief' ? 3 : 8),
+          ...(analysis.region ? { region: analysis.region } : {}),
+        }
+      : {}),
+    ...(record.svg ? { viewBox: record.svg.viewBox ?? null } : {}),
+  };
+  if (detail === 'brief') return brief;
+  const full = detail === 'full';
+  const text = view.region ? '' : (record.svg?.text ?? record.ocr.text);
+  const standard = {
+    ...brief,
+    ...(analysis
+      ? {
+          background: analysis.background,
+          luminance: analysis.luminance,
+          contrast: analysis.contrast,
+          precision: analysis.precision,
+          blocks: analysis.blocks.slice(0, full ? 32 : 8),
+          blockCount: analysis.blockCount,
+        }
+      : {}),
+    text: text.slice(0, full ? 4000 : 400),
+    ...(record.kind === 'raster' ? { ocrStatus: record.ocr.status } : {}),
+    notes: record.notes.map((n) => ({ ...n, text: n.text.slice(0, full ? 2000 : 600) })),
+    untrusted: ['text', 'notes'],
+  };
+  if (!full) return standard;
+  return {
+    ...standard,
+    hash: record.hash,
+    ...(analysis
+      ? { dhash: analysis.dhash, alpha: analysis.alpha, animated: analysis.animated, orientation: analysis.orientation }
+      : {}),
+    ...(record.svg ? { svg: record.svg } : {}),
+  };
 }

@@ -19,6 +19,8 @@ export const IMAGE_EXTENSIONS = /\.(png|jpe?g|gif|webp|bmp|svg)$/i;
 export interface FileStat {
   size: number;
   mtimeMs: number;
+  /** Changes with any write, even when the modification time is restored afterwards. */
+  ctimeMs: number;
 }
 
 const refused = (message: string) => new FokerError('FKR-POL-001', message);
@@ -58,7 +60,10 @@ export async function inspectPath(
       if (!info.isDirectory()) return { id };
     } else {
       if (!info.isFile()) throw refused(`${id}: not a regular file`);
-      return { id, stat: { size: Number(info.size), mtimeMs: Number(info.mtimeMs) } };
+      return {
+        id,
+        stat: { size: Number(info.size), mtimeMs: Number(info.mtimeMs), ctimeMs: Number(info.ctimeMs) },
+      };
     }
   }
   return { id };

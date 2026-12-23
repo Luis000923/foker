@@ -6,10 +6,11 @@ import { loadConfig } from '../config.js';
 import { writeFileAtomic } from '../requirements/index.js';
 import { classify } from './classify.js';
 import { discoverImages } from './discover.js';
-import { IMAGE_EXTENSIONS, inspectPath, projectId, readImage } from './files.js';
+import { type FileStat, IMAGE_EXTENSIONS, inspectPath, projectId, readImage } from './files.js';
 import { findTesseract, noOcr, runOcr } from './ocr.js';
 import {
   collectRecords,
+  notedPaths,
   readIndex,
   readRecord,
   VISION_DIR,
@@ -27,7 +28,7 @@ export { discoverImages } from './discover.js';
 export * from './render.js';
 export { VISION_DIR, VISION_ENGINE } from './store.js';
 export { summarizeSvg } from './svg.js';
-export type { Redactor } from './text.js';
+export { printable, type Redactor } from './text.js';
 
 export const NOTE_KINDS = ['ui', 'diagram', 'brand', 'qa', 'a11y'] as const;
 export type NoteKind = (typeof NOTE_KINDS)[number];
@@ -77,7 +78,8 @@ interface Processed {
 /** `true` when a cached record can answer for this run without recomputing it. */
 function current(record: VisionRecord | undefined, context: Session): record is VisionRecord {
   if (!record || record.engine !== VISION_ENGINE) return false;
-  const pending = record.ocr.status === 'unavailable' || record.ocr.status === 'skipped';
+  // A failure is retried too: the language data may have been installed since.
+  const pending = ['unavailable', 'skipped', 'failed'].includes(record.ocr.status);
   return !(record.kind === 'raster' && pending && context.tesseract);
 }
 
@@ -95,18 +97,24 @@ async function build(context: Session, id: string, bytes: Buffer, hash: string):
   return { ...base, notes: [], kind: 'raster', analysis, ocr: text };
 }
 
-function entryOf(id: string, record: VisionRecord, size: number, mtimeMs: number): VisionEntry {
+function entryOf(id: string, record: VisionRecord, stat: FileStat): VisionEntry {
   const sensitive: VisionEntry['sensitive'] = [];
   if (record.analysis?.hasGps) sensitive.push('gps');
   if (record.ocr.redacted || record.svg?.redacted) sensitive.push('secret-text');
-  return { path: id, hash: record.hash, size, mtimeMs, ...classify(id, record.analysis), sensitive };
+  return { path: id, hash: record.hash, ...stat, ...classify(id, record.analysis), sensitive };
 }
 
-/** Looks an image up in the cache (size and time first, then content hash) and analyses it when needed. */
+/** Looks an image up in the cache (size, modification and change times first, then content hash) and analyses it when needed. */
 async function processImage(context: Session, input: string, known: Map<string, VisionEntry>): Promise<Processed> {
   const { id, stat } = await inspectPath(context.root, input, context.secretGlobs);
   const previous = known.get(id);
-  if (stat && previous && previous.size === stat.size && previous.mtimeMs === stat.mtimeMs) {
+  const untouched =
+    stat &&
+    previous &&
+    previous.size === stat.size &&
+    previous.mtimeMs === stat.mtimeMs &&
+    previous.ctimeMs === stat.ctimeMs;
+  if (untouched) {
     if (current(await readRecord(context.root, previous.hash), context))
       return { entry: previous, record: undefined, reused: true };
   }
@@ -118,7 +126,7 @@ async function processImage(context: Session, input: string, known: Map<string, 
   const record = reused && cached ? cached : await build(context, id, file.bytes, hash);
   if (!reused) context.built.set(hash, record);
   return {
-    entry: entryOf(id, record, file.stat.size, file.stat.mtimeMs),
+    entry: entryOf(id, record, file.stat),
     record: reused ? undefined : record,
     reused,
   };
@@ -128,6 +136,7 @@ async function processImage(context: Session, input: string, known: Map<string, 
 async function commit(context: Session, processed: Processed[]): Promise<Map<string, VisionEntry>> {
   const { index } = await readIndex(context.root);
   const entries = new Map(index.entries.map((entry) => [entry.path, entry]));
+  let noted: Map<string, string> | undefined;
   for (const { entry, record } of processed) {
     if (record) {
       const stored = await readRecord(context.root, record.hash);
@@ -135,11 +144,15 @@ async function commit(context: Session, processed: Processed[]): Promise<Map<str
     }
     const previous = entries.get(entry.path);
     const { notedHash: _, ...next } = entry;
-    const noted = (await readRecord(context.root, entry.hash))?.notes.length ? entry.hash : undefined;
+    const own = (await readRecord(context.root, entry.hash))?.notes.length ? entry.hash : undefined;
     let fallback = previous?.notedHash;
     if (previous && previous.hash !== entry.hash && (await readRecord(context.root, previous.hash))?.notes.length)
       fallback = previous.hash;
-    const notedHash = noted ?? fallback;
+    let notedHash = own ?? fallback;
+    if (!notedHash) {
+      noted ??= await notedPaths(context.root);
+      notedHash = noted.get(entry.path);
+    }
     entries.set(entry.path, { ...next, ...(notedHash ? { notedHash } : {}) });
   }
   return entries;
@@ -151,21 +164,28 @@ export interface ScanReport {
   reused: number;
   removed: number;
   truncated: boolean;
+  /** The index was invalid: everything was scanned again and no record was removed. */
+  rebuilt: boolean;
   ocr: 'available' | 'unavailable' | 'disabled';
   images: VisionEntry[];
   failed: { path: string; message: string }[];
 }
 
 /** Indexes the images of the project, or only those under `paths`. Images are never modified. */
-export async function scanImages(root: string, paths: string[] = [], options: VisionOptions = {}): Promise<ScanReport> {
+export async function scanImages(
+  root: string,
+  paths: string[] = [],
+  options: VisionOptions & { pruneNotes?: boolean } = {},
+): Promise<ScanReport> {
   const context = await session(root, options);
   const found = await discoverImages(root, { secretGlobs: context.secretGlobs, exclude: context.exclude });
-  const prefixes = paths.map((p) => projectId(root, p)).map((p) => (p === '.' ? '' : p));
+  const previous = await readIndex(root);
+  // A partial scan cannot rebuild a lost index: scan everything instead.
+  const prefixes = previous.corrupt ? [] : paths.map((p) => projectId(root, p)).map((p) => (p === '.' ? '' : p));
   const under = (id: string) => !prefixes.length || prefixes.some((p) => !p || id === p || id.startsWith(`${p}/`));
   const wanted = new Set(found.files.filter(under));
   // A file named explicitly is indexed even when discovery would leave it out (ignored by Git).
   for (const prefix of prefixes) if (prefix && !wanted.has(prefix) && IMAGE_EXTENSIONS.test(prefix)) wanted.add(prefix);
-  const previous = await readIndex(root);
   const known = new Map(previous.index.entries.map((entry) => [entry.path, entry]));
   const processed: Processed[] = [];
   const failed: ScanReport['failed'] = [];
@@ -191,7 +211,8 @@ export async function scanImages(root: string, paths: string[] = [], options: Vi
     const index = { schema: VISION_SCHEMA, engine: VISION_ENGINE, entries: [...entries.values()] } as const;
     const next = { ...index, entries: index.entries.slice(0, 5000) };
     await writeIndex(root, next);
-    await collectRecords(root, next);
+    // Only a full scan has seen enough to know that a record is unused.
+    if (prefixes.every((p) => !p) && !previous.corrupt) await collectRecords(root, next, options.pruneNotes === true);
     return gone;
   });
   return {
@@ -200,6 +221,7 @@ export async function scanImages(root: string, paths: string[] = [], options: Vi
     reused: processed.filter((p) => p.reused).length,
     removed,
     truncated: found.truncated,
+    rebuilt: previous.corrupt,
     ocr: options.ocr === false ? 'disabled' : context.tesseract ? 'available' : 'unavailable',
     images: processed.map((p) => p.entry),
     failed,
@@ -312,6 +334,7 @@ export async function addNote(
     kind: note.kind,
     text: clean.text,
     host: note.host,
+    path: entry.path,
     ...(note.region ? { region: note.region } : {}),
     at: new Date().toISOString(),
     redacted: clean.redacted,
@@ -386,7 +409,7 @@ export async function compareImageFiles(
     referencePath: a.id,
     actualPath: b.id,
     threshold,
-    passed: !result.sizeMismatch && result.changedRatio <= threshold,
+    passed: !result.sizeMismatch && result.referenceFrames === result.actualFrames && result.changedRatio <= threshold,
     ...(target ? { diffPath: target } : {}),
   };
 }
