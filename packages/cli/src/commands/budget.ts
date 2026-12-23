@@ -35,6 +35,7 @@ import {
 } from '@foker/autofoker';
 import { FokerError } from '@foker/core';
 import { type Command, type Context, flag, type Result } from '../types.js';
+import { userFile } from '../user-file.js';
 import { applyUiLanguage } from './ui-language.js';
 
 type Sub = {
@@ -657,7 +658,7 @@ const importCommand: Sub = {
   async run(ctx, root) {
     const file = ctx.args[0];
     if (!file) return bad('foker budget import FILE');
-    const raw = await readFile(resolve(ctx.cwd, file), 'utf8');
+    const raw = await readFile(await userFile(ctx, file), 'utf8');
     let bundle: Parameters<Awaited<ReturnType<typeof openBudget>>['ledger']['importBundle']>[0];
     try {
       bundle = JSON.parse(raw) as typeof bundle;

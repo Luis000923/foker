@@ -4,7 +4,7 @@
  */
 import { lstat, realpath } from 'node:fs/promises';
 import { isAbsolute, join, posix, relative } from 'node:path';
-import { DEFAULT_POLICY, runCheck } from '@foker/policy';
+import { DEFAULT_POLICY, redactFreeText, runCheck } from '@foker/policy';
 import { trustOptions, trustState } from '../authz/trust.js';
 import { loadConfig } from '../config.js';
 import { readBytes } from './files.js';
@@ -169,7 +169,7 @@ async function runOne(root: string, name: string, options: MeasureOptions): Prom
     if (!Object.keys(metrics).length) return fail('invalid', 'no metric found in the output');
     return { name, status: 'measured', metrics };
   } catch (error) {
-    return fail('invalid', `output not parsed: ${(error as Error).message.slice(0, 120)}`);
+    return fail('invalid', `output not parsed: ${redactFreeText((error as Error).message).slice(0, 120)}`);
   }
 }
 

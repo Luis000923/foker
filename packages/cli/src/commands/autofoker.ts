@@ -78,6 +78,7 @@ import {
 import type { AutofokerItem } from '@foker/schemas';
 import { Document, isNode } from 'yaml';
 import { type Command, type Context, flag, type Message, type Result } from '../types.js';
+import { userFile } from '../user-file.js';
 import { lifecycleAttribution } from './attribution.js';
 import { decisionOrigin } from './decision-origin.js';
 import { renderPerformance } from './optimize.js';
@@ -265,7 +266,7 @@ async function answersFor(
   reduced: boolean,
 ): Promise<{ answers?: unknown; source: string }> {
   const file = text(ctx, 'answers');
-  if (file) return { answers: await readAnswersFile(ctx.cwd, file), source: file };
+  if (file) return { answers: await readAnswersFile(ctx, file), source: file };
   const saved = await readInside(root, PATHS.answers);
   if (saved !== undefined) return { answers: JSON.parse(saved), source: PATHS.answers };
   const spec = await readInside(root, 'foker/requirements.answers.json');
@@ -870,7 +871,7 @@ async function runAutofoker(ctx: Context): Promise<Result> {
       const file = text(ctx, 'tasks-file');
       const analyzed = file ? [] : analyzeTaskText(text(ctx, 'tasks'));
       const inputs = file
-        ? parseTaskFile(await readFile(resolve(ctx.cwd, file), 'utf8'))
+        ? parseTaskFile(await readFile(await userFile(ctx, file), 'utf8'))
         : analyzed.map((t): TaskInput => ({ title: t.title }));
       if (ctx.flags['preview']) {
         if (inputs.length === 0) throw new FokerError('FKR-INP-001', msg('tasks.none'));
