@@ -219,13 +219,19 @@ NODE_ENV=development
 - Si la comprobación no puede ejecutarse (CLI ausente, configuración no válida, más de 30 s), la llamada **pasa**,
   igual que en los demás anfitriones; las reglas de `opencode.json` siguen vigentes.
 - En los patrones de OpenCode `*` también cruza `/`, así que `*.pem` o `*/.env` cubren cualquier profundidad.
+  Las plantillas `.env.example` y `.env.<nombre>.example` (también `sample` y `template`) se leen a cualquier
+  profundidad, salvo dentro de un directorio de secretos.
+- `grep` muestra líneas sin nombrar los archivos, así que antes se recorre su árbol: se deniega si contiene un
+  archivo de `secret_globs` que ni `.gitignore` ni `include` excluyan. Un árbol de más de 20 000 entradas no se
+  puede comprobar y se deniega: acota `path`.
 
 #### Antigravity
 
 - Los hooks solo se cargan cuando la persona confía en la carpeta. Si el hook falla, no termina a tiempo o no
   devuelve JSON, Antigravity **permite** la llamada.
 - Una búsqueda (`grep_search`) sobre un directorio que contiene un archivo de secretos solo se deniega si su filtro
-  (`Includes`) lo nombra: el hook ve el directorio, no los archivos que se leerán.
+  (`Includes`) lo nombra: el hook ve el directorio, no los archivos que se leerán. `agy` 1.6.2 no ofrece esa
+  herramienta al modelo (busca por shell).
 
 #### Alcance del filtro
 
@@ -233,7 +239,9 @@ El filtro de shell es heurístico (capa C1), no un aislamiento. Reconoce rutas l
 habituales, también dentro de `sh -c`/`bash -c`/`eval`, tras `time`, `timeout` o `sudo`, con `find` y `git show ref:ruta`; las plantillas `.env.example`, `.env.sample` y `.env.template`
 se leen libremente. Es conservador con el destino: `cp .env.example .env`, `git add .env` o `git diff -- .env`
 se deniegan porque nombran `.env`; la persona los ejecuta fuera del agente. No reconoce rutas construidas en tiempo de ejecución (`cat $(printf .e)nv`,
-`${HOME}/.env`), comodines de shell (`cat .e*`), nombres de comando partidos (`c\d`), búsquedas recursivas (`grep -r . .`), programas que no conoce ni intérpretes que abren el archivo por su cuenta
+`${HOME}/.env`), comodines de shell (`cat .e*`), nombres de comando partidos (`c\d`), búsquedas recursivas por shell (`grep -r . .`, `rg --no-ignore .`, en todos los anfitriones; en Claude Code y
+Antigravity es la vía habitual de búsqueda: las versiones probadas no ofrecen `Grep`/`Glob` al modelo, y si otra
+versión las ofrece solo las cubre `permissions.deny: Read(...)`, sin verificar), programas que no conoce ni intérpretes que abren el archivo por su cuenta
 (`python3 script.py`). Donde no hay cobertura, los secretos deben quedar fuera del árbol de
 trabajo del agente o en un gestor de secretos.
 

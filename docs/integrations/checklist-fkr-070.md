@@ -6,7 +6,8 @@ Guion para que **una persona** compruebe, con su suscripción, los cuatro anfitr
 Lo que ya está automatizado no se repite a mano: `node scripts/verify-host-sessions.mjs` (cliente real, **modelo
 simulado**, sin credenciales) comprueba instrucciones, contexto de sesión y MCP en el primer mensaje, desde la
 raíz y desde un subdirectorio, y la denegación de `cat .env`. Aquí se comprueba lo que un modelo simulado no
-puede: que un modelo real sigue el flujo y que la sesión con tu cuenta se comporta igual.
+puede: que un modelo real sigue el flujo y que la sesión con tu cuenta se comporta igual. Mientras no esté hecho,
+el issue #45 no se cierra: el modelo simulado no cambia la clasificación de Antigravity.
 
 ## 0. Preparación (sin modelo)
 

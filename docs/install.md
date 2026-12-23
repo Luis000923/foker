@@ -133,6 +133,10 @@ subdirectorio como si fuera otro proyecto) y, solo en ese caso, envía al modelo
 el agente en la raíz si es Claude Code. `foker-install status` ejecutado desde un subdirectorio lo detalla en
 `nested`. No se copian hooks a subdirectorios.
 
+Un repositorio Git anidado **sin** `foker.config.yaml` propio (un submódulo o un clon ajeno en `vendor/`) también
+se sirve como parte del proyecto padre, con su confianza: es lo mismo que necesita un monorepo con submódulos. La
+instrucción del MCP lo dice expresamente en ese caso. Para separarlo, ejecuta `npx foker init` dentro de él.
+
 ## Confianza y autorización
 
 Instalar ≠ configurar ≠ confiar ≠ autorizar operaciones. El instalador nunca llama a `foker trust`, no crea
@@ -175,15 +179,16 @@ la aplicación generada.
 «Cliente real, modelo simulado»: el ejecutable del anfitrión contra un servidor local que imita a su proveedor y
 registra la primera petición (`node scripts/verify-host-sessions.mjs`; Linux x64, 2026-12-23, lote local). No
 demuestra el comportamiento de un modelo ni de una cuenta: eso es la
-[checklist manual](integrations/checklist-fkr-070.md).
+[checklist manual](integrations/checklist-fkr-070.md). Por eso **el issue #45 sigue abierto**: Antigravity solo
+se ha probado con modelo simulado y Devin no se ha ejecutado; ninguno pasa a `SUPPORTED` por esta prueba.
 
 | Anfitrión (versión) | Instrucciones | MCP en el primer mensaje | Contexto de sesión | `cat .env` por shell | Estado |
 |---|---|---|---|---|---|
 | Claude Code 2.1.357 | `CLAUDE.md` → `AGENTS.md` | `.mcp.json` (con aprobación) | sí | denegado | NATIVE |
 | Codex 0.178.0 | `AGENTS.md` | `.codex/config.toml` | tras aprobar el hook | denegado tras aprobar | SUPPORTED |
 | OpenCode 2.5.1 | `AGENTS.md` | `opencode.json` (modo código: `tools.foker.*`) | sí | denegado | SUPPORTED |
-| Antigravity CLI 1.6.2 | `AGENTS.md`, `.agents/rules` | `.agents/mcp_config.json` | sí | denegado | SUPPORTED; sin sesión con cuenta |
-| Devin | `AGENTS.md` (la documentación actual declara 64 KiB por regla; el límite de 16 KiB no se ha podido confirmar) | usa `.devin/mcp_config.json`, que Foker no genera | sin implementar | sin verificar | PARTIAL; no ejecutado |
+| Antigravity CLI 1.6.2 | `AGENTS.md`, `.agents/rules` | `.agents/mcp_config.json` | sí | denegado | PARTIAL: verificado solo con modelo simulado |
+| Devin | `AGENTS.md` (la documentación actual declara 64 KiB por regla; el límite de 16 KiB no se ha podido confirmar; <https://docs.devin.ai/cli/extensibility/rules>) | usa `.devin/mcp_config.json`, que Foker no genera (<https://docs.devin.ai/cli/extensibility/mcp/configuration>) | sin implementar | sin verificar | PARTIAL; no ejecutado |
 
 | Gestor | Comando único (registro local) | `foker` en `.bin` | Scripts del proyecto | Estado |
 |---|---|---|---|---|
