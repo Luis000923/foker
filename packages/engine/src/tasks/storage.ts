@@ -223,19 +223,22 @@ async function releaseLock(path: string, owner: LockOwner): Promise<void> {
  */
 export async function reclaim(path: string, stale: LockOwner): Promise<boolean> {
   const wanted = JSON.stringify(stale);
-  const right = `${path}.reclaim.${createHash('sha256').update(wanted).digest('hex').slice(0, 32)}`;
+  const right = reclaimRight(path, wanted);
   const mine: LockOwner = newOwner();
   const temporary = `${right}.${mine.token}.tmp`;
   try {
     await writeOwner(temporary, mine);
-    try {
-      await link(temporary, right);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'EEXIST' && !isSharingError(error)) throw error;
-      // Its holder may have ended too. The right is a lock itself, with an owner of its own: the same rule applies.
-      const holder = await readLockOwner(right);
-      if (holder && lockVerdict(holder) === 'stale') await reclaim(right, holder);
-      return false; // The caller tries again until its own deadline.
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await link(temporary, right);
+        break;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'EEXIST' && !isSharingError(error)) throw error;
+        // Its holder may have ended too. The right is a lock itself, with an owner of its own: the same rule applies.
+        const holder = await readLockOwner(right);
+        const freed = holder !== null && lockVerdict(holder) === 'stale' && (await reclaim(right, holder));
+        if (!freed || attempt > 0) return false; // The caller tries again until its own deadline.
+      }
     }
   } finally {
     await retrySharing(() => unlink(temporary)).catch(() => {});
@@ -253,6 +256,16 @@ export async function reclaim(path: string, stale: LockOwner): Promise<boolean> 
   } finally {
     await retrySharing(() => unlink(right)).catch(() => {});
   }
+}
+
+/** Name of the right to remove a lock. Its length does not grow when a right is itself reclaimed. */
+function reclaimRight(path: string, owner: string): string {
+  const base = path.replace(/\.reclaim\.[0-9a-f]{32}$/, '');
+  const id = createHash('sha256')
+    .update(`${basename(path)}\n${owner}`)
+    .digest('hex')
+    .slice(0, 32);
+  return `${base}.reclaim.${id}`;
 }
 
 function newOwner(): LockOwner {
@@ -338,9 +351,11 @@ export async function acquireLock(path: string, options: LockOptions = {}): Prom
       ? ` (propietario en otro host: ${last.owner?.host}; no se rompe automáticamente)`
       : last?.verdict === 'unknown'
         ? ` (propietario desconocido: formato anterior o escritura ajena; si no hay procesos de Foker activos, elimina ${path} manualmente)`
-        : last?.owner
-          ? ` (pid ${last.owner.pid} activo)`
-          : '';
+        : last?.owner && last.verdict === 'stale'
+          ? ` (el proceso ${last.owner.pid} terminó sin liberarlo y no se pudo recuperar; si no hay procesos de Foker activos, elimina ${path} y ${path}.reclaim.* manualmente)`
+          : last?.owner
+            ? ` (pid ${last.owner.pid} activo)`
+            : '';
   throw new FokerError('FKR-VAL-003', `${options.busy ?? 'Recurso ocupado'}${detail}`);
 }
 
