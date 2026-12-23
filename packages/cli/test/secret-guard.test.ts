@@ -210,6 +210,10 @@ describe('hooks of the other hosts (issue #24)', () => {
       `${P('a.md')}\ncd .foker && ${P('x')}`,
       `# *** Begin Patch\ncd .foker && ${P('x')}`,
       `env -C .foker ${P('x')}`,
+      `: '*** Begin Patch'; cd .foker; : '*** End Patch'\n${P('x')}`,
+      `# *** Begin Patch\ncd .foker\n# *** End Patch\n${P('x')}`,
+      `cd nope && ${P('a')}\n${P('foker/rules.md')}`,
+      `cd src && apply_patch <<'EOF' &\n*** Begin Patch\n*** Add File: a\n+x\n*** End Patch\nEOF\n${P('foker/rules.md')}`,
       `sh -c "cd .foker && ${P('x')}"`,
       `cd .foker && ${P('x')}`,
       P('foker/rules.md'),
@@ -220,6 +224,8 @@ describe('hooks of the other hosts (issue #24)', () => {
       `cd src && ${P('a.ts')}`,
       `cd "src" && ${P('a.ts')}`,
       'cd src && grep apply_patch a.ts',
+      `${P('src/a.ts')}\ncd src && pnpm test`,
+      P('src/a.md').replace('+cd x', '+cd src then apply_patch'),
     ])
       expect(run(command), command).toBe('');
   });

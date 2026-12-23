@@ -228,7 +228,7 @@ El filtro de shell es heurístico (capa C1), no un aislamiento. Reconoce rutas l
 habituales, también dentro de `sh -c`/`bash -c`/`eval`, tras `time`, `timeout` o `sudo`, con `find` y `git show ref:ruta`; las plantillas `.env.example`, `.env.sample` y `.env.template`
 se leen libremente. Es conservador con el destino: `cp .env.example .env`, `git add .env` o `git diff -- .env`
 se deniegan porque nombran `.env`; la persona los ejecuta fuera del agente. No reconoce rutas construidas en tiempo de ejecución (`cat $(printf .e)nv`,
-`${HOME}/.env`), comodines de shell (`cat .e*`), búsquedas recursivas (`grep -r . .`), programas que no conoce ni intérpretes que abren el archivo por su cuenta
+`${HOME}/.env`), comodines de shell (`cat .e*`), nombres de comando partidos (`c\d`), búsquedas recursivas (`grep -r . .`), programas que no conoce ni intérpretes que abren el archivo por su cuenta
 (`python3 script.py`). Donde no hay cobertura, los secretos deben quedar fuera del árbol de
 trabajo del agente o en un gestor de secretos.
 

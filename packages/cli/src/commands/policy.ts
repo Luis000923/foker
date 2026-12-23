@@ -185,20 +185,21 @@ const UNCLEAR_PATCH =
   'No se puede saber en qué directorio se aplica el parche. Usa la herramienta apply_patch, o «cd <directorio> && apply_patch» sin nada más delante.';
 
 /**
- * Directory where a patch written as a shell command applies, or null when the text does not make it certain. Only
- * one leading `cd <literal> &&` is followed: a `cd` in a subshell, in a quoted text, after a failed command or before
- * a second patch may or may not move the patch.
+ * Directory where the patches of a shell command apply, or null when the text does not make it certain. Only
+ * `cd <literal> && apply_patch` at the start, with no other patch, is followed: a `cd` in a subshell, in a quoted text,
+ * after a failed command or before a second patch may or may not move a patch. A `cd` after the last patch is harmless.
  */
 function patchDirectory(command: string, cwd: string): string | null {
-  // The body of a patch is content. A region that names apply_patch again is not a plain body and stays.
-  const shell = command.replace(/\*\*\* Begin Patch[\s\S]*?\*\*\* End Patch/g, (body) =>
-    /\bapply_?patch\b/.test(body) ? body : '',
+  // The body of a here-document is content, not shell text.
+  const shell = command.replace(
+    /\b(apply_?patch\s*<<-?\s*(['"]?)([\w-]+)\2[^\n]*)\n[\s\S]*?\n[^\S\n]*\3(?=\s|$)/g,
+    (_, start: string) => start,
   );
-  const moves = shell.match(/(?<![\w.-])(?:cd|chdir|pushd|popd)(?![\w.-])|\benv\s[^\n]*?(?:-C|--chdir)/g) ?? [];
-  if (moves.length === 0) return cwd;
-  const lead = /^\s*cd\s+(?:--\s+)?("[^"$`\\]+"|'[^']+'|[^\s;&|()<>"'$`\\*?[\]{}~]+)\s*&&\s*apply_?patch\b/.exec(shell);
+  const before = shell.slice(0, Math.max(...[...shell.matchAll(/\bapply_?patch\b/g)].map((m) => m.index)));
+  if (!/(?<![\w.-])(?:cd|chdir|pushd|popd)(?![\w.-])|\benv\s[^\n]*?(?:-C|--chdir)/.test(before)) return cwd;
+  const lead = /^\s*cd\s+(?:--\s+)?("[^"$`\\]+"|'[^']+'|[^\s;&|()<>"'$`\\*?[\]{}~]+)\s*&&\s*$/.exec(before);
   const target = lead?.[1]?.replace(/^['"]|['"]$/g, '');
-  return moves.length === 1 && target && !target.startsWith('-') ? resolve(cwd, target) : null;
+  return target && !target.startsWith('-') ? resolve(cwd, target) : null;
 }
 
 /**
