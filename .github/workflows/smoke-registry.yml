@@ -2,13 +2,14 @@ name: Smoke del registro
 
 # Tras publicar: instala `@foker/cli@<versión>` desde npm en un proyecto limpio de cada plataforma soportada y
 # ejecuta el recorrido de scripts/smoke-install.mjs (--version, init, map, doctor, task, context y MCP). Detecta
-# lo que el CI no ve: dist-tags mal puestos o un addon nativo que falta para una plataforma. No publica nada.
+# lo que el CI no ve: dist-tags mal puestos o un addon nativo que falta para una plataforma. Después instala con
+# `@foker/install` y los cuatro gestores (#46). No publica nada.
 
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: Versión exacta o dist-tag de @foker/cli (p. ej. 0.1.5 o latest)
+        description: Versión exacta o dist-tag de @foker/cli (p. ej. 0.1.6 o latest)
         required: true
         default: latest
 
@@ -25,7 +26,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     # REQ-SEC-001: en Linux, dentro del contenedor fijado (como release.yml); macOS y Windows, runner alojado.
     container: ${{ startsWith(matrix.os, 'ubuntu') && 'rust:1.98.0-bookworm' || '' }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -37,4 +38,17 @@ jobs:
         env:
           FOKER_SMOKE_VERSION: ${{ inputs.version }}
         run: node scripts/smoke-install.mjs --registry "$FOKER_SMOKE_VERSION"
+        shell: bash
+      # Yarn 4 needs corepack and Bun has no preinstalled binary: exact versions, installed only on this runner.
+      - name: Preparar pnpm, Yarn y Bun
+        run: |
+          npm install --global --no-audit --no-fund pnpm@11.25.0 bun@1.4.2
+          corepack enable yarn
+          corepack install --global yarn@4.9.2
+        shell: bash
+      - name: Instalar con @foker/install desde npm (cuatro gestores)
+        env:
+          FOKER_SMOKE_VERSION: ${{ inputs.version }}
+          COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+        run: node scripts/smoke-registry-installer.mjs "$FOKER_SMOKE_VERSION" --managers npm,pnpm,yarn,bun
         shell: bash
