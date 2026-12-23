@@ -153,8 +153,8 @@ Candidata. Estado, evidencias y requisitos pendientes: [docs/versions/0.1.6.md](
 - `@foker/install`: con `pnpm dlx`, el instalador se confundía con la copia del proyecto y terminaba sin instalar las
   dependencias. Ahora solo cuenta la copia que está en `node_modules`.
 - Windows: un archivo de bloqueo o de sesión abierto un instante por otro programa (`EPERM`, `EACCES`, `EBUSY`) se
-  reintenta durante un tiempo limitado y ya no aborta el checkpoint ni deja el bloqueo huérfano (issue #65). Una sesión
-  ilegible se informa como error en lugar de tratarse como inexistente.
+  reintenta durante un tiempo limitado en lugar de abortar el checkpoint (issue #65). Comprobado con interferencia
+  inyectada; que esta sea la causa del fallo visto en CI es una hipótesis. Una sesión ilegible se informa como error en lugar de tratarse como inexistente.
 - La consulta de los directorios de Git usa un proceso en lugar de dos: la mediana de `repoInfo` baja de 7,4 a 6,0 ms en
   Linux.
 - Issue #26 · `adaptive` ya no aplaza trabajo solo por alcanzar el 90 %: el umbral es una señal de
