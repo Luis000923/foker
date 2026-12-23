@@ -10,8 +10,10 @@ use foker_map::FokerCode;
 use napi_derive::napi;
 
 mod engine;
+mod vision;
 
 pub use engine::FokerEngine;
+pub use vision::{analyze_image, compare_images};
 
 /// Versión de la API nativa. Se incrementa al romper el contrato de `foker-core.d.ts`.
 const NATIVE_API: u32 = 1;

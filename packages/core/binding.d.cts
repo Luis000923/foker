@@ -37,6 +37,38 @@ export declare class FokerEngine {
   impact(request: ImpactRequest): ImpactReport
 }
 
+/** Structured description of an encoded image, off the Node thread. */
+export declare function analyzeImage(bytes: Buffer, options?: AnalyzeImageOptions | undefined | null): Promise<ImageAnalysis>
+
+/** Options of `analyzeImage`. */
+export interface AnalyzeImageOptions {
+  /** Maximum encoded bytes (default 20 MiB, ceiling 64 MiB). */
+  maxBytes?: number
+  /** Maximum pixels (default 40 000 000, ceiling 100 000 000). */
+  maxPixels?: number
+  /** Analyse only this region. */
+  region?: ImageRegion
+  /** Palette size, 1–8. */
+  colors?: number
+  /** Maximum blocks, 0–64. */
+  blocks?: number
+}
+
+/** Pixel comparison of two encoded images, off the Node thread. */
+export declare function compareImages(reference: Buffer, actual: Buffer, options?: CompareImagesOptions | undefined | null): Promise<ImageComparison>
+
+/** Options of `compareImages`. */
+export interface CompareImagesOptions {
+  /** Maximum encoded bytes per input. */
+  maxBytes?: number
+  /** Maximum pixels per input. */
+  maxPixels?: number
+  /** Per-channel tolerance, 0–255 (default 16). */
+  tolerance?: number
+  /** Return a diff PNG. */
+  diff?: boolean
+}
+
 /** Contrato de contexto: ContextAnchors. */
 export interface ContextAnchors {
   /** Campo files. */
@@ -285,6 +317,110 @@ export declare function hashBytes(bytes: Buffer): string
 
 /** BLAKE3 de JSON canónico; la canonicalización pertenece a foker-map. */
 export declare function hashCanonicalJson(json: string): string
+
+/** Result of `analyzeImage`. */
+export interface ImageAnalysis {
+  /** Version of the analysis algorithms. */
+  engineVersion: number
+  /** Container format. */
+  format: string
+  /** Displayed width. */
+  width: number
+  /** Displayed height. */
+  height: number
+  /** Has non-opaque pixels. */
+  alpha: boolean
+  /** Has more than one frame. */
+  animated: boolean
+  /** EXIF orientation, 1–8. */
+  orientation: number
+  /** EXIF references GPS data. */
+  hasGps: boolean
+  /** Dominant colours. */
+  palette: Array<ImageSwatch>
+  /** Mean relative luminance. */
+  luminance: number
+  /** Luminance standard deviation. */
+  contrast: number
+  /** Difference hash, 16 hex digits. */
+  dhash: string
+  /** Background colour. */
+  background: string
+  /** Content blocks, largest first. */
+  blocks: Array<ImageBlock>
+  /** Blocks before truncation. */
+  blockCount: number
+  /** Edge accuracy in pixels. */
+  precision: number
+  /** Analysed region. */
+  region?: ImageRegion
+}
+
+/** Content block. */
+export interface ImageBlock {
+  /** Left edge. */
+  x: number
+  /** Top edge. */
+  y: number
+  /** Width. */
+  width: number
+  /** Height. */
+  height: number
+  /** Fraction of the analysed area. */
+  share: number
+  /** Dominant colour. */
+  hex: string
+  /** Index of the containing block. */
+  parent?: number
+}
+
+/** Result of `compareImages`. */
+export interface ImageComparison {
+  /** Reference size. */
+  reference: ImageSize
+  /** Actual size. */
+  actual: ImageSize
+  /** Sizes differ. */
+  sizeMismatch: boolean
+  /** Difference-hash Hamming distance. */
+  dhashDistance: number
+  /** Fraction of changed pixels. */
+  changedRatio: number
+  /** Mean channel difference over the overlap. */
+  meanDelta: number
+  /** Changed areas. */
+  regions: Array<ImageRegion>
+  /** Diff image. */
+  diffPng?: Buffer
+}
+
+/** Rectangle in displayed pixel coordinates. */
+export interface ImageRegion {
+  /** Left edge. */
+  x: number
+  /** Top edge. */
+  y: number
+  /** Width. */
+  width: number
+  /** Height. */
+  height: number
+}
+
+/** Size of an image. */
+export interface ImageSize {
+  /** Width. */
+  width: number
+  /** Height. */
+  height: number
+}
+
+/** Palette entry. */
+export interface ImageSwatch {
+  /** `#rrggbb`. */
+  hex: string
+  /** Fraction of samples. */
+  share: number
+}
 
 /** Nodo alcanzado. */
 export interface ImpactNode {

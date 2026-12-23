@@ -1,0 +1,15 @@
+[package]
+name = "foker-vision"
+description = "Deterministic, local image analysis and comparison for Foker (ADR-060)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
+thiserror.workspace = true
+
+[lints]
+workspace = true

@@ -1,11 +1,18 @@
 import { createRequire } from 'node:module';
-import type { VersionInfo } from '../binding.cjs';
+import type {
+  AnalyzeImageOptions,
+  CompareImagesOptions,
+  ImageAnalysis,
+  ImageComparison,
+  VersionInfo,
+} from '../binding.cjs';
 import { Engine, type EngineConfig, type NativeEngineClass } from './engine.js';
 import { FokerError } from './errors.js';
 
 export type { VersionInfo } from '../binding.cjs';
 export * from './engine.js';
 export { FokerError, type FokerErrorCode } from './errors.js';
+export * from './vision.js';
 
 /** Nombre del paquete npm. */
 export const PACKAGE_NAME = '@foker/core';
@@ -19,6 +26,8 @@ export interface NativeBinding {
   normalizePath(root: string, input: string): string;
   matchGlobs(id: string, globs: string[]): boolean;
   FokerEngine: NativeEngineClass;
+  analyzeImage?(bytes: Buffer, options?: AnalyzeImageOptions | null): Promise<ImageAnalysis>;
+  compareImages?(a: Buffer, b: Buffer, options?: CompareImagesOptions | null): Promise<ImageComparison>;
 }
 
 /** Plataformas con addon publicado (`@foker/core-<plataforma>`); musl y FreeBSD quedan fuera del MVP. */

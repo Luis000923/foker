@@ -779,6 +779,8 @@ function __napiStampBindingTarget(exportsObject, target) {
 module.exports.__napiBindingTarget = __napiStampBindingTarget(nativeBinding, __napiLoadedBindingTarget)
 module.exports = nativeBinding
 module.exports.FokerEngine = nativeBinding.FokerEngine
+module.exports.analyzeImage = nativeBinding.analyzeImage
+module.exports.compareImages = nativeBinding.compareImages
 module.exports.estimateTokens = nativeBinding.estimateTokens
 module.exports.hashBytes = nativeBinding.hashBytes
 module.exports.hashCanonicalJson = nativeBinding.hashCanonicalJson

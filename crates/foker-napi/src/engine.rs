@@ -608,7 +608,7 @@ pub struct FokerEngine {
 /// Ejecuta trabajo de CPU fuera del hilo de Node. Las funciones `async` de napi-rs no admiten un
 /// estado de error propio, así que el código viaja como prefijo `[FKR-…] ` del mensaje y
 /// `@foker/core` lo recupera.
-async fn blocking<T: Send + 'static>(
+pub(crate) async fn blocking<T: Send + 'static>(
     f: impl FnOnce() -> NativeResult<T> + Send + 'static,
 ) -> napi::Result<T> {
     let result = napi::tokio::task::spawn_blocking(move || guard(f))
