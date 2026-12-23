@@ -180,7 +180,9 @@ async function processCreated(pid: number): Promise<number | null> {
           '-NoProfile',
           '-NonInteractive',
           '-Command',
-          `(Get-CimInstance Win32_Process -Filter "ProcessId=${pid}").CreationDate.ToUniversalTime().ToString("o")`,
+          // A local time that a clock change repeats has two meanings: no answer is better than a wrong one.
+          `$d = (Get-CimInstance Win32_Process -Filter "ProcessId=${pid}").CreationDate; ` +
+            `if ($d -and -not [TimeZoneInfo]::Local.IsAmbiguousTime($d)) { $d.ToUniversalTime().ToString("o") }`,
         ],
       ]
     : ['/bin/ps', ['-o', 'lstart=', '-p', String(pid)]];
@@ -189,7 +191,7 @@ async function processCreated(pid: number): Promise<number | null> {
     execFile(
       command,
       args,
-      { timeout: 8000, windowsHide: true, env: { ...process.env, LC_ALL: 'C', TZ: 'UTC' } },
+      { timeout: 5000, windowsHide: true, env: { ...process.env, LC_ALL: 'C', TZ: 'UTC' } },
       (error, stdout) => done(error ? '' : stdout.trim()),
     );
   });
@@ -207,6 +209,22 @@ export async function pidReused(owner: LockOwner): Promise<boolean> {
   if (!Number.isSafeInteger(owner.pid) || owner.pid <= 0) return false;
   const created = await processCreated(owner.pid);
   return created !== null && created > owner.started_ms + 500;
+}
+
+/** What one acquisition knows about the owners it met, by token: first seen, and whether their pid was reused. */
+type Seen = Map<string, { since: number; reused?: boolean }>;
+
+/**
+ * Verdict of `owner`, asking the system about a live pid once per acquisition: after the same owner has been in the
+ * way for a second, or when `last` says that there is no more time to wait.
+ */
+async function verdictOf(owner: LockOwner | null, seen: Seen, last: boolean): Promise<LockVerdict> {
+  const verdict = lockVerdict(owner);
+  if (verdict !== 'alive' || !owner) return verdict;
+  const entry = seen.get(owner.token) ?? { since: Date.now() };
+  seen.set(owner.token, entry);
+  if (entry.reused === undefined && (last || Date.now() - entry.since >= 1000)) entry.reused = await pidReused(owner);
+  return entry.reused ? 'stale' : verdict;
 }
 
 /** Clasifica un propietario. Conservador: ante la duda, `alive` o `unknown`, nunca `stale`. */
@@ -266,7 +284,7 @@ async function releaseLock(path: string, owner: LockOwner): Promise<void> {
  * is certain. The right to remove it is a file created exclusively and named after that exact owner. While this
  * process holds the right and the lock still names the ended owner, nobody else can remove or replace it.
  */
-export async function reclaim(path: string, stale: LockOwner): Promise<boolean> {
+export async function reclaim(path: string, stale: LockOwner, seen: Seen = new Map(), last = false): Promise<boolean> {
   const wanted = JSON.stringify(stale);
   const right = reclaimRight(path, wanted);
   const mine: LockOwner = newOwner();
@@ -281,7 +299,8 @@ export async function reclaim(path: string, stale: LockOwner): Promise<boolean> 
         if ((error as NodeJS.ErrnoException).code !== 'EEXIST' && !isSharingError(error)) throw error;
         // Its holder may have ended too. The right is a lock itself, with an owner of its own: the same rule applies.
         const holder = await readLockOwner(right);
-        const freed = holder !== null && lockVerdict(holder) === 'stale' && (await reclaim(right, holder));
+        const ended = (await verdictOf(holder, seen, last)) === 'stale';
+        const freed = holder !== null && ended && (await reclaim(right, holder, seen, last));
         if (!freed || attempt > 0) return false; // The caller tries again until its own deadline.
       }
     }
@@ -360,10 +379,8 @@ export async function acquireLock(path: string, options: LockOptions = {}): Prom
   const owner = newOwner();
   const temporary = `${path}.${owner.token}.tmp`;
   await writeOwner(temporary, owner);
-  const begun = Date.now();
-  const deadline = begun + waitMs;
-  /** Owner whose process was already looked up: the question is slow, so it is asked once. */
-  let asked: string | undefined;
+  const deadline = Date.now() + waitMs;
+  const seen: Seen = new Map();
   let recovered = false;
   let last: { owner: LockOwner | null; verdict: LockVerdict } | undefined;
   try {
@@ -384,17 +401,14 @@ export async function acquireLock(path: string, options: LockOptions = {}): Prom
         if ((error as NodeJS.ErrnoException).code !== 'EEXIST' && !isSharingError(error)) throw error;
       }
       const holder = await readLockOwner(path);
-      let verdict = lockVerdict(holder);
-      if (verdict === 'alive' && holder && holder.token !== asked && Date.now() >= Math.min(begun + 1000, deadline)) {
-        asked = holder.token;
-        if (await pidReused(holder)) verdict = 'stale';
-      }
+      const expired = Date.now() >= deadline;
+      const verdict = await verdictOf(holder, seen, expired);
       last = { owner: holder, verdict };
-      if (verdict === 'stale' && holder && (await reclaim(path, holder))) {
+      if (verdict === 'stale' && holder && (await reclaim(path, holder, seen, expired))) {
         recovered = true;
         continue;
       }
-      if (Date.now() >= deadline) break;
+      if (expired) break;
       await setTimeout(Math.min(50, 5 + attempt * 2) + Math.floor(Math.random() * 5));
     }
   } finally {

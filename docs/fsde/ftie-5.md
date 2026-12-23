@@ -87,7 +87,7 @@ Propietario (`foker.lock/1`): `token`, `pid`, `host`, `boot_id` (`/proc/sys/kern
   distintas pueden solaparse. La rama queda protegida por el CAS de `update-ref` y por la recaptura del
   árbol en el gate.
 - **[L]** Sin `/proc` (macOS, Windows), `boot_id` y `start_time` son `null`. El propietario anota `started_ms`, la hora
-  en que nació su proceso. Si el lock sigue ocupado tras un segundo, o al agotar la espera, se pregunta una vez al
+  en que nació su proceso. Si el mismo propietario estorba un segundo, o al agotar la espera, se pregunta una vez al
   sistema (`ps` o PowerShell) cuándo se creó ese pid: si es posterior, el pid se ha reutilizado y el lock es huérfano.
   Si el sistema no responde, o el lock es de una versión anterior, el pid vivo se respeta.
 

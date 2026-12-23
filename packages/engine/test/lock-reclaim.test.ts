@@ -1,4 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -142,6 +143,39 @@ describe('reclaiming the lock of an ended process', () => {
       }
     },
     40_000,
+  );
+
+  it.skipIf(!canAsk)(
+    'keeps the answer while another process holds the right to remove the lock',
+    async () => {
+      const other = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+      try {
+        await new Promise((r) => other.once('spawn', r));
+        const reused = { ...dead, pid: other.pid as number, started_ms: Date.now() - 60_000 };
+        const taken = JSON.stringify({ ...reused, token: 'live', started_ms: Date.now() });
+        // Two rounds: the right belongs to a live process for a while, and then to one whose pid was reused.
+        for (const [holder, busyMs] of [
+          [taken, 1800],
+          [JSON.stringify({ ...reused, token: 'right' }), 0],
+        ] as const) {
+          writeFileSync(path, JSON.stringify(reused));
+          const id = createHash('sha256')
+            .update(`x.lock\n${JSON.stringify(reused)}`)
+            .digest('hex')
+            .slice(0, 32);
+          const right = `${path}.reclaim.${id}`;
+          writeFileSync(right, holder);
+          if (busyMs) setTimeout(() => rmSync(right), busyMs);
+          const held = await acquireLock(path, { waitMs: 20_000 });
+          expect(held.recovered).toBe(true);
+          await held.release();
+          expect(readdirSync(dir)).toEqual([]);
+        }
+      } finally {
+        other.kill('SIGKILL');
+      }
+    },
+    60_000,
   );
 
   it('respects the lock of this very process after asking the system', async () => {
