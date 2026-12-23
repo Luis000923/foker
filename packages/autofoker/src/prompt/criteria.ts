@@ -43,7 +43,8 @@ const RULES: Rule[] = [
   },
   {
     dimension: 'accessibility',
-    facets: ['ui', 'form', 'auth', 'dashboard', 'a11y', 'react'],
+    facets: ['a11y', 'ui', 'form', 'auth', 'dashboard', 'react'],
+    building: true,
     text: {
       en: 'The interface you touch is keyboard usable, labelled and meets WCAG AA contrast.',
       es: 'La interfaz que toques se usa con teclado, tiene etiquetas y cumple contraste WCAG AA.',
@@ -91,7 +92,7 @@ const RULES: Rule[] = [
 
 /** Words that mark a cosmetic or mechanical change: no quality line is added to it. */
 const TRIVIAL = wordSet(
-  'typo typos errata erratas spelling ortografia wording comment comentario rename renombra renombrar colour color unused',
+  'typo typos errata erratas spelling ortografia wording logo favicon comment comentario rename renombra renombrar colour color unused',
 );
 
 export function isTrivial(text: string): boolean {
@@ -104,10 +105,14 @@ export function qualityFor({ kind, action, facets, trivial }: TaskProfile, langu
   const surface = !['docs', 'test', 'product', 'data'].includes(kind) && action !== 'review' && action !== 'remove';
   const out: QualityLine[] = [];
   for (const rule of RULES) {
-    const facet =
-      surface && kind !== 'refactor' && !(rule.building && (kind === 'fix' || facets.has('message')))
+    // Interface lines need a new or changed interface; an upgrade or an external sign-in changes none.
+    const interfaceLine = rule.building && (kind === 'fix' || facets.has('message') || facets.has('upgrade'));
+    const subject = rule.dimension === 'accessibility' && facets.has('a11y');
+    let facet =
+      surface && kind !== 'refactor' && (subject || !interfaceLine)
         ? rule.facets?.find((f) => facets.has(f))
         : undefined;
+    if (rule.building && !subject && facet === 'auth' && facets.has('external')) facet = undefined;
     const acted = rule.actions?.includes(kind === 'refactor' ? 'refactor' : kind === 'fix' ? 'fix' : action);
     if (!facet && !acted) continue;
     out.push({ dimension: rule.dimension, text: rule.text[language], reason: facet ?? kind });

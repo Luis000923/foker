@@ -19,9 +19,17 @@ interface Ask {
   default?: Text;
 }
 
-export type Topic = 'action' | 'target' | 'payment' | 'auth' | 'migration' | 'users' | 'features' | 'money';
+export type Topic = 'action' | 'target' | 'payment' | 'auth' | 'migration' | 'users' | 'features' | 'money' | 'look';
 
 const ASKS: Record<Topic, Ask> = {
+  look: {
+    text: { en: 'What should look different, and on which screen?', es: '¿Qué debe verse distinto y en qué pantalla?' },
+    reason: { en: 'A matter of taste with no concrete change.', es: 'Es cuestión de gusto, sin un cambio concreto.' },
+    default: {
+      en: 'Only spacing, typography, colour and hierarchy with the existing tokens; same content and behaviour.',
+      es: 'Solo espaciado, tipografía, color y jerarquía con los tokens existentes; mismo contenido y comportamiento.',
+    },
+  },
   users: {
     text: { en: 'Who will use it, and what for?', es: '¿Quién lo va a usar y para qué?' },
     reason: { en: 'It decides what the first version contains.', es: 'Decide qué lleva la primera versión.' },
@@ -130,6 +138,7 @@ export function questionTopics({ segment, profile, decisions }: QuestionContext)
     const request = fold([segment.title, ...segment.details].join(' '));
     return CRITERION.test(request) && RECOVERY.test(request) ? [] : ['target'];
   }
+  if (facets.has('subjective')) return ['look'];
   if (segment.vague) return ['action'];
   const migration = /\b(migra\w*)\b/.test(fold(segment.title));
   const out: Topic[] = [];

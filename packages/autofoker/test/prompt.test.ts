@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { estimateTokens } from '@foker/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { corpus, score } from '../../../scripts/bench-prompt.js';
 import {
@@ -16,6 +17,7 @@ import {
   type SkillInfo,
   StateStore,
   setMessageLanguage,
+  uncertainty,
 } from '../src/index.js';
 
 let skills: SkillInfo[];
@@ -331,9 +333,9 @@ describe('prompt engine: lay language', () => {
     ['Rename the index file of the reports module', ['code-refactoring']],
     ['Fix the crash when the page loads', ['debugging']],
     ['Translate the menu into French', []],
-    ['The report takes two minutes to open', ['performance-optimization']],
-    ['En el celular el texto se sale de la pantalla', ['responsive-design']],
-    ['Blind users cannot use our order form', ['accessibility']],
+    ['The report takes two minutes to open', ['performance-optimization', 'debugging']],
+    ['En el celular el texto se sale de la pantalla', ['responsive-design', 'debugging']],
+    ['Blind users cannot use our order form', ['accessibility', 'debugging']],
     ['We need to save the suppliers and their phone numbers', ['database-design']],
   ])('gives "%s" only the skills it needs', (text, expected) => {
     expect(names(text)).toEqual(expected);
@@ -361,6 +363,57 @@ describe('prompt engine: lay language', () => {
     expect(out.brief).not.toContain('\\`');
     expect(out.brief).toContain('Works as requested');
     expect(out.tasks[0]?.criteria.filter((c) => c.source === 'project')).toEqual([]);
+  });
+});
+
+describe('prompt engine: host fallback', () => {
+  it('says so when no skill or only a weak one applies, in one short line', () => {
+    for (const text of ['Translate the menu into French', 'Add a calendar page']) {
+      const out = run(text);
+      expect(out.tasks[0]?.skills_confident).toBe(false);
+      expect(out.brief).toContain('`foker skill list`');
+      expect(out.brief).not.toContain('asvs-l2-review');
+    }
+    const line = uncertainty({ skills_confident: false, kind_confident: false }, 'es') ?? '';
+    expect(estimateTokens(line)).toBeLessThanOrEqual(40);
+  });
+
+  it('stays quiet when it is confident, and doubts the kind without a verb', () => {
+    const sure = run('Add a login page');
+    expect(sure.tasks[0]).toMatchObject({ skills_confident: true, kind_confident: true });
+    expect(sure.brief).not.toContain('foker skill list');
+    expect(run('dark sidebar').tasks[0]?.kind_confident).toBe(false);
+  });
+
+  it.each([
+    ['Split the invoice file into smaller functions', 'refactor', 'code-refactoring'],
+    ['Upgrade the date library to version 4', 'feature', 'dependency-audit'],
+    ['Customers can see other customers orders', 'security', 'secure-coding'],
+    ['Test the purchase end to end', 'test', 'e2e-testing'],
+  ])('applies the kind default to "%s"', (text, kind, skill) => {
+    const [task] = run(text).tasks;
+    expect(task?.skills.map((s) => s.name)).toContain(skill);
+    if (kind !== 'feature') expect(task?.kind).toBe(kind);
+  });
+
+  it('adds no accessibility where the interface is not the subject', () => {
+    for (const text of [
+      'Upgrade the table library to version 8',
+      'Change the logo in the header',
+      'Add sign in with Google',
+    ])
+      expect(run(text).quality.map((q) => q.dimension)).not.toContain('accessibility');
+    expect(names('Add sign in with Google')).not.toContain('accessibility');
+  });
+
+  it('takes something people can pay and see things with as a product', () => {
+    expect(run('I need something so that parents can pay and see grades').tasks[0]?.kind).toBe('product');
+  });
+
+  it('asks what to change for a matter of taste', () => {
+    const out = run('make it look more professional');
+    expect(out).toMatchObject({ ready: true, questions: [{ id: 'look' }] });
+    expect(out.tasks[0]?.skills_confident).toBe(false);
   });
 });
 

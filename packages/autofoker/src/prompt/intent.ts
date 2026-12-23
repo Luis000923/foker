@@ -17,7 +17,9 @@ const ACTIONS: Record<PromptAction, ReadonlySet<string>> = {
   remove: wordSet(
     'delete remove clear drop erase wipe reset purge truncate purga purgar depura depurar borra borrar elimina eliminar quita quitar vacia vaciar',
   ),
-  refactor: wordSet('refactor rename refactoriza refactorizar renombra renombrar'),
+  refactor: wordSet(
+    'refactor rename split extract separate refactoriza refactorizar renombra renombrar separa separar divide dividir extrae extraer',
+  ),
   test: wordSet('test prueba probar'),
   docs: wordSet('document documenta documentar'),
   design: wordSet('design redesign disena disenar redisena'),

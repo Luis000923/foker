@@ -405,7 +405,7 @@
     "lang": "en",
     "text": "Review the pull request for bugs",
     "kind": "fix",
-    "skills": ["code-review"],
+    "skills": ["code-review", "debugging"],
     "question": false,
     "forbidden": ["design", "accessibility", "scalability"]
   },
@@ -705,7 +705,7 @@
     "lang": "en",
     "text": "The report takes two minutes to open",
     "kind": "fix",
-    "skills": ["performance-optimization"],
+    "skills": ["performance-optimization", "debugging"],
     "question": false,
     "forbidden": ["scalability"],
     "tasks": 1
@@ -716,7 +716,7 @@
     "lang": "es",
     "text": "La lista de clientes tarda muchísimo en cargar",
     "kind": "fix",
-    "skills": ["performance-optimization"],
+    "skills": ["performance-optimization", "debugging"],
     "question": false,
     "forbidden": ["security"],
     "tasks": 1
@@ -727,7 +727,7 @@
     "lang": "en",
     "text": "Every screen takes forever to show up",
     "kind": "fix",
-    "skills": ["performance-optimization"],
+    "skills": ["performance-optimization", "debugging"],
     "question": false,
     "forbidden": ["security"],
     "tasks": 1
@@ -738,7 +738,7 @@
     "lang": "en",
     "text": "On my phone the buttons overlap each other",
     "kind": "fix",
-    "skills": ["responsive-design"],
+    "skills": ["responsive-design", "debugging"],
     "question": false,
     "forbidden": ["security", "scalability"],
     "tasks": 1
@@ -749,7 +749,7 @@
     "lang": "es",
     "text": "En el celular el texto se sale de la pantalla",
     "kind": "fix",
-    "skills": ["responsive-design"],
+    "skills": ["responsive-design", "debugging"],
     "question": false,
     "forbidden": ["security", "scalability"],
     "tasks": 1
@@ -760,7 +760,7 @@
     "lang": "en",
     "text": "Blind users cannot use our order form",
     "kind": "fix",
-    "skills": ["accessibility"],
+    "skills": ["accessibility", "debugging"],
     "question": false,
     "forbidden": ["performance", "scalability"],
     "tasks": 1
@@ -771,7 +771,7 @@
     "lang": "es",
     "text": "Las personas que no ven bien no pueden leer la página",
     "kind": "fix",
-    "skills": ["accessibility"],
+    "skills": ["accessibility", "debugging"],
     "question": false,
     "forbidden": ["performance", "scalability"],
     "tasks": 1
@@ -936,7 +936,7 @@
     "lang": "es",
     "text": "Los colores del panel se ven feos",
     "kind": "fix",
-    "skills": ["ui-design"],
+    "skills": ["ui-design", "debugging"],
     "question": false,
     "forbidden": ["security", "scalability"],
     "tasks": 1

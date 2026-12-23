@@ -38,6 +38,15 @@ const PATTERNS = {
     /\b(dependenc\w+|npm packages?|paquetes? npm|(outdated|old) (\w+ )?(packages?|librar\w+)|(paquetes|librerias) (desactualizad\w+|antigu[oa]s))\b/,
   bulk: /\b(csv|bulk|nightly|every night|cada noche|millions?|millones|\d{4,}|batch)\b/,
   react: /\breact\b/,
+  restructure:
+    /\b(split|divide|extract|break (up|down)|separate|separa\w*|dividi?\w*|extrae\w*)\b.{0,60}\b(files?|functions?|class\w*|components?|modules?|archivos?|funcion\w*|clases?|componentes?|modulos?)\b/,
+  upgrade:
+    /\b(upgrade|bump|update|actualiza\w*)\b.{0,40}(\b(librar\w+|packages?|libreria\w*|paquetes?|framework)\b|\b(to|a la)( version)? v?\d)/,
+  exposure:
+    /\b(see|sees|view|views|access\w*|read|reads|edit|edits|open|ver|ven|acceder|acceden|leer|modificar)\b.{0,50}(\b(other (users?|people|customers?|clients?|accounts?)|someone else'?s?|others'? )|\b(de otr[oa]s?|ajen[oa]s?)\b)/,
+  external: /\b(google|github|facebook|apple|microsoft|oauth|sso|saml|auth0|clerk)\b/,
+  subjective:
+    /\b(more|mas|look\w*|se vea|se ve|verse) (\w+ )?(professional\w*|profesional\w*|modern\w*|elegant\w*|polished|atractiv\w*|serio|premium)\b/,
   provider: /\b(stripe|paypal|mercado ?pago|wompi|paddle|braintree|redsys|adyen)\b/,
   visual:
     /\b(nicer|prettier|uglier|ugly|blurry|borros\w+|feo\w*|bonit\w*|look\w* (better|good|bad|nice)|se ve\w* (mal|bien)|look and feel|styling|estilos?|colors|colours|colores|visual\w*|dark mode|modo oscuro|themes?|icons?|iconos?)\b/,
@@ -75,12 +84,16 @@ const PRODUCT =
 /** Modifiers that turn "a … system" into a part of a product. */
 const PART =
   /\b(login|auth\w*|notification\w*|notificacion\w*|payment|pago|design|diseno|cach\w*|log\w*|search|busqueda|permission\w*|permisos|rating|comment\w*|report\w*|new|nueva?)\b/;
+/** "Something so that parents can pay and see grades": a product described by what people will do with it. */
+const SOMETHING =
+  /^(?:(?:i|we) (?:need|want)|necesito|necesitamos|quiero|queremos|busco) (?:something|some way|a way|algo|una forma|alguna forma)\b.{0,40}\b(?:so|where|that lets|para que|donde)\b.{0,60}\b(?:can|could|puedan?)\b/;
 const PRODUCT_ORDER =
   /^(?:(?:i|we) (?:want|need|would like|am looking for)|(?:quiero|queria|quisiera|necesito|queremos|necesitamos|me gustaria|deseo)|(?:can|could) you (?:build|make|create)|(?:puedes|podrias) (?:hacer|crear)|help me (?:build|make|create)|ayudame a|build|make|create|hazme|haz|crea|creame|arma\w*|monta\w*|constru\w+|desarrolla\w*|(?:an?|un|una) )/;
 
 /** "An app for my bakery": a whole product, not a change to one. */
 export function isProduct(text: string): boolean {
   const folded = fold(text).replace(/^(please|por favor|hola|hello)[,\s]+/, '');
+  if (SOMETHING.test(folded)) return true;
   const match = PRODUCT.exec(folded);
   return Boolean(match && PRODUCT_ORDER.test(folded) && !PART.test(match[1] ?? ''));
 }

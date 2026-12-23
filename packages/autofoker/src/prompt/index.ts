@@ -58,6 +58,10 @@ export interface PromptTask {
   priority: number;
   deps: string[];
   skills: SkillChoice[];
+  /** False: no skill or only weak evidence; the host model chooses from `foker skill list`. */
+  skills_confident: boolean;
+  /** False: no action verb was recognised, so the kind is a guess. */
+  kind_confident: boolean;
   scope_hints: string[];
   criteria: Criterion[];
 }
@@ -81,6 +85,9 @@ export interface PromptBrief {
 const T = {
   en: {
     stack: 'Keep the existing stack: {value}.',
+    unsure: 'Unsure:',
+    kindDoubt: 'confirm the kind.',
+    skillDoubt: 'choose skills with `foker skill list` before starting.',
     outcome: 'Works as requested: {value}',
     newProduct: 'This is a new product: agree the requirements first with `foker autofoker --plan`, then build.',
     noVerb: 'No verb for "{value}": treated as creating or completing it.',
@@ -108,6 +115,9 @@ const T = {
   },
   es: {
     stack: 'Mantén el stack existente: {value}.',
+    unsure: 'Sin certeza:',
+    kindDoubt: 'confirma el tipo.',
+    skillDoubt: 'elige skills con `foker skill list` antes de empezar.',
     outcome: 'Funciona lo pedido: {value}',
     newProduct: 'Es un producto nuevo: acordad antes los requisitos con `foker autofoker --plan` y después construid.',
     noVerb: '«{value}» no tiene verbo: se entiende como crearlo o completarlo.',
@@ -148,6 +158,9 @@ function classify(segment: Segment, facets: Facets, request: string) {
   // Deleting stored data is data work, whatever the items are called ("the test orders").
   if (segment.dataRemoval)
     return as(guess.kind === 'data' || facets.has('storage') ? 'data' : 'feature', 'foker-database', 3);
+  // Seeing what belongs to others is a security defect when it is reported, not a feature to build.
+  if (facets.has('exposure') && (action === 'fix' || segment.assumedAction)) return as('security', 'foker-security', 1);
+  if (facets.has('restructure')) return as('refactor', 'foker-backend', 5);
   if (action === 'test' || (guess.kind === 'test' && action !== 'fix' && action !== 'remove'))
     return as('test', 'foker-qa', 6);
   if (action === 'docs' || (facets.has('docs') && action !== 'remove')) return as('docs', 'foker-docs-writer', 7);
@@ -261,11 +274,17 @@ export function describeTasks(titles: readonly string[], project: PromptProject,
   });
 }
 
+/** No verb and no reported problem: the action, and so the kind, is a default. */
+function guessed(segment: Segment, found: { kind: PromptTask['kind']; profile: TaskProfile }): boolean {
+  return segment.assumedAction && !found.profile.facets.complaint && !['product', 'security'].includes(found.kind);
+}
+
 function segmentsFor(text: string, answers: Readonly<Record<string, string>>) {
   const intent = analyzeIntent(text);
   const used: string[] = [];
   let vague = 0;
   const segments = intent.segments.flatMap((segment) => {
+    if (facetsOf(segment.title, segment.action).has('subjective')) return [segment];
     // A whole product is asked about as a product, not as a vague change.
     if (!segment.vague || segment.dataRemoval || isProduct(segment.title)) return [segment];
     const id = ++vague === 1 ? 'action' : `action-${vague}`;
@@ -336,6 +355,9 @@ export function optimizePrompt(input: PromptInput): PromptBrief {
       priority: found.priority,
       deps: segment.sequential && previous ? [previous.id] : [],
       skills: found.skills,
+      skills_confident:
+        found.skills.some((s) => !s.weak) && !found.profile.facets.has('subjective') && !guessed(segment, found),
+      kind_confident: !guessed(segment, found),
       scope_hints: found.scope_hints,
       criteria: found.criteria,
     });
@@ -385,6 +407,16 @@ export function optimizePrompt(input: PromptInput): PromptBrief {
   return { ...result, tokens: { original: estimateTokens(original), brief: estimateTokens(brief) }, brief };
 }
 
+/** One line for the host, which is a model, when the deterministic pass is unsure. */
+export function uncertainty(
+  task: Pick<PromptTask, 'skills_confident' | 'kind_confident'>,
+  language: 'es' | 'en',
+): string | null {
+  const t = T[language];
+  const parts = [...(task.kind_confident ? [] : [t.kindDoubt]), ...(task.skills_confident ? [] : [t.skillDoubt])];
+  return parts.length ? `${t.unsure} ${parts.join(' ')}` : null;
+}
+
 const md = (value: string) => escapeMarkdown(value, 300);
 /** A quoted value inside one of the engine's sentences: no Markdown of its own. */
 const plain = (value: string) => sanitizeText(value, 120).replace(/[`<>[\]*_#|]/g, '');
@@ -402,6 +434,8 @@ function renderBrief(brief: Omit<PromptBrief, 'tokens' | 'brief'>, language: 'es
     out.push(`### ${task.id} ${md(task.title)} (${task.kind}, ${task.agent}${after})`);
     if (task.skills.length) out.push(`${t.skills}: ${task.skills.map((s) => `${s.name} (${s.reason})`).join('; ')}`);
     if (task.scope_hints.length) out.push(`${t.scope}: ${task.scope_hints.map((p) => `\`${p}\``).join(', ')}`);
+    const doubt = uncertainty(task, language);
+    if (doubt) out.push(doubt);
     // Quality criteria are listed once below.
     const own = task.criteria.filter((c) => c.source !== 'quality');
     if (own.length) out.push(`${t.done}:`, ...own.map((c) => `- ${md(c.text)}`));
