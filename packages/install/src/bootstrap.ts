@@ -266,7 +266,7 @@ async function askLanguage(prompt: Options['prompt']): Promise<Language | undefi
  * an incremental `foker sync` only if its check finds differences. Never grants trust, never forces over
  * hand-edited managed content, never touches files it does not manage. Safe to rerun at any time.
  */
-export async function setup(options: Options): Promise<Report> {
+export async function setup(options: Options & { keepTargets?: boolean }): Promise<Report> {
   const { root, env } = options;
   const dryRun = Boolean(options.dryRun);
   const release = dryRun ? async () => {} : await acquireLock(root);
@@ -278,7 +278,11 @@ export async function setup(options: Options): Promise<Report> {
     const writes = new Set<string>();
     const saved = await configTargets(root);
     const hosts = reportHosts(root, env, saved.targets);
-    const { targets, source } = selectTargets(hosts, options.hosts);
+    // A session repairs what the configuration says; only a person adds a host to it.
+    const { targets, source } =
+      options.keepTargets && existsSync(join(root, 'foker.config.yaml'))
+        ? { targets: saved.targets, source: 'detected' as const }
+        : selectTargets(hosts, options.hosts);
     const state: InstallState = {
       schema: 1,
       version: VERSION,
@@ -374,6 +378,15 @@ export async function setup(options: Options): Promise<Report> {
       // Said once, next to the change; `status` repeats it on request.
       if (hook.approval) warnings.push(hook.approval);
     }
+    // Our entry of a host the person removed from the configuration would bring it back to work: it goes.
+    for (const hook of SESSION_HOOKS.filter((h) => !wanted.has(h.host))) {
+      if (!(await hasSessionHook(root, hook))) continue;
+      writes.add(hook.file);
+      actions.push(`${hook.host} SessionStart hook removed`);
+      delete state.hooks[hook.file];
+      if (dryRun) continue;
+      await removeSessionHook(root, hook);
+    }
     if (!existsSync(join(root, 'node_modules', '.bin', process.platform === 'win32' ? 'foker.cmd' : 'foker')))
       warnings.push(
         'the "foker" command is not linked in node_modules/.bin (pnpm, Yarn and Bun link only direct dependencies): add @foker/cli as a devDependency so hooks and MCP can start it',
@@ -438,7 +451,7 @@ export async function session(options: Options): Promise<{ context: string; ran:
     )
   ) {
     const { prompt: _ignored, ...rest } = options;
-    warnings = (await setup(rest)).warnings;
+    warnings = (await setup({ ...rest, keepTargets: true })).warnings;
     ran = true;
   }
   // Key taken before reading config and trust: if either changes while the context is built, the keys differ and
@@ -599,7 +612,7 @@ export async function uninstall(options: Options & { purge?: boolean }) {
         if (await removeSessionHook(root, hook)) removed.push(hook.file);
       } catch {
         // Not JSON (comments, a hand edit): the file is left as it is and the uninstall goes on.
-        if (await mentionsInstaller(root, hook))
+        if (!kept.some((k) => k.path === hook.file) && (await mentionsInstaller(root, hook)))
           kept.push({ path: hook.file, reason: 'not valid JSON: remove the foker-install hook by hand' });
       }
     }

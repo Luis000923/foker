@@ -109,4 +109,26 @@ describe('session hooks, review findings', () => {
     expect(resolveProjectRoot(sub).root).toBe(sub);
     expect(resolveProjectRoot(sub, { configuredFirst: true }).root).toBe(root);
   });
+
+  it('never brings back a host the person removed, when its old hook runs', async () => {
+    const { root, env } = project();
+    await setup({ root, env, hosts: ['claude-code', 'codex'], language: 'en' });
+    const config = read(root, 'foker.config.yaml')
+      .replace(/^\s*- codex\n/m, '')
+      .replace(/codex,\s*|,\s*codex/, '');
+    writeFileSync(join(root, 'foker.config.yaml'), config);
+    await session({ root, env, hosts: ['codex'] });
+    expect(read(root, 'foker.config.yaml')).toBe(config);
+    expect(await hasSessionHook(root, hook('codex'))).toBe(false);
+    expect(await hasSessionHook(root, hook('claude-code'))).toBe(true);
+  });
+
+  it('lists a file it keeps once', async () => {
+    const { root, env } = project();
+    await setup({ root, env, hosts: ['claude-code'], language: 'en' });
+    writeFileSync(join(root, '.claude/settings.json'), `// mine\n${read(root, '.claude/settings.json')}`);
+    const paths = (await uninstall({ root, env })).kept.map((k) => k.path);
+    expect(paths).toContain('.claude/settings.json');
+    expect(new Set(paths).size).toBe(paths.length);
+  });
 });
