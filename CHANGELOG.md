@@ -183,6 +183,8 @@ Candidata. Estado, evidencias y requisitos pendientes: [docs/versions/0.1.6.md](
 
 ### Corregido
 
+- En Windows y macOS, un bloqueo abandonado ya no parece ocupado porque otro proceso haya recibido el mismo pid: se
+  compara la hora en que nació cada proceso. Si no se puede saber, el bloqueo se respeta.
 - `foker autofoker` ejecutado en un subdirectorio usa la raíz del proyecto, como el resto de comandos; `--cwd` elige
   otro directorio. Las rutas de archivos se buscan desde donde está la persona.
 - `@foker/install`: si el proyecto ya fija `@foker/cli` o `@foker/install` con `overrides` (npm) o con los de pnpm, la
