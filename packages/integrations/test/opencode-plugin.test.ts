@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { readRules } from '../src/opencode-paths.js';
 import { OPENCODE_PLUGIN, OPENCODE_PLUGIN_PATH } from '../src/opencode-plugin.js';
 
 type Hook = (event: Record<string, unknown>) => Promise<void>;

@@ -74,6 +74,8 @@ export interface FokerServerOptions {
   trustBaseDir?: string;
   /** Directory of the session relative to the root, when the server was started below it. */
   startedIn?: string;
+  /** `startedIn` is in a git repository nested in the project, without a configuration of its own. */
+  otherRepository?: boolean;
   /** Recibe únicamente JSON Lines, por defecto stderr. */
   stderr?: (line: string) => void;
 }
@@ -168,9 +170,9 @@ export async function createFokerServer(options: FokerServerOptions): Promise<Mc
   };
   return server;
 }
-export function nestedStartNotice(startedIn: string): string {
+export function nestedStartNotice(startedIn: string, otherRepository = false): string {
   const dir = JSON.stringify(startedIn.slice(0, 120));
-  return `Foker: this session was started in the subdirectory ${dir} of the project. Paths of the Foker tools are relative to the project root. Claude Code does not load the root's hooks and permission rules from a subdirectory: tell the developer to open the agent at the project root.`;
+  return `Foker: this session was started in the subdirectory ${dir} of the project. Paths of the Foker tools are relative to the project root. Claude Code does not load the root's hooks and permission rules from a subdirectory: tell the developer to open the agent at the project root.${otherRepository ? ' That directory is in another git repository with no Foker configuration: the tools read and write the parent project, not that repository. Tell the developer before changing anything.' : ''}`;
 }
 function serverFactory(options: FokerServerOptions) {
   const { root } = options;
@@ -192,7 +194,7 @@ function serverFactory(options: FokerServerOptions) {
       capabilities: options.execution ? { tools: {} } : { tools: {}, resources: {} },
       // Only for a session opened below the root (#47): no tokens otherwise. Some hosts read the settings, hooks and
       // permission rules of the root only when they start there, and this is the channel that still reaches them.
-      ...(options.startedIn ? { instructions: nestedStartNotice(options.startedIn) } : {}),
+      ...(options.startedIn ? { instructions: nestedStartNotice(options.startedIn, options.otherRepository) } : {}),
       ...(options.execution
         ? {}
         : { cacheHints: { 'resources/list': cache(0), 'resources/templates/list': cache(0) } }),

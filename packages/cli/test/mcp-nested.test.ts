@@ -16,17 +16,7 @@ beforeAll(async () => {
 afterAll(() => rm(root, { recursive: true, force: true }));
 
 describe('mcp --root . from a subdirectory (#47)', () => {
-  const rootName = (cwd: string, flag: string) => {
-    const meta = {
-      'io.modelcontextprotocol/protocolVersion': '2026-07-28',
-      'io.modelcontextprotocol/clientCapabilities': {},
-    };
-    const request = {
-      jsonrpc: '2.0',
-      id: 1,
-      method: 'tools/call',
-      params: { name: 'foker_status', arguments: {}, _meta: meta },
-    };
+  const answer = (cwd: string, flag: string, request: unknown) => {
     // stdin stays open until the answer arrives: closing it first ends the server.
     return new Promise<string>((done) => {
       const child = spawn(process.execPath, [bin, 'mcp', '--root', flag], { cwd, stdio: ['pipe', 'pipe', 'ignore'] });
@@ -39,6 +29,34 @@ describe('mcp --root . from a subdirectory (#47)', () => {
       child.stdin.write(`${JSON.stringify(request)}\n`);
     });
   };
+  const rootName = (cwd: string, flag: string) =>
+    answer(cwd, flag, {
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: {
+        name: 'foker_status',
+        arguments: {},
+        _meta: {
+          'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+          'io.modelcontextprotocol/clientCapabilities': {},
+        },
+      },
+    });
+  it('says so when the directory is another git repository served as the parent project', async () => {
+    const other = join(root, 'vendor', 'other');
+    await mkdir(join(other, '.git'), { recursive: true });
+    const discover = {
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'initialize',
+      params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 't', version: '1' } },
+    };
+    const instructions = (cwd: string) => answer(cwd, '.', discover);
+    expect(await instructions(other)).toContain('another git repository');
+    expect(await instructions(join(root, 'packages', 'web'))).not.toContain('another git repository');
+  });
+
   it('serves the project root, and an explicit directory as written', async () => {
     const nested = join(root, 'packages', 'web');
     expect(await rootName(nested, '.')).toContain(`"root_name":"${root.split(/[\\/]/).at(-1)}"`);

@@ -1,8 +1,16 @@
+import { existsSync } from 'node:fs';
 import { realpath } from 'node:fs/promises';
-import { relative, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { FokerError } from '@foker/engine';
 import { findProjectRoot } from '../root.js';
 import { type Command, flag } from '../types.js';
+
+/** Whether a git repository starts between the directory of the session and the root served (excluded). */
+function inOtherRepository(start: string, root: string): boolean {
+  for (let dir = start; dir !== root && dirname(dir) !== dir; dir = dirname(dir))
+    if (existsSync(join(dir, '.git'))) return true;
+  return false;
+}
 
 export const mcpCommand: Command = {
   name: 'mcp',
@@ -32,6 +40,7 @@ export const mcpCommand: Command = {
       await runStdio({
         root,
         ...(startedIn ? { startedIn } : {}),
+        ...(startedIn && inOtherRepository(start, root) ? { otherRepository: true } : {}),
         ...(checks.length
           ? { execution: { checks, hash, budgetTokens: Number(ctx.env['FOKER_MCP_RESPONSE_TOKENS'] ?? 600) } }
           : {}),
