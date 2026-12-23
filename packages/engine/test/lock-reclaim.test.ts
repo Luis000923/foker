@@ -1,0 +1,121 @@
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { acquireLock, type LockOwner, readLockOwner, reclaim } from '../src/tasks/storage.js';
+
+/** Issue #65: a contender with an outdated view of the lock must never disturb the lock of a live process. */
+describe('reclaiming the lock of an ended process', () => {
+  let dir: string;
+  let path: string;
+  /** The owner a process that has already ended would have written. */
+  let dead: LockOwner;
+  beforeEach(async () => {
+    dir = mkdtempSync(join(tmpdir(), 'foker-reclaim-'));
+    path = join(dir, 'x.lock');
+    const held = await acquireLock(join(dir, 'model.lock'));
+    await held.release();
+    const pid = spawnSync(process.execPath, ['-e', '']).pid;
+    dead = { ...held.owner, token: 'dead', pid, start_time: null };
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  it('never moves a live lock taken after the view was read', async () => {
+    const held = await acquireLock(path);
+    let missing = 0;
+    let done = false;
+    const watch = (async () => {
+      while (!done) {
+        if (!existsSync(path)) missing++;
+        await new Promise((r) => setImmediate(r));
+      }
+    })();
+    for (let i = 0; i < 100; i++) expect(await reclaim(path, dead)).toBe(false);
+    done = true;
+    await watch;
+    expect(missing).toBe(0);
+    expect(await readLockOwner(path)).toEqual(held.owner);
+    await held.release();
+    expect(readdirSync(dir)).toEqual([]);
+  });
+
+  it('lets exactly one contender remove it', async () => {
+    writeFileSync(path, JSON.stringify(dead));
+    const results = await Promise.all(Array.from({ length: 12 }, () => reclaim(path, dead)));
+    expect(results.filter(Boolean)).toHaveLength(1);
+    expect(readdirSync(dir)).toEqual([]);
+  });
+
+  /** Ends while it is removing the lock, holding the right to do so. */
+  const endWhileReclaiming = () => {
+    const child = spawnSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        'await (await import(process.argv[1])).acquireLock(process.argv[2]);',
+        new URL('../dist/tasks/storage.js', import.meta.url).href,
+        path,
+      ],
+      { env: { ...process.env, FOKER_FAULT_INJECT: 'lock.reclaim' } },
+    );
+    expect(child.status).not.toBe(0);
+  };
+  const rights = () => readdirSync(dir).filter((f) => f.includes('.reclaim.') && !f.endsWith('.tmp'));
+
+  it('recovers after several processes ended while removing it, without longer and longer names', async () => {
+    writeFileSync(path, JSON.stringify(dead));
+    for (let i = 0; i < 6; i++) endWhileReclaiming();
+    expect(new Set(rights().map((f) => f.length)).size).toBe(1);
+    const held = await acquireLock(path);
+    expect(held.recovered).toBe(true);
+    await held.release();
+    // Only the temporary files of the killed processes remain.
+    expect(readdirSync(dir).filter((f) => !f.endsWith('.tmp'))).toEqual([]);
+  });
+
+  it('recovers in a single attempt when the right was left behind', async () => {
+    writeFileSync(path, JSON.stringify(dead));
+    endWhileReclaiming();
+    expect(rights()).toHaveLength(1);
+    await (await acquireLock(path, { waitMs: 0 })).release();
+    expect(rights()).toEqual([]);
+  });
+
+  it('respects the right of a live process and names the files to check', async () => {
+    writeFileSync(path, JSON.stringify(dead));
+    endWhileReclaiming();
+    const right = join(dir, rights()[0] ?? '');
+    const live = await acquireLock(join(dir, 'other.lock'));
+    writeFileSync(right, JSON.stringify(live.owner));
+    expect(await reclaim(path, dead)).toBe(false);
+    expect(await readLockOwner(right)).toEqual(live.owner);
+    expect(await readLockOwner(path)).toEqual(dead);
+    await expect(acquireLock(path, { waitMs: 0 })).rejects.toThrow(/x\.lock\.reclaim\.\*/);
+    await live.release();
+  });
+
+  it('keeps contenders exclusive while owners end one after another', async () => {
+    let inside = 0;
+    let most = 0;
+    await Promise.all(
+      Array.from({ length: 8 }, async () => {
+        for (let i = 0; i < 5; i++) {
+          const held = await acquireLock(path, { waitMs: 60_000 });
+          most = Math.max(most, ++inside);
+          await new Promise((r) => setImmediate(r));
+          inside--;
+          await held.release();
+          // As if a process had ended without releasing it.
+          try {
+            writeFileSync(path, JSON.stringify({ ...dead, token: `${i}-${Math.random()}` }), { flag: 'wx' });
+          } catch {
+            // Another contender holds it.
+          }
+        }
+      }),
+    );
+    expect(most).toBe(1);
+  }, 90_000);
+});
