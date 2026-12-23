@@ -4,7 +4,7 @@
  */
 import { FokerError } from '@foker/core';
 import type { VisionSvg } from '@foker/schemas';
-import { cleanText, type Redactor } from './text.js';
+import { bounded, cleanText, normalize, type Redactor, redactText } from './text.js';
 
 const MAX_TAGS = 100_000;
 const MAX_TAG_LENGTH = 8192;
@@ -42,18 +42,122 @@ const top = (map: Map<string, number>, max: number): [string, number][] =>
 
 const count = (map: Map<string, number>, key: string) => map.set(key, (map.get(key) ?? 0) + 1);
 
-const redactions = (text: string) => text.split('[REDACTED').length;
+const SPLIT = '[REDACTED:split-secret]';
 
 /**
- * Redacts the text element by element and then all of it run together. A secret that only shows up joined was
- * split across elements: it cannot be cut out piece by piece, so the whole text is withheld.
+ * The parts of `input` that `output` replaced by a redaction mark, or `undefined` when they cannot be located.
+ * The text kept between marks is searched from both ends, so an ambiguous span is taken at its widest.
  */
+function redactedSpans(input: string, output: string): [number, number][] | undefined {
+  const kept = output.split(/\[REDACTED[^\]]*\]/);
+  const last = kept.length - 1;
+  if (last === 0) return input === output ? [] : undefined;
+  const head = kept[0] as string;
+  const tail = kept[last] as string;
+  if (!input.startsWith(head) || !input.endsWith(tail)) return undefined;
+  const ends = [head.length];
+  for (let i = 1; i < last; i++) {
+    const part = kept[i] as string;
+    const at = input.indexOf(part, ends[i - 1]);
+    if (at < 0) return undefined;
+    ends.push(at + part.length);
+  }
+  const starts = new Array<number>(kept.length);
+  starts[last] = input.length - tail.length;
+  for (let i = last - 1; i > 0; i--) {
+    const part = kept[i] as string;
+    const at = input.lastIndexOf(part, (starts[i + 1] as number) - part.length);
+    if (at < 0) return undefined;
+    starts[i] = at;
+  }
+  return ends.map((end, i) => [end, starts[i + 1] as number]);
+}
+
+/** Longest stretch of consecutive elements examined together, and the redaction work spent on them. */
+const WINDOW = 160;
+const WINDOW_BUDGET = 4 * 1024 * 1024;
+
+/**
+ * Elements that hold a piece of a secret split across several of them. Each run of consecutive elements is
+ * redacted on its own as well as the whole text, because what surrounds a secret can hide it (a word glued
+ * before it). A redaction counts when it crosses elements, or when its element is not redacted alone.
+ * Elements from `checked` on were not examined: the work budget ran out.
+ */
+function splitElements(parts: string[], redact: Redactor | undefined) {
+  const withheld = new Set<number>();
+  const changes = new Map<number, boolean>();
+  const redactedAlone = (i: number) => {
+    let known = changes.get(i);
+    if (known === undefined) {
+      known = redactText(parts[i] as string, redact) !== parts[i];
+      changes.set(i, known);
+    }
+    return known;
+  };
+  /** `false` when the positions of the redactions cannot be told. */
+  const examine = (first: number, pieces: string[]) => {
+    const text = pieces.join('');
+    const output = redactText(text, redact);
+    if (output === text) return true;
+    const spans = redactedSpans(text, output);
+    if (!spans) return false;
+    let start = 0;
+    let span = 0;
+    for (const [offset, piece] of pieces.entries()) {
+      const end = start + piece.length;
+      while (span < spans.length && (spans[span] as [number, number])[1] <= start) span++;
+      for (let at = span; at < spans.length && (spans[at] as [number, number])[0] < end; at++) {
+        const [from, to] = spans[at] as [number, number];
+        if (from < start || to > end || !redactedAlone(first + offset)) withheld.add(first + offset);
+      }
+      start = end;
+    }
+    return true;
+  };
+  const located = examine(0, parts);
+  let budget = WINDOW_BUDGET;
+  let checked = 0;
+  for (; located && checked < parts.length && budget > 0; checked++) {
+    const pieces = [(parts[checked] as string).slice(-WINDOW)];
+    let inner = 0;
+    for (let last = checked + 1; last < parts.length && inner <= WINDOW; last++) {
+      const part = parts[last] as string;
+      const window = [...pieces, part.slice(0, WINDOW)];
+      budget -= window.reduce((sum, piece) => sum + piece.length, 0);
+      // A piece cut to the window keeps its place: offsets are only compared within the window.
+      if (!examine(checked, window)) for (const i of window.keys()) withheld.add(checked + i);
+      pieces.push(part);
+      inner += part.length;
+    }
+  }
+  return { withheld, located, checked };
+}
+
+/** Text of the SVG elements, one per line; elements that hold part of a split secret are withheld. */
 function redactElements(texts: string[], redact: Redactor | undefined) {
-  const clean = cleanText(texts.join('\n'), 4000, redact);
-  const joined = cleanText(texts.join(''), 64 * 1024, redact);
-  const apart = cleanText(texts.join('\n'), 64 * 1024, redact);
-  if (redactions(joined.text) <= redactions(apart.text)) return clean;
-  return { text: '[REDACTED:split-secret]', truncated: clean.truncated, redacted: true };
+  const parts: string[] = [];
+  let length = 0;
+  let dropped = false;
+  for (const text of texts) {
+    if (length > 64 * 1024) {
+      dropped = true;
+      break;
+    }
+    const examined = bounded(text, 4000);
+    dropped ||= examined.length < text.length;
+    // A mark written in the file must not be taken for one of ours.
+    const part = normalize(examined).replaceAll('[REDACTED', '[redacted');
+    if (part) parts.push(part);
+    length += part.length;
+  }
+  const { withheld, located, checked } = splitElements(parts, redact);
+  if (!located) return { text: SPLIT, truncated: dropped, redacted: true };
+  // What was not examined is not shown.
+  const examinedParts = parts.slice(0, checked);
+  dropped ||= examinedParts.length < parts.length;
+  const shown = examinedParts.map((part, i) => (!withheld.has(i) ? part : withheld.has(i - 1) ? '' : SPLIT));
+  const clean = cleanText(shown.join('\n'), 4000, redact);
+  return { text: clean.text, truncated: dropped || clean.truncated, redacted: clean.redacted || withheld.size > 0 };
 }
 
 /** @throws {FokerError} `FKR-INP-001` when the document has no `<svg>` root element. */

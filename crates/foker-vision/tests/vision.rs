@@ -355,6 +355,18 @@ fn a_cut_jpeg_is_an_error_not_a_grey_picture() {
 }
 
 #[test]
+fn stray_bytes_in_a_jpeg_header_are_not_reported_as_a_cut_file() {
+    let image = image::DynamicImage::ImageRgba8(canvas(16, 16, &[])).to_rgb8();
+    let mut jpeg = Vec::new();
+    JpegEncoder::new(&mut jpeg)
+        .write_image(&image, 16, 16, image::ExtendedColorType::Rgb8)
+        .unwrap();
+    jpeg.splice(2..2, [0u8; 4]);
+    let error = analyze(&jpeg, Options::default()).unwrap_err().to_string();
+    assert!(!error.contains("truncated"), "{error}");
+}
+
+#[test]
 fn a_sixteen_bit_image_cannot_exceed_the_allocation_ceiling() {
     // 6000×6000 RGBA16 is 288 MB decoded: refused from the header, before any pixel is read.
     let mut png = Vec::new();

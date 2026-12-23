@@ -48,6 +48,10 @@ const MESSAGES = {
     es: 'El índice no era válido: se ha vuelto a escanear todo. Las notas se conservan.',
     en: 'The index was invalid: everything was scanned again. Notes are kept.',
   },
+  skippedRecord: {
+    es: 'Aviso: {path} no es un archivo; se ignora.',
+    en: 'Warning: {path} is not a file; it is ignored.',
+  },
   frames: {
     es: 'fotogramas: {a} / {b} (solo se compara el primero)',
     en: 'frames: {a} / {b} (only the first one is compared)',
@@ -148,6 +152,7 @@ const scan = command(
         `  ${printable(image.path)} [${image.category}]${image.sensitive.length ? ` sensitive: ${image.sensitive.join(', ')}` : ''}`,
       );
     if (report.rebuilt) lines.push(say('rebuilt'));
+    lines.push(...report.skippedRecords.map((path) => say('skippedRecord', { path: printable(path) })));
     if (report.truncated) lines.push(say('truncated'));
     if (report.failed.length)
       lines.push(say('failed'), ...report.failed.map((f) => `  ${printable(f.path)}: ${printable(f.message)}`));

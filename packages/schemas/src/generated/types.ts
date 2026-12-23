@@ -2821,6 +2821,13 @@ engine: string
  * @maxItems 5000
  */
 entries: VisionEntry[]
+/**
+ * @maxItems 5000
+ */
+noted: {
+path: string
+hash: string
+}[]
 }
 export interface VisionEntry {
 path: string
@@ -2835,6 +2842,7 @@ reason: string
  */
 sensitive: ("gps" | "secret-text")[]
 notedHash?: string
+ocrPending?: boolean
 }
 export interface VisionRecord {
 schema: "foker.vision/1"

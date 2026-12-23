@@ -27,7 +27,8 @@ reference, without calling a model or the network.
 5. **Cache format `foker.vision/1`** under `.foker/vision/`: `index.json` (paths) and
    `records/<blake3>.json` (one per content, without paths). The engine version is part of the key. Size and
    modification and change times are the fast path; the content hash decides. The index is disposable; records
-   with notes are not, and are only removed on request.
+   with notes are not, and are only removed on request. The index remembers which path has a note, so records
+   are read only for new or changed images, or when the index has to be rebuilt.
 6. **Provider-neutral notes**: `foker vision note` stores what a host saw, bound to the content hash. A
    changed image makes the note stale; a moved one keeps it.
 7. **OCR is optional**: only a local `tesseract` found on an absolute `PATH` entry outside the project, run

@@ -401,6 +401,9 @@
         "notedHash": {
           "type": "string",
           "pattern": "^[0-9a-f]{64}$"
+        },
+        "ocrPending": {
+          "type": "boolean"
         }
       }
     },
@@ -410,7 +413,7 @@
     "index": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["schema", "engine", "entries"],
+      "required": ["schema", "engine", "entries", "noted"],
       "properties": {
         "schema": {
           "const": "foker.vision/1"
@@ -424,6 +427,26 @@
           "maxItems": 5000,
           "items": {
             "$ref": "#/$defs/entry"
+          }
+        },
+        "noted": {
+          "type": "array",
+          "maxItems": 5000,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "hash"],
+            "properties": {
+              "path": {
+                "type": "string",
+                "maxLength": 1024,
+                "minLength": 1
+              },
+              "hash": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            }
           }
         }
       }

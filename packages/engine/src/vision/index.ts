@@ -1,7 +1,7 @@
 /** Foker Vision Engine (ADR-060): scan, show, note and compare project images, locally and without models. */
 import { analyzeImage, compareImages, FokerError, hashBytes, type ImageComparison, matchGlobs } from '@foker/core';
 import { DEFAULT_POLICY } from '@foker/policy';
-import type { VisionAnalysis, VisionEntry, VisionNote, VisionRecord, VisionRegion } from '@foker/schemas';
+import type { VisionAnalysis, VisionEntry, VisionIndex, VisionNote, VisionRecord, VisionRegion } from '@foker/schemas';
 import { loadConfig } from '../config.js';
 import { writeFileAtomic } from '../requirements/index.js';
 import { classify } from './classify.js';
@@ -10,6 +10,7 @@ import { type FileStat, IMAGE_EXTENSIONS, inspectPath, projectId, readImage } fr
 import { findTesseract, noOcr, runOcr } from './ocr.js';
 import {
   collectRecords,
+  listRecords,
   notedPaths,
   readIndex,
   readRecord,
@@ -73,14 +74,20 @@ interface Processed {
   /** Present when the record has to be written. */
   record: VisionRecord | undefined;
   reused: boolean;
+  /** Same file as indexed: nothing about it changes and its record is not read. */
+  untouched: boolean;
+  /** The record of this content has notes. */
+  noted: boolean;
 }
+
+/** A raster image whose text could still be read once `tesseract` works. A failure is retried too. */
+const ocrPending = (record: VisionRecord) =>
+  record.kind === 'raster' && ['unavailable', 'skipped', 'failed'].includes(record.ocr.status);
 
 /** `true` when a cached record can answer for this run without recomputing it. */
 function current(record: VisionRecord | undefined, context: Session): record is VisionRecord {
   if (!record || record.engine !== VISION_ENGINE) return false;
-  // A failure is retried too: the language data may have been installed since.
-  const pending = ['unavailable', 'skipped', 'failed'].includes(record.ocr.status);
-  return !(record.kind === 'raster' && pending && context.tesseract);
+  return !(ocrPending(record) && context.tesseract);
 }
 
 async function build(context: Session, id: string, bytes: Buffer, hash: string): Promise<VisionRecord> {
@@ -101,11 +108,17 @@ function entryOf(id: string, record: VisionRecord, stat: FileStat): VisionEntry 
   const sensitive: VisionEntry['sensitive'] = [];
   if (record.analysis?.hasGps) sensitive.push('gps');
   if (record.ocr.redacted || record.svg?.redacted) sensitive.push('secret-text');
-  return { path: id, hash: record.hash, ...stat, ...classify(id, record.analysis), sensitive };
+  const pending = ocrPending(record) ? { ocrPending: true } : {};
+  return { path: id, hash: record.hash, ...stat, ...classify(id, record.analysis), sensitive, ...pending };
 }
 
 /** Looks an image up in the cache (size, modification and change times first, then content hash) and analyses it when needed. */
-async function processImage(context: Session, input: string, known: Map<string, VisionEntry>): Promise<Processed> {
+async function processImage(
+  context: Session,
+  input: string,
+  known: Map<string, VisionEntry>,
+  hasRecord: (hash: string) => Promise<boolean>,
+): Promise<Processed> {
   const { id, stat } = await inspectPath(context.root, input, context.secretGlobs);
   const previous = known.get(id);
   const untouched =
@@ -114,10 +127,8 @@ async function processImage(context: Session, input: string, known: Map<string, 
     previous.size === stat.size &&
     previous.mtimeMs === stat.mtimeMs &&
     previous.ctimeMs === stat.ctimeMs;
-  if (untouched) {
-    if (current(await readRecord(context.root, previous.hash), context))
-      return { entry: previous, record: undefined, reused: true };
-  }
+  if (untouched && !(previous.ocrPending && context.tesseract) && (await hasRecord(previous.hash)))
+    return { entry: previous, record: undefined, reused: true, untouched: true, noted: false };
   const file = await readImage(context.root, id, context.secretGlobs);
   const hash = hashBytes(file.bytes).replace(/^blake3:/, '');
   const twin = context.built.get(hash);
@@ -129,33 +140,46 @@ async function processImage(context: Session, input: string, known: Map<string, 
     entry: entryOf(id, record, file.stat),
     record: reused ? undefined : record,
     reused,
+    untouched: false,
+    noted: record.notes.length > 0,
   };
 }
 
-/** Merges processed images into the index and records. Must run under the vision lock. */
-async function commit(context: Session, processed: Processed[]): Promise<Map<string, VisionEntry>> {
-  const { index } = await readIndex(context.root);
+/** Merges processed images into the index. Records are read only for new or changed images. Run under the lock. */
+async function commit(context: Session, processed: Processed[]): Promise<VisionIndex> {
+  const { index, lost } = await readIndex(context.root);
   const entries = new Map(index.entries.map((entry) => [entry.path, entry]));
-  let noted: Map<string, string> | undefined;
-  for (const { entry, record } of processed) {
+  // The note of each path, kept even while the image is gone. Rebuilt from the records when the index is lost.
+  const noted = lost ? await notedPaths(context.root) : new Map(index.noted.map((n) => [n.path, n.hash]));
+  for (const { entry, record, untouched, noted: hasNotes } of processed) {
+    if (untouched) {
+      if (!entries.has(entry.path)) entries.set(entry.path, entry);
+      continue;
+    }
+    let notes = hasNotes;
     if (record) {
       const stored = await readRecord(context.root, record.hash);
+      notes = (stored?.notes ?? record.notes).length > 0;
       await writeRecord(context.root, { ...record, notes: stored?.notes ?? record.notes });
     }
     const previous = entries.get(entry.path);
-    const { notedHash: _, ...next } = entry;
-    const own = (await readRecord(context.root, entry.hash))?.notes.length ? entry.hash : undefined;
-    let fallback = previous?.notedHash;
     if (previous && previous.hash !== entry.hash && (await readRecord(context.root, previous.hash))?.notes.length)
-      fallback = previous.hash;
-    let notedHash = own ?? fallback;
-    if (!notedHash) {
-      noted ??= await notedPaths(context.root);
-      notedHash = noted.get(entry.path);
-    }
+      noted.set(entry.path, previous.hash);
+    if (notes) noted.set(entry.path, entry.hash);
+    const { notedHash: _, ...next } = entry;
+    const notedHash = noted.get(entry.path);
     entries.set(entry.path, { ...next, ...(notedHash ? { notedHash } : {}) });
   }
-  return entries;
+  return toIndex(entries, noted);
+}
+
+function toIndex(entries: Map<string, VisionEntry>, noted: Map<string, string>): VisionIndex {
+  return {
+    schema: VISION_SCHEMA,
+    engine: VISION_ENGINE,
+    entries: [...entries.values()].slice(0, 5000),
+    noted: [...noted].map(([path, hash]) => ({ path, hash })).slice(-5000),
+  };
 }
 
 export interface ScanReport {
@@ -169,6 +193,8 @@ export interface ScanReport {
   ocr: 'available' | 'unavailable' | 'disabled';
   images: VisionEntry[];
   failed: { path: string; message: string }[];
+  /** Record paths that are a link or a directory: left as they are. */
+  skippedRecords: string[];
 }
 
 /** Indexes the images of the project, or only those under `paths`. Images are never modified. */
@@ -186,19 +212,22 @@ export async function scanImages(
   const wanted = new Set(found.files.filter(under));
   // A file named explicitly is indexed even when discovery would leave it out (ignored by Git).
   for (const prefix of prefixes) if (prefix && !wanted.has(prefix) && IMAGE_EXTENSIONS.test(prefix)) wanted.add(prefix);
-  const known = new Map(previous.index.entries.map((entry) => [entry.path, entry]));
+  const known = knownEntries(previous.index);
+  const records = await listRecords(root);
+  const hashes = new Set(records.hashes);
   const processed: Processed[] = [];
   const failed: ScanReport['failed'] = [];
   for (const id of [...wanted].sort()) {
     try {
-      processed.push(await processImage(context, id, known));
+      processed.push(await processImage(context, id, known, async (hash) => hashes.has(hash)));
     } catch (error) {
       if (!(error instanceof FokerError)) throw error;
       failed.push({ path: id, message: error.message });
     }
   }
   const removed = await withVisionLock(root, async () => {
-    const entries = await commit(context, processed);
+    const merged = await commit(context, processed);
+    const entries = new Map(merged.entries.map((entry) => [entry.path, entry]));
     let gone = 0;
     for (const path of [...entries.keys()].filter(under)) {
       // Pruned only when the file is gone, became a link or is now a secret path.
@@ -208,8 +237,11 @@ export async function scanImages(
       );
       if (!present && entries.delete(path)) gone++;
     }
-    const index = { schema: VISION_SCHEMA, engine: VISION_ENGINE, entries: [...entries.values()] } as const;
-    const next = { ...index, entries: index.entries.slice(0, 5000) };
+    const noted = new Map(merged.noted.map((n) => [n.path, n.hash]));
+    // Pruning notes also forgets which paths had them.
+    if (options.pruneNotes)
+      for (const path of [...noted.keys()].filter(under)) if (!entries.has(path)) noted.delete(path);
+    const next = toIndex(entries, noted);
     await writeIndex(root, next);
     // Only a full scan has seen enough to know that a record is unused.
     if (prefixes.every((p) => !p) && !previous.corrupt) await collectRecords(root, next, options.pruneNotes === true);
@@ -225,6 +257,7 @@ export async function scanImages(
     ocr: options.ocr === false ? 'disabled' : context.tesseract ? 'available' : 'unavailable',
     images: processed.map((p) => p.entry),
     failed,
+    skippedRecords: records.skipped,
   };
 }
 
@@ -239,19 +272,22 @@ export interface ImageView {
   region?: VisionAnalysis;
 }
 
+/** Indexed entries that can be reused without reading their records. */
+const knownEntries = (index: VisionIndex) =>
+  new Map(index.engine === VISION_ENGINE ? index.entries.map((entry) => [entry.path, entry]) : []);
+
 async function ensure(context: Session, input: string): Promise<{ entry: VisionEntry; record: VisionRecord }> {
-  const known = new Map((await readIndex(context.root)).index.entries.map((entry) => [entry.path, entry]));
-  const processed = await processImage(context, input, known);
+  const known = knownEntries((await readIndex(context.root)).index);
+  const processed = await processImage(context, input, known, async (hash) =>
+    current(await readRecord(context.root, hash), context),
+  );
   return withVisionLock(context.root, async () => {
-    const entries = await commit(context, [processed]);
-    await writeIndex(context.root, {
-      schema: VISION_SCHEMA,
-      engine: VISION_ENGINE,
-      entries: [...entries.values()].slice(0, 5000),
-    });
-    const entry = entries.get(processed.entry.path) as VisionEntry;
-    const record = await readRecord(context.root, entry.hash);
-    if (!record) throw new FokerError('FKR-INT-001', `${entry.path}: the visual record could not be stored`);
+    const index = await commit(context, [processed]);
+    await writeIndex(context.root, index);
+    const entry = index.entries.find((e) => e.path === processed.entry.path);
+    const record = entry && (await readRecord(context.root, entry.hash));
+    if (!entry || !record)
+      throw new FokerError('FKR-INT-001', `${processed.entry.path}: the visual record could not be stored`);
     return { entry, record };
   });
 }
@@ -351,6 +387,9 @@ export async function addNote(
     const target = index.entries.find((e) => e.path === entry.path);
     if (target) {
       target.notedHash = entry.hash;
+      index.noted = [...index.noted.filter((n) => n.path !== entry.path), { path: entry.path, hash: entry.hash }].slice(
+        -5000,
+      ) as VisionIndex['noted'];
       await writeIndex(root, index);
     }
     return notes.length;

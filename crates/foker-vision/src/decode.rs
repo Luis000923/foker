@@ -102,10 +102,8 @@ pub(crate) fn decode(bytes: &[u8], limits: Limits) -> Result<Decoded, VisionErro
         )));
     }
     // The JPEG decoder fills the missing part of a cut file with grey instead of failing.
-    if format == ImageFormat::Jpeg && !jpeg_complete(bytes) {
-        return Err(VisionError::Malformed(
-            "truncated JPEG: no end-of-image marker".to_owned(),
-        ));
+    if format == ImageFormat::Jpeg {
+        jpeg_complete(bytes).map_err(|reason| VisionError::Malformed(reason.to_owned()))?;
     }
     // Metadata is optional: a broken EXIF block does not make the pixels unreadable.
     let exif = decoder.exif_metadata().ok().flatten().unwrap_or_default();
@@ -165,22 +163,26 @@ fn webp_frames(bytes: &[u8]) -> u32 {
     frames
 }
 
-/// `true` when an end-of-image marker follows the first scan. Header segments are skipped by length, so
+/// Checks that an end-of-image marker follows the first scan. Header segments are skipped by length, so
 /// the marker of an embedded thumbnail does not count.
-fn jpeg_complete(bytes: &[u8]) -> bool {
+fn jpeg_complete(bytes: &[u8]) -> Result<(), &'static str> {
+    const TRUNCATED: &str = "truncated JPEG: no end-of-image marker";
     let mut at = 2usize;
     while let Some(segment) = bytes.get(at..at.saturating_add(4)) {
         if segment[0] != 0xFF {
-            return false;
+            return Err("invalid JPEG: unexpected bytes between header segments");
         }
         match segment[1] {
             0xFF => at += 1,
-            0xDA => return bytes[at..].windows(2).any(|w| w == [0xFF, 0xD9]),
+            0xDA => {
+                let ended = bytes[at..].windows(2).any(|w| w == [0xFF, 0xD9]);
+                return if ended { Ok(()) } else { Err(TRUNCATED) };
+            }
             0x01 | 0xD0..=0xD8 => at += 2,
             _ => at += 2 + usize::from(u16::from_be_bytes([segment[2], segment[3]])),
         }
     }
-    false
+    Err(TRUNCATED)
 }
 
 /// Counts image descriptors by walking the GIF block structure.

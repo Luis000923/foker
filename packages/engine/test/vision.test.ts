@@ -415,6 +415,10 @@ describe('hostile content', () => {
     put('a.png', page());
     await scanImages(root, [], noOcr);
     expect(readFileSync(join(root, '.foker/vision/.gitignore'), 'utf8')).toBe('*\n');
+    // A person who versions the records edits it; Foker leaves it alone.
+    writeFileSync(join(root, '.foker/vision/.gitignore'), '*\n!records/\n');
+    await scanImages(root, [], noOcr);
+    expect(readFileSync(join(root, '.foker/vision/.gitignore'), 'utf8')).toBe('*\n!records/\n');
   });
 
   it('fails a comparison with other opacity or number of frames', async () => {
@@ -443,5 +447,87 @@ describe.skipIf(process.platform === 'win32')('tesseract inside the project', ()
       expect(await scanImages(root, [], { env: { PATH: `${dir}${delimiter}` } })).toMatchObject({ ocr: 'unavailable' });
     }
     expect(existsSync(join(bin, 'ran'))).toBe(false);
+  });
+});
+
+describe('large projects', () => {
+  it('reads no record for images that did not change', async () => {
+    put('a.png', page());
+    put('b.png', png(10, 10));
+    await addNote(root, 'a.png', { kind: 'ui', host: 'codex', text: 'Header.' }, noOcr);
+    await scanImages(root, [], noOcr);
+    // Unreadable records: anything that opened them would rewrite them or lose the note state.
+    const dir = join(root, '.foker/vision/records');
+    for (const name of readdirSync(dir)) writeFileSync(join(dir, name), 'not read');
+    expect(await scanImages(root, [], noOcr)).toMatchObject({ analyzed: 0, reused: 2 });
+    expect(records().every((name) => readFileSync(join(dir, name), 'utf8') === 'not read')).toBe(true);
+    const index = JSON.parse(readFileSync(join(root, '.foker/vision/index.json'), 'utf8'));
+    expect(index.noted).toEqual([{ path: 'a.png', hash: expect.any(String) }]);
+  });
+
+  it('remembers a note through the index while the image is gone and until it is pruned', async () => {
+    put('a.png', page());
+    await addNote(root, 'a.png', { kind: 'ui', host: 'codex', text: 'Header.' }, noOcr);
+    await unlink(join(root, 'a.png'));
+    await scanImages(root, [], noOcr);
+    put('a.png', page(200));
+    expect((await showImage(root, 'a.png', noOcr)).note).toBe('stale');
+    await unlink(join(root, 'a.png'));
+    await scanImages(root, [], { ...noOcr, pruneNotes: true });
+    expect(JSON.parse(readFileSync(join(root, '.foker/vision/index.json'), 'utf8')).noted).toEqual([]);
+  });
+});
+
+describe('split secrets with decoys', () => {
+  it('withholds the elements a redaction touches, whatever else was redacted', () => {
+    const token = ['ghp_', 'Xy7Kd9Qm2Lp4Rt8Vb3Nc6Hd1Jf5Gs0YaWe12'].join('');
+    const text = (...values: string[]) =>
+      summarizeSvg(`<svg>${values.map((v) => `<text>${v}</text>`).join('')}</svg>`).text;
+    const decoy = ['AKIA', 'Q7TZ4K9M2WXP5R3N'].join('');
+    for (const end of ['', ';']) {
+      const shown = text(`${decoy}${end}`, `${decoy}${end}`, 'Title', token.slice(0, 12), token.slice(12));
+      expect(shown).not.toContain(token.slice(12));
+      expect(shown).not.toContain(token.slice(4, 12));
+      expect(shown).toContain('[REDACTED:split-secret]');
+      // A terminated value does not run into the next element: what no redaction touches stays readable.
+      expect(shown).not.toContain(decoy);
+      if (end) expect(shown).toContain('[REDACTED:aws-access-key];\n[REDACTED:aws-access-key];\nTitle\n');
+    }
+    // A mark written in the file does not move the positions.
+    expect(text('[REDACTED] [REDACTED]', token.slice(0, 12), token.slice(12))).not.toContain(token.slice(12));
+    // One character per element, after a word that hides the start of the token.
+    expect(text('Title', ...token)).not.toMatch(/g\nh\np\n_/);
+    expect(text('Sign in', 'Create account')).toBe('Sign in\nCreate account');
+  });
+});
+
+describe('record paths that are not files', () => {
+  it('are skipped with a warning and do not break show or scan', async () => {
+    put('a.png', page());
+    const dir = join(root, '.foker/vision/records');
+    mkdirSync(join(dir, `${'a'.repeat(64)}.json`), { recursive: true });
+    await symlink(join(root, 'a.png'), join(dir, `${'b'.repeat(64)}.json`));
+    const report = await scanImages(root, [], noOcr);
+    expect(report).toMatchObject({ total: 1, failed: [] });
+    expect(report.skippedRecords).toHaveLength(2);
+    await expect(showImage(root, 'a.png', noOcr)).resolves.toMatchObject({ path: 'a.png' });
+    // Also when it sits where the record of this very image goes.
+    const own = join(dir, `${(await showImage(root, 'a.png', noOcr)).record.hash}.json`);
+    rmSync(own);
+    mkdirSync(own);
+    await expect(showImage(root, 'a.png', noOcr)).resolves.toMatchObject({ path: 'a.png' });
+    expect(statSync(own).isFile()).toBe(true);
+  });
+});
+
+describe.skipIf(process.platform === 'win32')('tesseract shims', () => {
+  it('run the PATH entry itself, not the file it links to', async () => {
+    const shim = join(bin, 'dispatcher');
+    writeFileSync(shim, '#!/bin/sh\necho "called as ${0##*/}"\n');
+    await chmod(shim, 0o755);
+    await symlink(shim, join(bin, 'tesseract'));
+    put('a.png', page());
+    await scanImages(root, [], { env: { PATH: `${bin}${delimiter}/usr/bin${delimiter}/bin` } });
+    expect((await showImage(root, 'a.png', { env: { PATH: bin } })).record.ocr.text).toBe('called as tesseract');
   });
 });

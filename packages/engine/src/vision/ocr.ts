@@ -23,8 +23,9 @@ export const noOcr = (status: 'unavailable' | 'skipped' | 'failed'): VisionOcr =
 });
 
 /**
- * Real path of `tesseract` on PATH. Relative entries are ignored, and so is any binary that lives inside the
- * project, however it is reached (links are resolved before the comparison).
+ * `tesseract` on PATH. Relative entries are ignored, and so is any binary that lives inside the project or in a
+ * directory of it, however it is reached (links are resolved before the comparison). The PATH entry itself is
+ * returned, not its target: version managers install links that decide what to run from the name used.
  */
 export async function findTesseract(root: string, env: NodeJS.ProcessEnv): Promise<string | undefined> {
   const path = env['PATH'] ?? env['Path'] ?? '';
@@ -32,8 +33,9 @@ export async function findTesseract(root: string, env: NodeJS.ProcessEnv): Promi
   for (const dir of path.split(delimiter)) {
     if (!isAbsolute(dir)) continue;
     try {
-      const candidate = await realpath(join(dir, name));
-      if (isInside(await realpath(root), candidate)) continue;
+      const candidate = join(dir, name);
+      const project = await realpath(root);
+      if (isInside(project, await realpath(dir)) || isInside(project, await realpath(candidate))) continue;
       await access(candidate, constants.X_OK);
       if ((await stat(candidate)).isFile()) return candidate;
     } catch {

@@ -28,7 +28,7 @@ export function printable(value: string): string {
  * The part of a long text that is examined. It ends at a space and never inside a PEM block, so that the cut
  * cannot leave half a secret that no rule recognises.
  */
-function bounded(value: string, max: number): string {
+export function bounded(value: string, max: number): string {
   const window = Math.max(64 * 1024, max * 16);
   if (value.length <= window) return value;
   let end = window;
@@ -38,10 +38,9 @@ function bounded(value: string, max: number): string {
   return begin >= 0 && head.indexOf('-----END ', begin) < 0 ? head.slice(0, begin) : head;
 }
 
-/** Removes control characters and empty lines, redacts secrets (catalog plus `redact`) and only then caps. */
-export function cleanText(value: string, max: number, redact?: Redactor): CleanText {
-  const examined = bounded(value, max);
-  const plain = examined
+/** Drops invisible characters and blanks runs and control characters; separators become new lines. */
+export function normalize(value: string): string {
+  return value
     .replace(INVISIBLE, '')
     .replace(SEPARATORS, '\n')
     .replace(CONTROL, ' ')
@@ -49,7 +48,16 @@ export function cleanText(value: string, max: number, redact?: Redactor): CleanT
     .map((line) => line.replace(/[ \t]+/g, ' ').trim())
     .filter(Boolean)
     .join('\n');
-  const safe = redactSecrets(redact ? redact(plain) : plain);
+}
+
+/** Catalog secrets plus whatever `redact` adds. */
+export const redactText = (text: string, redact?: Redactor) => redactSecrets(redact ? redact(text) : text);
+
+/** Removes control characters and empty lines, redacts secrets (catalog plus `redact`) and only then caps. */
+export function cleanText(value: string, max: number, redact?: Redactor): CleanText {
+  const examined = bounded(value, max);
+  const plain = normalize(examined);
+  const safe = redactText(plain, redact);
   return {
     text: safe.slice(0, max),
     truncated: examined.length < value.length || safe.length > max,

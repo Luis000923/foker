@@ -24,6 +24,21 @@ restoring a file, the note is found again. An invalid index is rebuilt by scanni
 command named some paths. An unreadable record is set aside as `*.corrupt-<time>`; its notes are not
 recovered automatically.
 
+## Versioning the records
+
+`.foker/vision/` ignores itself through its own `.gitignore` (`*`), which Foker writes once and never changes.
+To share notes, edit that file, for example:
+
+```gitignore
+*
+!.gitignore
+!records/
+!records/*.json
+```
+
+Review the records before committing them: they can describe sensitive screens. The index is rebuilt from the
+records when it is missing.
+
 ## What this does not do
 
 - It does not understand an image. Styles, typography, element types, roles and meaning are **not**
