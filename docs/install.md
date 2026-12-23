@@ -66,18 +66,18 @@ habría escrito en el proyecto sin una orden explícita. Por eso `npm install -D
    `CODEX_SANDBOX`/`CODEX_SANDBOX_NETWORK_DISABLED`, `OPENCODE`; solo se lee su presencia).
    Selección: `--host` explícito; si no, configurados ∪ activos; si no, los instalados en `PATH`; sin ninguna
    señal, los cuatro soportados. La salida dice siempre qué eligió y por qué; `--host` añade otros después.
-   *Evaluado (INSTALL-001.2):* sustituir el caso «sin señal» por una base común mínima (`AGENTS.md`) con carga
-   bajo demanda del resto no es compatible hoy: solo Claude Code ofrece un hook previo al primer mensaje, y los
-   demás anfitriones leen su MCP de archivos propios (`.codex/config.toml`, `opencode.json`,
-   `.agents/mcp_config.json`) que ningún mecanismo oficial genera al abrir la sesión. Sin ellos el primer mensaje
-   perdería las herramientas MCP. Se mantiene la preparación completa; queda como tarea independiente revisarlo
-   cuando Codex u OpenCode ofrezcan un hook de sesión sin aprobación manual.
+   *Evaluado (INSTALL-001.2, issue #44):* dejar en el caso «sin señal» solo una base común (`AGENTS.md`) no es
+   posible sin perder el primer mensaje. En ejecuciones reales con esa base, los cuatro anfitriones reciben las
+   instrucciones pero **ninguno** recibe las herramientas MCP: cada uno las lee al arrancar de su propio archivo
+   (`.mcp.json`, `.codex/config.toml`, `opencode.json`, `.agents/mcp_config.json`), y los mecanismos que podrían
+   generarlo (hooks, plugin) viven también en archivos del anfitrión. Se mantiene la preparación completa;
+   `npx foker-install --host <id>` añade anfitriones después sin preguntar.
 3. **Primera vez:** `foker init --skip-spec --skip-attribution --skip-git-hooks` con esos anfitriones.
    **Después:** añade anfitriones nuevos a `integrations.targets` (conserva comentarios) y ejecuta
    `foker sync --check`; solo si hay diferencias aplica `foker sync` (transaccional). Sin cambios, cero escrituras.
-4. **Claude Code:** añade a `.claude/settings.json` un hook `SessionStart`
-   (`node node_modules/@foker/install/dist/bin.js session --host claude-code`; ruta relativa, válida en bash,
-   cmd y PowerShell). Reemplaza solo los comandos exactos que escribió una versión anterior del instalador.
+4. **Inicio de sesión:** añade el hook `SessionStart` de cada anfitrión que lo documenta (ver
+   [Compatibilidad](#compatibilidad)); OpenCode usa el plugin que genera `foker sync`. Solo reemplaza los
+   comandos exactos que escribió una versión anterior del instalador, y no aprueba ningún hook.
 5. **Confianza:** solo informa. Nunca la concede.
 6. Guarda su estado en `.foker/install/state.json` (ignorado por Git).
 
@@ -90,7 +90,8 @@ instala servicios persistentes y no ejecuta scripts del proyecto.
 |---|---|
 | `foker.config.yaml`, `foker/rules.md`, `.gitignore` (reglas de `.foker`) | `foker init` |
 | `AGENTS.md`, `CLAUDE.md`, `.claude/`, `.mcp.json`, `.codex/`, `.opencode/`, `opencode.json`, `.agents/`, `foker/sync-manifest.json` | `foker sync`, según anfitriones |
-| Hook `SessionStart` en `.claude/settings.json` | instalador |
+| Hooks `SessionStart` en `.claude/settings.json`, `.codex/hooks.json` y `.agents/hooks.json` | instalador |
+| `.opencode/plugins/foker.js` (contexto de sesión y política) | `foker sync` |
 | `.foker/install/state.json`, `.foker/install/lock.<n>`, `.foker/install/backup/` (solo si falla el gestor) | instalador |
 | `package.json` (devDependencies), lockfile | gestor del proyecto, desde el comando único |
 
@@ -99,24 +100,38 @@ el README): actívalos con `npx foker git-sanitizer install` y `npx foker attrib
 
 ## Primera sesión
 
-Con Claude Code, el hook se ejecuta al abrir la sesión. Abre el agente en la raíz del proyecto: iniciado desde
-un subdirectorio, Claude Code no carga `.claude/settings.json` del directorio padre (comprobado con `claude -p`),
-así que el hook no se ejecuta; no se fuerza con ningún mecanismo adicional. Iniciado en la raíz, el hook corre
-con esa raíz como directorio de trabajo y la ruta relativa `node_modules/@foker/install/dist/bin.js` resuelve
-el ejecutable del proyecto aunque luego se trabaje en subdirectorios. Ruta rápida: misma versión, mismo hash de
-`foker.config.yaml`, mismo almacén de confianza (ruta, tamaño, fecha) y archivos gestionados presentes →
-devuelve el contexto guardado sin cargar el motor y sin escribir nada. Si algo cambió (actualización del
-paquete, configuración editada, instalación interrumpida), ejecuta el mismo `setup` sin preguntar. Imprime un
-contexto breve (≈200 caracteres sin pendientes; ≈700 con idioma y confianza pendientes) que indica cómo usar
-Foker y, si falta, pide al agente que pregunte el idioma una vez y explique la confianza. El hook nunca falla:
-un error se convierte en una línea de contexto. El primer mensaje del usuario no se pierde.
+El contexto de sesión lo calcula `foker-install session --host <id>`, el mismo para todos. Ruta rápida: misma
+versión, mismo hash de `foker.config.yaml`, mismo almacén de confianza y archivos gestionados presentes →
+devuelve el contexto guardado sin cargar el motor y sin escribir nada (≈300 caracteres, ≈70 tokens). Si algo
+cambió, ejecuta el mismo `setup` sin preguntar. Nunca falla: un error se convierte en una línea de contexto.
 
-En Codex, OpenCode, Antigravity y Devin no hay paso automático antes del primer mensaje: leen `AGENTS.md` y la
-configuración MCP generados. Codex documenta hooks de proyecto, pero solo se cargan en proyectos de confianza y
-cada hook requiere aprobación humana en `/hooks`; una prueba con `codex exec` en un proyecto sin confianza no
-inyectó el hook. No se implementa: no se inventan mecanismos de activación. El hook de política de Codex
-(`.codex/hooks.json`, [secretos](resolution.md#restricciones-en-los-anfitriones)) sí se genera y necesita esa
-aprobación.
+| Anfitrión | Mecanismo oficial | Clasificación | Aprobación | Fuente (consultada 2026-12-23) |
+|---|---|---|---|---|
+| Claude Code | Hook `SessionStart` (`node` + `${CLAUDE_PROJECT_DIR}/…`, sin shell) | soportado | la de la carpeta | <https://code.claude.com/docs/en/hooks> |
+| Codex | Hook `SessionStart` en `.codex/hooks.json` | requiere aprobación | proyecto de confianza y revisión en `/hooks`; de nuevo si cambia el hook | <https://learn.chatgpt.com/docs/hooks> |
+| OpenCode | Plugin de proyecto, gancho `session.context` | soportado | ninguna: el plugin se carga solo | <https://opencode.ai/docs/build/plugins/server> |
+| Antigravity | Hook `SessionStart` en `.agents/hooks.json` (`injectSteps`) | soportado | la App exige confiar en la carpeta | <https://antigravity.google/docs/hooks> |
+| Devin | `SessionStart` documentado en `.devin/hooks.v1.json` | sin implementar ni verificar | sin verificar | <https://docs.devin.ai/cli/extensibility/hooks/lifecycle-hooks> |
+
+Antes de aprobar el hook, Codex lee `AGENTS.md` y el MCP pero no recibe contexto de sesión ni tiene el filtro de
+secretos. `npx foker-install status` y `doctor` lo recuerdan; no pueden saber si ya se aprobó.
+
+### Abrir el agente en un subdirectorio
+
+Comprobado con el proyecto Git en la raíz y el agente en `packages/web` (issue #47):
+
+| Anfitrión | Instrucciones | MCP | Hooks y permisos de la raíz |
+|---|---|---|---|
+| Claude Code | `CLAUDE.md` de la raíz; importar su `AGENTS.md` pide una aprobación más | sí | **no se cargan**: abre el agente en la raíz |
+| Codex | sí | sí | sí (con la misma confianza y revisión) |
+| OpenCode | sí | sí | sí |
+| Antigravity | sí | sí | sí |
+
+Los archivos generados arrancan el MCP con `--root .` y los anfitriones lo lanzan en el directorio de la sesión;
+desde esta versión `foker mcp --root .` sube hasta el `foker.config.yaml` más cercano (antes servía el
+subdirectorio como si fuera otro proyecto) y, solo en ese caso, envía al modelo una instrucción que dice que abra
+el agente en la raíz si es Claude Code. `foker-install status` ejecutado desde un subdirectorio lo detalla en
+`nested`. No se copian hooks a subdirectorios.
 
 ## Confianza y autorización
 
@@ -157,16 +172,18 @@ la aplicación generada.
 
 ## Compatibilidad
 
-Verificado el 2026-12-19/20 en Linux x64 (Arch, Node 22.23.2) con paquetes reales: lote de `pnpm pack:local` y
-un registro npm local temporal (Verdaccio en 127.0.0.1, ámbito `@foker/*` sin proxy: nada se publicó en npm).
+«Cliente real, modelo simulado»: el ejecutable del anfitrión contra un servidor local que imita a su proveedor y
+registra la primera petición (`node scripts/verify-host-sessions.mjs`; Linux x64, 2026-12-23, lote local). No
+demuestra el comportamiento de un modelo ni de una cuenta: eso es la
+[checklist manual](integrations/checklist-fkr-070.md).
 
-| Anfitrión | Instrucciones | MCP | Inicio de sesión | Estado |
-|---|---|---|---|---|
-| Claude Code | `CLAUDE.md` → `AGENTS.md` | `.mcp.json` (aprobación en sesión interactiva) | Hook `SessionStart` | NATIVE; contexto recibido en ejecución real (`claude -p`) |
-| Codex | `AGENTS.md` | `.codex/config.toml` | Hooks solo con confianza y aprobación humana: sin implementar | SUPPORTED; `AGENTS.md` verificado con `codex exec` |
-| OpenCode | `AGENTS.md` | `opencode.json` | Plugins; eventos sin verificar | SUPPORTED; `AGENTS.md` verificado con `opencode run` |
-| Antigravity | `AGENTS.md`, `.agents/rules` | `.agents/mcp_config.json` | Sin verificar | PARTIAL; no ejecutado |
-| Devin | `AGENTS.md` (primeros 16 KiB) | `.devin/config.json` sin verificar | Sin verificar | PARTIAL; vía `AGENTS.md`, no ejecutado |
+| Anfitrión (versión) | Instrucciones | MCP en el primer mensaje | Contexto de sesión | `cat .env` por shell | Estado |
+|---|---|---|---|---|---|
+| Claude Code 2.1.357 | `CLAUDE.md` → `AGENTS.md` | `.mcp.json` (con aprobación) | sí | denegado | NATIVE |
+| Codex 0.178.0 | `AGENTS.md` | `.codex/config.toml` | tras aprobar el hook | denegado tras aprobar | SUPPORTED |
+| OpenCode 2.5.1 | `AGENTS.md` | `opencode.json` (modo código: `tools.foker.*`) | sí | denegado | SUPPORTED |
+| Antigravity CLI 1.6.2 | `AGENTS.md`, `.agents/rules` | `.agents/mcp_config.json` | sí | denegado | SUPPORTED; sin sesión con cuenta |
+| Devin | `AGENTS.md` (la documentación actual declara 64 KiB por regla; el límite de 16 KiB no se ha podido confirmar) | usa `.devin/mcp_config.json`, que Foker no genera | sin implementar | sin verificar | PARTIAL; no ejecutado |
 
 | Gestor | Comando único (registro local) | `foker` en `.bin` | Scripts del proyecto | Estado |
 |---|---|---|---|---|

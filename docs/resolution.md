@@ -173,9 +173,9 @@ NODE_ENV=development
 | Anfitrión | Herramienta de lectura | Shell | Estado |
 |---|---|---|---|
 | Claude Code | `permissions.deny: Read(...)` | hook `PreToolUse` (`foker policy check`) deniega `cat`, `grep`, `source`, `cp`, `< archivo`… sobre `secret_globs` | Verificado con pruebas del hook real |
-| OpenCode | `permission.read.<glob>: deny` | sin filtro de comandos por ruta | Parcial |
+| OpenCode | `permission.read`: `deny` en la raíz y en subdirectorios, plantillas permitidas; el plugin aplica además la política | plugin `.opencode/plugins/foker.js` (`foker policy check --hook opencode`) | Verificado con OpenCode 2.5.1 y modelo simulado |
 | Codex | hook `PreToolUse` en `.codex/hooks.json` (`view_image`; Codex lee el resto por shell) | el mismo hook, con el filtro de Claude Code | Verificado con Codex 0.178, sesión y subagentes, **solo si la persona confía en el hook** (`/hooks`) |
-| Antigravity | hook `PreToolUse` en `.agents/hooks.json` (`view_*`, `read_*`, `grep_search`) | el mismo hook (`run_command`) | Parcial: respuesta comprobada contra el contrato de `agy` 1.5.8, sin sesión real |
+| Antigravity | hook `PreToolUse` en `.agents/hooks.json` (`view_*`, `read_*`, `grep_search`) | el mismo hook (`run_command`) | Verificado con `agy` 1.6.2 y modelo simulado; sin sesión con cuenta |
 
 #### Codex
 
@@ -214,6 +214,11 @@ NODE_ENV=development
   editan no declaran ninguna regla de edición, así que heredan las de `opencode.json`, también las tuyas.
 - Sus comandos siempre preguntan (`"*": ask`), salvo los destructivos, que se deniegan. Por eso una denegación de
   comandos que añadas a `opencode.json` se convierte en pregunta dentro de esos roles.
+- El plugin se ejecuta antes de `shell`, `read`, `grep`, `edit`, `write` y `patch` (≈85 ms por llamada, medido en
+  Linux x64). Las llamadas hechas desde `execute` (modo código) a otras herramientas no pasan por el filtro.
+- Si la comprobación no puede ejecutarse (CLI ausente, configuración no válida, más de 30 s), la llamada **pasa**,
+  igual que en los demás anfitriones; las reglas de `opencode.json` siguen vigentes.
+- En los patrones de OpenCode `*` también cruza `/`, así que `*.pem` o `*/.env` cubren cualquier profundidad.
 
 #### Antigravity
 
