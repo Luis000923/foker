@@ -9,7 +9,6 @@ import { PATHS, readInside } from '../store.js';
 import type { TaskInput } from '../tasks.js';
 import { describeTasks, type PromptProject } from './index.js';
 import type { SkillInfo } from './skills.js';
-import { bounded } from './text.js';
 
 /** Bounded, read-only gathering of what the prompt engine knows about a project. Nothing is executed. */
 
@@ -32,8 +31,8 @@ export function parseSkillInfo(name: string, markdown: string): SkillInfo | null
     const category = object(front['metadata'])['foker-category'];
     return {
       name,
-      description: sanitizeText(bounded(description, 1024), 1024),
-      ...(typeof category === 'string' ? { category: sanitizeText(bounded(category, 64), 64) } : {}),
+      description: sanitizeText(description, 1024),
+      ...(typeof category === 'string' ? { category: sanitizeText(category, 64) } : {}),
     };
   } catch {
     return null;
@@ -140,7 +139,7 @@ export function vetTaskSkills(
     const kept: string[] = [];
     for (const name of input.skills) {
       if (validSkillName(name) && (!names || names.has(name)) && kept.length < 8) kept.push(name);
-      else dropped.push(sanitizeText(bounded(name, 80), 80));
+      else dropped.push(sanitizeText(name.slice(0, 80), 80));
     }
     // Nothing usable left: the engine selects, as when the field is absent.
     const { skills: _listed, ...rest } = input;

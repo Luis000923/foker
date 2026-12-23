@@ -33,11 +33,20 @@ only lists the checks your configuration already declares.
 
 Foker asks when the request names no action or object, when it deletes something without saying what, or when it
 creates payments, sign-in or a data migration and neither the request nor the project requirements decide how.
-Removing stored data, an environment, a server, a backup or history (or a forced push) asks, unless the request
-says which items and how they can be recovered; removing interface or code does not. Recognition is by wording,
-so it can miss a case: it is not a safety control. An answer that says no, a bare yes or text that reads as an
-instruction does not count as a target.
-Answer with `--answer id=value`, repeatable. Questions with a safe default do not block.
+
+A destructive request is decided by the direct object of its verb:
+
+- clearly stored data, an environment, a server, a backup or git history: it asks and is not ready, unless the
+  request says which items and how they can be recovered;
+- clearly interface, code, style, text or support for something: nothing;
+- anything else: it does not stop, and the brief says "If this deletes stored data, confirm what and the recovery
+  with the person first."
+
+Recognition is by wording, so it can miss a case: it is not a safety control. An answer to that question must name
+something; "yes", "all", "I don't know" or a refusal keeps it open. Answer with `--answer id=value`, repeatable
+(16 KiB each, like the request). Questions with a safe default do not block.
+
+Code blocks, indented code and stack traces never become tasks; they stay in the request shown in the brief.
 
 ## Skills
 

@@ -16,6 +16,10 @@ export const MESSAGES = {
   // Prompt engine (#21).
   'prompt.empty': { es: 'La petición está vacía', en: 'The request is empty' },
   'prompt.tooLarge': { es: 'La petición supera {max} bytes', en: 'The request exceeds {max} bytes' },
+  'prompt.answerTooLarge': {
+    es: '--answer {id}: la respuesta supera {max} bytes',
+    en: '--answer {id}: the answer exceeds {max} bytes',
+  },
   'prompt.unknownAnswer': {
     es: '--answer: no hay ninguna pregunta con id {ids}. Preguntas que admiten respuesta: {open}',
     en: '--answer: no question has the id {ids}. Questions that take an answer: {open}',

@@ -1,6 +1,6 @@
 import type { Segment } from './intent.js';
 import type { TaskProfile } from './skills.js';
-import { fold } from './text.js';
+import { fold, wordSet, words } from './text.js';
 
 export interface PromptQuestion {
   id: string;
@@ -132,13 +132,16 @@ const RECOVERY = /\b(backup|copia de seguridad|soft.?delete|archive\w*|archiva\w
 const PRESENTATION =
   /\b(text|copy|label|wording|colou?r\w*|move|rename|style|icon|position|align\w*|table|texto|etiqueta|color\w*|mueve|mover|estilo|icono|tabla|titulo|title)\b/;
 
-/** An answer that forbids the deletion, or that names no target. */
+/** Words that agree, refuse or shrug without naming anything that may be deleted. */
+const EMPTY_ANSWER = wordSet(
+  'yes y yeah yep no nope not si sure ok okay please all everything anything any whatever them it that this these those the a of just go ahead do dont delete remove erase wipe i know idk dunno nothing none maybe stuff thing things you want decide up to me is fine good claro vale por favor todo todos todas toda cualquiera cualquier lo que sea se nose da igual adelante borra borrar borralo borralos elimina quita nada ninguno ninguna el la los las de eso esto quieras tu',
+);
+
+/** An answer that forbids the deletion, or that names nothing to delete. */
 export function refusesTarget(answer: string): boolean {
   const text = fold(answer).trim();
-  return (
-    /^(no\b|nope|nothing|none|nada|ningun\w*|never|don'?t|do not)/.test(text) ||
-    /^(yes|y|si|sure|ok|okay|vale|claro|adelante|all|everything|any\w*|todo|todos)[.! ]*$/.test(text)
-  );
+  if (/^(no\b|nope|nothing|none|nada|ningun\w*|never|don'?t|do not)/.test(text)) return true;
+  return !words(text).some((w) => w.length > 1 && !EMPTY_ANSWER.has(w) && /\p{L}/u.test(w));
 }
 
 /** Topics that need a question for one task, most blocking first. */
@@ -157,7 +160,9 @@ export function questionTopics({ segment, profile, decisions }: QuestionContext)
   const building = (action === 'create' || action === 'change') && kind !== 'fix' && !facets.complaint;
   // Only a new or changed charge needs a provider: moving a payments table or relabelling a button does not.
   const presentation = PRESENTATION.test(fold(segment.title));
-  const charges = /\b(charge\w*|cobr\w+|accept\w*|acept\w+|subscri\w+|suscri\w+)\b/.test(fold(segment.title));
+  const charges = /\b(charge\w*|cobr\w+|accept\w*|acept\w+|subscri\w+|suscri\w+|integrat\w+|integra\w*)\b/.test(
+    fold(segment.title),
+  );
   if (building && (!presentation || charges) && facets.has('payment') && !DECIDED.payment.test(decisions))
     out.push('payment');
   if (building && action === 'create' && facets.has('auth') && !DECIDED.auth.test(decisions)) out.push('auth');

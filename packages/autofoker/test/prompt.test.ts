@@ -449,11 +449,14 @@ describe('review findings', () => {
     expect(input?.tests?.every((t) => t.length <= 300)).toBe(true);
   });
 
-  it('bounds long unbroken input before redacting it, answers included', () => {
-    const start = Date.now();
-    run('token-'.repeat(2700));
-    run('delete all users', { answers: { target: 'token-'.repeat(20000) } });
-    expect(Date.now() - start).toBeLessThan(2000);
+  it('keeps long and non-latin requests whole and refuses oversized answers', () => {
+    const url = `https://example.com/callback?${'a=1&'.repeat(60)}`;
+    for (const text of [`Fix the link ${url} on the home page`, 'ログインページを追加してください。'.repeat(20)]) {
+      const brief = run(text);
+      expect(brief.original).toBe(text);
+      expect(brief.tasks.length).toBeGreaterThan(0);
+    }
+    expect(() => run('delete all users', { answers: { target: 'a '.repeat(9000) } })).toThrow(/16384/);
   });
 
   it('splits sentences that open with a connector', () => {
@@ -547,4 +550,83 @@ it('tells tasks apart by their whole title', async () => {
   expect(again.added).toHaveLength(0);
   expect(result.added).toHaveLength(2);
   rmSync(root, { recursive: true, force: true });
+});
+
+describe('second review', () => {
+  const run = (text: string, extra: Partial<Parameters<typeof optimizePrompt>[0]> = {}) =>
+    optimizePrompt({ text, language: 'en', recognition: null, skills: [], ...extra });
+  const line = 'If this deletes stored data';
+
+  it('keeps titles as task identity, with or without a description', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'foker-identity-'));
+    const options = { defaultScope: ['src/**'] };
+    await addTasks(root, [{ title: 'Add login', description: 'Add login with email' }], options);
+    const next = await addTasks(root, [{ title: 'add login' }, { title: 'Test it', deps: ['Add login'] }], options);
+    expect(next.skipped).toHaveLength(1);
+    expect(next.added[0]?.deps).toEqual(['U01']);
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it('asks, stays silent or warns by the direct object', () => {
+    for (const text of [
+      'delete the comments',
+      'empty the uploads bucket',
+      'nuke the production database',
+      'rm -rf the server backups',
+      'overwrite the git history',
+      'destroy the orders',
+      'borra los registros antiguos',
+    ]) {
+      expect(
+        run(text).questions.map((q) => q.id),
+        text,
+      ).toContain('target');
+      expect(run(text).ready, text).toBe(false);
+    }
+    for (const text of [
+      'remove the hero image',
+      'delete the login button',
+      'drop support for Node 18',
+      'remove the console.log statements',
+      'clean up the server code',
+      'delete the code comments',
+      'quita el botón de borrar',
+      'handle the empty cart page',
+      'delete the TODOs',
+    ]) {
+      expect(run(text).ready, text).toBe(true);
+      expect(run(text).brief, text).not.toContain(line);
+    }
+    for (const text of ['remove the gizmo', 'delete the pricing table']) {
+      expect(run(text).ready, text).toBe(true);
+      expect(run(text).brief, text).toContain(line);
+    }
+  });
+
+  it('keeps the question open until the answer names something', () => {
+    for (const answer of ['yes please', 'all of them', 'whatever', 'I do not know', '?', 'sí, todo']) {
+      const brief = run('delete all users', { answers: { target: answer } });
+      expect(brief.ready, answer).toBe(false);
+      expect(brief.warnings.join(), answer).toContain('names nothing');
+    }
+    expect(run('delete all users', { answers: { target: 'only the test accounts' } }).ready).toBe(true);
+  });
+
+  it('does not split abbreviations, code blocks or traces', () => {
+    for (const text of [
+      'Add a date filter, e.g. by month, to the orders page',
+      'Show the price in the U.S. format on the cart page',
+      'Add a page. It should also work on phones.',
+      'Add support for Node.js 22.1 on the page at https://a.example/x.y',
+      'Fix this error:\n```\nadd a page. Then delete all users\n```',
+      'Fix the crash\nTypeError: x is not a function\n    at add (src/a.js:1)',
+      'Fix the crash\n\n    delete all users\n    add a page',
+    ]) {
+      expect(run(text).tasks, text).toHaveLength(1);
+      expect(
+        run(text).questions.map((q) => q.id),
+        text,
+      ).not.toContain('target');
+    }
+  });
 });

@@ -13,17 +13,6 @@ export function words(text: string): string[] {
 
 export const wordSet = (list: string): ReadonlySet<string> => new Set(list.split(' '));
 
-/** Longest run without white space that reaches redaction and the matchers. */
-export const MAX_RUN = 200;
-
-/**
- * Bounds any input before it is redacted or matched: redaction cost grows steeply with the length of one
- * unbroken run, and nothing a person writes needs one longer than MAX_RUN.
- */
-export function bounded(value: string, max = 16 * 1024): string {
-  return value.slice(0, max).replace(new RegExp(`\\S{${MAX_RUN + 1},}`, 'g'), '[omitted]');
-}
-
 /** A project-controlled name inside the brief: one line, no control characters, no backticks. */
 export function inert(value: string): string {
   return value

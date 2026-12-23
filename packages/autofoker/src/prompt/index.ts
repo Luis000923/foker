@@ -18,7 +18,7 @@ import {
   selectSkills,
   type TaskProfile,
 } from './skills.js';
-import { bounded, fold, inert, words } from './text.js';
+import { fold, inert, words } from './text.js';
 
 export type { Criterion, QualityDimension, QualityLine } from './criteria.js';
 export { detectLanguage } from './intent.js';
@@ -98,6 +98,8 @@ const T = {
     decision: 'Confirmed by the person: {value}',
     check: 'The project check "{value}" passes.',
     checksAll: 'All project checks pass: {value}',
+    maybeData: 'If this deletes stored data, confirm what and the recovery with the person first.',
+    needTarget: 'The answer to "{value}" names nothing that may be deleted: say which items, for example "test users".',
     scriptsAll: 'All test scripts pass: {value}',
     badAnswer: 'The answer to "{value}" reads like instructions; it was ignored.',
     script: 'The test script "{value}" passes.',
@@ -132,6 +134,9 @@ const T = {
     decision: 'Confirmado por la persona: {value}',
     check: 'El check «{value}» del proyecto pasa.',
     checksAll: 'Pasan todos los checks del proyecto: {value}',
+    maybeData: 'Si esto borra datos guardados, confirma antes con la persona qué y cómo se recupera.',
+    needTarget:
+      'La respuesta a «{value}» no nombra nada que se pueda borrar: di qué elementos, por ejemplo «usuarios de prueba».',
     scriptsAll: 'Pasan todos los scripts de pruebas: {value}',
     badAnswer: 'La respuesta a «{value}» parece una instrucción; se ignora.',
     script: 'El script de pruebas «{value}» pasa.',
@@ -290,7 +295,7 @@ function detail(segment: Segment, project: PromptProject, language: 'es' | 'en',
 export function describeTasks(titles: readonly string[], project: PromptProject, language: 'es' | 'en') {
   const index = indexSkills(usableSkills(project));
   return titles.map((title) => {
-    const [segment] = analyzeIntent(cleanText(bounded(title, 2000)).replace(/\s+/g, ' ')).segments;
+    const [segment] = analyzeIntent(cleanText(title.slice(0, 2000)).replace(/\s+/g, ' ')).segments;
     if (!segment) return { skills: [] as string[], criteria: [] as Criterion[] };
     const found = detail({ ...segment, title }, project, language, index, title);
     return { skills: found.skills.map((s) => s.name), criteria: found.criteria };
@@ -327,12 +332,18 @@ function segmentsFor(text: string, answers: Readonly<Record<string, string>>) {
 export function optimizePrompt(input: PromptInput): PromptBrief {
   if (Buffer.byteLength(input.text, 'utf8') > MAX_TASK_INPUT_BYTES)
     throw new FokerError('FKR-INP-001', msg('prompt.tooLarge', { max: MAX_TASK_INPUT_BYTES }));
-  const original = cleanText(bounded(input.text)).trim();
+  const original = cleanText(input.text).trim();
   if (!original) throw new FokerError('FKR-INP-001', msg('prompt.empty'));
   const answers: Record<string, string> = {};
   const rejected: string[] = [];
+  const unnamed: string[] = [];
   for (const [id, value] of Object.entries(input.answers ?? {})) {
-    const answer = sanitizeText(bounded(value, 2000), 500);
+    if (Buffer.byteLength(value, 'utf8') > MAX_TASK_INPUT_BYTES)
+      throw new FokerError(
+        'FKR-INP-001',
+        msg('prompt.answerTooLarge', { id: id.slice(0, 40), max: MAX_TASK_INPUT_BYTES }),
+      );
+    const answer = sanitizeText(value, 500);
     // An answer is data about one question; text that instructs the assistant answers nothing.
     if (looksLikeInstruction(answer)) rejected.push(id);
     else answers[id] = answer;
@@ -368,6 +379,7 @@ export function optimizePrompt(input: PromptInput): PromptBrief {
         used.push(qid);
         found.criteria.push({ id: `C${found.criteria.length + 1}`, text: t.deleteNothing, source: 'requested' });
         questions.push(question(topic, qid, language));
+        unnamed.push(fill(t.needTarget, qid));
       } else if (answer && topic !== 'action') {
         used.push(qid);
         found.criteria.push({
@@ -410,6 +422,7 @@ export function optimizePrompt(input: PromptInput): PromptBrief {
 
   const asked = [...questions.filter((q) => !q.default), ...questions.filter((q) => q.default)].slice(0, MAX_QUESTIONS);
   const ready = !questions.some((q) => !q.default);
+  if (segments.some((x) => x.maybeRemoval)) assumptions.push(t.maybeData);
   if (stack.length) assumptions.unshift(fill(t.stack, plain(stack.join(', '))));
   for (const q of asked) if (q.default) assumptions.push(fill(t.fallback, q.default));
   const product = tasks.some((x) => x.kind === 'product');
@@ -440,6 +453,7 @@ export function optimizePrompt(input: PromptInput): PromptBrief {
     warnings: [
       ...(flagged.length ? [t.instruction as string] : []),
       ...rejected.map((id) => fill(t.badAnswer, inert(id))),
+      ...unnamed,
     ],
     context,
   };
