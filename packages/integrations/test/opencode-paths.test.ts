@@ -19,6 +19,12 @@ describe('OpenCode read rules (#24)', () => {
       for (const dir of ['', 'a/', 'a/b/']) expect(decide(rules, `${dir}.env.${suffix}`)).toBe('allow');
     expect(decide(rules, 'src/environment.ts')).toBe('default');
   });
+  it('keeps a template inside a secret directory denied, and allows named environment templates', () => {
+    const rules = readRules(SECRET_GLOBS);
+    for (const path of ['secrets/.env.example', 'a/secrets/x.sample', 'secrets/.env.prod.template'])
+      expect(decide(rules, path), path).toBe('deny');
+    for (const path of ['.env.prod.example', 'a/.env.prod.sample']) expect(decide(rules, path), path).toBe('allow');
+  });
   it('allows no template when .env.* is not a secret glob', () => {
     expect(readRules(['.env']).every(([, value]) => value === 'deny')).toBe(true);
   });

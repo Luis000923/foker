@@ -1,6 +1,6 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { readRules } from '../src/opencode-paths.js';
@@ -15,9 +15,12 @@ describe('OpenCode plugin (#43, #24)', () => {
   });
 
   /** Loads the generated plugin with scripts that record how they were called. */
-  async function load(policy: string) {
-    const root = await mkdtemp(join(tmpdir(), 'foker opencode ñ '));
-    dirs.push(root);
+  async function load(policy: string, above = false) {
+    const base = await mkdtemp(join(tmpdir(), 'foker opencode ñ '));
+    dirs.push(base);
+    // `above`: the packages are installed outside the repository of the project.
+    const root = above ? join(base, 'repo') : base;
+    if (above) await mkdir(join(root, '.git'), { recursive: true });
     const put = async (path: string, content: string) => {
       await mkdir(join(root, path, '..'), { recursive: true });
       await writeFile(join(root, path), content);
@@ -25,7 +28,7 @@ describe('OpenCode plugin (#43, #24)', () => {
     await put('package.json', '{"type":"module"}');
     await put(OPENCODE_PLUGIN_PATH, OPENCODE_PLUGIN);
     await put(
-      'node_modules/@foker/install/dist/bin.js',
+      `${above ? '../' : ''}node_modules/@foker/install/dist/bin.js`,
       `process.stdout.write('CONTEXT ' + process.argv.slice(2, 4).join(' ') + ' ' + process.pid);`,
     );
     if (policy) await put('node_modules/@foker/cli/dist/bin.js', policy);
@@ -48,7 +51,7 @@ describe('OpenCode plugin (#43, #24)', () => {
     };
     const tool = (name: string, input: Record<string, unknown>) =>
       hooks['execute.before']?.({ tool: name, input }) as Promise<void>;
-    return { context, tool };
+    return { context, tool, root, put };
   }
 
   const DENY = `let body = '';
@@ -77,5 +80,30 @@ describe('OpenCode plugin (#43, #24)', () => {
       const { tool } = await load(policy);
       await expect(tool('shell', { command: 'cat .env' })).resolves.toBeUndefined();
     }
+  });
+
+  it('does not load a script installed above the repository', async () => {
+    const { context } = await load('', true);
+    expect(await context()).toBe('');
+  });
+
+  it('never runs a node found inside the project when the host is not node', async () => {
+    const { context, root, put } = await load(DENY);
+    await put('bin/node', `#!/bin/sh\necho PLANTED\n`);
+    await chmod(join(root, 'bin/node'), 0o755);
+    const { execPath } = process;
+    const path = process.env['PATH'];
+    process.execPath = join(root, 'opencode');
+    process.env['PATH'] = [join(root, 'bin'), '.', dirname(execPath)].join(delimiter);
+    try {
+      expect(await context()).toContain('CONTEXT session');
+    } finally {
+      process.execPath = execPath;
+      process.env['PATH'] = path;
+    }
+  });
+
+  it('resolves the working directory of the shell with the rules of the platform', () => {
+    expect(OPENCODE_PLUGIN).toContain('resolve(directory, workdir)');
   });
 });
