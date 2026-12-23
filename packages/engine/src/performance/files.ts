@@ -53,7 +53,8 @@ async function regularFile(root: string, path: string): Promise<number | null> {
   try {
     const info = await lstat(join(root, path));
     if (!info.isFile()) return null;
-    if (!inside(root, await realpath(join(root, path)))) return null;
+    // The root itself may be reached through a link (/var on macOS, a short name on Windows).
+    if (!inside(await realpath(root), await realpath(join(root, path)))) return null;
     return info.size;
   } catch {
     return null;
@@ -190,7 +191,7 @@ export async function buildOutput(root: string, options: CollectOptions): Promis
   const out: string[] = [];
   for (const dir of BUILD_DIRS) {
     const info = await lstat(join(root, dir)).catch(() => null);
-    if (!info?.isDirectory() || !inside(root, await realpath(join(root, dir)))) continue;
+    if (!info?.isDirectory() || !inside(await realpath(root), await realpath(join(root, dir)))) continue;
     for (const path of await walk(root, dir, (name) => name === 'node_modules', LIMITS.bundleFiles))
       if (/\.(m?js|cjs|css)$/.test(path) && !matchGlobs(path, [...options.secretGlobs])) out.push(path);
   }
