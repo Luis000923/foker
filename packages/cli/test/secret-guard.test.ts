@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { evaluateSecretRead, toolAction } from '../src/commands/policy.js';
+import { evaluateSecretPath, evaluateSecretRead, toolAction } from '../src/commands/policy.js';
 
 const bin = fileURLToPath(new URL('../dist/bin.js', import.meta.url));
 const SECRET = ['sk', 'live', 'SYNTHETIC0000000000000000'].join('_');
@@ -204,8 +204,10 @@ describe('hooks of the other hosts (issue #24)', () => {
       at(sub, patch('*** Update File: ../.codex/hooks.json')),
       at(sub, patch('*** Update File: ../../outside.ts')),
       at(root, `apply_patch <<'EOF'\n${patch('*** Update File: .codex/hooks.json')}\nEOF`, 'Bash'),
+      at(root, `cd foker && apply_patch <<'EOF'\n${patch('*** Update File: rules.md')}\nEOF`, 'Bash'),
     ])
       expect(out).toContain('"permissionDecision":"deny"');
+    expect(at(root, `cd src && apply_patch <<'EOF'\n${patch('*** Add File: ../lib/a.ts')}\nEOF`, 'Bash')).toBe('');
     expect(at(join(root, 'src'), patch('*** Add File: ../lib/a.ts'))).toBe('');
   });
 
@@ -223,6 +225,14 @@ describe('hooks of the other hosts (issue #24)', () => {
     denied(agy('grep_search', { SearchPath: root, Query: '.', Includes: ['.env*'] }).out);
     expect(agy('write_to_file', { TargetFile: join(link, 'src/a.ts') }).out.trim()).toBe('{}');
     expect(agy('grep_search', { SearchPath: root, Query: '.', Includes: ['*.ts', '!.env'] }).out.trim()).toBe('{}');
+  });
+
+  it('a project kept under a directory called secrets is readable; its own secrets are not', () => {
+    const at = '/home/x/secrets/proj';
+    expect(evaluateSecretPath(at, `${at}/src/a.ts`, SECRET_GLOBS, at).allowed).toBe(true);
+    expect(evaluateSecretPath(at, 'src/a.ts', SECRET_GLOBS, at).allowed).toBe(true);
+    for (const path of ['.env', `${at}/secrets/a`, '../other/a', '/home/x/.npmrc'])
+      expect(evaluateSecretPath(at, path, SECRET_GLOBS, at).allowed, path).toBe(false);
   });
 
   it('an unknown host is an error and a call without arguments is not judged', () => {

@@ -154,8 +154,12 @@ export function evaluateSecretRead(_root: string, command: string, secretGlobs: 
 }
 
 /** A path-reading tool of the host (not a shell command): the path as written and the file a link leads to. */
-export function evaluateSecretPath(path: string, secretGlobs: string[], cwd: string): Decision {
-  const hit = secretPathIn(path, secretGlobs) ?? secretPathIn(realPath(resolve(cwd, path)), secretGlobs);
+export function evaluateSecretPath(root: string, path: string, secretGlobs: string[], cwd: string): Decision {
+  const full = resolve(cwd, path);
+  // Inside the project only its own part counts: a project kept in a directory called `secrets` is readable.
+  const local = (base: string, file: string) => (inside(relative(base, file)) ? relative(base, file) : file);
+  const hit =
+    secretPathIn(local(root, full), secretGlobs) ?? secretPathIn(local(realPath(root), realPath(full)), secretGlobs);
   return hit
     ? {
         allowed: false,
@@ -220,7 +224,13 @@ export function toolAction(hook: string, root: string, input: HookInput, cwd = r
   if (hook === 'codex') {
     if (input.tool_name === 'apply_patch') return { writes: patchPaths(command ?? ''), reads: [] };
     // Codex also applies a patch written as a shell command (`apply_patch <<EOF`).
-    const patched = /\bapply_?patch\b/.test(command ?? '') ? patchPaths(command ?? '') : [];
+    const [before = '', ...patch] = (command ?? '').split(/\bapply_?patch\b/);
+    // `cd dir && apply_patch`: the patch is relative to that directory.
+    const dir = [...before.matchAll(/(?:^|[\s;&|({])cd\s+(?:--\s+)?("[^"]*"|'[^']*'|[^\s;&|)]+)/g)].reduce(
+      (from, m) => resolve(from, (m[1] as string).replace(/^['"]|['"]$/g, '')),
+      cwd,
+    );
+    const patched = patchPaths(patch.join('')).map((p) => resolve(dir, p));
     return { command, writes: patched, reads: path ? [path] : [] };
   }
   return { command, writes: file ? [file] : [], reads: [] };
@@ -306,7 +316,7 @@ export const policyCheckCommand: Command = {
       : { command: flagged('command'), writes: path ? [path] : [], reads: [] };
     const checks = [
       ...action.writes.map((p) => () => evaluatePath(root, p, protectedPaths, base)),
-      ...action.reads.map((p) => () => evaluateSecretPath(p, secretGlobs, base)),
+      ...action.reads.map((p) => () => evaluateSecretPath(root, p, secretGlobs, base)),
       ...(action.command
         ? [
             () => evaluateCommand(action.command as string, protectedPaths),
