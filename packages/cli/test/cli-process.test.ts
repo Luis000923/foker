@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { findProjectRoot } from '../src/root.js';
@@ -63,7 +63,9 @@ describe('raíz del proyecto (FST-002 · B-01)', () => {
     await writeFile(join(sub, 'tasks.yaml'), 'tasks:\n  - title: From the subdirectory\n');
     const add = foker(sub, ['autofoker', '--tasks-file', 'tasks.yaml', '--scope', 'src/**', '--json']);
     expect(add.code, add.stdout).toBe(0);
-    expect(add.stderr).toContain(`foker autofoker: ${root}`);
+    // By name: the temporary directory of macOS is a link, and the process sees its real path.
+    expect(add.stderr).toMatch(/^foker autofoker: .* \(--cwd\)$/m);
+    expect(add.stderr).toContain(`${basename(root)} (--cwd)`);
     expect(existsSync(join(sub, '.foker'))).toBe(false);
     expect(foker(sub, ['autofoker', '--status']).stdout).toContain('From the subdirectory');
     expect(foker(root, ['autofoker', '--status']).stdout).toContain('From the subdirectory');
