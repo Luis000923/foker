@@ -1,0 +1,124 @@
+// Prompt engine evaluation (issue #21): skill precision and recall, task kind, questions and tokens over a
+// labelled es/en corpus. Deterministic and local: no model is called, so product quality is not measured.
+// Usage: node scripts/bench-prompt.ts [--split dev|holdout] [--json] [--details]   (after `pnpm build`)
+
+import { readFileSync } from 'node:fs';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export interface Case {
+  id: string;
+  split: 'dev' | 'holdout';
+  lang: 'es' | 'en';
+  text: string;
+  kind: string;
+  skills: string[];
+  question: boolean;
+  forbidden: string[];
+}
+
+interface Brief {
+  language: string;
+  ready: boolean;
+  tasks: { kind: string; skills: { name: string }[] }[];
+  quality: { dimension: string }[];
+  questions: unknown[];
+  tokens: { original: number; brief: number };
+}
+
+export interface Report {
+  cases: number;
+  skill_precision: number;
+  skill_recall: number;
+  kind_accuracy: number;
+  language_accuracy: number;
+  question_rate: number;
+  question_accuracy: number;
+  forbidden_expansions: number;
+  tokens_original_avg: number;
+  tokens_brief_avg: number;
+}
+
+export const corpus = (): Case[] =>
+  JSON.parse(readFileSync(new URL('../bench/prompt/corpus.json', import.meta.url), 'utf8')) as Case[];
+
+const round = (n: number) => Math.round(n * 1000) / 1000;
+
+export function score(cases: Case[], run: (c: Case) => Brief, details?: (line: string) => void): Report {
+  let hit = 0;
+  let chosen = 0;
+  let expected = 0;
+  let kind = 0;
+  let language = 0;
+  let asked = 0;
+  let askedRight = 0;
+  let forbidden = 0;
+  let original = 0;
+  let brief = 0;
+  for (const c of cases) {
+    const out = run(c);
+    const skills = [...new Set(out.tasks.flatMap((t) => t.skills.map((s) => s.name)))];
+    const good = skills.filter((s) => c.skills.includes(s)).length;
+    const banned = out.quality.filter((q) => c.forbidden.includes(q.dimension)).map((q) => q.dimension);
+    const question = out.questions.length > 0 && (!out.ready || c.question);
+    hit += good;
+    chosen += skills.length;
+    expected += c.skills.length;
+    kind += Number(out.tasks[0]?.kind === c.kind);
+    language += Number(out.language === c.lang);
+    asked += Number(question);
+    askedRight += Number(question === c.question);
+    forbidden += banned.length;
+    original += out.tokens.original;
+    brief += out.tokens.brief;
+    details?.(
+      `${c.id} ${c.text} | kind ${out.tasks[0]?.kind}/${c.kind} q ${question}/${c.question} | got ${skills.join(',')} | want ${c.skills.join(',')}${banned.length ? ` | BANNED ${banned}` : ''}`,
+    );
+  }
+  const n = cases.length;
+  return {
+    cases: n,
+    skill_precision: round(chosen ? hit / chosen : 1),
+    skill_recall: round(expected ? hit / expected : 1),
+    kind_accuracy: round(kind / n),
+    language_accuracy: round(language / n),
+    question_rate: round(asked / n),
+    question_accuracy: round(askedRight / n),
+    forbidden_expansions: forbidden,
+    tokens_original_avg: round(original / n),
+    tokens_brief_avg: round(brief / n),
+  };
+}
+
+async function main() {
+  // The built package, like the other benchmarks; tests pass their own runner to `score`.
+  const { optimizePrompt, loadSkillInfos } = await import(
+    new URL('../packages/autofoker/dist/index.js', import.meta.url).href
+  );
+  const empty = await mkdtemp(join(tmpdir(), 'foker-bench-prompt-'));
+  try {
+    const skills = await loadSkillInfos(empty);
+    const run = (c: Case) => optimizePrompt({ text: c.text, language: c.lang, recognition: null, skills });
+    const only = process.argv.includes('--split') ? process.argv[process.argv.indexOf('--split') + 1] : undefined;
+    const details = process.argv.includes('--details') ? (line: string) => console.error(line) : undefined;
+    const report = Object.fromEntries(
+      (['dev', 'holdout'] as const)
+        .filter((split) => !only || split === only)
+        .map((split) => [
+          split,
+          score(
+            corpus().filter((c) => c.split === split),
+            run,
+            details,
+          ),
+        ]),
+    );
+    console.log(JSON.stringify(report, null, 2));
+  } finally {
+    await rm(empty, { recursive: true, force: true });
+  }
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) await main();

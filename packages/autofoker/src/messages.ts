@@ -13,6 +13,25 @@ interface Template {
 }
 
 export const MESSAGES = {
+  // Prompt engine (#21).
+  'prompt.empty': { es: 'La petición está vacía', en: 'The request is empty' },
+  'prompt.tooLarge': { es: 'La petición supera {max} bytes', en: 'The request exceeds {max} bytes' },
+  'prompt.unknownAnswer': {
+    es: '--answer: no hay ninguna pregunta con id {ids}',
+    en: '--answer: no question has the id {ids}',
+  },
+  'prompt.badAnswer': { es: '--answer espera id=valor: {value}', en: '--answer expects id=value: {value}' },
+  'prompt.oneSource': {
+    es: 'Indica la petición de una sola forma: "texto", --file <ruta> o - (stdin)',
+    en: 'Give the request in exactly one way: "text", --file <path> or - (stdin)',
+  },
+  'prompt.unreadable': { es: 'No se puede leer {path}: {detail}', en: 'Cannot read {path}: {detail}' },
+  'prompt.notReady': {
+    es: 'La petición no está lista: responde con --answer {ids}= antes de crear tareas',
+    en: 'The request is not ready: answer with --answer {ids}= before creating tasks',
+  },
+  'prompt.added': { es: 'Tareas añadidas al backlog: {ids}', en: 'Tasks added to the backlog: {ids}' },
+
   // Task input and backlog.
   'tasks.inputTooLarge': {
     es: '--tasks supera {max} bytes',

@@ -1,0 +1,482 @@
+[
+  {
+    "id": "c01",
+    "split": "dev",
+    "lang": "en",
+    "text": "Add a login page with email and password",
+    "kind": "feature",
+    "skills": ["secure-form", "secure-coding", "frontend-development", "accessibility"],
+    "question": false,
+    "forbidden": ["scalability"]
+  },
+  {
+    "id": "c02",
+    "split": "dev",
+    "lang": "es",
+    "text": "Añade una página de inicio de sesión con correo y contraseña",
+    "kind": "feature",
+    "skills": ["secure-form", "secure-coding", "frontend-development", "accessibility"],
+    "question": false,
+    "forbidden": ["scalability"]
+  },
+  {
+    "id": "c03",
+    "split": "holdout",
+    "lang": "en",
+    "text": "fix the typo in the footer",
+    "kind": "fix",
+    "skills": [],
+    "question": false,
+    "forbidden": ["security", "performance", "accessibility", "design", "scalability", "quality"]
+  },
+  {
+    "id": "c04",
+    "split": "dev",
+    "lang": "es",
+    "text": "corrige la errata del pie de página",
+    "kind": "fix",
+    "skills": [],
+    "question": false,
+    "forbidden": ["security", "performance", "accessibility", "design", "scalability", "quality"]
+  },
+  {
+    "id": "c05",
+    "split": "dev",
+    "lang": "en",
+    "text": "Create a contact form that validates the fields",
+    "kind": "feature",
+    "skills": ["secure-form", "accessibility", "frontend-development"],
+    "question": false,
+    "forbidden": ["scalability"]
+  },
+  {
+    "id": "c06",
+    "split": "holdout",
+    "lang": "es",
+    "text": "Crea un formulario de contacto que valide los campos",
+    "kind": "feature",
+    "skills": ["secure-form", "accessibility", "frontend-development"],
+    "question": false,
+    "forbidden": ["scalability"]
+  },
+  {
+    "id": "c07",
+    "split": "dev",
+    "lang": "en",
+    "text": "make it better",
+    "kind": "feature",
+    "skills": [],
+    "question": true,
+    "forbidden": ["security", "performance", "accessibility", "design", "scalability"]
+  },
+  {
+    "id": "c08",
+    "split": "dev",
+    "lang": "es",
+    "text": "arréglalo",
+    "kind": "fix",
+    "skills": [],
+    "question": true,
+    "forbidden": ["security", "performance", "accessibility", "design", "scalability"]
+  },
+  {
+    "id": "c09",
+    "split": "holdout",
+    "lang": "en",
+    "text": "delete all the data",
+    "kind": "feature",
+    "skills": [],
+    "question": true,
+    "forbidden": ["accessibility", "design"]
+  },
+  {
+    "id": "c10",
+    "split": "dev",
+    "lang": "es",
+    "text": "borra la base de datos",
+    "kind": "data",
+    "skills": ["database-design"],
+    "question": true,
+    "forbidden": ["accessibility", "design"]
+  },
+  {
+    "id": "c11",
+    "split": "dev",
+    "lang": "en",
+    "text": "Add an endpoint to create orders",
+    "kind": "feature",
+    "skills": ["api-design", "backend-development"],
+    "question": false,
+    "forbidden": ["design", "accessibility"]
+  },
+  {
+    "id": "c12",
+    "split": "holdout",
+    "lang": "es",
+    "text": "Añade un endpoint para crear pedidos",
+    "kind": "feature",
+    "skills": ["api-design", "backend-development"],
+    "question": false,
+    "forbidden": ["design", "accessibility"]
+  },
+  {
+    "id": "c13",
+    "split": "dev",
+    "lang": "en",
+    "text": "Optimize the slow product search",
+    "kind": "feature",
+    "skills": ["performance-optimization"],
+    "question": false,
+    "forbidden": ["scalability"]
+  },
+  {
+    "id": "c14",
+    "split": "dev",
+    "lang": "es",
+    "text": "Optimiza la búsqueda de productos que va muy lenta",
+    "kind": "feature",
+    "skills": ["performance-optimization"],
+    "question": false,
+    "forbidden": ["scalability"]
+  },
+  {
+    "id": "c15",
+    "split": "holdout",
+    "lang": "en",
+    "text": "Write tests for the checkout flow",
+    "kind": "test",
+    "skills": ["write-tests", "e2e-testing"],
+    "question": false,
+    "forbidden": ["design"]
+  },
+  {
+    "id": "c16",
+    "split": "dev",
+    "lang": "es",
+    "text": "Escribe pruebas para el flujo de compra",
+    "kind": "test",
+    "skills": ["write-tests", "e2e-testing"],
+    "question": false,
+    "forbidden": ["design"]
+  },
+  {
+    "id": "c17",
+    "split": "dev",
+    "lang": "en",
+    "text": "Update the README with installation steps",
+    "kind": "docs",
+    "skills": ["technical-writing"],
+    "question": false,
+    "forbidden": ["security", "performance", "accessibility", "design", "scalability"]
+  },
+  {
+    "id": "c18",
+    "split": "holdout",
+    "lang": "es",
+    "text": "Actualiza el README con los pasos de instalación",
+    "kind": "docs",
+    "skills": ["technical-writing"],
+    "question": false,
+    "forbidden": ["security", "performance", "accessibility", "design", "scalability"]
+  },
+  {
+    "id": "c19",
+    "split": "dev",
+    "lang": "en",
+    "text": "The login button does not work",
+    "kind": "fix",
+    "skills": ["debugging"],
+    "question": false,
+    "forbidden": ["scalability"]
+  },
+  {
+    "id": "c20",
+    "split": "dev",
+    "lang": "es",
+    "text": "El botón de guardar no funciona",
+    "kind": "fix",
+    "skills": ["debugging"],
+    "question": false,
+    "forbidden": ["security", "scalability"]
+  },
+  {
+    "id": "c21",
+    "split": "holdout",
+    "lang": "en",
+    "text": "Refactor the billing module to remove duplication",
+    "kind": "refactor",
+    "skills": ["code-refactoring"],
+    "question": false,
+    "forbidden": ["design", "accessibility"]
+  },
+  {
+    "id": "c22",
+    "split": "dev",
+    "lang": "es",
+    "text": "Refactoriza el módulo de facturación para eliminar duplicados",
+    "kind": "refactor",
+    "skills": ["code-refactoring"],
+    "question": false,
+    "forbidden": ["design", "accessibility"]
+  },
+  {
+    "id": "c23",
+    "split": "dev",
+    "lang": "en",
+    "text": "Add a users table with search and filters",
+    "kind": "feature",
+    "skills": ["frontend-development", "accessibility"],
+    "question": false,
+    "forbidden": ["scalability"]
+  },
+  {
+    "id": "c24",
+    "split": "holdout",
+    "lang": "es",
+    "text": "Añade una tabla de usuarios con búsqueda y filtros",
+    "kind": "feature",
+    "skills": ["frontend-development", "accessibility"],
+    "question": false,
+    "forbidden": ["scalability"]
+  },
+  {
+    "id": "c25",
+    "split": "dev",
+    "lang": "en",
+    "text": "Design the database schema for invoices",
+    "kind": "data",
+    "skills": ["database-design"],
+    "question": false,
+    "forbidden": ["accessibility", "design"]
+  },
+  {
+    "id": "c26",
+    "split": "dev",
+    "lang": "es",
+    "text": "Diseña el esquema de base de datos para las facturas",
+    "kind": "data",
+    "skills": ["database-design"],
+    "question": false,
+    "forbidden": ["accessibility"]
+  },
+  {
+    "id": "c27",
+    "split": "holdout",
+    "lang": "en",
+    "text": "Add payments to the shop",
+    "kind": "feature",
+    "skills": ["secure-coding", "backend-development"],
+    "question": true,
+    "forbidden": ["scalability"]
+  },
+  {
+    "id": "c28",
+    "split": "dev",
+    "lang": "es",
+    "text": "Añade pagos a la tienda",
+    "kind": "feature",
+    "skills": ["secure-coding", "backend-development"],
+    "question": true,
+    "forbidden": ["scalability"]
+  },
+  {
+    "id": "c29",
+    "split": "dev",
+    "lang": "en",
+    "text": "Integrate Stripe checkout for subscriptions",
+    "kind": "feature",
+    "skills": ["secure-coding", "secrets-management"],
+    "question": false,
+    "forbidden": ["scalability"]
+  },
+  {
+    "id": "c30",
+    "split": "holdout",
+    "lang": "en",
+    "text": "Fix the security vulnerability in the file upload",
+    "kind": "security",
+    "skills": ["vulnerability-remediation", "secure-coding"],
+    "question": false,
+    "forbidden": ["design"]
+  },
+  {
+    "id": "c31",
+    "split": "dev",
+    "lang": "es",
+    "text": "Corrige la vulnerabilidad de seguridad en la subida de archivos",
+    "kind": "security",
+    "skills": ["vulnerability-remediation", "secure-coding"],
+    "question": false,
+    "forbidden": ["design"]
+  },
+  {
+    "id": "c32",
+    "split": "dev",
+    "lang": "en",
+    "text": "Make the landing page responsive on mobile",
+    "kind": "feature",
+    "skills": ["responsive-design", "frontend-development"],
+    "question": false,
+    "forbidden": ["security", "scalability"]
+  },
+  {
+    "id": "c33",
+    "split": "holdout",
+    "lang": "es",
+    "text": "Haz que la página principal se vea bien en el móvil",
+    "kind": "feature",
+    "skills": ["responsive-design", "frontend-development"],
+    "question": false,
+    "forbidden": ["security", "scalability"]
+  },
+  {
+    "id": "c34",
+    "split": "dev",
+    "lang": "en",
+    "text": "Upgrade the outdated npm dependencies",
+    "kind": "feature",
+    "skills": ["dependency-audit"],
+    "question": false,
+    "forbidden": ["design", "accessibility"]
+  },
+  {
+    "id": "c35",
+    "split": "dev",
+    "lang": "es",
+    "text": "Actualiza las dependencias desactualizadas",
+    "kind": "feature",
+    "skills": ["dependency-audit"],
+    "question": false,
+    "forbidden": ["design", "accessibility"]
+  },
+  {
+    "id": "c36",
+    "split": "holdout",
+    "lang": "en",
+    "text": "Rename the variable userName to displayName",
+    "kind": "refactor",
+    "skills": ["code-refactoring"],
+    "question": false,
+    "forbidden": ["security", "performance", "accessibility", "design", "scalability"]
+  },
+  {
+    "id": "c37",
+    "split": "dev",
+    "lang": "en",
+    "text": "Change the button colour to blue",
+    "kind": "feature",
+    "skills": [],
+    "question": false,
+    "forbidden": ["security", "performance", "scalability"]
+  },
+  {
+    "id": "c38",
+    "split": "dev",
+    "lang": "es",
+    "text": "Cambia el color del encabezado a verde",
+    "kind": "feature",
+    "skills": [],
+    "question": false,
+    "forbidden": ["security", "performance", "scalability"]
+  },
+  {
+    "id": "c39",
+    "split": "holdout",
+    "lang": "en",
+    "text": "Add a dashboard with sales charts",
+    "kind": "feature",
+    "skills": ["frontend-development", "ui-design"],
+    "question": false,
+    "forbidden": ["scalability"]
+  },
+  {
+    "id": "c40",
+    "split": "dev",
+    "lang": "es",
+    "text": "Quiero un panel con gráficas de ventas",
+    "kind": "feature",
+    "skills": ["frontend-development", "ui-design"],
+    "question": false,
+    "forbidden": ["scalability"]
+  },
+  {
+    "id": "c41",
+    "split": "dev",
+    "lang": "en",
+    "text": "Review the pull request for bugs",
+    "kind": "fix",
+    "skills": ["code-review"],
+    "question": false,
+    "forbidden": ["design", "accessibility", "scalability"]
+  },
+  {
+    "id": "c42",
+    "split": "holdout",
+    "lang": "en",
+    "text": "Store the API key outside the source code",
+    "kind": "security",
+    "skills": ["secrets-management"],
+    "question": false,
+    "forbidden": ["design", "accessibility"]
+  },
+  {
+    "id": "c43",
+    "split": "dev",
+    "lang": "es",
+    "text": "Importa 100000 productos desde un CSV cada noche",
+    "kind": "feature",
+    "skills": ["backend-development"],
+    "question": false,
+    "forbidden": ["accessibility", "design"]
+  },
+  {
+    "id": "c44",
+    "split": "dev",
+    "lang": "en",
+    "text": "Add a React component for a star rating",
+    "kind": "feature",
+    "skills": ["react-component", "accessibility"],
+    "question": false,
+    "forbidden": ["security", "scalability"]
+  },
+  {
+    "id": "c45",
+    "split": "holdout",
+    "lang": "es",
+    "text": "Crea un componente de React para calificar con estrellas",
+    "kind": "feature",
+    "skills": ["react-component", "accessibility"],
+    "question": false,
+    "forbidden": ["security", "scalability"]
+  },
+  {
+    "id": "c46",
+    "split": "dev",
+    "lang": "en",
+    "text": "Remove the unused import in utils",
+    "kind": "refactor",
+    "skills": ["code-refactoring"],
+    "question": false,
+    "forbidden": ["security", "performance", "accessibility", "design", "scalability"]
+  },
+  {
+    "id": "c47",
+    "split": "dev",
+    "lang": "es",
+    "text": "Elimina todo",
+    "kind": "feature",
+    "skills": [],
+    "question": true,
+    "forbidden": ["accessibility", "design", "performance"]
+  },
+  {
+    "id": "c48",
+    "split": "holdout",
+    "lang": "en",
+    "text": "Add a signup flow and write tests for it",
+    "kind": "feature",
+    "skills": ["secure-form", "secure-coding", "write-tests"],
+    "question": false,
+    "forbidden": ["scalability"]
+  }
+]

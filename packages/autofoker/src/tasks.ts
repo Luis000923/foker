@@ -27,6 +27,10 @@ export interface TaskInput {
   files?: string[];
   agent?: string;
   kind?: AutofokerItem['kind'];
+  /** Skill names. When absent, the prompt engine selects them (#21). */
+  skills?: string[];
+  /** Verifiable checks of the task, added by the prompt engine (#21); not read from task files. */
+  tests?: string[];
 }
 
 export const MAX_TASK_INPUT_BYTES = 16 * 1024;
@@ -297,7 +301,7 @@ export function parseTaskFile(text: string): TaskInput[] {
         throw new FokerError('FKR-INP-001', msg('tasks.priorityRange', { n: i + 1 }));
       out.priority = r['priority'] as number;
     }
-    for (const key of ['deps', 'scope', 'acceptance', 'files'] as const) {
+    for (const key of ['deps', 'scope', 'acceptance', 'files', 'skills'] as const) {
       const v = strings(key);
       if (v) out[key] = v;
     }
@@ -356,6 +360,7 @@ export interface AddTasksResult {
   order: string[];
 }
 
+const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const SCOPE_GLOB = /^(?!\/)(?![a-zA-Z]:)(?!.*(?:^|\/)\.\.(?:\/|$))[^\0]{1,300}$/;
 
 function cleanList(values: string[] | undefined, max: number, field: string, pattern?: RegExp): string[] {
@@ -455,8 +460,8 @@ function applyTasks(state: AutofokerState, inputs: TaskInput[], options: AddTask
       scope,
       deps: [],
       spec: [],
-      skills: [],
-      tests: [],
+      skills: cleanList(input.skills, 8, 'skills', SKILL_NAME),
+      tests: cleanList(input.tests, 20, 'tests'),
       priority: input.priority ?? guess.priority,
       status: 'pending',
       task_id: null,

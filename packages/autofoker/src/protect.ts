@@ -72,6 +72,11 @@ export function redact(text: string): string {
   return redactJwts(out.replace(/\b(Bearer\s+)[A-Za-z0-9._~+/-]{16,}=*/g, '$1[REDACTED]'));
 }
 
+/** Removes control and bidi characters and redacts secrets, keeping the text and its line breaks as written. */
+export function cleanText(value: string): string {
+  return redact(value.replace(CONTROL, ' '));
+}
+
 /** Removes control and bidi characters, collapses spaces, redacts secrets and only then caps the length. */
 export function sanitizeText(value: string, max: number): string {
   return redact(value.replace(CONTROL, ' ').replace(/\s+/g, ' ').trim()).slice(0, max);

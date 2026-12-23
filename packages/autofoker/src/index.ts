@@ -15,6 +15,8 @@ export * from './migrate.js';
 export * from './models-preset.js';
 export * from './planner.js';
 export * from './project.js';
+export * from './prompt/index.js';
+export * from './prompt/load.js';
 export * from './protect.js';
 export * from './recognize.js';
 export * from './router.js';
