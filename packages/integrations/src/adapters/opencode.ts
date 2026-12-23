@@ -1,17 +1,26 @@
 import { agentsBlock, devCommandFile, MCP_ARGS, roleBody, skillFiles, yamlString } from '../content.js';
 import type { Desired, HostAdapter, Role } from '../types.js';
 
-function agent(role: Role, model: string | undefined): string {
-  const edit = role.native === 'edit' ? 'allow' : 'deny';
-  const bash = role.native === 'edit' ? 'ask' : 'deny';
+const DENIED_COMMANDS = ['git push *', 'git reset --hard *', 'git clean *', 'git checkout -- .'];
+
+/**
+ * OpenCode appends the rules of an agent after those of the project and the last match wins: a bare `edit: allow`
+ * would cancel every `deny` of opencode.json. A role that edits repeats them after its own broad rule.
+ */
+function rules(broad: 'allow' | 'ask', denied: string[]): string[] {
+  return [`    "*": ${broad}`, ...denied.map((pattern) => `    ${yamlString(pattern)}: deny`)];
+}
+
+function agent(role: Role, model: string | undefined, protectedPaths: string[]): string {
+  const edits = role.native === 'edit';
   return [
     '---',
     `description: ${yamlString(role.description)}`,
     'mode: subagent',
     ...(model ? [`model: ${yamlString(model)}`] : []),
     'permission:',
-    `  edit: ${edit}`,
-    `  bash: ${bash}`,
+    ...(edits ? ['  edit:', ...rules('allow', protectedPaths)] : ['  edit: deny']),
+    ...(edits ? ['  bash:', ...rules('ask', DENIED_COMMANDS)] : ['  bash: deny']),
     '---',
     '',
     roleBody(role),
@@ -35,7 +44,7 @@ export const opencode: HostAdapter = {
           },
           ...input.protectedPaths.map((glob) => ({ pointer: ['permission', 'edit', glob], value: 'deny' as const })),
           ...input.secretGlobs.map((glob) => ({ pointer: ['permission', 'read', glob], value: 'deny' as const })),
-          ...['git push *', 'git reset --hard *', 'git clean *', 'git checkout -- .'].map((cmd) => ({
+          ...DENIED_COMMANDS.map((cmd) => ({
             pointer: ['permission', 'bash', cmd],
             value: 'deny' as const,
           })),
@@ -51,7 +60,7 @@ export const opencode: HostAdapter = {
       desired.push({
         kind: 'file',
         path: `.opencode/agents/${role.name}.md`,
-        content: agent(role, input.models?.opencode?.[role.name]),
+        content: agent(role, input.models?.opencode?.[role.name], input.protectedPaths),
       });
     }
     return desired;
