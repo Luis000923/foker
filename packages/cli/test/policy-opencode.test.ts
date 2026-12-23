@@ -46,21 +46,60 @@ describe('policy check --hook opencode', () => {
     expect(check('read', { path: 'secrets/x' })).toContain('"deny"');
     expect(check('grep', { path: '.', include: '*.env' })).toContain('"deny"');
   });
-  it('denies a grep whose tree holds a secret file that the include does not leave out', async () => {
-    const dir = join(root, 'packages', 'web');
-    await writeFile(join(dir, '.env'), 'API_KEY=synthetic\n');
-    expect(check('grep', { pattern: 'KEY' })).toContain('secret_globs');
-    expect(check('grep', { pattern: 'KEY', path: 'packages' })).toContain('web/.env');
-    expect(check('grep', { pattern: 'KEY', include: '*.{env,txt}' })).toContain('"deny"');
-    expect(check('grep', { pattern: 'KEY', include: '**/*' })).toContain('"deny"');
-    expect(check('grep', { pattern: 'KEY', include: '*.ts' })).toBe('');
-    expect(check('grep', { pattern: 'KEY', path: '.opencode' })).toBe('');
-    // ripgrep leaves out what .gitignore lists, unless the ignored directory is named.
-    await writeFile(join(root, '.gitignore'), '.env\nsecrets/\n');
-    expect(check('grep', { pattern: 'KEY' })).toBe('');
-    await mkdir(join(root, 'secrets'), { recursive: true });
-    await writeFile(join(root, 'secrets', 'x'), 'synthetic\n');
-    expect(check('grep', { pattern: 'KEY', path: 'secrets' })).toContain('"deny"');
+  describe('grep, which shows lines without naming files', () => {
+    const grep = (input: Record<string, unknown> = {}) => check('grep', { pattern: 'KEY', ...input });
+    const denied = (input?: Record<string, unknown>) => expect(grep(input), JSON.stringify(input)).toContain('"deny"');
+    const allowed = (input?: Record<string, unknown>) => expect(grep(input), JSON.stringify(input)).toBe('');
+    const put = async (path: string, text = 'API_KEY=synthetic\n') => {
+      await mkdir(join(root, path, '..'), { recursive: true });
+      await writeFile(join(root, path), text);
+    };
+
+    it('passes without include only when .gitignore leaves every secret out', async () => {
+      await put('packages/web/.env');
+      denied();
+      denied({ path: 'packages' });
+      allowed({ path: '.opencode' });
+      await put('.gitignore', '.env\nsecrets/\n');
+      allowed();
+      await put('secrets/x');
+      allowed();
+      // A named directory is read although it is ignored.
+      denied({ path: 'secrets' });
+    });
+
+    it('judges an include even over ignored files, and only in a safe form', async () => {
+      for (const include of ['*', '*.*', '*env', '{*.ts,.e*}', '.e?v', '**/*', '!*.ts', '*.env']) denied({ include });
+      for (const include of ['*.ts', '*.{ts,tsx}', '**/*.md', 'packages/web/*.ts', 'src/**/*.js']) allowed({ include });
+      const started = Date.now();
+      denied({ include: `${'*a'.repeat(40)}*b` });
+      expect(Date.now() - started).toBeLessThan(10_000);
+    });
+
+    it('denies when an ignore file may bring a secret back', async () => {
+      for (const file of ['.ignore', 'packages/.rgignore']) {
+        await put(file, '!.env\n');
+        denied();
+        await rm(join(root, file));
+      }
+      allowed();
+    });
+
+    it('takes .git/info/exclude into account', async () => {
+      await put('local/key.pem');
+      denied();
+      await put('.git/info/exclude', 'local/\n');
+      allowed();
+    });
+
+    it('finds secrets of a nested repository', async () => {
+      await put('vendor/lib/a.pem');
+      spawnSync('git', ['init', '-q'], { cwd: join(root, 'vendor', 'lib') });
+      denied();
+      denied({ path: 'vendor/lib' });
+      denied({ include: '*.pem' });
+      allowed({ include: '*.ts' });
+    });
   });
   it('denies writes to protected paths, through edit, write and patch', () => {
     expect(check('write', { path: 'foker.config.yaml' })).toContain('"deny"');

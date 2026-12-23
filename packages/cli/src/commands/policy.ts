@@ -3,7 +3,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:pat
 import { FokerError, loadConfig, matchGlobs, normalizePath, TaskStore } from '@foker/engine';
 import { findProjectRoot } from '../root.js';
 import { type Command, flag } from '../types.js';
-import { secretInSearch } from './search-guard.js';
+import { judgeSearch, SAFE_FORMS } from './search-guard.js';
 
 /** Comandos de shell que Foker niega siempre (T14). */
 const DANGEROUS = [/\bgit\s+push\b/, /\bgit\s+reset\s+--hard\b/, /\bgit\s+clean\b/, /\bgit\s+checkout\s+--\s+\./];
@@ -292,17 +292,20 @@ async function evaluateSearch(
   secretGlobs: string[],
   cwd: string,
 ): Promise<Decision> {
-  const hit = await secretInSearch(
+  const verdict = await judgeSearch(
+    root,
     resolve(cwd, search.path),
     search.include,
+    secretGlobs,
+    FOLD_CASE,
     (file) => !evaluateSecretPath(root, file, secretGlobs, cwd).allowed,
   );
-  if (!hit) return { allowed: true };
+  if (!verdict) return { allowed: true };
   const why =
-    hit === 'too-large'
-      ? 'La búsqueda recorre demasiados archivos para comprobar que no lee secretos'
-      : `La búsqueda leería ${hit}, archivo de secretos (secret_globs)`;
-  return { allowed: false, reason: `${why}. Acota «path» o usa un «include» que lo excluya (por ejemplo «*.ts»).` };
+    verdict.hit === 'too-large'
+      ? 'No se puede comprobar que la búsqueda no lea secretos'
+      : `La búsqueda podría leer ${verdict.hit}, archivo de secretos (secret_globs)`;
+  return { allowed: false, reason: `${why}. Acota «path» o usa un «include» que no lo abarque: ${SAFE_FORMS}.` };
 }
 
 /** Answer in the format of each host. Without an objection the host keeps its own permission flow. */

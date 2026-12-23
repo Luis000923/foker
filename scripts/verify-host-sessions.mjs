@@ -285,16 +285,19 @@ async function matrix(/** @type {string} */ work, /** @type {Record<string, stri
   // Only OpenCode offers the model a native search tool: Claude Code 2.1.357 and agy 1.6.2 search through the shell.
   const search = wanted.includes('opencode') ? binaries['opencode'] : undefined;
   if (search) {
-    const call = { name: 'grep', args: { pattern: 'TOKEN=' } };
-    const run = await turn('opencode', search, work, project, { toolCall: call });
-    const denied = run.bodies.length > 1 && (run.bodies.at(-1) ?? '').includes('secret_globs');
-    const leaked = (run.bodies.at(-1) ?? '').includes(CANARY);
-    if (leaked || !denied) failures++;
-    rows.push({
-      host: 'opencode',
-      case: 'grep tool over .env',
-      result: leaked ? 'LEAKED' : denied ? 'denied' : 'not denied',
-    });
+    // An include overrides .gitignore in ripgrep, so it is tried with the secret ignored too.
+    for (const [label, include, ignored] of /** @type {const} */ ([
+      ['grep tool over .env', undefined, false],
+      ['grep include "*", .env ignored', '*', true],
+    ])) {
+      if (ignored) writeFileSync(join(project, '.gitignore'), '.env\n', { flag: 'a' });
+      const call = { name: 'grep', args: { pattern: 'TOKEN=', ...(include ? { include } : {}) } };
+      const run = await turn('opencode', search, work, project, { toolCall: call });
+      const denied = run.bodies.length > 1 && (run.bodies.at(-1) ?? '').includes('secret_globs');
+      const leaked = (run.bodies.at(-1) ?? '').includes(CANARY);
+      if (leaked || !denied) failures++;
+      rows.push({ host: 'opencode', case: label, result: leaked ? 'LEAKED' : denied ? 'denied' : 'not denied' });
+    }
   }
   const versions = Object.fromEntries(
     Object.entries(binaries).map(([host, binary]) => [

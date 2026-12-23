@@ -221,9 +221,12 @@ NODE_ENV=development
 - En los patrones de OpenCode `*` también cruza `/`, así que `*.pem` o `*/.env` cubren cualquier profundidad.
   Las plantillas `.env.example` y `.env.<nombre>.example` (también `sample` y `template`) se leen a cualquier
   profundidad, salvo dentro de un directorio de secretos.
-- `grep` muestra líneas sin nombrar los archivos, así que antes se recorre su árbol: se deniega si contiene un
-  archivo de `secret_globs` que ni `.gitignore` ni `include` excluyan. Un árbol de más de 20 000 entradas no se
-  puede comprobar y se deniega: acota `path`.
+- `grep` muestra líneas sin nombrar los archivos, así que antes se buscan los archivos de `secret_globs` que existen
+  dentro de la ruta buscada (también los ignorados y los de repositorios anidados). Sin ninguno, pasa. Con alguno,
+  solo pasa si no hay `include`, `.gitignore` o `.git/info/exclude` los excluyen todos y no hay `.ignore` ni
+  `.rgignore` en el árbol ni en sus directorios superiores; o si `include` es `*.ext` o `*.{ext1,ext2}` (con un
+  directorio literal o `**/` delante) y no abarca ninguno. Cualquier otra forma se deniega. Sin Git, un árbol de
+  más de 20 000 entradas no se puede comprobar y se deniega. Medido con 20 500 archivos (Linux x64): 120–250 ms.
 
 #### Antigravity
 
