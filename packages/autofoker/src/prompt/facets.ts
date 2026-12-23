@@ -1,0 +1,86 @@
+import type { PromptAction } from './intent.js';
+import { fold } from './text.js';
+
+/**
+ * What a task is about. A facet is matched on the folded text of one task (es/en); skill selection, quality
+ * lines, kind, agent and questions are all decided from facets, so that a word that is mere context (an email
+ * in a login, a page that crashes) does not attract work of its own.
+ */
+const PATTERNS = {
+  slow: /\b(slow\w*|lent\w*|tarda\w*|demora\w*|forever|too long|takes? (\w+ ){0,2}(seconds?|minutes?|hours?|ages)|\d+ (segundos|minutos)|eternidad|eternity|freez\w*|se (congela|traba|cuelga)\w*|faster|mas rapid\w*|speed\w*|performance|rendimiento)\b/,
+  phone:
+    /\b(responsive|mobile|tablets?|ipad|iphone|android|small screens?|narrow screens?|((on|in)( \w+)? phones?)|en (el |mi |un |los |la )?(celular\w*|movil\w*|telefono\w*|tableta))\b/,
+  a11y: /\b(blind|colou?r.?blind|daltoni\w+|low vision|screen ?readers?|deaf|disab\w+|keyboard only|wcag|accessib\w+|accesib\w+|contrast\w*|ciego\w*|sordo\w*|discapac\w+|no (ven|ve|oyen)( bien)?|lector(es)? de pantalla|(text|font) (is )?too small|letra (muy )?pequena)\b/,
+  duplicate:
+    /\b(duplicat\w*|repeated|repetid\w*|copied|copiad\w*|copy.?(and.?)?past\w*|same (code|logic)|mism[oa] (codigo|logica)|written twice|escrit\w+ dos veces)\b/,
+  cleanup:
+    /\b(clean\w*( up)?|tidy|reorgani[sz]\w*|limpia\w*|ordena\w*|organiza\w*)\b.{0,40}\b(code|codigo|folder|carpeta|module|modulo|files?|archivos?|service\w*|servicio\w*|class\w*|clases?)\b/,
+  rename: /\b(rename\w*|renombr\w*)\b/,
+  translation: /\b(translat\w*|traduc\w*|traduz\w*)\b/,
+  message: /\b(send\w*|envi\w*|manda\w*|notify|notific\w*|avisa\w*|email (the|our|all|every|users|customers))\b/,
+  docs: /\b(readme|docs|documentation|documentacion|changelog|manual|(user|setup|install|installation) guide|guia de \w+)\b/,
+  testing: /\b(tests?|testing|pruebas?|e2e|coverage|cobertura)\b/,
+  flow: /\b(flows?|flujos?|journey|checkout|end.to.end)\b/,
+  storage:
+    /\b(database|base de datos|db|schema|esquema|migra\w+|data model|modelo de datos|tabla nueva|nueva tabla|new (\w+ )?(table|entity)|entidad)\b/,
+  keep: /\b(save|store|keep|record|persist|guarda\w*|almacena\w*|registrar)\b/,
+  secret:
+    /\b(api ?keys?|secrets?|credentials?|credenciales?|(access|private) (keys?|tokens?)|clave (de )?(la )?api|claves? (secretas?|privadas?)|secretos?)\b/,
+  vulnerability:
+    /\b(vulnerab\w+|xss|csrf|cve|sql injection|inyeccion|security (hole|flaw|issue|bug)|fallo de seguridad)\b/,
+  endpoint: /\b(endpoints?|webhooks?|graphql|rest api|api(?! ?keys?))\b/,
+  payment:
+    /\b(payments?|paying|get paid|pagos?|pagar|pagu\w+|cobr\w+|charg(e|ing) |checkout|stripe|paypal|subscriptions?|suscripci\w+|tarjetas? de credito|credit cards?|con tarjeta)/,
+  auth: /\b(log ?in|sign ?in|sign ?up|signup|register|registration|registro de usuarios|inicio de sesion|iniciar sesion|authentication|autenticacion|passwords?|contrasenas?)\b/,
+  form: /\b(forms?|formularios?|fields?|campos?)\b/,
+  upload: /\b(uploads?|uploading|subida|subir|sube\w*)\b/,
+  dependency:
+    /\b(dependenc\w+|npm packages?|paquetes? npm|(outdated|old) (\w+ )?(packages?|librar\w+)|(paquetes|librerias) (desactualizad\w+|antigu[oa]s))\b/,
+  bulk: /\b(csv|bulk|nightly|every night|cada noche|millions?|millones|\d{4,}|batch)\b/,
+  react: /\breact\b/,
+  provider: /\b(stripe|paypal|mercado ?pago|wompi|paddle|braintree|redsys|adyen)\b/,
+  visual:
+    /\b(nicer|prettier|uglier|ugly|blurry|borros\w+|feo\w*|bonit\w*|look\w* (better|good|bad|nice)|se ve\w* (mal|bien)|look and feel|styling|estilos?|colors|colours|colores|visual\w*|dark mode|modo oscuro|themes?|icons?|iconos?)\b/,
+  dashboard: /\b(dashboard|panel|charts?|graphs?|graficas?|graficos?|metrics|metricas)\b/,
+  ui: /\b(pages?|paginas?|screens?|pantallas?|views?|vistas?|landing|tables?|tablas?|list\w*|lista\w*|calendars?|calendarios?|components?|componentes?|modal\w*|widgets?|header\w*|encabezado\w*|footer|pie de pagina|menus?|sidebar|buttons?|boton\w*|interface|interfaz)\b/,
+  search: /\b(search\w*|busc\w*|busqueda|filter\w*|filtro\w*)\b/,
+} as const;
+
+export type Facet = keyof typeof PATTERNS;
+
+/** A statement that something is wrong, written as a report rather than as an order. */
+const COMPLAINT =
+  /\b(broken|crash\w*|fails?|failing|wrong|complain\w*|(does ?n[o']?t|do not|don'?t|won'?t|can ?not|can'?t) \w+|not working|empties|overlap\w*|no (funciona\w*|sube|carga|abre|guarda|suma|muestra|puede\w*|se (ve|ven|puede))|falla\w*|rot[oa]s?|esta\w* mal|sale un error|se (cierra|cae|cuelga|sale|vacia|ven? (feo|mal)\w*)|gives? (an? )?(empty|error|wrong)|is visible|expuest\w+|bugs?|takes? (\w+ ){0,2}(seconds?|minutes?|hours?|ages)|takes forever|tarda\w*|demora\w*|se (congela|traba)\w*|(is|are|feels?|va|esta|anda)( \w+)? (slow|lent[oa])|too (small|big)|cut off|se ve\w*( \w+)? (cortad\w+|borros\w+)|blurry|is outdated)\b/;
+
+export interface Facets {
+  has: (facet: Facet) => boolean;
+  complaint: boolean;
+}
+
+export function facetsOf(text: string, action: PromptAction): Facets {
+  const folded = fold(text);
+  const found = new Set<Facet>((Object.keys(PATTERNS) as Facet[]).filter((name) => PATTERNS[name].test(folded)));
+  // Slowness, phone layout and access problems told without an order are reports too.
+  const complaint =
+    COMPLAINT.test(folded) || (action === 'fix' && (found.has('slow') || found.has('phone') || found.has('a11y')));
+  return { has: (facet) => found.has(facet), complaint };
+}
+
+export function isComplaint(text: string): boolean {
+  return COMPLAINT.test(fold(text));
+}
+
+const PRODUCT =
+  /\b(?:a|an|un|una|my own|mi propi[oa])\s+((?:[\p{L}-]+\s+){0,2}?)(app|application|aplicacion|website|web ?site|site|sitio(?: web)?|pagina web|web|shop|store|tienda|blog|system|sistema|platform|plataforma|portal|marketplace|e-?commerce|crm|erp|saas|game|juego|directory|directorio|catalog|catalogo|programa|software)\b/u;
+/** Modifiers that turn "a … system" into a part of a product. */
+const PART =
+  /\b(login|auth\w*|notification\w*|notificacion\w*|payment|pago|design|diseno|cach\w*|log\w*|search|busqueda|permission\w*|permisos|rating|comment\w*|report\w*|new|nueva?)\b/;
+const PRODUCT_ORDER =
+  /^(?:(?:i|we) (?:want|need|would like|am looking for)|(?:quiero|queria|quisiera|necesito|queremos|necesitamos|me gustaria|deseo)|(?:can|could) you (?:build|make|create)|(?:puedes|podrias) (?:hacer|crear)|help me (?:build|make|create)|ayudame a|build|make|create|hazme|haz|crea|creame|arma\w*|monta\w*|constru\w+|desarrolla\w*|(?:an?|un|una) )/;
+
+/** "An app for my bakery": a whole product, not a change to one. */
+export function isProduct(text: string): boolean {
+  const folded = fold(text).replace(/^(please|por favor|hola|hello)[,\s]+/, '');
+  const match = PRODUCT.exec(folded);
+  return Boolean(match && PRODUCT_ORDER.test(folded) && !PART.test(match[1] ?? ''));
+}

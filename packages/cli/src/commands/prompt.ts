@@ -68,10 +68,11 @@ export function taskInputs(brief: PromptBrief): TaskInput[] {
   return brief.tasks.map((task) => {
     const of = (requested: boolean) =>
       task.criteria.filter((c) => (c.source === 'requested') === requested).map((c) => c.text);
-    const acceptance = of(true).filter((text) => text !== task.title);
+    // The first requested criterion only restates the title.
+    const acceptance = of(true).slice(1);
     return {
       title: task.title,
-      kind: task.kind,
+      ...(task.kind === 'product' ? {} : { kind: task.kind }),
       agent: task.agent,
       priority: task.priority,
       ...(task.deps.length ? { deps: task.deps.map((id) => titles.get(id) as string) } : {}),
@@ -115,6 +116,14 @@ export const promptCommand: Command = {
           human: brief.brief,
         });
       }
+      // A new product has requirements to agree before it has tasks.
+      if (brief.tasks.some((t) => t.kind === 'product'))
+        return protectDeep({
+          data: brief,
+          warnings: [...warnings, { code: 'FKR-INP-001', message: msg('prompt.product') }],
+          exitCode: 6,
+          human: brief.brief,
+        });
       const inputs = taskInputs(brief);
       if (ctx.flags['dry-run'])
         return protectDeep({ data: { ...brief, backlog: inputs }, warnings, exitCode: 0, human: brief.brief });

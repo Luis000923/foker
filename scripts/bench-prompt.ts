@@ -17,6 +17,8 @@ export interface Case {
   skills: string[];
   question: boolean;
   forbidden: string[];
+  /** Expected number of tasks, when labelled. */
+  tasks?: number;
 }
 
 interface Brief {
@@ -37,6 +39,8 @@ export interface Report {
   question_rate: number;
   question_accuracy: number;
   forbidden_expansions: number;
+  task_count_accuracy: number;
+  product_accuracy: number;
   tokens_original_avg: number;
   tokens_brief_avg: number;
 }
@@ -57,11 +61,16 @@ export function score(cases: Case[], run: (c: Case) => Brief, details?: (line: s
   let forbidden = 0;
   let original = 0;
   let brief = 0;
+  let split = 0;
+  let splitRight = 0;
+  let products = 0;
+  let productsRight = 0;
   for (const c of cases) {
     const out = run(c);
     const skills = [...new Set(out.tasks.flatMap((t) => t.skills.map((s) => s.name)))];
     const good = skills.filter((s) => c.skills.includes(s)).length;
     const banned = out.quality.filter((q) => c.forbidden.includes(q.dimension)).map((q) => q.dimension);
+    // A question with a safe default is allowed where none was expected only if it blocks nothing.
     const question = out.questions.length > 0 && (!out.ready || c.question);
     hit += good;
     chosen += skills.length;
@@ -71,6 +80,16 @@ export function score(cases: Case[], run: (c: Case) => Brief, details?: (line: s
     asked += Number(question);
     askedRight += Number(question === c.question);
     forbidden += banned.length;
+    if (c.tasks !== undefined) {
+      split++;
+      splitRight += Number(out.tasks.length === c.tasks);
+    }
+    if (c.kind === 'product') {
+      products++;
+      productsRight += Number(
+        out.tasks[0]?.kind === 'product' && out.questions.length > 0 && out.questions.length <= 3,
+      );
+    }
     original += out.tokens.original;
     brief += out.tokens.brief;
     details?.(
@@ -87,6 +106,8 @@ export function score(cases: Case[], run: (c: Case) => Brief, details?: (line: s
     question_rate: round(asked / n),
     question_accuracy: round(askedRight / n),
     forbidden_expansions: forbidden,
+    task_count_accuracy: round(split ? splitRight / split : 1),
+    product_accuracy: round(products ? productsRight / products : 1),
     tokens_original_avg: round(original / n),
     tokens_brief_avg: round(brief / n),
   };

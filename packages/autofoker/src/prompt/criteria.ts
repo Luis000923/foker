@@ -1,4 +1,6 @@
+import type { Facet } from './facets.js';
 import type { PromptAction } from './intent.js';
+import type { TaskProfile } from './skills.js';
 import { wordSet, words } from './text.js';
 
 export type QualityDimension = 'security' | 'performance' | 'accessibility' | 'design' | 'scalability' | 'quality';
@@ -22,16 +24,18 @@ type Text = Record<'es' | 'en', string>;
 
 interface Rule {
   dimension: QualityDimension;
-  concepts?: readonly string[];
+  facets?: readonly Facet[];
   actions?: readonly PromptAction[];
+  /** Only for tasks that build or change a surface, not for reports or clean-ups. */
+  building?: boolean;
   text: Text;
 }
 
-/** A rule applies when the task names one of its concepts, or its action is listed. */
+/** A rule applies when the task has one of its facets, or its action is listed. */
 const RULES: Rule[] = [
   {
     dimension: 'security',
-    concepts: ['auth', 'login', 'signup', 'payment', 'upload', 'secret', 'security', 'input'],
+    facets: ['auth', 'payment', 'upload', 'secret', 'vulnerability', 'form'],
     text: {
       en: 'Validate input on the server and check authorization; no secret in code, logs or errors.',
       es: 'Valida la entrada en el servidor y comprueba la autorización; ningún secreto en código, logs ni errores.',
@@ -39,7 +43,7 @@ const RULES: Rule[] = [
   },
   {
     dimension: 'accessibility',
-    concepts: ['page', 'form', 'component', 'dashboard', 'login', 'signup', 'list'],
+    facets: ['ui', 'form', 'auth', 'dashboard', 'a11y', 'react'],
     text: {
       en: 'The interface you touch is keyboard usable, labelled and meets WCAG AA contrast.',
       es: 'La interfaz que toques se usa con teclado, tiene etiquetas y cumple contraste WCAG AA.',
@@ -47,7 +51,8 @@ const RULES: Rule[] = [
   },
   {
     dimension: 'design',
-    concepts: ['page', 'form', 'component', 'dashboard', 'responsive'],
+    facets: ['ui', 'form', 'dashboard', 'phone', 'visual', 'react'],
+    building: true,
     text: {
       en: 'Reuse the existing design tokens and components; handle loading, empty and error states where they apply.',
       es: 'Reutiliza los tokens y componentes existentes; cubre los estados de carga, vacío y error cuando apliquen.',
@@ -55,7 +60,7 @@ const RULES: Rule[] = [
   },
   {
     dimension: 'performance',
-    concepts: ['list', 'search', 'dashboard', 'performance', 'bulk'],
+    facets: ['slow', 'search', 'dashboard', 'bulk'],
     text: {
       en: 'No unbounded query or render (paginate or limit); measure before and after when speed is the goal.',
       es: 'Sin consultas ni renderizados ilimitados (pagina o limita); si el objetivo es velocidad, mide antes y después.',
@@ -63,7 +68,7 @@ const RULES: Rule[] = [
   },
   {
     dimension: 'scalability',
-    concepts: ['bulk'],
+    facets: ['bulk'],
     text: {
       en: 'Process large volumes in batches, safe to retry.',
       es: 'Procesa los volúmenes grandes por lotes y de forma reintentable.',
@@ -93,22 +98,19 @@ export function isTrivial(text: string): boolean {
   return words(text).some((w) => TRIVIAL.has(w));
 }
 
-export function qualityFor(
-  text: string,
-  concepts: readonly string[],
-  action: PromptAction,
-  language: 'es' | 'en',
-): QualityLine[] {
-  if (isTrivial(text)) return [];
+export function qualityFor({ kind, action, facets, trivial }: TaskProfile, language: 'es' | 'en'): QualityLine[] {
+  if (trivial || facets.has('translation')) return [];
+  // Documentation, tests, reviews and whole products do not change a surface the facet rules talk about.
+  const surface = !['docs', 'test', 'product', 'data'].includes(kind) && action !== 'review' && action !== 'remove';
   const out: QualityLine[] = [];
   for (const rule of RULES) {
-    // Documentation, tests and reviews do not change the product surface the concept rules talk about.
-    const concept = ['docs', 'test', 'review'].includes(action)
-      ? undefined
-      : rule.concepts?.find((c) => concepts.includes(c));
-    const acted = rule.actions?.includes(action);
-    if (!concept && !acted) continue;
-    out.push({ dimension: rule.dimension, text: rule.text[language], reason: concept ?? action });
+    const facet =
+      surface && kind !== 'refactor' && !(rule.building && (kind === 'fix' || facets.has('message')))
+        ? rule.facets?.find((f) => facets.has(f))
+        : undefined;
+    const acted = rule.actions?.includes(kind === 'refactor' ? 'refactor' : kind === 'fix' ? 'fix' : action);
+    if (!facet && !acted) continue;
+    out.push({ dimension: rule.dimension, text: rule.text[language], reason: facet ?? kind });
   }
   return out;
 }

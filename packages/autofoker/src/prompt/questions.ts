@@ -1,4 +1,6 @@
 import type { Segment } from './intent.js';
+import type { TaskProfile } from './skills.js';
+import { fold } from './text.js';
 
 export interface PromptQuestion {
   id: string;
@@ -17,7 +19,42 @@ interface Ask {
   default?: Text;
 }
 
-const ASKS: Record<'action' | 'target' | 'payment' | 'auth' | 'migration', Ask> = {
+export type Topic = 'action' | 'target' | 'payment' | 'auth' | 'migration' | 'users' | 'features' | 'money';
+
+const ASKS: Record<Topic, Ask> = {
+  users: {
+    text: { en: 'Who will use it, and what for?', es: '¿Quién lo va a usar y para qué?' },
+    reason: { en: 'It decides what the first version contains.', es: 'Decide qué lleva la primera versión.' },
+    default: {
+      en: 'You and your customers, mostly from a phone.',
+      es: 'Tú y tus clientes, sobre todo desde el móvil.',
+    },
+  },
+  features: {
+    text: {
+      en: 'What are the three things people must be able to do with it?',
+      es: '¿Cuáles son las tres cosas que la gente debe poder hacer?',
+    },
+    reason: {
+      en: 'The request names a product, not its functions.',
+      es: 'La petición nombra un producto, no sus funciones.',
+    },
+    default: {
+      en: 'The usual basics of this kind of product, listed for you to confirm before building.',
+      es: 'Lo básico de este tipo de producto, en una lista para que la confirmes antes de construir.',
+    },
+  },
+  money: {
+    text: { en: 'Will people pay or create an account in it?', es: '¿La gente pagará o creará una cuenta?' },
+    reason: {
+      en: 'Payments and accounts carry money and personal data.',
+      es: 'Los pagos y las cuentas implican dinero y datos personales.',
+    },
+    default: {
+      en: 'Not in the first version: no online payment and no customer accounts.',
+      es: 'En la primera versión no: sin pago en línea ni cuentas de clientes.',
+    },
+  },
   action: {
     text: { en: 'What exactly should change, and where?', es: '¿Qué hay que cambiar exactamente, y dónde?' },
     reason: {
@@ -26,10 +63,13 @@ const ASKS: Record<'action' | 'target' | 'payment' | 'auth' | 'migration', Ask> 
     },
   },
   target: {
-    text: { en: 'What exactly may be deleted, and what must be kept?', es: '¿Qué se puede borrar y qué se conserva?' },
+    text: {
+      en: 'Which items exactly may be deleted, what must be kept, and is there a backup?',
+      es: '¿Qué elementos exactamente se pueden borrar, qué se conserva y hay copia de seguridad?',
+    },
     reason: {
-      en: 'Irreversible action with an undetermined target.',
-      es: 'Acción irreversible con un objetivo sin determinar.',
+      en: 'Irreversible action on data without a stated criterion and backup.',
+      es: 'Acción irreversible sobre datos sin criterio y copia de seguridad indicados.',
     },
   },
   payment: {
@@ -71,25 +111,36 @@ const DECIDED = {
 
 export interface QuestionContext {
   segment: Segment;
-  concepts: readonly string[];
+  profile: TaskProfile;
   /** Folded request plus project requirements and detected technologies. */
   decisions: string;
-  migration: boolean;
 }
 
+/** A deletion is determined only when the request states which items and how they are recovered. */
+const CRITERION =
+  /\b(older than \d+|de hace mas de \d+|anteriores a \d+|before \d{4}|created by|marked as|marcad\w+ como|whose|cuy[oa]s?)\b/;
+const RECOVERY = /\b(backup|copia de seguridad|soft.?delete|archive\w*|archiva\w*|reversible|recoverable)\b/;
+
 /** Topics that need a question for one task, most blocking first. */
-export function questionTopics({ segment, concepts, decisions, migration }: QuestionContext): (keyof typeof ASKS)[] {
-  if (segment.broadRemoval) return ['target'];
+export function questionTopics({ segment, profile, decisions }: QuestionContext): Topic[] {
+  const { kind, action, facets } = profile;
+  if (kind === 'product') return ['users', 'features', 'money'];
+  if (kind === 'test' || kind === 'docs') return [];
+  if (segment.dataRemoval) {
+    const request = fold([segment.title, ...segment.details].join(' '));
+    return CRITERION.test(request) && RECOVERY.test(request) ? [] : ['target'];
+  }
   if (segment.vague) return ['action'];
-  const out: (keyof typeof ASKS)[] = [];
-  if (segment.action !== 'create') return migration ? ['migration'] : [];
-  if (concepts.includes('payment') && !DECIDED.payment.test(decisions)) out.push('payment');
-  if ((concepts.includes('login') || concepts.includes('signup')) && !DECIDED.auth.test(decisions)) out.push('auth');
+  const migration = /\b(migra\w*)\b/.test(fold(segment.title));
+  const out: Topic[] = [];
+  const building = (action === 'create' || action === 'change') && kind !== 'fix' && !facets.complaint;
+  if (building && facets.has('payment') && !DECIDED.payment.test(decisions)) out.push('payment');
+  if (building && action === 'create' && facets.has('auth') && !DECIDED.auth.test(decisions)) out.push('auth');
   if (migration && !DECIDED.migration.test(decisions)) out.push('migration');
   return out;
 }
 
-export function question(topic: keyof typeof ASKS, id: string, language: 'es' | 'en'): PromptQuestion {
+export function question(topic: Topic, id: string, language: 'es' | 'en'): PromptQuestion {
   const ask = ASKS[topic];
   return {
     id,

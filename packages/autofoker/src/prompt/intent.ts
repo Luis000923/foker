@@ -1,5 +1,6 @@
 import { looksLikeInstruction } from '@foker/engine';
 import { analyzeTaskText } from '../tasks.js';
+import { isComplaint } from './facets.js';
 import { fold, wordSet, words } from './text.js';
 
 export type PromptAction = 'create' | 'change' | 'fix' | 'remove' | 'refactor' | 'test' | 'docs' | 'design' | 'review';
@@ -7,14 +8,14 @@ export type PromptAction = 'create' | 'change' | 'fix' | 'remove' | 'refactor' |
 /** Accent-free verb forms (imperative and infinitive) of each action, es and en. */
 const ACTIONS: Record<PromptAction, ReadonlySet<string>> = {
   create: wordSet(
-    'add create build implement make write generate support enable integrate connect import export send store set show display anade anadir agrega agregar crea crear construye construir implementa implementar haz hacer genera generar integra integrar conecta conectar importa importar envia enviar guarda guardar muestra mostrar pon poner escribe escribir quiero necesito sube subir',
+    'charge charging cobrar cobra save guardar notify notifica manda mandar explain explica explicar translate traduce traducir track book add create build implement make write generate support enable integrate connect import export send store set show display anade anadir agrega agregar crea crear construye construir implementa implementar haz hacer genera generar integra integrar conecta conectar importa importar envia enviar guarda guardar muestra mostrar pon poner escribe escribir quiero necesito sube subir',
   ),
   change: wordSet(
     'update change modify improve optimize optimise upgrade configure move migrate secure speed clean deploy actualiza actualizar cambia cambiar modifica modificar mejora mejorar optimiza optimizar configura configurar mueve mover migra migrar despliega desplegar',
   ),
   fix: wordSet('fix repair solve arregla arreglar corrige corregir repara reparar soluciona solucionar'),
   remove: wordSet(
-    'delete remove drop erase wipe reset purge truncate borra borrar elimina eliminar quita quitar vacia vaciar',
+    'delete remove clear drop erase wipe reset purge truncate purga purgar depura depurar borra borrar elimina eliminar quita quitar vacia vaciar',
   ),
   refactor: wordSet('refactor rename refactoriza refactorizar renombra renombrar'),
   test: wordSet('test prueba probar'),
@@ -34,13 +35,16 @@ const VAGUE = wordSet(
   'it this that them something everything anything all stuff thing things app application project code better good nice great more faster slower quickly now again todo toda todos todas algo cosa cosas aplicacion proyecto codigo mejor bien bonito bonita mas rapido rapida ahora otra vez eso esto lo',
 );
 
-/** Targets too broad to delete without asking which ones. */
-const BROAD_TARGET = wordSet(
-  'data database databases db base datos files archivos records registros users usuarios table tables tabla tablas entries history historial content contenido information informacion folder carpeta',
+/** Stored things whose deletion cannot be undone. */
+const STORED = wordSet(
+  'data database databases db datos files archivos records record registros users user usuarios accounts account cuentas cuenta customers customer clientes cliente orders order pedidos pedido invoices facturas products productos bookings reservas messages mensajes posts photos fotos members miembros subscribers suscriptores patients pacientes inventory inventario tables table tablas entries history historial content contenido information informacion all everything todo',
 );
-
-const BUG =
-  /\b(does ?n[o']?t work|do not work|not working|broken|fails?|failing|crash\w*|no funciona\w*|falla\w*|rot[oa])\b/;
+/** Deleting these edits code or the interface, not stored data. */
+const CODE = wordSet(
+  'cache import imports function funcion component componente button boton page pagina code codigo variable field campo column columna log logs warning dependency dependencia package paquete comment comentario line linea file folder method class style link enlace banner menu',
+);
+/** "let people delete …" describes a feature, not a deletion. */
+const FEATURE = /\b(let|allow\w*|enable\w*|permit\w*|deja\w*|para que|so that|button|boton)\b/;
 const DETAIL = /(:|\b(with|that|including|showing|where|for|which|con|que|incluyendo|mostrando|donde|para)\b)/;
 const SEQUENCE = /[,;]?\s+(?:and then|then|y luego|y despues|luego|despues)\s+/i;
 
@@ -50,16 +54,23 @@ export function actionOf(word: string): PromptAction | null {
   return null;
 }
 
+const SPANISH = wordSet(
+  'el la los las un una unos unas de del al que para con por y en es son mi mis su sus se lo le no hay como cuando donde quiero necesito necesitamos queremos hazme haz pero muy mas sin esta este estos estas cada nueva nuevo si porque tiene mal',
+);
+const ENGLISH = wordSet(
+  'the a an of for with and to is are it my our your i we you on in at from when does not do dont can cannot need want build make add create fix this that these those there their be has have so but too all some new please',
+);
+
 export function detectLanguage(text: string): 'es' | 'en' | null {
   let es = /[ñ¿¡áéíóú]/i.test(text) ? 2 : 0;
   let en = 0;
   for (const word of words(text)) {
-    if (/^(el|la|los|las|un|una|de|del|que|para|con|por|y|no|quiero|necesito|pagina)$/.test(word)) es++;
-    else if (/^(the|an|of|for|with|and|to|is|add|create|fix|my|it)$/.test(word)) en++;
+    if (SPANISH.has(word)) es++;
+    else if (ENGLISH.has(word)) en++;
     else {
+      // Verbs decide short orders: "arreglalo", "rename".
       const verb = actionOf(word);
-      if (verb && /(a|e|ar|er|ir|lo)$/.test(word) && !/^(create|update|delete|remove|make|write|store)$/.test(word))
-        es++;
+      if (verb && /(a|e|ar|er|ir|lo)$/.test(word) && !/e$/.test(word)) es++;
     }
   }
   return es === en ? null : es > en ? 'es' : 'en';
@@ -75,8 +86,8 @@ export interface Segment {
   assumedAction: boolean;
   /** No verb and no concrete object, or a verb without a concrete object. */
   vague: boolean;
-  /** Destructive action whose target is missing or too broad. */
-  broadRemoval: boolean;
+  /** Destructive action on stored data, or on nothing named. */
+  dataRemoval: boolean;
   /** Written after "then"/"luego": depends on the previous task. */
   sequential: boolean;
 }
@@ -92,11 +103,15 @@ function objectWords(text: string): string[] {
 }
 
 function describe(title: string, sequential: boolean): Segment {
-  const list = words(title);
+  // Phrasal forms of "delete".
+  const list = words(title.replace(/\b(get rid of|clear out|deshazte de)\b/gi, 'delete'));
   const found = list.map(actionOf).find((a) => a !== null) ?? null;
-  const bug = BUG.test(fold(title));
+  // An order that mentions a failure ("add a page for when the upload fails") is not a report.
+  const order = actionOf(list[0] ?? '');
+  const bug = (order === null || order === 'fix') && isComplaint(title);
   // "the save button does not work" is a report, even though "save" is also a verb.
-  const action: PromptAction = bug && found !== 'test' && found !== 'docs' ? 'fix' : (found ?? 'create');
+  let action: PromptAction = bug && found !== 'test' && found !== 'docs' ? 'fix' : (found ?? 'create');
+  if (action === 'remove' && FEATURE.test(fold(title))) action = 'create';
   const objects = objectWords(title);
   const removal = action === 'remove';
   return {
@@ -104,36 +119,55 @@ function describe(title: string, sequential: boolean): Segment {
     details: [],
     action,
     assumedAction: !found && !bug,
-    vague: !removal && objects.length === 0,
-    broadRemoval: removal && objects.every((w) => BROAD_TARGET.has(w)),
+    vague: !removal && !bug && objects.length === 0,
+    dataRemoval: removal && (!objects.length || (list.some((w) => STORED.has(w)) && !list.some((w) => CODE.has(w)))),
     sequential,
   };
 }
 
-/** Splits "add X and write Y": a conjunction followed by a verb starts another action. */
-function splitActions(sentence: string): string[] {
+const LEAD = /^(?:please|also|and|y|e|por favor|tambien|luego)\s+/i;
+
+/** An order of its own: it starts with a verb and names something concrete. */
+function isOrder(part: string): boolean {
+  const text = part.replace(LEAD, '');
+  return actionOf(words(text)[0] ?? '') !== null && objectWords(text).length > 0;
+}
+
+/** Splits "add X and write Y" and "fix X, add Y": only a following order starts another task. */
+function splitOrders(sentence: string): string[] {
   const parts: string[] = [];
   let start = 0;
-  for (const match of sentence.matchAll(/\s+(?:and|y|e)\s+(\S+)/g)) {
-    const next = words(match[1] ?? '')[0] ?? '';
+  for (const match of sentence.matchAll(/(?:\s*[,;]\s*(?:(?:and|y|e)\s+)?|\s+(?:and|y|e)\s+)/g)) {
     const quoted = (sentence.slice(0, match.index).match(/["“”«»]/g)?.length ?? 0) % 2 === 1;
-    if (quoted || !actionOf(next)) continue;
+    const rest = sentence.slice(match.index + match[0].length).split(/[,;]|\s(?:and|y|e)\s/)[0] ?? '';
+    if (quoted || !isOrder(rest)) continue;
     parts.push(sentence.slice(start, match.index));
-    start = match.index + match[0].length - (match[1] ?? '').length;
+    start = match.index + match[0].length;
   }
   parts.push(sentence.slice(start));
   return parts;
 }
 
+/** "auth, dashboard and tests": short noun phrases, with no explanation among them. */
+function isList(part: string): boolean {
+  if (isComplaint(part)) return false;
+  const pieces = part.split(/[,;]|\s(?:and|y|e)\s/);
+  return pieces.every((piece, i) => {
+    const list = words(piece);
+    if (/\b(it|its|them|porque|because|que|lo|se|hay)\b/.test(fold(piece))) return false;
+    return i === 0 ? list.length <= 4 : list.length > 0 && list.length <= 3;
+  });
+}
+
 /**
- * One sentence to task titles. A list ("auth, dashboard and tests") is split by the task parser; a sentence
- * that describes one thing ("a table with search and filters") stays whole.
+ * One sentence to task titles. A list is split by the task parser; an explanation, a cause or "and fix it"
+ * stays with what it describes, and so does one thing with details ("a table with search and filters").
  */
 function titles(sentence: string): string[] {
   const clean = sentence.replace(/(\d),(?=\d{3}\b)/g, '$1').replace(/[.!?]+$/, '');
-  return splitActions(clean).flatMap((part) => {
+  return splitOrders(clean).flatMap((part) => {
     const firstBreak = part.search(/[,;]|\s(?:and|y|e)\s/);
-    if (firstBreak < 0 || DETAIL.test(fold(part.slice(0, firstBreak)))) return [part.trim()];
+    if (firstBreak < 0 || DETAIL.test(fold(part.slice(0, firstBreak))) || !isList(part)) return [part.trim()];
     return analyzeTaskText(part).map((t) => t.title);
   });
 }

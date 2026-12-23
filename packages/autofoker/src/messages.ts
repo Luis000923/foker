@@ -30,6 +30,10 @@ export const MESSAGES = {
     es: 'La petición no está lista: responde con --answer {ids}= antes de crear tareas',
     en: 'The request is not ready: answer with --answer {ids}= before creating tasks',
   },
+  'prompt.product': {
+    es: 'Es un producto nuevo: no se crean tareas sueltas; usa foker autofoker --plan para acordar los requisitos',
+    en: 'This is a new product: no loose tasks are created; use foker autofoker --plan to agree the requirements',
+  },
   'prompt.added': { es: 'Tareas añadidas al backlog: {ids}', en: 'Tasks added to the backlog: {ids}' },
 
   // Task input and backlog.

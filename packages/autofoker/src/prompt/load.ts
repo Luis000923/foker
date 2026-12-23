@@ -50,7 +50,7 @@ export async function loadSkillInfos(root: string): Promise<SkillInfo[]> {
       const [base, prefix] = entry.source === 'project' ? [root, `foker/skills/${entry.name}/`] : [entry.dir, ''];
       const markdown = await readInside(base, `${prefix}SKILL.md`, MAX_SKILL_BYTES);
       const info = markdown === undefined ? null : parseSkillInfo(entry.name, markdown);
-      if (info) out.push(info);
+      if (info) out.push({ ...info, source: entry.source === 'project' ? 'project' : 'included' });
     } catch {
       // Unsafe or oversized: ignored.
     }

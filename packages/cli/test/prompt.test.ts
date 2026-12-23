@@ -90,6 +90,12 @@ describe('foker prompt', () => {
     expect(state.items[0]?.skills.length).toBeGreaterThan(0);
   });
 
+  it('sends a new product to the planning flow instead of the backlog', async () => {
+    const result = await cli(['prompt', 'I want an app for my bakery', '--tasks']);
+    expect(result.code).toBe(6);
+    expect(existsSync(join(root, '.foker/autofoker/state.json'))).toBe(false);
+  });
+
   it('does not write with --dry-run', async () => {
     expect((await cli(['prompt', 'add a page', '--tasks', '--dry-run'])).code).toBe(0);
     expect(existsSync(join(root, '.foker/autofoker/state.json'))).toBe(false);

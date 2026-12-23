@@ -288,11 +288,87 @@ describe('prompt engine: backlog', () => {
   });
 });
 
+describe('prompt engine: lay language', () => {
+  it.each(['I want an app for my bakery', 'Quiero un sistema para mi clínica', 'build me a blog'])(
+    'treats "%s" as a whole product with plain questions and safe defaults',
+    (text) => {
+      const out = run(text);
+      expect(out.tasks.map((t) => [t.kind, t.agent])).toEqual([['product', 'foker-product-manager']]);
+      expect(out.tasks[0]?.skills.map((s) => s.name)).toContain('requirements-analysis');
+      expect(out.questions).toHaveLength(3);
+      expect(out.questions.every((q) => q.default)).toBe(true);
+      expect(out.ready).toBe(true);
+      expect(out.brief).toContain('foker autofoker --plan');
+    },
+  );
+
+  it('does not take a change to an existing product for a new one', () => {
+    for (const text of ['Add a settings page to the app', 'Add a login system', 'build a booking calendar'])
+      expect(run(text).tasks[0]?.kind).not.toBe('product');
+  });
+
+  it.each(['Purge the inactive customer accounts', 'Borra los pedidos antiguos', 'get rid of the test orders'])(
+    'asks before deleting stored data: "%s"',
+    (text) => {
+      expect(run(text)).toMatchObject({ ready: false, questions: [{ id: 'target' }] });
+    },
+  );
+
+  it('accepts a deletion that states which items and how they are recovered', () => {
+    expect(run('Delete orders older than 90 days and keep a backup').ready).toBe(true);
+    expect(run('Add a delete button for orders').questions).toEqual([]);
+  });
+
+  it.each(['I need to start charging my customers online', 'quiero que me paguen en línea'])(
+    'asks for a provider before taking money: "%s"',
+    (text) => {
+      expect(run(text)).toMatchObject({ ready: false, questions: [{ id: 'payment' }] });
+    },
+  );
+
+  it.each([
+    ['Send a welcome email to new members', ['backend-development']],
+    ['Rename the index file of the reports module', ['code-refactoring']],
+    ['Fix the crash when the page loads', ['debugging']],
+    ['Translate the menu into French', []],
+    ['The report takes two minutes to open', ['performance-optimization']],
+    ['En el celular el texto se sale de la pantalla', ['responsive-design']],
+    ['Blind users cannot use our order form', ['accessibility']],
+    ['We need to save the suppliers and their phone numbers', ['database-design']],
+  ])('gives "%s" only the skills it needs', (text, expected) => {
+    expect(names(text)).toEqual(expected);
+  });
+
+  it('keeps an explanation with its task and splits separate orders', () => {
+    for (const text of [
+      'The export is broken, it gives an empty file',
+      'El total está mal porque no suma los impuestos, arréglalo',
+      'La foto no sube, sale un error y hay que corregirlo',
+    ])
+      expect(run(text).tasks).toHaveLength(1);
+    expect(run('Fix the search and add tests').tasks).toHaveLength(2);
+  });
+
+  it('sends visual work to the frontend and reads the language from function words', () => {
+    expect(run('Make the header look nicer').tasks[0]?.agent).toBe('foker-frontend');
+    expect(run('On my phone the buttons overlap').tasks[0]?.agent).toBe('foker-frontend');
+    expect(run('build me a blog', { language: 'es' }).language).toBe('en');
+    expect(run('dashboard', { language: 'es' }).language).toBe('es');
+  });
+
+  it('writes a brief without escaped backticks, states the outcome and skips checks that prove nothing', () => {
+    const out = run('Explain in the README how to install it', { checks: ['test'] });
+    expect(out.brief).not.toContain('\\`');
+    expect(out.brief).toContain('Works as requested');
+    expect(out.tasks[0]?.criteria.filter((c) => c.source === 'project')).toEqual([]);
+  });
+});
+
 describe('prompt engine: evaluation floors', () => {
   // Floors sit just under the values published in docs/benchmarks/prompt-engine.md.
   it.each([
-    ['dev', 32, 0.6, 0.9],
-    ['holdout', 16, 0.5, 0.88],
+    ['dev', 61, 0.95, 0.97],
+    ['holdout', 30, 0.9, 0.95],
   ] as const)('%s split keeps the measured quality', (split, size, precision, recall) => {
     const cases = corpus().filter((c) => c.split === split);
     expect(cases).toHaveLength(size);
@@ -301,6 +377,8 @@ describe('prompt engine: evaluation floors', () => {
     expect(report.skill_recall).toBeGreaterThanOrEqual(recall);
     expect(report.kind_accuracy).toBeGreaterThanOrEqual(0.95);
     expect(report.question_accuracy).toBeGreaterThanOrEqual(0.95);
+    expect(report.task_count_accuracy).toBeGreaterThanOrEqual(0.9);
+    expect(report.product_accuracy).toBe(1);
     expect(report.forbidden_expansions).toBe(0);
   });
 });

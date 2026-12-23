@@ -7,9 +7,17 @@ import type { ProjectRecognition } from '../recognize.js';
 import { classifyTitle, MAX_TASK_INPUT_BYTES, MAX_TASKS_PER_CALL } from '../tasks.js';
 import { conceptsOf } from './concepts.js';
 import { type Criterion, isTrivial, type QualityLine, qualityFor } from './criteria.js';
+import { type Facets, facetsOf, isProduct } from './facets.js';
 import { analyzeIntent, detectLanguage, type Segment } from './intent.js';
 import { MAX_QUESTIONS, type PromptQuestion, question, questionTopics } from './questions.js';
-import { indexSkills, type SkillChoice, type SkillInfo, selectSkills } from './skills.js';
+import {
+  indexSkills,
+  type SkillChoice,
+  type SkillIndex,
+  type SkillInfo,
+  selectSkills,
+  type TaskProfile,
+} from './skills.js';
 import { fold, words } from './text.js';
 
 export type { Criterion, QualityDimension, QualityLine } from './criteria.js';
@@ -44,7 +52,8 @@ export interface PromptInput extends PromptProject {
 export interface PromptTask {
   id: string;
   title: string;
-  kind: AutofokerItem['kind'];
+  /** `product` is a whole new product: it goes through `foker autofoker --plan`, not the backlog. */
+  kind: AutofokerItem['kind'] | 'product';
   agent: string;
   priority: number;
   deps: string[];
@@ -72,6 +81,8 @@ export interface PromptBrief {
 const T = {
   en: {
     stack: 'Keep the existing stack: {value}.',
+    outcome: 'Works as requested: {value}',
+    newProduct: 'This is a new product: agree the requirements first with `foker autofoker --plan`, then build.',
     noVerb: 'No verb for "{value}": treated as creating or completing it.',
     noPath: 'No matching path is known: locate the files with `foker context` before editing.',
     fallback: 'Default until the person says otherwise: {value}',
@@ -97,6 +108,8 @@ const T = {
   },
   es: {
     stack: 'Mantén el stack existente: {value}.',
+    outcome: 'Funciona lo pedido: {value}',
+    newProduct: 'Es un producto nuevo: acordad antes los requisitos con `foker autofoker --plan` y después construid.',
     noVerb: '«{value}» no tiene verbo: se entiende como crearlo o completarlo.',
     noPath: 'No se conoce ninguna ruta relacionada: localiza los archivos con `foker context` antes de editar.',
     fallback: 'Por defecto mientras la persona no diga otra cosa: {value}',
@@ -125,29 +138,36 @@ const T = {
 const fill = (template: string, value: string) => template.replace('{value}', () => value);
 const unique = <V>(list: V[]) => [...new Set(list)];
 
-function classify(segment: Segment, concepts: readonly string[]) {
+function classify(segment: Segment, facets: Facets, request: string) {
+  const as = (kind: PromptTask['kind'], agent: string, priority: number) => ({ kind, agent, priority });
+  if (isProduct(request)) return as('product', 'foker-product-manager', 0);
   const guess = classifyTitle(segment.title);
-  const as = (kind: AutofokerItem['kind'], agent: string, priority: number) => ({ kind, agent, priority });
-  if (guess.kind === 'security' || concepts.includes('secret')) return as('security', 'foker-security', 2);
-  if (segment.action === 'refactor' || (segment.action === 'remove' && concepts.includes('refactor')))
+  const { action } = segment;
+  const visual = (['visual', 'phone', 'a11y'] as const).some((f) => facets.has(f));
+  const screen = visual || (['ui', 'form', 'dashboard', 'react'] as const).some((f) => facets.has(f));
+  // Deleting stored data is data work, whatever the items are called ("the test orders").
+  if (segment.dataRemoval)
+    return as(guess.kind === 'data' || facets.has('storage') ? 'data' : 'feature', 'foker-database', 3);
+  if (action === 'test' || (guess.kind === 'test' && action !== 'fix' && action !== 'remove'))
+    return as('test', 'foker-qa', 6);
+  if (action === 'docs' || (facets.has('docs') && action !== 'remove')) return as('docs', 'foker-docs-writer', 7);
+  if (facets.has('secret') || facets.has('vulnerability') || guess.kind === 'security')
+    return as('security', 'foker-security', 2);
+  if (
+    action === 'refactor' ||
+    facets.has('cleanup') ||
+    facets.has('duplicate') ||
+    (action === 'remove' && /\b(unused|sin usar)\b/.test(fold(segment.title)))
+  )
     return as('refactor', 'foker-backend', 5);
-  if (segment.action === 'test') return as('test', 'foker-qa', 6);
-  if (segment.action === 'docs' || concepts.includes('docs')) return as('docs', 'foker-docs-writer', 7);
-  if (segment.action === 'fix' || (segment.action === 'review' && concepts.includes('error')))
-    return as('fix', 'foker-debugger', 3);
-  // "write tests" is a test task; "add a page and its tests" keeps the kind of the page.
-  if (guess.kind === 'test' || guess.kind === 'data') return guess;
-  if (segment.action === 'design' && guess.kind === 'feature') return as('design', 'foker-ux-designer', 3);
-  return guess;
+  if (action === 'fix' || (action === 'review' && facets.complaint))
+    return as('fix', screen && (visual || !facets.has('slow')) ? 'foker-frontend' : 'foker-debugger', 3);
+  const stored = facets.has('storage') || (facets.has('keep') && !screen && !facets.has('secret'));
+  if (stored && !facets.has('endpoint')) return as('data', 'foker-database', 3);
+  if (action === 'design' && screen) return as('design', 'foker-ux-designer', 3);
+  if (screen && !facets.has('message')) return as(guess.kind === 'data' ? 'data' : 'feature', 'foker-frontend', 4);
+  return guess.kind === 'fix' ? as('feature', 'foker-backend', 4) : guess;
 }
-
-const KIND_CONCEPTS: Partial<Record<AutofokerItem['kind'], string[]>> = {
-  fix: ['error'],
-  test: ['test'],
-  docs: ['docs'],
-  refactor: ['refactor'],
-  security: ['security'],
-};
 
 function scopeHints(text: string, project: PromptProject): string[] {
   const rec = project.recognition;
@@ -176,56 +196,6 @@ function scopeHints(text: string, project: PromptProject): string[] {
     .map((c) => c.path);
 }
 
-/** Skills, quality lines and criteria of one task. Shared by `foker prompt` and `foker autofoker --tasks`. */
-function detail(
-  segment: Segment,
-  project: PromptProject,
-  language: 'es' | 'en',
-  index: ReturnType<typeof indexSkills>,
-) {
-  const t = T[language];
-  const text = [segment.title, ...segment.details].join('. ');
-  const concepts = conceptsOf(text);
-  const classified = classify(segment, concepts);
-  const quality = qualityFor(text, concepts, segment.action, language);
-  const criteria: Criterion[] = [];
-  const add = (source: Criterion['source'], value: string, check?: string) =>
-    criteria.push({
-      id: `C${criteria.length + 1}`,
-      text: value.slice(0, 280),
-      source,
-      ...(check ? { check } : {}),
-    });
-  for (const value of [segment.title, ...segment.details]) add('requested', sanitizeText(value, 280));
-  const checks = project.checks ?? [];
-  for (const name of checks) add('project', fill(t.check, name), name);
-  if (!checks.length)
-    for (const script of unique((project.recognition?.tests ?? []).flatMap((x) => (x.script ? [x.script] : []))))
-      add('project', fill(t.script, script));
-  for (const line of quality) add('quality', line.text);
-  return {
-    ...classified,
-    concepts,
-    quality,
-    criteria,
-    // A cosmetic change needs no skill; quality lines bring theirs (a login also asks for secure coding).
-    skills:
-      isTrivial(text) && classified.kind !== 'refactor'
-        ? []
-        : selectSkills(
-            text,
-            [
-              ...(KIND_CONCEPTS[classified.kind] ?? []),
-              ...quality
-                .map((q) => q.dimension)
-                .filter((d) => classified.kind !== 'refactor' && (d === 'security' || d === 'accessibility')),
-            ],
-            index,
-          ),
-    scope_hints: scopeHints(text, project),
-  };
-}
-
 /** A skill named after a framework only applies when the recognised stack has it. */
 function usableSkills(project: PromptProject): SkillInfo[] {
   const ids = (project.recognition?.technologies ?? []).filter((t) => t.kind === 'framework').map((t) => t.id);
@@ -238,13 +208,55 @@ function usableSkills(project: PromptProject): SkillInfo[] {
   });
 }
 
+/** Skills, quality lines and criteria of one task. Shared by `foker prompt` and `foker autofoker --tasks`. */
+function detail(segment: Segment, project: PromptProject, language: 'es' | 'en', index: SkillIndex, request: string) {
+  const t = T[language];
+  const text = [segment.title, ...segment.details].join('. ');
+  const facets = facetsOf(text, segment.action);
+  const classified = classify(segment, facets, request);
+  const profile: TaskProfile = {
+    kind: classified.kind,
+    action: segment.action,
+    facets,
+    trivial: isTrivial(text),
+  };
+  const quality = qualityFor(profile, language);
+  const criteria: Criterion[] = [];
+  const add = (source: Criterion['source'], value: string, check?: string) =>
+    criteria.push({
+      id: `C${criteria.length + 1}`,
+      text: value.slice(0, 280),
+      source,
+      ...(check ? { check } : {}),
+    });
+  add('requested', fill(t.outcome, sanitizeText(segment.title, 240)));
+  for (const value of segment.details) add('requested', sanitizeText(value, 280));
+  // A project check says nothing about documentation or about a product that does not exist yet.
+  if (classified.kind !== 'docs' && classified.kind !== 'product') {
+    const checks = project.checks ?? [];
+    for (const name of checks) add('project', fill(t.check, name), name);
+    if (!checks.length)
+      for (const script of unique((project.recognition?.tests ?? []).flatMap((x) => (x.script ? [x.script] : []))))
+        add('project', fill(t.script, script));
+  }
+  for (const line of quality) add('quality', line.text);
+  return {
+    ...classified,
+    profile,
+    quality,
+    criteria,
+    skills: selectSkills(text, profile, index),
+    scope_hints: scopeHints(text, project),
+  };
+}
+
 /** Skills and criteria for a task title that the person listed themselves (`foker autofoker --tasks`). */
 export function describeTasks(titles: readonly string[], project: PromptProject, language: 'es' | 'en') {
   const index = indexSkills(usableSkills(project));
   return titles.map((title) => {
     const [segment] = analyzeIntent(cleanText(title).replace(/\s+/g, ' ')).segments;
     if (!segment) return { skills: [] as string[], criteria: [] as Criterion[] };
-    const found = detail({ ...segment, title }, project, language, index);
+    const found = detail({ ...segment, title }, project, language, index, title);
     return { skills: found.skills.map((s) => s.name), criteria: found.criteria };
   });
 }
@@ -254,7 +266,8 @@ function segmentsFor(text: string, answers: Readonly<Record<string, string>>) {
   const used: string[] = [];
   let vague = 0;
   const segments = intent.segments.flatMap((segment) => {
-    if (!segment.vague || segment.broadRemoval) return [segment];
+    // A whole product is asked about as a product, not as a vague change.
+    if (!segment.vague || segment.dataRemoval || isProduct(segment.title)) return [segment];
     const id = ++vague === 1 ? 'action' : `action-${vague}`;
     const answer = answers[id];
     if (!answer) return [segment];
@@ -292,12 +305,10 @@ export function optimizePrompt(input: PromptInput): PromptBrief {
   const counts = new Map<string, number>();
   const quality = new Map<string, QualityLine>();
   for (const segment of segments) {
-    const found = detail(segment, input, language, index);
+    // A whole product is read from the first words of the request.
+    const found = detail(segment, input, language, index, tasks.length ? '' : segment.title);
     const id = `P${tasks.length + 1}`;
-    const migration = /\b(migra\w*)\b/.test(fold([segment.title, ...segment.details].join(' ')));
-    // Writing tests or documentation about payments or sign-in takes no product decision.
-    const concepts = found.kind === 'test' || found.kind === 'docs' ? [] : found.concepts;
-    for (const topic of questionTopics({ segment, concepts, decisions, migration })) {
+    for (const topic of questionTopics({ segment, profile: found.profile, decisions })) {
       const perTask = topic === 'action' || topic === 'target';
       const n = (counts.get(topic) ?? 0) + 1;
       if (!perTask && n > 1) continue;
@@ -314,7 +325,8 @@ export function optimizePrompt(input: PromptInput): PromptBrief {
       } else questions.push(question(topic, qid, language));
     }
     for (const line of found.quality) quality.set(line.text, line);
-    if (segment.assumedAction && !segment.vague) assumptions.push(fill(t.noVerb, sanitizeText(segment.title, 80)));
+    if (segment.assumedAction && !segment.vague && found.kind !== 'product' && !found.profile.facets.complaint)
+      assumptions.push(fill(t.noVerb, plain(segment.title)));
     const previous = tasks.at(-1);
     tasks.push({
       id,
@@ -339,9 +351,11 @@ export function optimizePrompt(input: PromptInput): PromptBrief {
 
   const asked = [...questions.filter((q) => !q.default), ...questions.filter((q) => q.default)].slice(0, MAX_QUESTIONS);
   const ready = !questions.some((q) => !q.default);
-  if (stack.length) assumptions.unshift(fill(t.stack, stack.join(', ')));
+  if (stack.length) assumptions.unshift(fill(t.stack, plain(stack.join(', '))));
   for (const q of asked) if (q.default) assumptions.push(fill(t.fallback, q.default));
-  if (tasks.length && tasks.every((x) => !x.scope_hints.length)) assumptions.push(t.noPath);
+  const product = tasks.some((x) => x.kind === 'product');
+  if (product) assumptions.push(t.newProduct);
+  else if (tasks.length && tasks.every((x) => !x.scope_hints.length)) assumptions.push(t.noPath);
 
   const context = {
     stack,
@@ -372,6 +386,8 @@ export function optimizePrompt(input: PromptInput): PromptBrief {
 }
 
 const md = (value: string) => escapeMarkdown(value, 300);
+/** A quoted value inside one of the engine's sentences: no Markdown of its own. */
+const plain = (value: string) => sanitizeText(value, 120).replace(/[`<>[\]*_#|]/g, '');
 
 /** Markdown ready to hand over. The request is fenced so that it cannot open headings or blocks. */
 function renderBrief(brief: Omit<PromptBrief, 'tokens' | 'brief'>, language: 'es' | 'en'): string {
@@ -386,8 +402,8 @@ function renderBrief(brief: Omit<PromptBrief, 'tokens' | 'brief'>, language: 'es
     out.push(`### ${task.id} ${md(task.title)} (${task.kind}, ${task.agent}${after})`);
     if (task.skills.length) out.push(`${t.skills}: ${task.skills.map((s) => `${s.name} (${s.reason})`).join('; ')}`);
     if (task.scope_hints.length) out.push(`${t.scope}: ${task.scope_hints.map((p) => `\`${p}\``).join(', ')}`);
-    // Quality criteria are listed once below; the title is not repeated as a criterion.
-    const own = task.criteria.filter((c) => c.source !== 'quality' && c.text !== task.title);
+    // Quality criteria are listed once below.
+    const own = task.criteria.filter((c) => c.source !== 'quality');
     if (own.length) out.push(`${t.done}:`, ...own.map((c) => `- ${md(c.text)}`));
   }
   const section = (title: string, lines: string[]) => {
@@ -397,7 +413,8 @@ function renderBrief(brief: Omit<PromptBrief, 'tokens' | 'brief'>, language: 'es
     t.constraints,
     brief.quality.map((q) => `${q.dimension} (${q.reason}): ${q.text}`),
   );
-  section(t.assumptions, brief.assumptions.map(md));
+  // Assumptions are the engine's own sentences; what they quote was stripped of Markdown already.
+  section(t.assumptions, brief.assumptions);
   section(
     t.questions,
     brief.questions.map((q) => `[${q.id}] ${q.text} ${q.reason}${q.default ? ` (${t.byDefault}: ${q.default})` : ''}`),
