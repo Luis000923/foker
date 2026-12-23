@@ -38,7 +38,9 @@ Candidata. Estado, evidencias y requisitos pendientes: [docs/versions/0.1.6.md](
   fotogramas. El addon de linux-x64 crece 1,4 MB; los tokens que muestra son estimaciones.
 - Issues #43, #44 y #47 · Inicio de sesión nativo en Codex (una persona debe aprobar el hook con `/hooks`), OpenCode
   (plugin) y Antigravity, además de Claude Code. El primer anfitrión que abre un proyecto instalado sin anfitriones
-  completa su configuración, y todo funciona desde subdirectorios, incluido `foker mcp --root .`. Comprobado con clientes
+  completa su configuración, y `foker mcp --root .` y los hooks
+  encuentran el proyecto desde un subdirectorio. Excepción: Claude Code abierto en un subdirectorio no carga los hooks de
+  la raíz, así que allí no recibe el contexto ni deniega leer secretos por shell. Comprobado con clientes
   reales y un modelo simulado (`scripts/verify-host-sessions.mjs`), no con sesiones de una cuenta real.
 - Cambio de enrutado: pruebas, correcciones, componentes, QA y documentación técnica pasan de `economy` a `standard`;
   un refactor acotado, de `advanced` a `standard`. `foker-implementer` y `foker-reviewer` declaran `standard`. Con
