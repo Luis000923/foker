@@ -7,13 +7,29 @@ Design decision: [ADR-060](adr/ADR-060-vision-engine.md).
 
 | Command | What it does |
 |---|---|
-| `foker vision scan [paths...] [--no-ocr]` | Index PNG, JPEG, GIF, WebP, BMP and SVG files (tracked or not ignored by Git) |
+| `foker vision scan [paths...] [--no-ocr] [--prune-notes]` | Index PNG, JPEG, GIF, WebP, BMP and SVG files (tracked or not ignored by Git) |
 | `foker vision show <image> [--detail brief\|standard\|full] [--region x,y,w,h] [--for design\|frontend\|qa\|accessibility\|brand]` | Describe one image |
 | `foker vision note <image> --kind ui\|diagram\|brand\|qa\|a11y --text "..." --host <name> [--region x,y,w,h]` | Store what an agent saw |
 | `foker vision compare <reference> <actual> [--threshold 0-1] [--tolerance 0-255] [--diff out.png]` | Exit 1 when sizes differ or changes exceed the threshold |
 | `foker vision list` | List indexed images |
 
-All accept `--json`. A full `scan` removes entries of deleted images.
+All accept `--json`; `show --json` follows `--detail`.
+
+## What is kept
+
+A full `scan` removes the index entries of deleted images and the cached records nothing points to. A partial
+scan removes only entries under its paths, never records. **A record with notes is never removed**, unless you
+run a full `scan --prune-notes`. Notes remember their path: after a lost index, or after deleting and
+restoring a file, the note is found again. An invalid index is rebuilt by scanning everything, even when the
+command named some paths. An unreadable record is set aside as `*.corrupt-<time>`; its notes are not
+recovered automatically.
+
+## What this does not do
+
+- It does not understand an image. Styles, typography, element types, roles and meaning are **not**
+  extracted: they exist only when a host that looked at the image writes them with `note`.
+- Nothing has been measured with real models: neither their accuracy with these records nor real token use.
+
 
 ## Workflow for agents
 
@@ -47,6 +63,11 @@ unavailable`; records made that way are completed on the next run that finds it.
 - `compare` is pixel based: anti-aliasing and font differences count. Use `--threshold` and `--tolerance`.
 - Secret redaction of OCR text is a safety net, not a guarantee.
 - Changes to `policy.secret_globs` do not delete records already stored; run `foker vision scan`.
+- Unchanged files are recognised by size, modification time and change time; otherwise the content is hashed.
+- A truncated JPEG is an error. Only the first frame of an animation is analysed and compared; a different
+  number of frames fails `compare`.
+- Records are project data: values in a record that someone else wrote or committed are not checked against
+  the image. Review them like any other file. `.foker/vision/.gitignore` keeps them out of Git by default.
 
 ## Benchmark
 

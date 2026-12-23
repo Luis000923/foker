@@ -21,10 +21,13 @@ reference, without calling a model or the network.
    `bmp`. All decoders are pure Rust, so the five published targets cross-compile without system libraries.
    No `unsafe` in Foker code. The Linux x64 addon grows from 10.2 MB to 11.6 MB.
 4. **Hostile input**: encoded bytes (20 MiB, ceiling 64), pixels (40 M, ceiling 100 M), side length and
-   decoder allocation are limited before decoding. Malformed data is an error, never a panic.
+   decoded buffer (256 MiB) are limited before decoding. Malformed data, including a JPEG without its end
+   marker, is an error, never a panic and never a partial result. Text is bounded before redaction, and the
+   redaction rules run in linear time.
 5. **Cache format `foker.vision/1`** under `.foker/vision/`: `index.json` (paths) and
    `records/<blake3>.json` (one per content, without paths). The engine version is part of the key. Size and
-   modification time are the fast path; the content hash decides.
+   modification and change times are the fast path; the content hash decides. The index is disposable; records
+   with notes are not, and are only removed on request.
 6. **Provider-neutral notes**: `foker vision note` stores what a host saw, bound to the content hash. A
    changed image makes the note stale; a moved one keeps it.
 7. **OCR is optional**: only a local `tesseract` found on an absolute `PATH` entry outside the project, run
@@ -43,6 +46,8 @@ reference, without calling a model or the network.
 
 ## Consequences
 
+- Issue #25 is met only in part: styles and semantics need a host model through `note`, and nothing has been
+  measured with real models.
 - The text record is much smaller than the image, but it does not replace seeing it: it holds no semantics
   until a note is stored. Accuracy with real models has not been measured.
 - Block edges are accurate to the sampling step (`precision`), and thin lines can be missed.
