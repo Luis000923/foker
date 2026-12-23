@@ -1,4 +1,5 @@
 import { agentsBlock, devCommandFile, MCP_ARGS, roleBody, skillFiles, yamlString } from '../content.js';
+import { readRules } from '../opencode-paths.js';
 import type { Desired, HostAdapter, Role } from '../types.js';
 
 const DENIED_COMMANDS = ['git push *', 'git reset --hard *', 'git clean *', 'git checkout -- .'];
@@ -41,7 +42,7 @@ export const opencode: HostAdapter = {
             value: { type: 'local', command: ['npx', ...MCP_ARGS, '.'], enabled: true, timeout: 600000 },
           },
           ...input.protectedPaths.map((glob) => ({ pointer: ['permission', 'edit', glob], value: 'deny' as const })),
-          ...input.secretGlobs.map((glob) => ({ pointer: ['permission', 'read', glob], value: 'deny' as const })),
+          ...readRules(input.secretGlobs).map(([glob, value]) => ({ pointer: ['permission', 'read', glob], value })),
           ...DENIED_COMMANDS.map((cmd) => ({
             pointer: ['permission', 'bash', cmd],
             value: 'deny' as const,
