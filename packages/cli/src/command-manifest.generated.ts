@@ -155,6 +155,12 @@ export const MANIFEST: ManifestEntry[] = [
         default: false,
       },
       {
+        name: 'optimize',
+        type: 'boolean',
+        description: 'Analiza el rendimiento de un proyecto existente: línea base y tareas',
+        default: false,
+      },
+      {
         name: 'answers',
         type: 'string',
         description: 'Respuestas de descubrimiento (autofoker-project/v1, JSON o YAML)',
@@ -709,6 +715,37 @@ export const MANIFEST: ManifestEntry[] = [
     maxArgs: 40,
     exportName: 'devCommand',
     load: () => import('./commands/dev.js'),
+  },
+  {
+    name: 'optimize',
+    description: 'Analiza y optimiza el rendimiento del producto (ADR-059)',
+    flags: [
+      {
+        name: 'area',
+        type: 'string[]',
+        description: 'Áreas: frontend, backend, database, infrastructure, dependencies, seo, accessibility',
+        default: [],
+      },
+      { name: 'baseline', type: 'boolean', description: 'Guarda el estado actual como línea base', default: false },
+      { name: 'compare', type: 'boolean', description: 'Exige línea base y muestra antes/después', default: false },
+      {
+        name: 'measure',
+        type: 'boolean',
+        description: 'Ejecuta performance.measures (requiere foker trust)',
+        default: false,
+      },
+      {
+        name: 'fix',
+        type: 'boolean',
+        description: 'Aplica solo correcciones que no cambian el comportamiento (árbol limpio)',
+        default: false,
+      },
+      { name: 'dry-run', type: 'boolean', description: 'Con --fix: previsualiza sin escribir nada', default: false },
+      { name: 'tasks', type: 'boolean', description: 'Añade los hallazgos como tareas de Autofoker', default: false },
+    ],
+    maxArgs: 0,
+    exportName: 'optimizeCommand',
+    load: () => import('./commands/optimize.js'),
   },
   {
     name: 'git-sanitizer',

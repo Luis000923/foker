@@ -13,6 +13,43 @@ interface Template {
 }
 
 export const MESSAGES = {
+  // Performance Engine (ADR-059).
+  'optimize.area': { es: '--area: una de {areas}', en: '--area: one of {areas}' },
+  'optimize.dryRun': { es: '--dry-run requiere --fix', en: '--dry-run requires --fix' },
+  'optimize.gateRecord': {
+    es: 'el registro de errores previos (.foker/performance/gate.json) falta o cambió; una persona puede salir con "foker autofoker cancel O01"',
+    en: 'the record of pre-existing errors (.foker/performance/gate.json) is missing or changed; a person can leave with "foker autofoker cancel O01"',
+  },
+  'optimize.cancelPerson': {
+    es: 'O01 solo lo cancela una persona: ejecuta "foker autofoker cancel O01" en tu terminal y confirma',
+    en: 'Only a person cancels O01: run "foker autofoker cancel O01" in your terminal and confirm',
+  },
+  'optimize.noBaseline': {
+    es: 'No hay línea base: ejecuta foker optimize --baseline',
+    en: 'No baseline: run foker optimize --baseline',
+  },
+  'optimize.summary': {
+    es: 'Rendimiento: {error} errores, {warning} avisos, {info} notas en {files} archivos (análisis estático).',
+    en: 'Performance: {error} errors, {warning} warnings, {info} notes in {files} files (static analysis).',
+  },
+  'optimize.more': { es: '  … y {count} más (--json)', en: '  … and {count} more (--json)' },
+  'optimize.truncated': { es: 'Recortado: {what}', en: 'Truncated: {what}' },
+  'optimize.pass': { es: 'Umbrales: cumplidos', en: 'Thresholds: passed' },
+  'optimize.fail': { es: 'Umbrales: NO cumplidos', en: 'Thresholds: FAILED' },
+  'optimize.metric': { es: 'Métrica', en: 'Metric' },
+  'optimize.before': { es: 'Antes', en: 'Before' },
+  'optimize.after': { es: 'Después', en: 'After' },
+  'optimize.changes': {
+    es: 'Resueltos: {resolved} · nuevos: {added} · regresiones: {regressions}',
+    en: 'Resolved: {resolved} · new: {added} · regressions: {regressions}',
+  },
+  'optimize.saved': {
+    es: 'Línea base guardada en .foker/performance/baseline.json',
+    en: 'Baseline saved to .foker/performance/baseline.json',
+  },
+  'optimize.wouldFix': { es: 'Se aplicarían {count} correcciones:', en: '{count} fixes would be applied:' },
+  'optimize.fixed': { es: '{count} correcciones aplicadas:', en: '{count} fixes applied:' },
+  'optimize.tasks': { es: 'Tareas añadidas: {ids}', en: 'Tasks added: {ids}' },
   // Task input and backlog.
   'tasks.inputTooLarge': {
     es: '--tasks supera {max} bytes',

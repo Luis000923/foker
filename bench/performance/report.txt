@@ -1,0 +1,34 @@
+1 correcciones aplicadas:
+  PERF-SEO-003 public/index.html: lang="en"
+Rendimiento: 2 errores, 15 avisos, 6 notas en 9 archivos (análisis estático).
+  error   PERF-A11Y-001 public/index.html:9 Image without alt
+  error   PERF-SEO-001 public/index.html Page without <title>
+  warning PERF-A11Y-002 public/index.html:11 Form control without label
+  warning PERF-A11Y-004 public/index.html:10 Button or link without accessible name
+  warning PERF-DB-002 src/api/orders.ts:6 Query inside a loop (N+1)
+  warning PERF-DB-003 schema.sql:1 Foreign key or filter column without index
+  warning PERF-DEP-001 package.json:6 Dependency declared and not referenced
+  warning PERF-FE-003 public/index.html:9 <img> without width and height (layout shift)
+  warning PERF-FE-006 public/index.html:3 Render-blocking script in <head>
+  warning PERF-FE-007 public/app.css:1 @font-face without font-display
+  warning PERF-FE-009 src/api/orders.ts:1 Whole-library import
+  warning PERF-INF-001 Dockerfile:1 Dockerfile without multi-stage build
+  warning PERF-INF-003 Dockerfile Missing .dockerignore
+  warning PERF-INF-004 Dockerfile:3 Development dependencies in the final image
+  warning PERF-INF-005 Dockerfile:2 COPY order busts the install cache
+  warning PERF-SEO-002 public/index.html Page without meta description
+  warning PERF-SEO-005 public/index.html Page without viewport meta
+  info    PERF-A11Y-003 public/index.html:8 Heading level skipped
+  info    PERF-BE-003 src/api/orders.ts:4 List query without a limit
+  info    PERF-FE-004 public/index.html:9 <img> without a loading attribute
+  info    PERF-INF-002 Dockerfile:1 Base image is not slim
+  info    PERF-SEO-004 public/index.html Page without canonical link
+  info    PERF-SEO-006 public/index.html No robots.txt or sitemap
+Umbrales: NO cumplidos
+  max_errors: exceeded 2 (limit 0)
+  Métrica                           Antes    Después
+  findings.error                        2          2
+  findings.info                         6          6
+  findings.warning                     16         15
+  images.total_bytes                 2048       2048
+Resueltos: 1 · nuevos: 0 · regresiones: 0

@@ -106,6 +106,7 @@ async function claim(mode: BudgetMode, config: AutofokerModels, modelLimit?: Tok
   // the lowest sufficient tier, which is where pressure can still find a cheaper model.
   await new StateStore(env.root).update((state) => {
     const tiers = ['economy', 'standard', 'advanced', 'frontier'] as const;
+    state.items = state.items.slice(0, 4 * tiers.length);
     state.items.forEach((item, i) => {
       item.tier = tiers[i % tiers.length] as (typeof tiers)[number];
     });

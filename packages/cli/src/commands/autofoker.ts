@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { userInfo } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import {
+  addPerformanceTasks,
   addTasks,
   agentEnvPresent,
   agentFloors,
@@ -34,6 +35,7 @@ import {
   type ProjectRecognition,
   parseTaskFile,
   pauseItem,
+  performanceTasks,
   planProject,
   proposeScopes,
   protectDeep,
@@ -60,12 +62,21 @@ import {
   withSessionWriter,
   writeCheckpoint,
 } from '@foker/autofoker';
-import { ATTRIBUTION_PROJECT_FILE, actionOrigin, FokerError, redactSecrets } from '@foker/engine';
+import {
+  ATTRIBUTION_PROJECT_FILE,
+  actionOrigin,
+  FokerError,
+  loadBaseline,
+  redactSecrets,
+  runPerformance,
+  saveBaseline,
+} from '@foker/engine';
 import type { AutofokerItem } from '@foker/schemas';
 import { Document, isNode } from 'yaml';
 import { type Command, type Context, flag, type Message, type Result } from '../types.js';
 import { lifecycleAttribution } from './attribution.js';
 import { decisionOrigin } from './decision-origin.js';
+import { renderPerformance } from './optimize.js';
 import { interview, readAnswersFile, specTarget, writeSpec } from './spec.js';
 import { applyUiLanguage } from './ui-language.js';
 
@@ -462,9 +473,10 @@ async function action(ctx: Context, root: string, name: string, id: string | und
         (q) =>
           `  ${q.requeued ? msg('reconcile.requeued', { id: q.id }) : msg('reconcile.requeueHeld', { id: q.id, reason: q.reason })}`,
       );
+      const skipped = (result.not_analysed ?? []).map((what) => `  ${msg('optimize.truncated', { what })}\n`);
       return ok(
         result,
-        `Fase: ${result.phase}\n${result.changes.map((c) => `  ${c.id}: ${c.from} → ${c.to} (${c.task_state})`).join('\n') || '  sin cambios'}\n${requeue.length ? `${requeue.join('\n')}\n` : ''}`,
+        `${skipped.join('')}Fase: ${result.phase}\n${result.changes.map((c) => `  ${c.id}: ${c.from} → ${c.to} (${c.task_state})`).join('\n') || '  sin cambios'}\n${requeue.length ? `${requeue.join('\n')}\n` : ''}`,
         0,
         await checkpointAfter(ctx, root, reconcileReason(result.changes)),
       );
@@ -668,6 +680,7 @@ export const autofokerCommand: Command = {
     flag('fix', 'boolean', 'Reconcilia y prioriza las tareas de corrección pendientes'),
     flag('status', 'boolean', 'Estado de la ejecución'),
     flag('cost', 'boolean', 'Consumo y costes registrados por agente, tarea y modelo'),
+    flag('optimize', 'boolean', 'Analiza el rendimiento de un proyecto existente: línea base y tareas'),
     flag('answers', 'string', 'Respuestas de descubrimiento (autofoker-project/v1, JSON o YAML)'),
     flag('force', 'boolean', 'Sobrescribe documentos existentes (copia en .foker/backups/)'),
     flag('skip-attribution', 'boolean', 'No aplica Foker Attribution al crear el proyecto'),
@@ -758,6 +771,7 @@ export const autofokerCommand: Command = {
       'fix',
       'answers',
       'force',
+      'optimize',
     ].some((f) => Boolean(ctx.flags[f]));
     const stateExists = existsSync(join(resolve(ctx.cwd), PATHS.state));
     const readOnly =
@@ -813,6 +827,10 @@ async function runAutofoker(ctx: Context): Promise<Result> {
       return action(ctx, root, verb, id);
     }
     const store = new StateStore(root);
+    if (ctx.flags['optimize']) {
+      if (chosen.length) throw new FokerError('FKR-INP-001', '--optimize no se combina con otro modo');
+      return optimizeProject(ctx, root);
+    }
     if (ctx.flags['analyze']) {
       const recognition = await recognizeProject(root);
       const support = recognition.technologies.map((t) => `${t.id}:${t.support}`).join(', ') || '—';
@@ -1052,6 +1070,33 @@ async function runAutofoker(ctx: Context): Promise<Result> {
       human: formatNext(next),
     };
   }
+}
+
+/**
+ * `--optimize` (ADR-059): analysis of an existing project, baseline and one task per area. It runs no
+ * project command: measures need `foker optimize --measure` and trust.
+ */
+async function optimizeProject(ctx: Context, root: string): Promise<Result> {
+  const report = await runPerformance(root);
+  const previous = await loadBaseline(root);
+  if (ctx.flags['dry-run']) {
+    const tasks = performanceTasks(report);
+    return {
+      data: { dryRun: true, report, tasks },
+      warnings: [],
+      exitCode: 0,
+      human: `${renderPerformance(report)}\n`,
+    };
+  }
+  if (!previous) await saveBaseline(root, report);
+  const tasks = await addPerformanceTasks(root, report);
+  const warnings = tasks?.added.length ? await checkpointAfter(ctx, root, 'tasks.added') : [];
+  return {
+    data: { report, tasks, baseline: previous ? 'kept' : 'saved' },
+    warnings,
+    exitCode: 0,
+    human: `${renderPerformance(report)}\n${msg('optimize.tasks', { ids: tasks?.added.map((t) => t.id).join(', ') || '—' })}\n`,
+  };
 }
 
 /**

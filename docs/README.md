@@ -34,6 +34,7 @@
 | [Arquitectura](architecture.md) | Componentes, flujo y fronteras |
 | [Project Map](project-map.md) y [Context Engine](context-engine.md) | Indexación y selección del contexto |
 | [Seguridad](security.md) y [hallazgos y secretos](findings-secrets.md) | Modelo de amenazas y controles |
+| [Performance Engine](performance.md) | `foker optimize`: análisis, medidas, umbrales y correcciones seguras |
 | [Decisiones (ADR)](adr/README.md) | Decisiones de arquitectura vigentes |
 | [FSDE](fsde/README.md) | Integridad transaccional y autodesarrollo |
 

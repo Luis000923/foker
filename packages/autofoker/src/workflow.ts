@@ -57,6 +57,13 @@ import { readSession, sessionIsLive } from './checkpoint.js';
 import { bindDelegation, delegationSteps } from './delegation.js';
 import { designGate, prototypeFiles } from './design.js';
 import { msg } from './messages.js';
+import {
+  describeFailures,
+  PERFORMANCE_ITEM,
+  performanceGate,
+  queueGateFixes,
+  recordPerformanceState,
+} from './performance.js';
 import { type AgentFloors, DEFAULT_FLOORS, planItems, renderBacklog, renderPlan, topoOrder } from './planner.js';
 import { PROJECT_MARKER, projectSections, renderArchitecture, renderProject, resolveProject } from './project.js';
 import { sanitizeText } from './protect.js';
@@ -102,7 +109,11 @@ export function computePhase(items: AutofokerItem[]): AutofokerPhase {
   if (!done(items, 'D02')) return 'design_review';
   if (!all((i) => /^T\d+$/.test(i.id))) return 'development';
   if (!items.filter((i) => i.origin === 'user').every(settled)) return 'development';
-  if (!all((i) => ['Q01', 'S01'].includes(i.id) || i.origin === 'audit')) return 'hardening';
+  // `O01` exists only in runs planned with the performance phase; older runs finish as before.
+  // A cancelled `O01` is a person's decision (`cancelItem` refuses anyone else) and settles the gate.
+  const hardened = (i: AutofokerItem) => i.status === 'done' || (i.id === PERFORMANCE_ITEM && i.status === 'cancelled');
+  if (!items.filter((i) => ['Q01', 'S01', 'O01'].includes(i.id) || i.origin === 'audit').every(hardened))
+    return 'hardening';
   if (!done(items, 'L01')) return 'delivery';
   return 'done';
 }
@@ -212,7 +223,12 @@ export async function applyPlan(
       const removed = state.items
         .filter((i) => i.origin !== 'audit' && !plan.items.some((p) => p.id === i.id))
         .map((i) => i.id);
-      state.items = [...next, ...audits];
+      // A run that is already done is not reopened just to add the performance gate.
+      const reopens = !(state.phase === 'done' && added.length === 1 && added[0] === PERFORMANCE_ITEM);
+      if (!reopens) added.length = 0;
+      state.items = [...(reopens ? next : next.filter((i) => i.id !== PERFORMANCE_ITEM)), ...audits];
+      // An existing record is kept: replanning must not absorb the errors introduced meanwhile.
+      if (added.includes(PERFORMANCE_ITEM)) state.performance_gate ??= await recordPerformanceState(root);
       state.mode = options.mode;
       state.project_hash = projectHash;
       state.phase = computePhase(state.items);
@@ -233,6 +249,7 @@ export async function applyPlan(
     items: plan.items,
     cooldowns: {},
   };
+  if (plan.items.some((i) => i.id === PERFORMANCE_ITEM)) state.performance_gate = await recordPerformanceState(root);
   await store.create(state);
   await store.event('run.created', { mode: options.mode, items: plan.items.length });
   const created = activityHook(root, { session_id: runBudgetScope(state).replace(/^session:/, ''), agent: 'foker' });
@@ -820,6 +837,8 @@ export interface ReconcileResult {
   changes: { id: string; from: AutofokerItem['status']; to: AutofokerItem['status']; task_state: string }[];
   /** Items refused by the Token Budget, after a human raise: re-queued, or kept with the check that failed. */
   requeue?: { id: string; requeued: boolean; reason: string }[];
+  /** Files the performance gate (`O01`) did not analyse. */
+  not_analysed?: string[];
   /** Recovery gate per blocked item with an agent or engine recovery (issue #26); absent when there is none. */
   recoveries?: (Pick<RecoveryGate, 'allowed' | 'reason' | 'tokens_estimate' | 'accounting'> & {
     id: string;
@@ -839,10 +858,24 @@ export async function reconcile(
   const models = await loadModels(root);
   const maxEscalations = models?.escalation?.max_escalations ?? 2;
   const tasks = new TaskStore(root, options.clock ? { clock: options.clock } : {});
+  // The performance gate may run measured tools: evaluated before taking the state lock.
+  const loadedState = await store.load();
+  const gated = loadedState.items.find(
+    (i) => i.id === PERFORMANCE_ITEM && i.task_id && ['claimed', 'blocked'].includes(i.status),
+  );
+  const performanceReport =
+    gated?.task_id && (await tasks.get(gated.task_id)).state === 'COMPLETED'
+      ? await performanceGate(root, loadedState.performance_gate, options.trustBaseDir)
+      : null;
   return store.update(async (state) => {
     const changes: ReconcileResult['changes'] = [];
     const recoveries: NonNullable<ReconcileResult['recoveries']> = [];
     const before = state.phase;
+    // A cancelled fix must not leave the gate waiting forever: the thresholds still decide.
+    if (state.performance_gate && performanceReport?.measured)
+      state.performance_gate.measured = performanceReport.measured;
+    const gate = state.items.find((i) => i.id === PERFORMANCE_ITEM);
+    if (gate) gate.deps = gate.deps.filter((d) => state.items.find((i) => i.id === d)?.status !== 'cancelled');
     for (const item of state.items) {
       if (!item.task_id || !['claimed', 'blocked'].includes(item.status)) continue;
       let task = await tasks.get(item.task_id);
@@ -911,6 +944,19 @@ export async function reconcile(
         if (!hash) {
           item.status = 'blocked';
           item.blocked_reason = 'COMPLETED sin evidencia en el ledger';
+        } else if (item.id === PERFORMANCE_ITEM && !performanceReport?.pass) {
+          // Never done while thresholds fail: queue the fixes, or stay blocked and re-evaluate later.
+          await settleClaim(root, item.task_id, options.clock);
+          const reason = performanceReport ? describeFailures(performanceReport) : 'not evaluated yet';
+          if (performanceReport && queueGateFixes(state, performanceReport)) {
+            item.status = 'pending';
+            item.task_id = null;
+            item.blocked_reason = null;
+          } else {
+            item.status = 'blocked';
+            item.blocked_reason = `performance thresholds: ${reason}`;
+          }
+          await store.event('item.blocked', { id: item.id, performance: reason });
         } else {
           item.status = 'done';
           await settleClaim(root, item.task_id, options.clock);
@@ -988,6 +1034,7 @@ export async function reconcile(
     return {
       phase: state.phase,
       changes,
+      ...(performanceReport?.not_analysed.length ? { not_analysed: performanceReport.not_analysed } : {}),
       ...(recoveries.length ? { recoveries } : {}),
       ...(requeue.length ? { requeue } : {}),
     };
