@@ -1240,7 +1240,48 @@ function compareSection(basePath: string): string {
     '',
   ].join('\n');
 }
-const mdFinal = values.compare ? `${md}${compareSection(values.compare)}` : md;
+/**
+ * prefer_cheaper acts inside a claim, not in the replay above, so it gets a fixed scenario of its own with the
+ * real router. SIMULATED like everything here. Skipped with `--lib` builds that predate it.
+ */
+function effectsSection(): string {
+  if (!lib.cheaperModel) return '';
+  const entry = (id: string, tier: string, price: number) => ({
+    id,
+    provider: 'bench',
+    tier,
+    authorized: true,
+    cost: { input_per_mtok: price, output_per_mtok: price },
+  });
+  const config = {
+    schema_version: 1,
+    providers: { bench: { enabled: true } },
+    models: [entry('standard-model', 'standard', 10), entry('frontier-model', 'frontier', 4)],
+  };
+  const input = {
+    config,
+    features: lib.classifyTask({ title: 'x', kind: 'feature', scope: [], deps: [], escalations: 0 }),
+    agent: 'bench',
+  };
+  const chosen = lib.route(input);
+  const cheaper = lib.cheaperModel(input, chosen);
+  const combined = (id: string | undefined) => {
+    const cost = config.models.find((m) => m.id === id)?.cost;
+    return cost ? cost.input_per_mtok + cost.output_per_mtok : 0;
+  };
+  return [
+    '',
+    '## Claim-time adaptive effects (SIMULATED scenario)',
+    '',
+    'Fixed local scenario with the real router; prices are invented. A lower catalog price is a ceiling, not a saving.',
+    '',
+    `\`prefer_cheaper\`: ${chosen.model} -> ${cheaper?.id ?? 'unchanged'} (input + output, USD per Mtok: ${combined(chosen.model)} -> ${combined(cheaper?.id ?? chosen.model)}).`,
+    '`reclaim_reservations`, `redistribute_shares` and `avoid_delegations` are advice only and have no number here.',
+    '',
+  ].join('\n');
+}
+const effects = effectsSection();
+const mdFinal = `${md}${effects}${values.compare ? compareSection(values.compare) : ''}`;
 if (values.out) writeFileSync(resolve(values.out), mdFinal);
 if (values.json) writeFileSync(resolve(values.json), `${slim}\n`);
 process.stdout.write(`${mdFinal}\n`);
