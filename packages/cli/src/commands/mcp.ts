@@ -1,6 +1,7 @@
 import { realpath } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { relative, resolve } from 'node:path';
 import { FokerError } from '@foker/engine';
+import { findProjectRoot } from '../root.js';
 import { type Command, flag } from '../types.js';
 
 export const mcpCommand: Command = {
@@ -19,12 +20,18 @@ export const mcpCommand: Command = {
     const hash = String(ctx.flags['commands-hash'] || '');
     if (Boolean(checks.length) !== Boolean(hash) || checks.some((c) => !/^[a-z][a-z0-9-]{0,63}$/.test(c)))
       throw new FokerError('FKR-INP-001', 'Usa --expose-check NOMBRE junto con --commands-hash HASH.');
-    const root = resolve(ctx.cwd, String(ctx.flags['root'] || '.'));
+    const declared = String(ctx.flags['root'] || '.');
+    const start = resolve(ctx.cwd, declared);
+    // Generated host configs say `--root .`, and hosts launch the server in the directory of the session: from a
+    // subdirectory that is not the project. An explicit path is used as written, and so is the execution server.
+    const root = declared === '.' && !checks.length ? findProjectRoot(start) : start;
+    const startedIn = root === start ? undefined : relative(root, start);
     if (checks.length && (await realpath(root)) !== (await realpath(process.cwd())))
       throw new FokerError('FKR-POL-001', 'El servidor de ejecución debe arrancar en la raíz revisada.');
     try {
       await runStdio({
         root,
+        ...(startedIn ? { startedIn } : {}),
         ...(checks.length
           ? { execution: { checks, hash, budgetTokens: Number(ctx.env['FOKER_MCP_RESPONSE_TOKENS'] ?? 600) } }
           : {}),
