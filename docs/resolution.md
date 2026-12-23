@@ -227,6 +227,8 @@ NODE_ENV=development
   `.rgignore` en el árbol ni en sus directorios superiores; o si `include` es `*.ext` o `*.{ext1,ext2}` (con un
   directorio literal o `**/` delante) y no abarca ninguno. Cualquier otra forma se deniega. Sin Git, un árbol de
   más de 20 000 entradas no se puede comprobar y se deniega. Medido con 20 500 archivos (Linux x64): 120–250 ms.
+- Límite de `grep`: se confía en lo que git ignora. Una regla de `.gitignore` que `ripgrep` lea de otro modo
+  (`!{.env,zz}`, o mayúsculas distintas en macOS y Windows) puede dejar pasar un archivo.
 
 #### Antigravity
 

@@ -109,12 +109,13 @@ async function secretsIn(
     ...others.filter((path) => path.endsWith('/')),
     ...index.filter((line) => line.startsWith('160000 ')).map((line) => line.slice(line.indexOf('\t') + 1)),
   ];
+  // Without pathspecs: there they would be relative to that repository, and `secrets/**` would miss one inside `secrets/`.
   for (const path of nested) {
     const repository = resolve(base, path);
     if (!inside(repository, start) && !inside(start, repository)) continue;
     let found: Found | 'too-large';
     if (existsSync(join(repository, '.git')))
-      found = await secretsIn(repository, inside(repository, start) ? start : repository, specs, isSecret);
+      found = await secretsIn(repository, inside(repository, start) ? start : repository, [], isSecret);
     else {
       const files = walk(repository);
       found = files === 'too-large' ? files : { secrets: files.filter(wanted), skipped: false };

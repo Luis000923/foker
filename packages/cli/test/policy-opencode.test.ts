@@ -92,6 +92,14 @@ describe('policy check --hook opencode', () => {
       allowed();
     });
 
+    it('finds a repository inside a secret directory', async () => {
+      await put('secrets/vault/note.txt');
+      spawnSync('git', ['init', '-q'], { cwd: join(root, 'secrets', 'vault') });
+      denied({});
+      denied({ include: '*.txt' });
+      denied({ path: 'secrets' });
+    });
+
     it('finds secrets of a nested repository', async () => {
       await put('vendor/lib/a.pem');
       spawnSync('git', ['init', '-q'], { cwd: join(root, 'vendor', 'lib') });
