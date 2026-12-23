@@ -63,6 +63,7 @@ describe('raíz del proyecto (FST-002 · B-01)', () => {
     await writeFile(join(sub, 'tasks.yaml'), 'tasks:\n  - title: From the subdirectory\n');
     const add = foker(sub, ['autofoker', '--tasks-file', 'tasks.yaml', '--scope', 'src/**', '--json']);
     expect(add.code, add.stdout).toBe(0);
+    expect(add.stderr).toContain(`foker autofoker: ${root}`);
     expect(existsSync(join(sub, '.foker'))).toBe(false);
     expect(foker(sub, ['autofoker', '--status']).stdout).toContain('From the subdirectory');
     expect(foker(root, ['autofoker', '--status']).stdout).toContain('From the subdirectory');

@@ -24,9 +24,10 @@ function names(root: string, file: string): string[] {
  * The real path is checked too, so a linked directory does not hide a secret one.
  */
 export async function userFile(ctx: Place, path: string): Promise<string> {
-  const root = resolve(ctx.cwd);
+  // Globs are written from the project root, also when the command works in a folder below it.
+  const root = findProjectRoot(ctx.cwd);
   const file = fromHere(ctx, path);
-  const { policy } = await loadConfig(findProjectRoot(root));
+  const { policy } = await loadConfig(root);
   const real = await realpath(file).catch(() => undefined);
   const spellings = [...names(root, file), ...(real ? names(await realpath(root), real) : [])];
   // Lower case as well: a case-insensitive file system would otherwise open `.ENV`.

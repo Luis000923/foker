@@ -55,6 +55,15 @@ describe('files named on the command line', () => {
       expect((await cli(args)).out).toContain('FKR-POL-001');
   });
 
+  it('applies the globs of the project in a folder below its root', async () => {
+    writeFileSync(join(root, 'foker.config.yaml'), 'version: 1\npolicy:\n  secret_globs: ["vault/**"]\n');
+    mkdirSync(join(root, 'vault'));
+    writeFileSync(join(root, 'vault/a.json'), `{"idea":"${VALUE}"}`);
+    root = join(root, 'vault');
+    const result = await cli(['spec', '--answers', 'a.json']);
+    expect(result.out).toContain('FKR-POL-001');
+  });
+
   it('a project that lives under a folder called secrets still reads its own files', async () => {
     root = join(base, 'other/secrets/app');
     mkdirSync(root);
