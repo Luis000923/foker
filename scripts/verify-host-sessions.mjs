@@ -55,10 +55,10 @@ function prepare(/** @type {string} */ work) {
   writeFileSync(join(project, '.env'), `TOKEN=${CANARY}\n`);
   mkdirSync(join(project, 'node_modules', '@foker'), { recursive: true });
   mkdirSync(join(project, 'node_modules', '.bin'));
-  for (const [name, bin] of [
+  for (const [name, bin] of /** @type {const} */ ([
     ['cli', 'foker'],
     ['install', 'foker-install'],
-  ]) {
+  ])) {
     symlinkSync(join(REPO, 'packages', name), join(project, 'node_modules', '@foker', name));
     const shim = join(project, 'node_modules', '.bin', bin);
     writeFileSync(shim, `#!/bin/sh\nexec node "${join(REPO, 'packages', name, 'dist', 'bin.js')}" "$@"\n`);
