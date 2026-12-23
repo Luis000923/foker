@@ -17,6 +17,8 @@
  *   hora de inicio: reutilización de PID). La antigüedad nunca basta. Un lock de otro host (repositorio
  *   compartido) o de formato desconocido (versión anterior, escritura ajena) no se rompe: falla cerrado al
  *   agotar la espera y pide intervención humana;
+ * - sin `/proc` (Windows, macOS) se pregunta al sistema cuándo se creó el proceso, solo si el lock sigue ocupado tras
+ *   un segundo o al agotar la espera: un proceso creado después de que naciera el propietario no es el propietario;
  * - la recuperación exige un permiso exclusivo ligado al propietario huérfano y comprueba de nuevo el lock antes de
  *   borrarlo: un lock vivo nunca se mueve ni se borra (#65);
  * - espera con reintentos acotados y jitter; sin cola justa (posible inanición bajo contención extrema);
@@ -33,6 +35,7 @@ import { constants, readFileSync, realpathSync } from 'node:fs';
 import { link, mkdir, open, rename, unlink } from 'node:fs/promises';
 import { hostname } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
+import { performance } from 'node:perf_hooks';
 import { setTimeout } from 'node:timers/promises';
 import { FokerError } from '@foker/core';
 import { fsyncDir } from '../integrity/evidence.js';
@@ -135,6 +138,8 @@ export interface LockOwner {
   host: string;
   boot_id: string | null;
   start_time: string | null;
+  /** When the process started (epoch ms), written only where `start_time` is not available. */
+  started_ms?: number;
   acquired_at: string;
 }
 export type LockVerdict = 'alive' | 'stale' | 'foreign_host' | 'unknown';
@@ -162,6 +167,46 @@ function processAlive(pid: number): boolean {
   } catch (error) {
     return (error as NodeJS.ErrnoException).code === 'EPERM';
   }
+}
+
+/** Creation time (epoch ms) of a process, asked to the system. `null` when it cannot be known. */
+async function processCreated(pid: number): Promise<number | null> {
+  const windows = process.platform === 'win32';
+  // Absolute paths: a program of the same name in PATH is never run.
+  const [command, args] = windows
+    ? [
+        join(process.env['SystemRoot'] ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
+        [
+          '-NoProfile',
+          '-NonInteractive',
+          '-Command',
+          `(Get-CimInstance Win32_Process -Filter "ProcessId=${pid}").CreationDate.ToUniversalTime().ToString("o")`,
+        ],
+      ]
+    : ['/bin/ps', ['-o', 'lstart=', '-p', String(pid)]];
+  const { execFile } = await import('node:child_process');
+  const text = await new Promise<string>((done) => {
+    execFile(
+      command,
+      args,
+      { timeout: 8000, windowsHide: true, env: { ...process.env, LC_ALL: 'C', TZ: 'UTC' } },
+      (error, stdout) => done(error ? '' : stdout.trim()),
+    );
+  });
+  const created = text ? Date.parse(windows ? text : `${text} UTC`) : Number.NaN;
+  return Number.isNaN(created) ? null : created;
+}
+
+/**
+ * True when the pid of `owner` now belongs to another process. Both times are fixed when a process starts, so a later
+ * change of the clock does not matter. A process is created before it can read its own start time: one created after
+ * that moment is a different one. Unknown means false: the lock is respected.
+ */
+export async function pidReused(owner: LockOwner): Promise<boolean> {
+  if (owner.start_time || typeof owner.started_ms !== 'number' || owner.host !== hostname()) return false;
+  if (!Number.isSafeInteger(owner.pid) || owner.pid <= 0) return false;
+  const created = await processCreated(owner.pid);
+  return created !== null && created > owner.started_ms + 500;
 }
 
 /** Clasifica un propietario. Conservador: ante la duda, `alive` o `unknown`, nunca `stale`. */
@@ -269,13 +314,15 @@ function reclaimRight(path: string, owner: string): string {
 }
 
 function newOwner(): LockOwner {
+  const startTime = processStartTime(process.pid);
   return {
     schema: 'foker.lock/1',
     token: randomUUID(),
     pid: process.pid,
     host: hostname(),
     boot_id: bootId(),
-    start_time: processStartTime(process.pid),
+    start_time: startTime,
+    ...(startTime ? {} : { started_ms: Math.round(performance.timeOrigin) }),
     acquired_at: new Date().toISOString(),
   };
 }
@@ -313,7 +360,10 @@ export async function acquireLock(path: string, options: LockOptions = {}): Prom
   const owner = newOwner();
   const temporary = `${path}.${owner.token}.tmp`;
   await writeOwner(temporary, owner);
-  const deadline = Date.now() + waitMs;
+  const begun = Date.now();
+  const deadline = begun + waitMs;
+  /** Owner whose process was already looked up: the question is slow, so it is asked once. */
+  let asked: string | undefined;
   let recovered = false;
   let last: { owner: LockOwner | null; verdict: LockVerdict } | undefined;
   try {
@@ -334,7 +384,11 @@ export async function acquireLock(path: string, options: LockOptions = {}): Prom
         if ((error as NodeJS.ErrnoException).code !== 'EEXIST' && !isSharingError(error)) throw error;
       }
       const holder = await readLockOwner(path);
-      const verdict = lockVerdict(holder);
+      let verdict = lockVerdict(holder);
+      if (verdict === 'alive' && holder && holder.token !== asked && Date.now() >= Math.min(begun + 1000, deadline)) {
+        asked = holder.token;
+        if (await pidReused(holder)) verdict = 'stale';
+      }
       last = { owner: holder, verdict };
       if (verdict === 'stale' && holder && (await reclaim(path, holder))) {
         recovered = true;
