@@ -20,12 +20,13 @@ import type { RequirementsAnswers } from '@foker/schemas';
 import { parse } from 'yaml';
 import { assertOpenedPathIsRegular, readHandleBounded } from '../fs-bounded.js';
 import { type Command, type Context, flag, type Message } from '../types.js';
+import { userFile } from '../user-file.js';
 
 const MAX_ANSWERS_BYTES = 256 * 1024;
 
 /** Lee `--answers` (JSON o YAML). Es un dato no confiable: tamaño acotado, solo archivos regulares. */
-export async function readAnswersFile(cwd: string, path: string): Promise<unknown> {
-  const absolute = resolve(cwd, path);
+export async function readAnswersFile(ctx: Context, path: string): Promise<unknown> {
+  const absolute = await userFile(ctx, path);
   const handle = await open(
     absolute,
     constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0),
@@ -215,7 +216,7 @@ export async function collectSpec(ctx: Context, root: string, target: SpecTarget
   const warnings: Message[] = [];
   const answersFlag = String(ctx.flags['answers'] ?? '');
   let answers: unknown;
-  if (answersFlag) answers = await readAnswersFile(ctx.cwd, answersFlag);
+  if (answersFlag) answers = await readAnswersFile(ctx, answersFlag);
   else if (ctx.nonInteractive || !ctx.prompt) {
     const skipped =
       'Asistente de requisitos omitido: terminal no interactiva. Usa --answers <archivo> o ejecuta foker spec en un TTY.';

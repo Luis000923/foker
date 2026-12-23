@@ -28,7 +28,7 @@ function systemHint(error: unknown): string | undefined {
   return undefined;
 }
 /** Comandos que crean un proyecto o fijan su raíz explícitamente: usan el directorio actual tal cual. */
-const ROOTLESS = new Set(['init', 'spec', 'autofoker', 'mcp']);
+const ROOTLESS = new Set(['init', 'spec', 'mcp']);
 /**
  * Git warnings live in a light engine entry point (no engine barrel): it loads only when a command is about to
  * run; the schema catalogue loads only when an error needs its exit code. Never for --version or --help.

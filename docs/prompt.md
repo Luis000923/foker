@@ -69,3 +69,9 @@ points to `foker autofoker --plan`; `--tasks` creates nothing for it.
 - Two things joined by "and" without a second verb ("a calendar page and a settings page") stay one task.
 - A brief is longer than the request. The expected saving is fewer correction rounds, which is not measured.
 - Secret redaction recognises known formats only: keep secrets out of requests.
+
+## Archivos de entrada
+
+`--file` busca la ruta desde el directorio donde estás. Foker rechaza con `FKR-POL-001`, sin abrirlo, un archivo
+que coincida con `policy.secret_globs` (`.env`, `secrets/`…), también a través de un enlace. Lo mismo vale para
+`autofoker --tasks-file` y `--answers`, `spec --answers`, `budget import` y `--bundle @archivo`.

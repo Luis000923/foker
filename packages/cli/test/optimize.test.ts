@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -35,6 +35,17 @@ describe('foker optimize', () => {
     return { code, text: out.join('') };
   };
   const data = (text: string) => (JSON.parse(text) as { data: Record<string, unknown> }).data;
+
+  it('redacts passwords of the project in the report and in the stored baseline', async () => {
+    const html =
+      '<html lang="en"><body><img src="a.png" data-x="password=Zebra1234hidden"><input name="password=Zebra1234hidden">' +
+      '<a href="postgres://u:Zebra1234hidden@h/db"></a></body></html>\n';
+    await writeFile(join(root, 'public/index.html'), html);
+    const report = await run('optimize', '--baseline', '--json');
+    expect(report.text).toContain('[REDACTED]');
+    expect(report.text).not.toContain('Zebra1234hidden');
+    expect(await readFile(join(root, '.foker/performance/baseline.json'), 'utf8')).not.toContain('Zebra1234hidden');
+  });
 
   it('exits 1 when thresholds fail, stores a baseline and compares against it', async () => {
     const first = await run('optimize', '--baseline', '--json');

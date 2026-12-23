@@ -55,6 +55,19 @@ describe('raíz del proyecto (FST-002 · B-01)', () => {
     expect(list.data.map((t: { description: string }) => t.description)).toContain('desde sub');
   });
 
+  it('autofoker desde un subdirectorio usa la raíz; un archivo se busca donde está la persona', async () => {
+    const sub = join(root, 'src/sub');
+    await writeFile(join(sub, 'request.txt'), 'Add a login page');
+    const prompt = foker(sub, ['prompt', '--file', 'request.txt', '--json']);
+    expect(prompt.code, prompt.stdout).toBe(0);
+    await writeFile(join(sub, 'tasks.yaml'), 'tasks:\n  - title: From the subdirectory\n');
+    const add = foker(sub, ['autofoker', '--tasks-file', 'tasks.yaml', '--scope', 'src/**', '--json']);
+    expect(add.code, add.stdout).toBe(0);
+    expect(existsSync(join(sub, '.foker'))).toBe(false);
+    expect(foker(sub, ['autofoker', '--status']).stdout).toContain('From the subdirectory');
+    expect(foker(root, ['autofoker', '--status']).stdout).toContain('From the subdirectory');
+  });
+
   it('el hook de política resuelve la raíz desde el cwd que informa el anfitrión', () => {
     const input = JSON.stringify({
       hook_event_name: 'PreToolUse',
