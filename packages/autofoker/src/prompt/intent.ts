@@ -213,6 +213,22 @@ function isList(part: string): boolean {
   });
 }
 
+const TEST_TAIL =
+  /[,;]?\s+(?:and|with|plus|y|e|con|m[aá]s|including|incluyendo)\s+((?:(?:its|their|the|some|unit|automated|su|sus|las|unas)\s+){0,3}(?:tests?|pruebas?)(?:\s+(?:unitarias?|autom[aá]ticas?))?)$/i;
+const TEST_WORD = wordSet(
+  'test tests prueba pruebas unit integration e2e regression unitaria unitarias integracion regresion',
+);
+
+/** "a contact page with a form and tests" is a page plus its tests, not only tests. "Unit and integration tests" is one. */
+function splitTests(part: string): string[] {
+  const tail = TEST_TAIL.exec(part);
+  if (!tail?.[1]) return [part];
+  const head = part.slice(0, tail.index);
+  const named = objectWords(head);
+  const builds = ['create', 'change', 'fix'].includes(actionOf(words(head)[0] ?? '') ?? '');
+  return builds && named.length > 0 && !words(head).some((w) => TEST_WORD.has(w)) ? [head, tail[1]] : [part];
+}
+
 /**
  * One sentence to task titles. A list is split by the task parser; an explanation, a cause or "and fix it"
  * stays with what it describes, and so does one thing with details ("a table with search and filters").
@@ -221,7 +237,7 @@ function titles(sentence: string): string[] {
   const clean = sentence.replace(/(\d),(?=\d{3}\b)/g, '$1').replace(/[.!?]+$/, '');
   return splitOrders(clean).flatMap((part) => {
     const firstBreak = part.search(/[,;]|\s(?:and|y|e)\s/);
-    if (firstBreak < 0 || DETAIL.test(fold(part.slice(0, firstBreak))) || !isList(part)) return [part.trim()];
+    if (firstBreak < 0 || DETAIL.test(fold(part.slice(0, firstBreak))) || !isList(part)) return splitTests(part.trim());
     return analyzeTaskText(part).map((t) => t.title);
   });
 }
