@@ -10,6 +10,7 @@ import { loadConfig } from '../src/config.js';
 import { analyzePerformance } from '../src/performance/analyze.js';
 import { compareReports, loadBaseline, saveBaseline } from '../src/performance/baseline.js';
 import { imageSize } from '../src/performance/files.js';
+import { writeIfUnchanged } from '../src/performance/fix.js';
 import { fixPerformance, runPerformance } from '../src/performance/index.js';
 import { parseLighthouse, parseMeasure } from '../src/performance/measure.js';
 import { handlerBodies, lineAt, scanTags } from '../src/performance/scan.js';
@@ -490,7 +491,7 @@ describe('baseline and fixes', () => {
   const PAGE = '<!doctype html>\n<html><body><img src="p.png" alt=""></body></html>\n';
   const LANG = 'version: 1\nperformance:\n  lang: es\n';
 
-  it('applies only safe fixes, on a clean tree, and previews with dry-run', async () => {
+  it('adds only lang, on a clean tree, and previews with dry-run', async () => {
     const p = project({
       'foker.config.yaml': LANG,
       Dockerfile: 'FROM node:22-slim\n',
@@ -502,14 +503,30 @@ describe('baseline and fixes', () => {
     await expect(fix(p.root)).rejects.toThrow(/clean/);
     git(p.root, 'add', '-A');
     git(p.root, 'commit', '-qm', 'base');
-    expect((await fix(p.root, { dryRun: true })).map((f) => f.id).sort()).toEqual(['PERF-FE-003', 'PERF-SEO-003']);
+    expect((await fix(p.root, { dryRun: true })).map((f) => f.id)).toEqual(['PERF-SEO-003']);
     expect(read(p.root, 'index.html').toString()).toBe(PAGE);
     expect(existsSync(join(p.root, '.foker'))).toBe(false);
     await fix(p.root);
-    expect(read(p.root, 'index.html').toString()).toBe(
-      '<!doctype html>\n<html lang="es"><body><img width="640" height="480" src="p.png" alt=""></body></html>\n',
-    );
+    expect(read(p.root, 'index.html').toString()).toBe(PAGE.replace('<html>', '<html lang="es">'));
     expect(existsSync(join(p.root, '.dockerignore'))).toBe(false);
+  });
+
+  it('never writes dimensions, only suggests them (review 2: CSS comments, any stylesheet)', async () => {
+    const page = PAGE.replace('<body>', '<head><style>.a{/* } */width:100%}</style></head><body>');
+    const p = project({ 'foker.config.yaml': LANG, 'p.png': PNG, 'index.html': page });
+    commit(p.root);
+    const report = await runPerformance(p.root);
+    const size = report.findings.find((f) => f.id === 'PERF-FE-003');
+    expect(size).toMatchObject({ auto_fixable: false, fix: expect.stringContaining('width="640" height="480"') });
+    expect((await fix(p.root)).map((f) => f.id)).toEqual(['PERF-SEO-003']);
+    expect(read(p.root, 'index.html').toString()).not.toContain('width="640"');
+  });
+
+  it('does not overwrite a file changed since it was checked (review 6)', async () => {
+    const p = project({ 'index.html': 'edited meanwhile' });
+    expect(await writeIfUnchanged(p.root, 'index.html', 'checked', 'fixed')).toBe(false);
+    expect(read(p.root, 'index.html').toString()).toBe('edited meanwhile');
+    expect(await writeIfUnchanged(p.root, 'index.html', 'edited meanwhile', 'fixed')).toBe(true);
   });
 
   it('never edits markup inside script, style, comment, template or attribute strings (review 1)', async () => {
@@ -526,7 +543,7 @@ describe('baseline and fixes', () => {
   });
 
   it('never edits ignored, excluded or modified files (review 2)', async () => {
-    const p = project({ 'p.png': PNG, 'index.html': PAGE });
+    const p = project({ 'foker.config.yaml': LANG, 'p.png': PNG, 'index.html': PAGE });
     commit(p.root);
     p.write('.git/info/exclude', 'local.html\n');
     p.write('local.html', PAGE);
@@ -536,7 +553,7 @@ describe('baseline and fixes', () => {
 
   it('never rewrites a file that is not exact UTF-8 (review 3)', async () => {
     const latin1 = Buffer.from(PAGE.replace('alt=""', 'alt="año"'), 'latin1');
-    const p = project({ 'p.png': PNG, 'index.html': latin1 });
+    const p = project({ 'foker.config.yaml': LANG, 'p.png': PNG, 'index.html': latin1 });
     commit(p.root);
     expect(await fix(p.root)).toEqual([]);
     expect(read(p.root, 'index.html').equals(latin1)).toBe(true);
@@ -544,7 +561,7 @@ describe('baseline and fixes', () => {
 
   it('never edits protected, vendored, generated or minified files (review 4)', async () => {
     const p = project({
-      'foker.config.yaml': 'version: 1\npolicy:\n  protected_paths: ["locked.html"]\n',
+      'foker.config.yaml': `${LANG}policy:\n  protected_paths: ["locked.html"]\n`,
       'p.png': PNG,
       'locked.html': PAGE,
       'vendor/a.html': PAGE.replace('p.png', '../p.png'),
@@ -555,39 +572,9 @@ describe('baseline and fixes', () => {
     expect(await fix(p.root)).toEqual([]);
   });
 
-  it('adds no dimensions while any style could size the image (review 5)', async () => {
-    for (const head of [
-      '<style>.hero{width:100%}</style>',
-      '<style>#x{display:flex}</style>',
-      '<link rel="stylesheet" href="a.css">',
-      '<link rel="stylesheet" href="https://cdn.test/a.css">',
-      '<link rel="stylesheet" href="gone.css">',
-      '<script src="app.js" defer></script>',
-      '<style>@import "a.css";</style>',
-    ]) {
-      const p = project({
-        'p.png': PNG,
-        'a.css': '.pic { max-width: 100% }',
-        'index.html': PAGE.replace('<body>', `<head>${head}</head><body>`),
-      });
-      commit(p.root);
-      expect(await fix(p.root), head).toEqual([]);
-    }
-    const inline = project({ 'p.png': PNG, 'index.html': PAGE.replace('<body>', '<body style="display:grid">') });
-    commit(inline.root);
-    expect(await fix(inline.root)).toEqual([]);
-    const plain = project({
-      'p.png': PNG,
-      'a.css': 'p { color: red }',
-      'index.html': PAGE.replace('<body>', '<head><link rel="stylesheet" href="a.css"></head><body>'),
-    });
-    commit(plain.root);
-    expect((await fix(plain.root)).map((f) => f.id)).toEqual(['PERF-FE-003']);
-  });
-
   it('never edits CSS, so no font-display is ever duplicated (review 13)', async () => {
     const css = '@font-face {\n  font-family: x;\n}\n';
-    const p = project({ 'a.css': css });
+    const p = project({ 'foker.config.yaml': LANG, 'a.css': css });
     commit(p.root);
     expect(await fix(p.root)).toEqual([]);
     expect(read(p.root, 'a.css').toString()).toBe(css);
@@ -638,6 +625,23 @@ describe('partial data never passes a configured threshold (review 6, 16)', () =
       'min_scores.performance',
       'partial',
     ]);
+  });
+});
+
+describe('markup reading (review 4, 5)', () => {
+  const noAlt = async (path: string, text: string) =>
+    (await analyze(project({ [path]: text }).root)).findings.filter((f) => f.id === 'PERF-A11Y-001').length;
+
+  it('an apostrophe or a URL in JSX text hides no element', async () => {
+    const jsx = (body: string) => `export const A = () => <p>${body}</p>;`;
+    expect(await noAlt('src/A.tsx', jsx(`Don't <img src="a.png" /> won't`))).toBe(1);
+    expect(await noAlt('src/B.tsx', jsx('see http://x <img src="a.png" />'))).toBe(1);
+    expect(await noAlt('src/C.tsx', `const s = '<img>'; const t = x ? "<img>" : y; const f = () => '<img>';`)).toBe(0);
+  });
+
+  it('bound alt attributes count as alt', async () => {
+    for (const alt of ['[alt]="a"', '[attr.alt]="a"', ':alt="a"', 'v-bind:alt="a"'])
+      expect(await noAlt('index.html', `<img src="a.png" ${alt}>`), alt).toBe(0);
   });
 });
 
@@ -731,6 +735,7 @@ describe('speed (review 9, 10)', () => {
     const start = Date.now();
     const report = await analyzePerformance(p.root, { secretGlobs: [], areas: ['dependencies'] });
     expect(report.findings.filter((f) => f.id === 'PERF-DEP-001')).toHaveLength(150);
-    expect(Date.now() - start).toBeLessThan(10_000);
+    // About 5 s alone; the bound leaves room for a loaded machine running the whole suite.
+    expect(Date.now() - start).toBeLessThan(30_000);
   }, 60_000);
 });

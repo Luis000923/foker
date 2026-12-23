@@ -148,9 +148,10 @@ export function scanTags(text: string, options: TagOptions = {}): { tags: Tag[];
             q = stop;
           }
         }
-        const bound = /^(:|v-bind:|bind:)/.exec(rawName);
+        // Bound values: Vue `:alt`/`v-bind:alt`, Svelte `bind:`, Angular `[alt]`/`[attr.alt]`.
+        const bound = /^(:|v-bind:|bind:)(.*)$|^\[(?:attr\.)?([^\]]*)\]$/.exec(rawName);
         if (rawName === 'v-bind') spread = true;
-        if (bound) attrs.set(rawName.slice(bound[0].length), null);
+        if (bound) attrs.set(bound[2] ?? (bound[3] as string), null);
         else attrs.set(rawName, value?.includes('{') ? null : value);
         p = q;
       }
@@ -183,7 +184,7 @@ export function markupTags(path: string, text: string): Tag[] {
   if (/\.html?$/i.test(path)) return scanTags(text, { raw: HTML_RAW }).tags;
   if (/\.(vue|svelte|astro)$/i.test(path)) return scanTags(text, { braces: true, raw: COMPONENT_RAW }).tags;
   // JSX: a `<` inside a string or a comment is text.
-  const masked = mask(text);
+  const masked = mask(text, true, true);
   return scanTags(text, { braces: true }).tags.filter((t) => masked[t.index] === '<');
 }
 
@@ -198,7 +199,7 @@ export function inner(text: string, tag: Tag): string | null {
 }
 
 /** Source with comments (and optionally string contents) blanked; offsets and lines are preserved. */
-export function mask(source: string, strings = true): string {
+export function mask(source: string, strings = true, jsx = false): string {
   const out = source.split('');
   const blank = (from: number, to: number) => {
     for (let i = from; i < to && i < out.length; i++) if (out[i] !== '\n') out[i] = ' ';
@@ -207,7 +208,8 @@ export function mask(source: string, strings = true): string {
   const unpaired: Record<string, number> = {};
   for (let i = 0; i < source.length; i++) {
     const c = source[i] as string;
-    if (c === '/' && source[i + 1] === '/') {
+    // In JSX text `http://` is not a comment and the apostrophe of `Don't` opens no string.
+    if (c === '/' && source[i + 1] === '/' && !(jsx && source[i - 1] === ':')) {
       const end = source.indexOf('\n', i);
       blank(i, end < 0 ? source.length : end);
       i = end < 0 ? source.length : end;
@@ -215,7 +217,7 @@ export function mask(source: string, strings = true): string {
       const end = source.indexOf('*/', i + 2);
       blank(i, end < 0 ? source.length : end + 2);
       i = end < 0 ? source.length : end + 1;
-    } else if ((c === '"' || c === "'" || c === '`') && i >= (unpaired[c] ?? 0)) {
+    } else if ((c === '"' || c === "'" || c === '`') && i >= (unpaired[c] ?? 0) && (!jsx || opensString(source, i))) {
       let j = i + 1;
       for (; j < source.length && source[j] !== c; j++) {
         if (source[j] === '\\') j++;
@@ -229,6 +231,18 @@ export function mask(source: string, strings = true): string {
     }
   }
   return out.join('');
+}
+
+/** Whether a quote of a JSX file stands where an expression can start; anywhere else it is text. */
+function opensString(source: string, quote: number): boolean {
+  if (/[\w$]/.test(source[quote - 1] ?? '')) return false;
+  let i = quote - 1;
+  while (i >= 0 && /\s/.test(source[i] as string)) i--;
+  if (i < 0 || '=([{,:;+-*?|&!<'.includes(source[i] as string)) return true;
+  if (source[i] === '>') return source[i - 1] === '=';
+  return /(^|[^\w$])(return|case|from|typeof|import|in|of|default|else|yield|await)$/.test(
+    source.slice(Math.max(0, i - 8), i + 1),
+  );
 }
 
 export interface Loop {

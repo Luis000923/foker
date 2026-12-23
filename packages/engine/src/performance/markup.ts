@@ -33,7 +33,7 @@ export async function analyzeMarkup(c: Collection): Promise<Finding[]> {
       findings.push(
         finding(rule, {
           path: file.path,
-          ...(tag ? { line: lineAt(text, tag.index) } : {}),
+          ...(tag ? { line: lineAt(text, tag.index), element: text.slice(tag.index, tag.end) } : {}),
           ...(!real && rule.severity === 'error' ? { severity: 'warning' as const } : {}),
           evidence: evidence ?? (tag ? text.slice(tag.index, tag.end) : posix.basename(file.path)),
         }),

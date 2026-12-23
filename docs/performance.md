@@ -9,7 +9,7 @@ foker optimize --area seo,database  # only some areas
 foker optimize --baseline           # store .foker/performance/baseline.json
 foker optimize --compare            # before/after table (also the default once a baseline exists)
 foker optimize --measure            # also run performance.measures (needs "foker trust")
-foker optimize --fix [--dry-run]    # two safe HTML fixes on a clean work tree; --dry-run writes nothing
+foker optimize --fix [--dry-run]    # adds <html lang> on a clean work tree; --dry-run writes nothing
 foker optimize --tasks              # findings grouped by area as Autofoker tasks
 foker autofoker --optimize          # existing project: analysis, baseline and tasks
 ```
@@ -74,32 +74,37 @@ them counts as a pass. Projects without `performance.measures` keep the same com
 
 ## Safe fixes
 
-`--fix` edits only `.html`/`.htm` files that are tracked by Git and unmodified, not protected
-(`policy.protected_paths`), not vendored, generated or minified, and that are exact UTF-8. It only touches
-real tags (nothing inside `script`, `style`, comments, `template` or attribute strings) and does two things:
+`--fix` does one thing: it adds `<html lang>` when it is missing and `performance.lang` is set. It edits only
+`.html`/`.htm` files that are tracked by Git and unmodified, not protected (`policy.protected_paths`), not
+vendored, generated or minified, and that are exact UTF-8, and re-reads each one before writing. It needs a
+clean work tree, writes atomically and records the changes in `.foker/performance/fixes.json`. `--dry-run`
+writes nothing, also with `--baseline` or `--tasks`.
 
-- adds `<html lang>` when it is missing and `performance.lang` is set;
-- adds `width` and `height` from the image header, only in a complete static document with no script and no
-  inline, internal or linked style that could size an image (a remote or unreadable stylesheet counts as one
-  that could). Otherwise the finding is only reported.
-
-CSS is never edited and no file is created. It needs a clean work tree, writes atomically and records the
-changes in `.foker/performance/fixes.json`. `--dry-run` writes nothing, also with `--baseline` or `--tasks`.
+Image dimensions are never written, because a stylesheet may size the image: the finding suggests the
+`width` and `height` read from the image header. CSS is never edited and no file is created.
 
 ## Autofoker
 
 A planned run has the item `O01` before delivery. Planning records the errors that already exist in
-`.foker/performance/gate.json`. When the task of `O01` is submitted, `reconcile` fails it only for:
+`.foker/performance/gate.json` and keeps the hash of that file in the Autofoker state. When the task of `O01`
+is submitted, `reconcile` fails it only for:
 
-- errors that were not there when the run was planned;
+- errors that were not there when the run was planned, matched by rule and content: a renamed file or an
+  edited page does not make old errors new, and fixing one element does not hide another broken one (a file
+  that is renamed and edited at once can count its whole-file errors as new);
 - thresholds written in `foker.config.yaml` (there is no implicit `max_errors: 0` here).
 
 While it fails, fix tasks are queued and `O01` waits for them, or it stays blocked when a task cannot help.
-Measures run only when a configured threshold needs them, and not again while the project, the configuration
-and the trust state are unchanged. To leave the gate (a false finding, a tool nobody can run), a person runs
+Files that were not analysed are listed in the result: an error inside them is not seen.
+
+If the record is missing or does not match its hash, the gate stays closed. This detects accidents and silent
+edits of the record; it does not protect against an agent that can write the whole run state.
+
+Measures run only when a configured threshold needs them. Their results are reused only while the content of
+the project, the configuration and the trust state are unchanged; the analysis and the verdict are computed
+every time. To leave the gate (a false finding, a tool nobody can run), a person runs
 `foker autofoker cancel O01` in a terminal and confirms; an agent session is refused. The confirmation is the
 same declarative test as other human confirmations, not proof of identity. A finished run is not reopened.
-A run without a record (planned before the gate) is judged only by the configured thresholds.
 
 ## What is reported as an error
 

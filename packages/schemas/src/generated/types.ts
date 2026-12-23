@@ -2271,6 +2271,27 @@ gate?: ({
 } | null)
 }
 /**
+ * Performance gate (ADR-059): hash of the record of pre-existing errors and results of the last measures.
+ */
+performance_gate?: {
+record_hash: string
+measured?: {
+inputs_hash: string
+/**
+ * @maxItems 100
+ */
+results: {
+name: string
+status: ("measured" | "failed" | "unavailable" | "untrusted" | "invalid")
+metrics: {
+[k: string]: number | undefined
+}
+provides?: string[]
+note?: string
+}[]
+}
+}
+/**
  * @maxItems 500
  */
 items: AutofokerItem[]

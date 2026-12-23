@@ -3,7 +3,7 @@ import { gzipSync } from 'node:zlib';
 import { type Collection, imageSize, LIMITS, readBytes, readHead } from './files.js';
 import { finding, RULES } from './finding.js';
 import { isNoise } from './noise.js';
-import { HTML_RAW, lineAt, markupTags, mask, scanTags, type Tag } from './scan.js';
+import { lineAt, markupTags, mask } from './scan.js';
 import type { Finding, Metrics } from './types.js';
 
 export const IMAGE = /\.(png|jpe?g|gif|webp|avif|bmp|tiff?)$/i;
@@ -27,44 +27,6 @@ export async function resolveImage(c: Collection, page: string, src: string) {
     return { path: entry.path, size };
   }
   return null;
-}
-
-/** Declarations (and at-rules) that can change the box of an image, directly or through its container. */
-const SIZING =
-  /(^|[{;\s"'])(-[a-z]+-)?((min-|max-)?(width|height|inline-size|block-size)|aspect-ratio|display|flex[a-z-]*|grid[a-z-]*|columns?|all)\s*:|@import|\\/i;
-
-/** Content of every `<style>` element of a page. */
-function styleBlocks(text: string, all: Tag[]): string[] {
-  return all
-    .filter((t) => t.name.toLowerCase() === 'style' && !t.selfClosing)
-    .map((t) => {
-      const close = text.indexOf('</', t.end);
-      return text.slice(t.end, close < 0 ? text.length : close);
-    });
-}
-
-/**
- * True only when nothing can size an image of this page, so adding the intrinsic `width` and `height` cannot
- * change the layout: a complete static document, no script, and no inline, internal or linked style that sizes
- * or lays out anything. Every doubt (template syntax, remote or unreadable stylesheet) answers false.
- */
-export async function intrinsicSizeIsSafe(c: Collection, path: string, text: string): Promise<boolean> {
-  if (!/\.html?$/i.test(path) || !/<!doctype\s+html/i.test(text.slice(0, 2000))) return false;
-  if (/\{\{|\{%|<%|<\?/.test(text)) return false;
-  const { tags: all, broken } = scanTags(text, { raw: HTML_RAW });
-  if (broken || !all.some((t) => t.name.toLowerCase() === 'html')) return false;
-  if (all.some((t) => ['script', 'base', 'picture'].includes(t.name.toLowerCase()))) return false;
-  if (all.some((t) => SIZING.test(t.attrs.get('style') ?? ''))) return false;
-  if (styleBlocks(text, all).some((css) => SIZING.test(css))) return false;
-  for (const link of all.filter((t) => t.name.toLowerCase() === 'link')) {
-    if (!/stylesheet/i.test(link.attrs.get('rel') ?? '')) continue;
-    const href = (link.attrs.get('href') ?? '').split(/[?#]/)[0] as string;
-    if (!href || /^([a-z]+:|\/\/)/i.test(href)) return false;
-    const target = posix.normalize(href.startsWith('/') ? href.slice(1) : posix.join(posix.dirname(path), href));
-    const css = c.byPath.has(target) ? await c.read(target) : null;
-    if (css === null || SIZING.test(css)) return false;
-  }
-  return true;
 }
 
 /** `@font-face` blocks without `font-display`; offsets point at the opening brace. */
@@ -134,7 +96,6 @@ export async function analyzeFrontend(c: Collection): Promise<{ findings: Findin
         );
     if (!markup) continue;
     const all = markupTags(file.path, text);
-    const safe = await intrinsicSizeIsSafe(c, file.path, text);
     const headEnd = /\.(html?|astro)$/i.test(file.path) ? text.search(/<\/head\s*>/i) : -1;
     for (const tag of all) {
       const line = () => lineAt(text, tag.index);
@@ -145,8 +106,16 @@ export async function analyzeFrontend(c: Collection): Promise<{ findings: Findin
         if (tag.spread) continue;
         const evidence = text.slice(tag.index, tag.end);
         if (!tag.attrs.has('width') && !tag.attrs.has('height') && !tag.attrs.has('fill')) {
-          const fixable = safe && !!image?.size && !['style', 'sizes', 'srcset'].some((a) => tag.attrs.has(a));
-          findings.push(finding(RULES.imageSize, { path: file.path, line: line(), evidence, auto_fixable: fixable }));
+          // Never written for the person: a stylesheet may size the image, so this is only a suggestion.
+          const size = image?.size;
+          findings.push(
+            finding(RULES.imageSize, {
+              path: file.path,
+              line: line(),
+              evidence,
+              ...(size ? { fix: `Add width="${size.width}" height="${size.height}" and check the layout` } : {}),
+            }),
+          );
         }
         if (!tag.attrs.has('loading'))
           findings.push(finding(RULES.imageLoading, { path: file.path, line: line(), evidence }));

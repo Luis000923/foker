@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { approveLegacyTrust, type PerformanceReport } from '@foker/engine';
 import type { AutofokerItem } from '@foker/schemas';
@@ -8,6 +8,7 @@ import {
   claimItem,
   computePhase,
   nextItems,
+  performanceGate,
   performanceTasks,
   reconcile,
   StateStore,
@@ -131,6 +132,53 @@ describe('performance gate (ADR-059)', () => {
     expect(nextItems(after).ready.map((i) => i.id)).toContain('L01');
   }, 120_000);
 
+  it('stays closed when the record is missing or altered, and a person can leave (re-review 1)', async () => {
+    const env = await atHardening(GOOD);
+    regress(env);
+    const path = join(env.root, '.foker/performance/gate.json');
+    const record = readFileSync(path, 'utf8');
+    await submitGate(env);
+    const forged = record.replace(
+      '"errors":[',
+      '"errors":[{"id":"PERF-A11Y-001","path":"site/index.html","fingerprint":""},',
+    );
+    const gate = (await state(env.root)).performance_gate;
+    for (const content of [undefined, 'garbage', forged]) {
+      if (content === undefined) rmSync(path);
+      else writeFileSync(path, content);
+      const result = await performanceGate(env.root, gate, env.trustBaseDir);
+      expect(result, String(content)).toMatchObject({ pass: false, problem: expect.stringContaining('gate.json') });
+    }
+    writeFileSync(path, record);
+    expect((await performanceGate(env.root, gate, env.trustBaseDir)).new_errors).toBeGreaterThan(0);
+    await cancel(env.root, 'terminal');
+    expect((await state(env.root)).phase).not.toBe('hardening');
+  }, 120_000);
+
+  it('matches old errors by content: a rename is not new, a swap in one file is (re-review 3)', async () => {
+    const old = '<html lang="en"><head></head><body><img src="a.png"></body></html>';
+    const env = await atHardening(old);
+    const { performance_gate: gate } = await state(env.root);
+    const check = async () => (await performanceGate(env.root, gate, env.trustBaseDir)).new_errors;
+    renameSync(join(env.root, 'site/index.html'), join(env.root, 'site/renamed.html'));
+    expect(await check()).toBe(0);
+    renameSync(join(env.root, 'site/renamed.html'), join(env.root, 'site/index.html'));
+    // Edited in place: the old errors are still the old ones.
+    env.write('site/index.html', old.replace('<head></head>', '<head><!-- edited --></head>'));
+    expect(await check()).toBe(0);
+    // The old image error is gone and another one appears: it does not cancel out.
+    env.write('site/index.html', old.replace('a.png', 'b.png'));
+    expect(await check()).toBe(1);
+  }, 120_000);
+
+  it('says which files were not analysed (re-review 7)', async () => {
+    const env = await atHardening(GOOD);
+    env.write('site/huge.html', `<img src="a.png">${' '.repeat(1024 * 1024)}`);
+    commitAll(env.root, 'huge');
+    const result = await submitGate(env);
+    expect(result.not_analysed?.join()).toContain('site/huge.html');
+  }, 120_000);
+
   it('does not run the measures again while nothing changed', async () => {
     const env = await atHardening(
       GOOD,
@@ -145,10 +193,18 @@ describe('performance gate (ADR-059)', () => {
     commitAll(env.root, 'measure');
     await approveLegacyTrust(env.root, { trustBaseDir: env.trustBaseDir, approvedBy: 'test' });
     await submitGate(env);
-    await reconcile(env.root, { trustBaseDir: env.trustBaseDir });
-    await reconcile(env.root, { trustBaseDir: env.trustBaseDir });
     expect((await item(env.root, 'O01')).status).not.toBe('done');
+    const evaluate = async () => performanceGate(env.root, (await state(env.root)).performance_gate, env.trustBaseDir);
+    expect((await evaluate()).pass).toBe(false);
     expect(readFileSync(join(env.root, '.foker/marker'), 'utf8')).toBe('x');
+    // The contents decide, not size and time.
+    const script = join(env.root, 'm.mjs');
+    const { atime, mtime } = statSync(script);
+    writeFileSync(script, readFileSync(script, 'utf8').replace('rps: 1 ', 'rps: 2 '));
+    utimesSync(script, atime, mtime);
+    await approveLegacyTrust(env.root, { trustBaseDir: env.trustBaseDir, approvedBy: 'test' });
+    await evaluate();
+    expect(readFileSync(join(env.root, '.foker/marker'), 'utf8')).toBe('xx');
   }, 120_000);
 
   it('a run planned before the performance phase still finishes', () => {

@@ -1,9 +1,11 @@
-/** Identity of everything a performance evaluation reads: unchanged means measures need not run again. */
-import { lstat } from 'node:fs/promises';
-import { join } from 'node:path';
+/**
+ * Content hash of everything a performance evaluation reads: unchanged means measures need not run again.
+ * Contents, not size and time: a restored timestamp must not hide an edit.
+ */
 import { trustOptions, trustState } from '../authz/trust.js';
 import { loadConfig } from '../config.js';
 import { canonicalDigest } from '../integrity/canonical.js';
+import { contentHash } from './content-hash.js';
 import { buildOutput, collect } from './files.js';
 import type { PerformanceConfig } from './types.js';
 
@@ -27,10 +29,7 @@ export async function performanceFingerprint(
   const c = await collect(root, scan);
   const paths = [...c.files.map((f) => f.path), ...(await buildOutput(c.root, scan)).files];
   const stamps: string[] = [];
-  for (const path of paths) {
-    const info = await lstat(join(c.root, path), { bigint: true }).catch(() => null);
-    stamps.push(`${path}:${info?.size ?? ''}:${info?.mtimeNs ?? ''}`);
-  }
+  for (const path of paths) stamps.push(`${path}:${(await contentHash(c.root, path)) ?? ''}`);
   const trust = await trustState(root, loaded.commandsHash, trustOptions(options)).catch(() => null);
   return canonicalDigest({
     stamps,

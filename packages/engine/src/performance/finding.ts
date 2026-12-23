@@ -1,4 +1,5 @@
 import { redactSecrets } from '@foker/policy';
+import { canonicalDigest } from '../integrity/canonical.js';
 import type { Area, Confidence, Finding, Severity } from './types.js';
 
 export const AREA_CODES: Record<Area, string> = {
@@ -18,6 +19,10 @@ export interface Draft {
   auto_fixable?: boolean;
   severity?: Severity;
   confidence?: Confidence;
+  /** Specific instruction when the rule's generic one can be completed. */
+  fix?: string;
+  /** The whole element the finding is about: identifies it wherever it moves. */
+  element?: string;
 }
 
 export interface Rule {
@@ -44,7 +49,8 @@ export function finding(rule: Rule, draft: Draft): Finding {
     ...(draft.line ? { line: draft.line } : {}),
     message: rule.message,
     evidence: clean(draft.evidence),
-    fix: rule.fix,
+    fix: draft.fix ?? rule.fix,
+    ...(draft.element ? { fingerprint: canonicalDigest(draft.element.replace(/\s+/g, ' ')) } : {}),
     auto_fixable: draft.auto_fixable ?? false,
     confidence: draft.confidence ?? rule.confidence,
   };

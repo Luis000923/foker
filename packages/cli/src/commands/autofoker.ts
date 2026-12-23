@@ -473,9 +473,10 @@ async function action(ctx: Context, root: string, name: string, id: string | und
         (q) =>
           `  ${q.requeued ? msg('reconcile.requeued', { id: q.id }) : msg('reconcile.requeueHeld', { id: q.id, reason: q.reason })}`,
       );
+      const skipped = (result.not_analysed ?? []).map((what) => `  ${msg('optimize.truncated', { what })}\n`);
       return ok(
         result,
-        `Fase: ${result.phase}\n${result.changes.map((c) => `  ${c.id}: ${c.from} → ${c.to} (${c.task_state})`).join('\n') || '  sin cambios'}\n${requeue.length ? `${requeue.join('\n')}\n` : ''}`,
+        `${skipped.join('')}Fase: ${result.phase}\n${result.changes.map((c) => `  ${c.id}: ${c.from} → ${c.to} (${c.task_state})`).join('\n') || '  sin cambios'}\n${requeue.length ? `${requeue.join('\n')}\n` : ''}`,
         0,
         await checkpointAfter(ctx, root, reconcileReason(result.changes)),
       );

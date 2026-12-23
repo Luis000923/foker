@@ -25,6 +25,8 @@ export interface Finding {
   evidence: string;
   fix: string;
   auto_fixable: boolean;
+  /** Hash of the content the finding is about (errors only need it: the performance gate matches by it). */
+  fingerprint?: string;
   confidence: Confidence;
 }
 

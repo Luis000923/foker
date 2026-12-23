@@ -19,12 +19,14 @@ must be reproducible, and measuring usually means executing project commands.
    hash and trust records. Each measure re-checks trust immediately before it runs.
 3. Thresholds are deterministic. By default `foker optimize` fails only on findings of severity `error`. A
    configured limit with missing or partial data fails.
-4. `--fix` is limited to edits that cannot change behaviour or layout, in tracked, unmodified HTML files.
-   Everything else becomes a backlog task with scope, skills and criteria, so it passes the ledger and gates.
-5. Planned Autofoker runs get the item `O01`. It compares against the errors recorded at planning, so existing
-   or misread code never blocks a run; only new errors and explicitly configured thresholds do. Cancelling
-   `O01` is the way out and requires the terminal confirmation of a person. `computePhase` treats `O01` as
-   optional, so older runs are unaffected.
+4. `--fix` only adds `<html lang>`, in tracked, unmodified HTML files. Image dimensions were tried and
+   removed: no textual check proves that no stylesheet sizes an image. Everything else becomes a backlog task
+   with scope, skills and criteria, so it passes the ledger and gates.
+5. Planned Autofoker runs get the item `O01`. It compares against the errors recorded at planning, matched by
+   rule and content; only new errors and explicitly configured thresholds block. The state keeps the hash of
+   the record and the gate fails closed when it does not match, which detects accidents and silent edits, not
+   an agent with write access to the whole state. Cancelling `O01` is the way out and requires the terminal
+   confirmation of a person. `computePhase` treats `O01` as optional, so older runs are unaffected.
 
 ## Alternatives
 

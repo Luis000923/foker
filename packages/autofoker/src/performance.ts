@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 /**
  * Performance Engine in Autofoker (ADR-059): findings become backlog tasks, so every optimisation goes
  * through the ledger and its gates, and the plan item `O01` closes only while the thresholds pass.
@@ -6,6 +7,7 @@ import { posix } from 'node:path';
 import {
   type Area,
   type Finding,
+  type MeasureResult,
   type PerformanceReport,
   performanceFingerprint,
   runPerformance,
@@ -14,6 +16,7 @@ import {
   writeFileAtomic,
 } from '@foker/engine';
 import type { AutofokerState } from '@foker/schemas';
+import { msg } from './messages.js';
 import { PERFORMANCE_ITEM } from './performance-item.js';
 import { readInside } from './store.js';
 import { type AddTasksResult, addTasks, applyTasks, type TaskInput } from './tasks.js';
@@ -105,11 +108,13 @@ export async function addPerformanceTasks(root: string, report: PerformanceRepor
 }
 
 /**
- * What the gate compares against: the static errors that existed when the run was planned. Under `.foker/`,
- * which no task may write. `last` avoids running the measures again over an unchanged project.
+ * What the gate compares against: the errors that existed when the run was planned. The file is written once
+ * and its hash is kept in the Autofoker state; `.foker/` is protected from tasks. This detects accidents and
+ * silent edits, not someone who can rewrite both the record and the state.
  */
 export const GATE_PATH = '.foker/performance/gate.json';
 const GATE_SCHEMA = 'foker.performance-gate/1';
+type GateState = NonNullable<AutofokerState['performance_gate']>;
 
 export interface GateResult {
   pass: boolean;
@@ -120,89 +125,136 @@ export interface GateResult {
   areas: Area[];
   /** Only what makes the gate fail: it never queues work that cannot make it pass. */
   findings: Finding[];
+  /** What the analysis skipped: a new error there is not seen. */
+  not_analysed: string[];
+  /** The record cannot be trusted: the gate stays closed. */
+  problem?: string;
+  /** Measure results to remember for identical inputs. */
+  measured?: GateState['measured'];
 }
 
-interface GateRecord {
-  schema: typeof GATE_SCHEMA;
-  errors: Record<string, number>;
-  last?: { fingerprint: string; result: GateResult };
+interface Recorded {
+  id: string;
+  path: string;
+  fingerprint: string;
 }
 
-/** A build file name carries a hash: bundle findings are counted, not located. */
-const keyOf = (f: Finding) => (f.id === 'PERF-FE-005' ? f.id : `${f.id} ${f.path}`);
+const recordHash = (content: string) => createHash('sha256').update(content).digest('hex');
+/** Errors about a whole file: the file may be edited without the error being a new one. */
+const FILE_LEVEL = new Set(['PERF-SEO-001', 'PERF-FE-001']);
 
-function errorCounts(findings: Finding[]): Record<string, number> {
-  const counts: Record<string, number> = {};
-  for (const f of findings) if (f.severity === 'error') counts[keyOf(f)] = (counts[keyOf(f)] ?? 0) + 1;
-  return counts;
+const errorsOf = (findings: Finding[]): Recorded[] =>
+  findings
+    .filter((f) => f.severity === 'error')
+    // A build file name and content change on every build: bundle errors are counted, not located.
+    .map((f) =>
+      f.id === 'PERF-FE-005'
+        ? { id: f.id, path: '', fingerprint: '' }
+        : { id: f.id, path: f.path, fingerprint: f.fingerprint ?? '' },
+    );
+
+/**
+ * Current errors without a counterpart in the record. Matched one to one: first in place, then by content
+ * anywhere (a renamed file), then, for whole-file errors only, by path (an edited page).
+ */
+function newFindings(recorded: Recorded[], findings: Finding[]): Finding[] {
+  let pending = findings.filter((f) => f.severity === 'error');
+  const left = [...recorded];
+  const passes: ((r: Recorded, f: Recorded) => boolean)[] = [
+    (r, f) => r.path === f.path && r.fingerprint === f.fingerprint,
+    (r, f) => r.fingerprint === f.fingerprint,
+    (r, f) => FILE_LEVEL.has(f.id) && r.path === f.path,
+  ];
+  for (const same of passes)
+    pending = pending.filter((finding) => {
+      const current = errorsOf([finding])[0] as Recorded;
+      const at = left.findIndex((r) => r.id === current.id && same(r, current));
+      if (at < 0) return true;
+      left.splice(at, 1);
+      return false;
+    });
+  return pending;
 }
 
-async function loadRecord(root: string): Promise<GateRecord | null> {
+const analyse = (root: string, options: Parameters<typeof runPerformance>[1]) =>
+  runPerformance(root, { defaults: false, maxFindings: 20_000, ...options });
+
+/** Called when a run is planned: writes the record and returns the hash the state must keep. */
+export async function recordPerformanceState(root: string): Promise<GateState> {
+  const report = await analyse(root, {});
+  const content = `${JSON.stringify({ schema: GATE_SCHEMA, errors: errorsOf(report.findings) })}\n`;
+  await writeFileAtomic(root, GATE_PATH, content);
+  return { record_hash: recordHash(content) };
+}
+
+/** The record, only if it is byte for byte the one the state knows. */
+async function loadRecord(root: string, expected: string | undefined): Promise<Recorded[] | null> {
   try {
-    const data = JSON.parse((await readInside(root, GATE_PATH)) ?? 'null') as GateRecord | null;
-    return data?.schema === GATE_SCHEMA && data.errors && typeof data.errors === 'object' ? data : null;
+    const content = await readInside(root, GATE_PATH, 16 * 1024 * 1024);
+    if (content === undefined || !expected || recordHash(content) !== expected) return null;
+    const data = JSON.parse(content) as { schema?: string; errors?: Recorded[] };
+    return data.schema === GATE_SCHEMA && Array.isArray(data.errors) ? data.errors : null;
   } catch {
     return null;
   }
 }
 
-const saveRecord = (root: string, record: GateRecord) =>
-  writeFileAtomic(root, GATE_PATH, `${JSON.stringify(record, null, 2)}\n`);
-
-/** Called when a run is planned. An existing record is only replaced by a new run. */
-export async function recordPerformanceState(root: string, options: { replace: boolean }): Promise<void> {
-  if (!options.replace && (await loadRecord(root))) return;
-  const report = await runPerformance(root, { defaults: false });
-  await saveRecord(root, { schema: GATE_SCHEMA, errors: errorCounts(report.findings) });
-}
-
 /** New errors against the record, plus the thresholds a person configured. No implicit threshold. */
-export async function performanceGate(root: string, trustBaseDir?: string): Promise<GateResult> {
+export async function performanceGate(
+  root: string,
+  gate: AutofokerState['performance_gate'],
+  trustBaseDir?: string,
+): Promise<GateResult> {
+  const recorded = await loadRecord(root, gate?.record_hash);
+  if (!recorded)
+    return {
+      pass: false,
+      failures: [],
+      new_errors: 0,
+      areas: [],
+      findings: [],
+      not_analysed: [],
+      problem: msg('optimize.gateRecord'),
+    };
   const trust = trustBaseDir ? { trustBaseDir } : {};
-  const record = await loadRecord(root);
-  const fingerprint = await performanceFingerprint(root, trust);
-  if (record?.last?.fingerprint === fingerprint) return record.last.result;
-  const report = await runPerformance(root, {
-    measure: await thresholdsNeedMeasures(root),
-    defaults: false,
-    ...trust,
-  });
+  const measure = await thresholdsNeedMeasures(root);
+  const inputs = measure ? await performanceFingerprint(root, trust) : '';
+  // Only the measure results are reused; the analysis and the verdict are always computed here.
+  const reused =
+    measure && gate?.measured?.inputs_hash === inputs ? (gate.measured.results as MeasureResult[]) : undefined;
+  const report = await analyse(root, { measure, ...(reused ? { measured: reused } : {}), ...trust });
   const failures = report.thresholds.failures;
-  // Without a record nothing can be told apart from what was already there: only configured thresholds decide.
-  const before = record?.errors ?? errorCounts(report.findings);
-  const counts = errorCounts(report.findings);
-  const fresh = new Set(Object.keys(counts).filter((key) => (counts[key] as number) > (before[key] ?? 0)));
-  const newErrors = [...fresh].reduce((sum, key) => sum + (counts[key] as number) - (before[key] ?? 0), 0);
+  const fresh = newFindings(recorded, report.findings);
   const failed = new Set(failures.filter((f) => f.reason === 'exceeded').map((f) => f.threshold));
-  const result: GateResult = {
-    pass: report.thresholds.pass && newErrors === 0,
+  return {
+    pass: report.thresholds.pass && fresh.length === 0,
     failures,
-    new_errors: newErrors,
+    new_errors: fresh.length,
     areas: report.areas,
+    not_analysed: report.truncated.slice(0, 20),
+    // A tool that failed or is missing may work next time: only complete results are remembered.
+    ...(measure && report.measures.every((m) => m.status === 'measured')
+      ? { measured: { inputs_hash: inputs, results: report.measures } }
+      : {}),
     findings: report.findings.filter(
       (f) =>
-        (f.severity === 'error' && (fresh.has(keyOf(f)) || failed.has('max_errors'))) ||
+        fresh.includes(f) ||
+        (failed.has('max_errors') && f.severity === 'error') ||
         (failed.has('max_warnings') && f.severity === 'warning') ||
         (failed.has('max_image_kb') && f.id === 'PERF-FE-001') ||
         (failed.has('max_bundle_gzip_kb') && f.id === 'PERF-FE-005'),
     ),
   };
-  // A tool that failed or is missing may work next time: only a complete evaluation is remembered.
-  const stable = report.measures.every((m) => m.status === 'measured' || m.status === 'untrusted');
-  await saveRecord(root, {
-    schema: GATE_SCHEMA,
-    errors: before,
-    ...(stable ? { last: { fingerprint, result } } : {}),
-  });
-  return result;
 }
 
 export const describeFailures = (gate: GateResult): string =>
   [
+    ...(gate.problem ? [gate.problem] : []),
     ...(gate.new_errors ? [`${gate.new_errors} new error(s)`] : []),
     ...gate.failures.map(
       (f) => `${f.threshold} ${f.reason}${f.actual === null ? '' : ` (${f.actual}, limit ${f.limit})`}`,
     ),
+    ...(gate.not_analysed.length ? [`not analysed: ${gate.not_analysed.join(', ')}`] : []),
   ]
     .join('; ')
     .slice(0, 400);

@@ -1,5 +1,6 @@
 /** Static analysis: bounded and read-only. It never executes project code (measures do, see measure.ts). */
 import type { EngineConfig } from '@foker/core';
+import { contentHash } from './content-hash.js';
 import { analyzeDependencies, unreferencedFiles } from './dependencies.js';
 import { buildOutput, collect } from './files.js';
 import { analyzeBundle, analyzeFrontend, IMAGE } from './frontend.js';
@@ -14,6 +15,8 @@ export interface AnalyzeOptions {
   exclude?: readonly string[];
   secretGlobs: readonly string[];
   map?: EngineConfig;
+  /** Listed findings; the counts never depend on it. */
+  maxFindings?: number;
 }
 
 /** What could not be analysed, by the thresholds it makes incomplete. */
@@ -90,11 +93,23 @@ export async function analyzePerformance(
   );
   // Counted before the cap: a threshold sees every finding even when the list is cut.
   const count = (severity: Severity) => kept.filter((f) => f.severity === severity).length;
-  if (kept.length > MAX_FINDINGS) c.truncated.push(`only the first ${MAX_FINDINGS} findings are listed`);
+  const max = options.maxFindings ?? MAX_FINDINGS;
+  if (kept.length > max) c.truncated.push(`only the first ${max} findings are listed`);
+  // An error about a whole file is identified by that file's content.
+  const contents = new Map<string, string>();
+  for (const f of kept.slice(0, max)) {
+    if (f.severity !== 'error' || f.fingerprint) continue;
+    let hash = contents.get(f.path);
+    if (hash === undefined) {
+      hash = (await contentHash(c.root, f.path)) ?? '';
+      contents.set(f.path, hash);
+    }
+    if (hash) f.fingerprint = hash;
+  }
   const unread = [...c.unread].filter((path) => !isNoise(path));
   return {
     areas,
-    findings: kept.slice(0, MAX_FINDINGS),
+    findings: kept.slice(0, max),
     metrics: {
       findings: { error: count('error'), warning: count('warning'), info: count('info') },
       files_scanned: c.files.length,

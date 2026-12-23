@@ -16,6 +16,10 @@ export const MESSAGES = {
   // Performance Engine (ADR-059).
   'optimize.area': { es: '--area: una de {areas}', en: '--area: one of {areas}' },
   'optimize.dryRun': { es: '--dry-run requiere --fix', en: '--dry-run requires --fix' },
+  'optimize.gateRecord': {
+    es: 'el registro de errores previos (.foker/performance/gate.json) falta o cambió; una persona puede salir con "foker autofoker cancel O01"',
+    en: 'the record of pre-existing errors (.foker/performance/gate.json) is missing or changed; a person can leave with "foker autofoker cancel O01"',
+  },
   'optimize.cancelPerson': {
     es: 'O01 solo lo cancela una persona: ejecuta "foker autofoker cancel O01" en tu terminal y confirma',
     en: 'Only a person cancels O01: run "foker autofoker cancel O01" in your terminal and confirm',

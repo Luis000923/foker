@@ -1,5 +1,5 @@
 /**
- * `foker optimize --fix`: only edits that cannot change behaviour or layout, and only in HTML files that are
+ * `foker optimize --fix`: only adds `<html lang>`, and only in HTML files that are
  * tracked by Git and unmodified, are not protected, vendored, generated or minified, and decode as UTF-8 with
  * an exact byte round trip. Everything else stays a finding and becomes a task.
  */
@@ -8,8 +8,7 @@ import { join } from 'node:path';
 import { FokerError, matchGlobs } from '@foker/core';
 import { gitRead } from '../git.js';
 import { writeFileAtomic } from '../requirements/index.js';
-import { type Collection, collect, LIMITS, readBytes } from './files.js';
-import { intrinsicSizeIsSafe, resolveImage } from './frontend.js';
+import { collect, LIMITS, readBytes } from './files.js';
 import { isGenerated, isNoise } from './noise.js';
 import { HTML_RAW, scanTags } from './scan.js';
 import type { Finding } from './types.js';
@@ -55,35 +54,29 @@ async function editable(root: string, path: string, protectedPaths: readonly str
   return (await gitRead(root, ['cat-file', 'blob', `HEAD:./${path}`])) === text ? text : null;
 }
 
-async function rewrite(c: Collection, path: string, text: string, lang: string | undefined) {
+function rewrite(path: string, text: string, lang: string) {
   // Template syntax or markup that cannot be followed: not a static page.
   if (/\{\{|\{%|<%|<\?/.test(text)) return null;
   const { tags, broken } = scanTags(text, { raw: HTML_RAW });
   if (broken) return null;
-  const inserts: { at: number; text: string; fix: Fix }[] = [];
   const roots = tags.filter((t) => t.name.toLowerCase() === 'html');
   const root = roots[0];
-  if (lang && root && roots.length === 1 && !root.attrs.has('lang') && !root.attrs.has('xml:lang'))
-    inserts.push({
-      at: root.index + 5,
-      text: ` lang="${lang}"`,
-      fix: { id: 'PERF-SEO-003', path, change: `lang="${lang}"` },
-    });
-  if (await intrinsicSizeIsSafe(c, path, text))
-    for (const tag of tags) {
-      if (tag.name.toLowerCase() !== 'img') continue;
-      if (['width', 'height', 'style', 'sizes', 'srcset'].some((a) => tag.attrs.has(a))) continue;
-      const src = tag.attrs.get('src');
-      const image = src ? await resolveImage(c, path, src) : null;
-      if (!image?.size) continue;
-      const change = `width="${image.size.width}" height="${image.size.height}"`;
-      inserts.push({ at: tag.index + 4, text: ` ${change}`, fix: { id: 'PERF-FE-003', path, change } });
-    }
-  if (!inserts.length) return null;
-  let content = text;
-  for (const insert of [...inserts].sort((a, b) => b.at - a.at))
-    content = content.slice(0, insert.at) + insert.text + content.slice(insert.at);
-  return { content, fixes: inserts.map((i) => i.fix) };
+  if (!root || roots.length !== 1 || root.attrs.has('lang') || root.attrs.has('xml:lang')) return null;
+  const at = root.index + 5;
+  return {
+    content: `${text.slice(0, at)} lang="${lang}"${text.slice(at)}`,
+    fix: { id: 'PERF-SEO-003', path, change: `lang="${lang}"` },
+  };
+}
+
+/** Writes only if the file still holds what was checked, so a concurrent edit is never overwritten. */
+export async function writeIfUnchanged(root: string, path: string, before: string, after: string): Promise<boolean> {
+  const { mode } = await lstat(join(root, path));
+  const current = await readBytes(root, path, LIMITS.textBytes);
+  if (!current?.equals(Buffer.from(before, 'utf8'))) return false;
+  await writeFileAtomic(root, path, after);
+  await chmod(join(root, path), mode & 0o777);
+  return true;
 }
 
 export async function applyFixes(
@@ -95,21 +88,16 @@ export async function applyFixes(
     throw new FokerError('FKR-CFG-001', 'performance.lang is not a language tag');
   if (!options.dryRun) await assertCleanTree(root);
   const c = await collect(root, { exclude: options.exclude ?? [], secretGlobs: options.secretGlobs });
-  const targets = findings.filter((f) => f.auto_fixable || (f.id === 'PERF-SEO-003' && options.lang));
-  const writes: { path: string; content: string; fixes: Fix[] }[] = [];
+  const lang = options.lang;
+  const targets = lang ? findings.filter((f) => f.id === 'PERF-SEO-003') : [];
+  const applied: Fix[] = [];
   for (const path of [...new Set(targets.map((f) => f.path))].sort()) {
     const text = await editable(c.root, path, options.protectedPaths ?? []);
-    const result = text === null ? null : await rewrite(c, path, text, options.lang);
-    if (result) writes.push({ path, ...result });
+    const result = text === null || !lang ? null : rewrite(path, text, lang);
+    if (text === null || !result) continue;
+    if (options.dryRun || (await writeIfUnchanged(c.root, path, text, result.content))) applied.push(result.fix);
   }
-  const applied = writes.flatMap((w) => w.fixes);
-  if (!options.dryRun && writes.length) {
-    for (const write of writes) {
-      const { mode } = await lstat(join(c.root, write.path));
-      await writeFileAtomic(c.root, write.path, write.content);
-      await chmod(join(c.root, write.path), mode & 0o777);
-    }
+  if (!options.dryRun && applied.length)
     await writeFileAtomic(c.root, FIXES_PATH, `${JSON.stringify({ applied }, null, 2)}\n`);
-  }
   return { applied, dry_run: Boolean(options.dryRun) };
 }
