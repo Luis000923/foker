@@ -312,6 +312,34 @@ export const MANIFEST: ManifestEntry[] = [
     load: () => import('./commands/autofoker.js'),
   },
   {
+    name: 'prompt',
+    description: 'Convierte una petición en lenguaje natural en un encargo compacto para el agente, sin modelo',
+    flags: [
+      {
+        name: 'file',
+        type: 'string',
+        description: 'Lee la petición de un archivo (o usa - como texto para leer stdin)',
+        default: '',
+      },
+      { name: 'answer', type: 'string[]', description: 'Responde una pregunta: id=valor (repetible)', default: [] },
+      {
+        name: 'tasks',
+        type: 'boolean',
+        description: 'Añade las tareas al backlog de Autofoker; exige que el encargo esté listo',
+        default: false,
+      },
+      {
+        name: 'session',
+        type: 'string',
+        description: '--tasks: tu id de sesión de Autofoker (o FOKER_SESSION)',
+        default: '',
+      },
+    ],
+    maxArgs: 1,
+    exportName: 'promptCommand',
+    load: () => import('./commands/prompt.js'),
+  },
+  {
     name: 'autonomy status',
     description:
       'Qué hace Foker sola, qué espera una decisión tuya y cuánto trabajo independiente sigue (solo lectura)',

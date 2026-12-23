@@ -117,6 +117,17 @@ Autofoker: de la idea al MVP con agentes especializados. Sin acción: descubre y
 | --supersedes | string | "" | decide: id de la decisión que reemplaza |
 | --apply | boolean | false | protect: reescribe los logs locales sin redactar (originales en .foker/backups/) |
 
+## foker prompt
+
+Convierte una petición en lenguaje natural en un encargo compacto para el agente, sin modelo
+
+| Flag | Tipo | Default | Descripción |
+|---|---|---|---|
+| --file | string | "" | Lee la petición de un archivo (o usa - como texto para leer stdin) |
+| --answer | string[] | [] | Responde una pregunta: id=valor (repetible) |
+| --tasks | boolean | false | Añade las tareas al backlog de Autofoker; exige que el encargo esté listo |
+| --session | string | "" | --tasks: tu id de sesión de Autofoker (o FOKER_SESSION) |
+
 ## foker autonomy status
 
 Qué hace Foker sola, qué espera una decisión tuya y cuánto trabajo independiente sigue (solo lectura)

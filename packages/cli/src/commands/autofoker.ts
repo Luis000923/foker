@@ -22,10 +22,13 @@ import {
   costReport,
   deriveNextAction,
   designGate,
+  enrichTaskInputs,
+  getMessageLanguage,
   type HostTarget,
   HUMAN_SESSION_KIND,
   loadModels,
   loadProject,
+  loadPromptProject,
   type Mode,
   msg,
   nextItems,
@@ -158,7 +161,7 @@ const csv = (value: string) =>
     .filter(Boolean);
 
 /** Scope for user tasks without one: --scope, else the source modules found by recognition, else src/**. */
-function defaultScope(ctx: Context, recognition: ProjectRecognition | null): string[] {
+export function defaultScope(ctx: Context, recognition: ProjectRecognition | null): string[] {
   const asked = csv(text(ctx, 'scope'));
   if (asked.length) return asked;
   const modules = (recognition?.modules ?? []).filter((m) => !m.startsWith('.') && !m.includes('*'));
@@ -881,7 +884,11 @@ async function runAutofoker(ctx: Context): Promise<Result> {
         const proposal = scopes[i];
         return !input.scope && proposal?.parallel_safe ? { ...input, scope: proposal.scope } : input;
       });
-      const result = await addTasks(root, scoped, {
+      // Skills and verifiable criteria from the prompt engine (#21); what the person wrote wins.
+      const enriched = await loadPromptProject(root)
+        .then((project) => enrichTaskInputs(scoped, project, getMessageLanguage()))
+        .catch(() => scoped);
+      const result = await addTasks(root, enriched, {
         defaultScope: authorized,
         ...(text(ctx, 'objective') ? { objective: text(ctx, 'objective') } : {}),
         ...(routingHost(ctx) ? { provider: routingHost(ctx) as string } : {}),
