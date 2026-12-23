@@ -1,6 +1,6 @@
 schema_version: 1
 name: foker-workflow
-version: 1.1.0
+version: 1.2.0
 purpose: "Runs a code change as a Foker task: scope, context, checks and gates. Use for every edit in a project that uses Foker."
 triggers:
   keywords: [foker-workflow, tarea]

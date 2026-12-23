@@ -4,6 +4,7 @@ export * from './allocation.js';
 export * from './context-cache.js';
 export * from './effects.js';
 export * from './estimate.js';
+export * from './holds.js';
 export * from './ledger.js';
 export * from './money.js';
 export * from './normalize.js';

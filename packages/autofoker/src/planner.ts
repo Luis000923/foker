@@ -202,12 +202,24 @@ export function planItems(p: ResolvedProject, floors: AgentFloors = DEFAULT_FLOO
     priority: 3,
   });
   add({
+    id: 'O01',
+    title: 'Optimización: cumplir los umbrales de rendimiento (`foker optimize`)',
+    agent: 'foker-qa',
+    kind: 'test',
+    scope: ['docs/PERFORMANCE.md'],
+    deps: ['Q01', 'S01'],
+    spec: ['mvp', 'acceptance', 'constraints'],
+    skills: ['performance-optimization'],
+    tests: ['`foker optimize --measure` cumple los umbrales; docs/PERFORMANCE.md registra antes y después'],
+    priority: 4,
+  });
+  add({
     id: 'L01',
     title: 'Preparar entrega del MVP: instrucciones de ejecución y notas de versión',
     agent: 'foker-lifecycle',
     kind: 'docs',
     scope: ['docs/RUNBOOK.md', 'CHANGELOG.md'],
-    deps: ['Q01', 'S01'],
+    deps: ['Q01', 'S01', 'O01'],
     spec: ['mvp', 'acceptance', 'constraints'],
     skills: ['release-management'],
     tests: ['RUNBOOK.md explica instalar, configurar, ejecutar y probar', 'Auditoría final limpia'],
@@ -306,7 +318,7 @@ export function renderPlan(p: ResolvedProject, items: AutofokerItem[], mode: str
         .map((i) => i.id)
         .join(', ') || '—'
     } | Gates G1–G5 por tarea |`,
-    '| Endurecimiento | Q01, S01, F* | Auditoría sin critical/high; regresiones en verde |',
+    '| Endurecimiento | Q01, S01, O01, F* | Auditoría sin critical/high; regresiones y umbrales de rendimiento en verde |',
     '| Entrega | L01 | RUNBOOK y auditoría final |',
     '',
     '## Oleadas (paralelismo)',

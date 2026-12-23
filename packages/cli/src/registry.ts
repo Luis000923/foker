@@ -82,7 +82,7 @@ const SECTIONS: [string, string[]][] = [
   ['Contexto para agentes', ['map', 'context', 'vision', 'skill']],
   ['Tareas y validación', ['task', 'validate', 'exec', 'log', 'recover', 'snapshot', 'commit']],
   ['Seguridad', ['check-security', 'check-deps', 'policy', 'auth', 'git-sanitizer']],
-  ['Integraciones', ['agent', 'mcp', 'spec', 'dev', 'autofoker', 'budget', 'attribution']],
+  ['Integraciones', ['agent', 'mcp', 'spec', 'dev', 'prompt', 'autofoker', 'budget', 'attribution']],
 ];
 const GROUP_SUMMARIES: Record<string, string> = {
   task: 'Ciclo de vida de una tarea: begin, submit, status, list...',

@@ -2,6 +2,7 @@ import { type ActionOrigin, FokerError, originReason, TaskStore } from '@foker/e
 import type { AutofokerItem, AutofokerState } from '@foker/schemas';
 import { parse } from 'yaml';
 import { msg } from './messages.js';
+import { PERFORMANCE_ITEM } from './performance-item.js';
 import { topoOrder } from './planner.js';
 import { sanitizeText } from './protect.js';
 import { actorOf, cancellationStop, causeOf, type ItemStop } from './stop.js';
@@ -27,6 +28,10 @@ export interface TaskInput {
   files?: string[];
   agent?: string;
   kind?: AutofokerItem['kind'];
+  /** Skill names. When absent, the prompt engine selects them (#21). */
+  skills?: string[];
+  /** Verifiable checks of the task, added by the prompt engine (#21); not read from task files. */
+  tests?: string[];
 }
 
 export const MAX_TASK_INPUT_BYTES = 16 * 1024;
@@ -291,6 +296,9 @@ export function parseTaskFile(text: string): TaskInput[] {
     };
     if (typeof r['title'] !== 'string') throw new FokerError('FKR-INP-001', msg('tasks.titleRequired', { n: i + 1 }));
     const out: TaskInput = { title: r['title'] };
+    // Never fatal: `vetTaskSkills` drops what is not a skill and says so.
+    if (r['skills'] !== undefined && r['skills'] !== null)
+      out.skills = (Array.isArray(r['skills']) ? r['skills'] : [r['skills']]).map(String);
     if (typeof r['description'] === 'string') out.description = r['description'];
     if (r['priority'] !== undefined) {
       if (!Number.isInteger(r['priority']))
@@ -356,6 +364,7 @@ export interface AddTasksResult {
   order: string[];
 }
 
+const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const SCOPE_GLOB = /^(?!\/)(?![a-zA-Z]:)(?!.*(?:^|\/)\.\.(?:\/|$))[^\0]{1,300}$/;
 
 function cleanList(values: string[] | undefined, max: number, field: string, pattern?: RegExp): string[] {
@@ -412,28 +421,37 @@ export async function addTasks(root: string, inputs: TaskInput[], options: AddTa
 }
 
 /** Validates the list against `state` and appends it in memory. Throws before any change on invalid input. */
-function applyTasks(state: AutofokerState, inputs: TaskInput[], options: AddTasksOptions): AddTasksResult {
+export function applyTasks(state: AutofokerState, inputs: TaskInput[], options: AddTasksOptions): AddTasksResult {
   if (options.objective && !state.objective) state.objective = sanitizeText(options.objective, 500);
   const result: AddTasksResult = { added: [], skipped: [], inferred_deps: [], order: [] };
   const keys = new Map<string, string>();
   for (const item of state.items) if (item.status !== 'cancelled') keys.set(taskKey(item.title), item.id);
+  // Titles of this call that were cut to 200 characters are told apart by their whole text, and only those.
+  const whole = new Map<string, string>();
+  const cut = new Set<string>();
   let next = Math.max(0, ...state.items.filter((i) => /^U\d+$/.test(i.id)).map((i) => Number(i.id.slice(1)))) + 1;
   const fresh: { item: AutofokerItem; rawDeps: string[]; explicit: boolean }[] = [];
   for (const input of inputs) {
-    const title = sanitizeText(input.title ?? '', 200);
+    const full = sanitizeText(input.title ?? '', MAX_TASK_INPUT_BYTES);
+    const title = full.slice(0, 200);
     if (!title) {
       result.skipped.push({ title: '', reason: 'empty' });
       continue;
     }
     const key = taskKey(title);
-    const dup = keys.get(key);
+    const long = full.length > title.length;
+    const dup = long && cut.has(key) ? whole.get(taskKey(full)) : keys.get(key);
     if (dup) {
       result.skipped.push({ title, reason: 'duplicate', duplicate_of: dup });
       continue;
     }
     if (next > 999) throw new FokerError('FKR-INP-001', msg('tasks.backlogFull'));
     const id = `U${String(next++).padStart(2, '0')}`;
-    keys.set(key, id);
+    if (long) {
+      if (!keys.has(key)) cut.add(key);
+      whole.set(taskKey(full), id);
+    }
+    if (!keys.has(key)) keys.set(key, id);
     const guess = classifyTitle(title);
     const kind = input.kind && KINDS.has(input.kind) ? input.kind : guess.kind;
     if (input.kind && !KINDS.has(input.kind))
@@ -455,8 +473,8 @@ function applyTasks(state: AutofokerState, inputs: TaskInput[], options: AddTask
       scope,
       deps: [],
       spec: [],
-      skills: [],
-      tests: [],
+      skills: [...new Set((input.skills ?? []).filter((s) => SKILL_NAME.test(s)))].slice(0, 8),
+      tests: cleanList(input.tests, 20, 'tests'),
       priority: input.priority ?? guess.priority,
       status: 'pending',
       task_id: null,
@@ -478,8 +496,11 @@ function applyTasks(state: AutofokerState, inputs: TaskInput[], options: AddTask
   const known = new Set([...state.items.map((i) => i.id), ...fresh.map((f) => f.item.id)]);
   for (const f of fresh) {
     for (const raw of f.rawDeps) {
-      const ref = sanitizeText(raw, 200);
-      const id = known.has(ref.toUpperCase()) ? ref.toUpperCase() : byKey.get(taskKey(ref));
+      const long = sanitizeText(raw, MAX_TASK_INPUT_BYTES);
+      const ref = long.slice(0, 200);
+      const id = known.has(ref.toUpperCase())
+        ? ref.toUpperCase()
+        : (whole.get(taskKey(long)) ?? byKey.get(taskKey(ref)));
       if (!id)
         throw new FokerError('FKR-INP-001', msg('tasks.unknownDependency', { id: f.item.id, ref: ref.slice(0, 80) }));
       if (id === f.item.id) throw new FokerError('FKR-INP-001', msg('tasks.selfDependency', { id: f.item.id }));
@@ -575,6 +596,9 @@ export async function cancelItem(
     if (!item) throw new FokerError('FKR-INP-001', msg('tasks.unknownItem', { id }));
     if (item.status === 'done') throw new FokerError('FKR-TSK-002', msg('tasks.cancelDone', { id }));
     if (item.kind === 'approval') throw new FokerError('FKR-INP-001', msg('tasks.cancelApproval', { id }));
+    // The performance gate is the way out of a finding nobody can fix: only a person may take it.
+    const gateItem = item.id === PERFORMANCE_ITEM;
+    if (gateItem && origin.kind !== 'terminal') throw new FokerError('FKR-TSK-002', msg('optimize.cancelPerson'));
     let taskCancelled = false;
     // A task someone already cancelled keeps that decision's origin: a later cancel never re-attributes it.
     let earlier: ItemStop | null = null;
@@ -585,9 +609,11 @@ export async function cancelItem(
       });
       const task = await tasks.get(item.task_id);
       // Completed work is never discarded: it must be reconciled (done), not cancelled.
-      if (task.state === 'COMPLETED') throw new FokerError('FKR-TSK-002', msg('tasks.cancelCompletedTask', { id }));
+      // Except the gate: its task is completed exactly when the thresholds keep it blocked.
+      if (task.state === 'COMPLETED' && !gateItem)
+        throw new FokerError('FKR-TSK-002', msg('tasks.cancelCompletedTask', { id }));
       if (task.state === 'CANCELLED') earlier = await cancellationStop(tasks, item.task_id, store.now());
-      else if (task.state !== 'FAILED') {
+      else if (task.state !== 'FAILED' && task.state !== 'COMPLETED') {
         await tasks.cancel(item.task_id, originReason('cancel', origin));
         taskCancelled = true;
       }
@@ -602,6 +628,16 @@ export async function cancelItem(
       at: store.now(),
       task_id: item.task_id,
     };
+    if (gateItem) {
+      // Nothing waits for a cancelled gate, and the fixes it queued that nobody started go with it.
+      for (const other of state.items) {
+        if (other.status === 'pending' && other.title.startsWith('Performance') && item.deps.includes(other.id)) {
+          other.status = 'cancelled';
+          other.stop = { ...item.stop, task_id: other.task_id };
+        }
+        other.deps = other.deps.filter((d) => d !== PERFORMANCE_ITEM);
+      }
+    }
     await store.event('item.cancelled', {
       id,
       task_id: item.task_id,

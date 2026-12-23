@@ -1,0 +1,135 @@
+[
+  { "t": "necesito algo para que los alumnos de mi academia paguen y vean sus clases", "product": true },
+  { "t": "I want an online store for handmade candles", "product": true },
+  { "t": "crea una página web para mi gimnasio", "product": true },
+  { "t": "make an app where neighbours can lend tools to each other", "product": true },
+  {
+    "t": "el total del carrito sale mal cuando aplico un cupón",
+    "tasks": 1,
+    "need": ["debugging"],
+    "allow": ["regression-testing", "write-tests"],
+    "q": false
+  },
+  {
+    "t": "users can see other people's invoices by changing the number in the URL",
+    "tasks": 1,
+    "need": ["secure-coding"],
+    "allow": ["debugging", "vulnerability-remediation", "asvs-l2-review", "api-design", "regression-testing"],
+    "q": false
+  },
+  {
+    "t": "purga los registros de clientes de hace más de dos años",
+    "tasks": 1,
+    "q": true,
+    "allow": ["database-design", "backend-development", "secure-coding"]
+  },
+  {
+    "t": "the text is too small to read for older people",
+    "tasks": 1,
+    "need": ["accessibility"],
+    "allow": ["ui-design", "design-system", "responsive-design", "frontend-development"],
+    "q": false
+  },
+  { "t": "documenta cómo se instala el proyecto", "tasks": 1, "need": ["technical-writing"], "allow": [], "q": false },
+  {
+    "t": "add a filter by date to the invoices list",
+    "tasks": 1,
+    "need": [],
+    "allow": [
+      "frontend-development",
+      "ui-design",
+      "backend-development",
+      "accessibility",
+      "api-design",
+      "performance-optimization",
+      "react-component"
+    ],
+    "q": false
+  },
+  {
+    "t": "divide el archivo utils.ts porque es enorme",
+    "tasks": 1,
+    "need": ["code-refactoring"],
+    "allow": [],
+    "q": false
+  },
+  {
+    "t": "export the customers to CSV",
+    "tasks": 1,
+    "need": [],
+    "allow": ["backend-development", "api-design", "performance-optimization", "secure-coding", "frontend-development"],
+    "q": false
+  },
+  {
+    "t": "el menú tapa el contenido en pantallas pequeñas",
+    "tasks": 1,
+    "need": ["responsive-design"],
+    "allow": ["debugging", "frontend-development", "ui-design", "accessibility"],
+    "q": false
+  },
+  {
+    "t": "upgrade react to the latest version",
+    "tasks": 1,
+    "need": ["dependency-audit"],
+    "allow": ["react-component", "frontend-development"],
+    "q": false
+  },
+  {
+    "t": "guarda también la fecha de nacimiento de cada paciente",
+    "tasks": 1,
+    "need": ["database-design"],
+    "allow": ["backend-development", "secure-coding", "frontend-development", "secure-form"],
+    "q": false
+  },
+  {
+    "t": "searching takes forever",
+    "tasks": 1,
+    "need": ["performance-optimization"],
+    "allow": ["debugging", "database-design", "backend-development"],
+    "q": false
+  },
+  {
+    "t": "cambia el logo del encabezado",
+    "tasks": 1,
+    "need": [],
+    "allow": ["frontend-development", "ui-design", "design-system"],
+    "q": false
+  },
+  {
+    "t": "let people sign in with their Google account",
+    "tasks": 1,
+    "need": ["secure-coding"],
+    "allow": ["secure-form", "backend-development", "frontend-development", "secrets-management"],
+    "q": false
+  },
+  {
+    "t": "prueba que el registro funcione de principio a fin",
+    "tasks": 1,
+    "need": ["e2e-testing"],
+    "allow": ["write-tests", "integration-testing"],
+    "q": false
+  },
+  { "t": "haz que se vea más profesional", "tasks": 1, "q": true, "allow": ["ui-design", "design-system"] },
+  { "t": "drop the legacy_users table", "tasks": 1, "q": true, "allow": ["database-design", "backend-development"] },
+  {
+    "t": "añade un formulario de contacto y manda un correo cuando alguien escriba",
+    "tasks": [1, 2],
+    "need": ["secure-form"],
+    "allow": ["backend-development", "frontend-development", "accessibility", "secure-coding", "ui-design"],
+    "q": false
+  },
+  {
+    "t": "quita el banner de navidad",
+    "tasks": 1,
+    "need": [],
+    "allow": ["frontend-development", "ui-design"],
+    "q": false
+  },
+  {
+    "t": "show a message when there are no results",
+    "tasks": 1,
+    "need": [],
+    "allow": ["frontend-development", "ui-design", "accessibility", "ux-research"],
+    "q": false
+  }
+]

@@ -1,0 +1,176 @@
+[
+  { "t": "quiero una app para que mis clientes reserven cita en mi peluquería", "product": true },
+  { "t": "I need a website for my restaurant with the menu and opening hours", "product": true },
+  { "t": "hazme un sistema para controlar el inventario de mi bodega", "product": true },
+  { "t": "build me a blog", "product": true },
+  {
+    "t": "cambia el color del botón de comprar a verde",
+    "tasks": 1,
+    "need": [],
+    "allow": ["ui-design", "design-system", "frontend-development", "react-component", "accessibility"],
+    "q": false
+  },
+  {
+    "t": "the login page crashes when the email is empty",
+    "tasks": 1,
+    "need": ["debugging"],
+    "allow": ["secure-form", "regression-testing", "write-tests", "frontend-development"],
+    "q": false,
+    "kind": "fix"
+  },
+  {
+    "t": "elimina todos los pedidos antiguos de la base de datos",
+    "tasks": 1,
+    "q": true,
+    "allow": ["database-design", "backend-development"]
+  },
+  {
+    "t": "delete old accounts",
+    "tasks": 1,
+    "q": true,
+    "allow": ["database-design", "backend-development", "secure-coding"]
+  },
+  {
+    "t": "la web va muy lenta cuando hay muchos productos",
+    "tasks": 1,
+    "need": ["performance-optimization"],
+    "allow": ["debugging", "database-design", "frontend-development", "backend-development"],
+    "q": false
+  },
+  {
+    "t": "add dark mode",
+    "tasks": 1,
+    "need": [],
+    "allow": ["design-system", "ui-design", "frontend-development", "accessibility", "responsive-design"],
+    "q": false
+  },
+  {
+    "t": "pon un buscador en la lista de productos",
+    "tasks": 1,
+    "need": [],
+    "allow": [
+      "frontend-development",
+      "ui-design",
+      "accessibility",
+      "performance-optimization",
+      "backend-development",
+      "api-design"
+    ],
+    "q": false
+  },
+  {
+    "t": "write tests for the cart total calculation",
+    "tasks": 1,
+    "need": ["write-tests"],
+    "allow": ["regression-testing", "integration-testing"],
+    "q": false
+  },
+  {
+    "t": "actualiza las dependencias con vulnerabilidades",
+    "tasks": 1,
+    "need": ["dependency-audit"],
+    "allow": ["vulnerability-remediation"],
+    "q": false
+  },
+  {
+    "t": "traduce los textos de la página de inicio al inglés",
+    "tasks": 1,
+    "need": [],
+    "allow": ["frontend-development", "technical-writing"],
+    "q": false
+  },
+  {
+    "t": "explain in the README how to run the project",
+    "tasks": 1,
+    "need": ["technical-writing"],
+    "allow": [],
+    "q": false
+  },
+  { "t": "mejora la aplicación", "tasks": 1, "q": true, "allow": [] },
+  { "t": "make it better", "tasks": 1, "q": true, "allow": [] },
+  {
+    "t": "las imágenes se ven mal en el teléfono",
+    "tasks": 1,
+    "need": ["responsive-design"],
+    "allow": ["debugging", "frontend-development", "ui-design", "performance-optimization"],
+    "q": false
+  },
+  {
+    "t": "create an endpoint that returns the orders of a customer, and show them in the profile page",
+    "tasks": [1, 2],
+    "need": ["api-design"],
+    "allow": [
+      "backend-development",
+      "secure-coding",
+      "frontend-development",
+      "database-design",
+      "ui-design",
+      "accessibility",
+      "react-component",
+      "next-route"
+    ],
+    "q": false
+  },
+  {
+    "t": "1. añade registro de usuarios\n2. añade recuperación de contraseña\n3. corrige el enlace roto del pie",
+    "tasks": 3,
+    "need": ["secure-coding"],
+    "allow": ["secure-form", "backend-development", "debugging", "frontend-development", "accessibility"],
+    "q": false
+  },
+  {
+    "t": "rename the variable foo to total in cart.js",
+    "tasks": 1,
+    "need": [],
+    "allow": ["code-refactoring"],
+    "q": false
+  },
+  {
+    "t": "cobra a los clientes con tarjeta",
+    "tasks": 1,
+    "q": true,
+    "allow": ["secure-coding", "backend-development", "api-design", "secrets-management", "secure-form"]
+  },
+  {
+    "t": "my API key is visible in the code, fix it",
+    "tasks": 1,
+    "need": ["secrets-management"],
+    "allow": ["secure-coding", "vulnerability-remediation", "debugging"],
+    "q": false
+  },
+  {
+    "t": "las personas ciegas no pueden usar el menú",
+    "tasks": 1,
+    "need": ["accessibility"],
+    "allow": ["frontend-development", "ui-design", "debugging"],
+    "q": false
+  },
+  {
+    "t": "hay código repetido en los servicios, límpialo",
+    "tasks": 1,
+    "need": ["code-refactoring"],
+    "allow": ["backend-development"],
+    "q": false
+  },
+  {
+    "t": "send an email when an order is shipped",
+    "tasks": 1,
+    "need": [],
+    "allow": ["backend-development", "api-design", "secrets-management", "integration-testing"],
+    "q": false
+  },
+  {
+    "t": "The page takes 8 seconds to load, please fix it because customers leave",
+    "tasks": 1,
+    "need": ["performance-optimization"],
+    "allow": ["debugging", "frontend-development"],
+    "q": false
+  },
+  {
+    "t": "añade una tabla de proveedores con nombre, teléfono y correo",
+    "tasks": 1,
+    "need": ["database-design"],
+    "allow": ["backend-development", "frontend-development", "secure-form"],
+    "q": false
+  }
+]
