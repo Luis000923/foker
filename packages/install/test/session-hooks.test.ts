@@ -26,6 +26,7 @@ afterEach(() => {
 });
 const env = (root: string): NodeJS.ProcessEnv => ({
   PATH: process.env['PATH'],
+  TMPDIR: process.env['TMPDIR'],
   XDG_CONFIG_HOME: join(root, '.cfg'),
   APPDATA: join(root, '.cfg'),
 });

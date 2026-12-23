@@ -68,8 +68,13 @@ function matcherFormat(wanted: Hook) {
     if (!isObject(hooks) || !Array.isArray(groups) || !groups.every(isObject)) return undefined;
     return { hooks, groups: groups as Group[] };
   };
+  // Only the groups that hold this installer's entry are touched; every other group stays as written.
   const others = (groups: Group[]) =>
-    groups.map((g) => ({ ...g, hooks: (g.hooks ?? []).filter((h) => !ours(h)) })).filter((g) => g.hooks.length > 0);
+    groups.flatMap((g) => {
+      if (!g.hooks?.some(ours)) return [g];
+      const rest = g.hooks.filter((h) => !ours(h));
+      return rest.length ? [{ ...g, hooks: rest }] : [];
+    });
   return {
     add(doc: Doc): boolean | undefined {
       const found = read(doc);
@@ -91,22 +96,31 @@ function matcherFormat(wanted: Hook) {
   };
 }
 
-/** `.agents/hooks.json` maps a name to the events of that hook set. */
+/** `.agents/hooks.json` maps a name to the events of that hook set. The person may add events to it. */
 const NAMED = 'foker-session';
+
+function namedSet(doc: Doc): { set: Doc; start: Hook[] } | undefined {
+  const set = doc[NAMED] ?? {};
+  const start = isObject(set) ? (set['SessionStart'] ?? []) : undefined;
+  return isObject(set) && Array.isArray(start) && start.every(isObject) ? { set, start: start as Hook[] } : undefined;
+}
+
 const antigravityFormat = {
   add(doc: Doc): boolean {
-    const wanted = { SessionStart: [ANTIGRAVITY_HOOK] };
-    if (JSON.stringify(doc[NAMED]) === JSON.stringify(wanted)) return false;
-    // A set of the same name with another command is the user's: it is left alone.
-    const current = doc[NAMED] as { SessionStart?: Hook[] } | undefined;
-    if (current && !current.SessionStart?.every(ours)) return false;
-    doc[NAMED] = wanted;
+    const found = namedSet(doc);
+    // Another command under our name is the person's: it is left alone.
+    if (!found?.start.every(ours)) return false;
+    if (found.start.some((h) => identity(h) === identity(ANTIGRAVITY_HOOK))) return false;
+    doc[NAMED] = { ...found.set, SessionStart: [ANTIGRAVITY_HOOK] };
     return true;
   },
   remove(doc: Doc): boolean {
-    const current = doc[NAMED] as { SessionStart?: Hook[] } | undefined;
-    if (!current?.SessionStart?.every(ours)) return false;
-    delete doc[NAMED];
+    const found = namedSet(doc);
+    if (!found?.start.some(ours)) return false;
+    const rest = found.start.filter((h) => !ours(h));
+    if (rest.length) found.set['SessionStart'] = rest;
+    else delete found.set['SessionStart'];
+    if (Object.keys(found.set).length === 0) delete doc[NAMED];
     return true;
   },
 };
@@ -157,6 +171,12 @@ export async function ensureSessionHook(root: string, hook: SessionHook, dryRun:
   return changed;
 }
 
+/** Whether a file that cannot be parsed still names the installer, so the person has to clean it by hand. */
+export async function mentionsInstaller(root: string, hook: SessionHook): Promise<boolean> {
+  const text = await readFile(join(root, hook.file), 'utf8').catch(() => '');
+  return /@foker\/install|foker-install/.test(text);
+}
+
 export async function removeSessionHook(root: string, hook: SessionHook): Promise<boolean> {
   const doc = await readDoc(root, hook.file);
   if (!doc || !hook.format.remove(doc)) return false;
@@ -168,7 +188,7 @@ export async function removeSessionHook(root: string, hook: SessionHook): Promis
 export async function hasSessionHook(root: string, hook: SessionHook): Promise<boolean> {
   try {
     const doc = await readDoc(root, hook.file);
-    return doc !== undefined && hook.format.add(structuredClone(doc)) === false;
+    return doc !== undefined && hook.format.remove(structuredClone(doc));
   } catch {
     return false;
   }

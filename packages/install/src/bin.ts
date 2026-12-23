@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { basename, dirname } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { parseArgs } from 'node:util';
 import type { HostId } from '@foker/integrations';
@@ -82,8 +83,14 @@ async function sessionCommand(): Promise<number> {
   // A hook must never block the user's first message: every failure becomes one line of context.
   try {
     // Claude Code loads the hook of the directory it started in; a parent project is a different root (#47).
-    const started = values.host === 'claude-code' ? (process.env['CLAUDE_PROJECT_DIR'] ?? cwd) : cwd;
-    const { root } = resolveProjectRoot(cwd);
+    // Antigravity runs its hooks from `.agents/`, whatever directory the session started in.
+    const started =
+      values.host === 'claude-code'
+        ? (process.env['CLAUDE_PROJECT_DIR'] ?? cwd)
+        : values.host === 'antigravity' && basename(cwd) === '.agents'
+          ? dirname(cwd)
+          : cwd;
+    const { root } = resolveProjectRoot(cwd, { configuredFirst: true });
     const nested = nestedStart(root, started);
     const note = nested
       ? `This session started in ${JSON.stringify(nested.directory)}, below the project root: ${nested.hosts[String(values.host)] ?? `the root is ${root}`}.\n`

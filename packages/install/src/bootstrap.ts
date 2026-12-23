@@ -20,8 +20,22 @@ import { parseDocument } from 'yaml';
 import { cachedSession, managedFilesPresent, sessionKey } from './fast.js';
 import { type HostReport, reportHosts, selectTargets } from './hosts.js';
 import { nestedStart } from './nested.js';
-import { ensureSessionHook, hasSessionHook, removeSessionHook, SESSION_HOOKS } from './session-hooks.js';
-import { acquireLock, fileHash, type InstallState, readState, STATE_FILE, writeState } from './state.js';
+import {
+  ensureSessionHook,
+  hasSessionHook,
+  mentionsInstaller,
+  removeSessionHook,
+  SESSION_HOOKS,
+} from './session-hooks.js';
+import {
+  acquireLock,
+  fileHash,
+  HOOKS_REVISION,
+  type InstallState,
+  readState,
+  STATE_FILE,
+  writeState,
+} from './state.js';
 
 export const VERSION = (createRequire(import.meta.url)('../package.json') as { version: string }).version;
 
@@ -341,9 +355,19 @@ export async function setup(options: Options): Promise<Report> {
           'some managed files were edited by hand; they were kept. Review them, then run "npx foker sync --force" to regenerate',
         );
     }
-    for (const hook of SESSION_HOOKS.filter((h) => targets.includes(h.host))) {
+    // Every host the project is configured for, not only the one named now: an update reaches all of them.
+    const wanted = new Set([...saved.targets, ...targets]);
+    for (const hook of SESSION_HOOKS.filter((h) => wanted.has(h.host))) {
       noteNew([hook.file]);
-      if (!(await ensureSessionHook(root, hook, dryRun))) continue;
+      let changed = false;
+      try {
+        changed = await ensureSessionHook(root, hook, dryRun);
+      } catch (error) {
+        // A file of a host nobody named now does not stop the session of the one that was.
+        if (targets.includes(hook.host)) throw error;
+        warnings.push((error as Error).message);
+      }
+      if (!changed) continue;
       writes.add(hook.file);
       actions.push(`${hook.host} SessionStart hook`);
       state.hooks[hook.file] = hook.host;
@@ -366,6 +390,7 @@ export async function setup(options: Options): Promise<Report> {
     if (!dryRun) {
       state.new_files = [...newFiles].sort();
       state.stage = 'complete';
+      state.hooks_revision = HOOKS_REVISION;
       const hash = fileHash(join(root, 'foker.config.yaml'));
       if (hash) state.config_hash = hash;
       state.updated_at = new Date().toISOString();
@@ -408,6 +433,7 @@ export async function session(options: Options): Promise<{ context: string; ran:
       state.version === VERSION &&
       current &&
       current === state.config_hash &&
+      state.hooks_revision === HOOKS_REVISION &&
       managedFilesPresent(options.root)
     )
   ) {
@@ -568,7 +594,15 @@ export async function uninstall(options: Options & { purge?: boolean }) {
           if (fileHash(join(root, file)) === hash) removed.push(file);
       return { root, removed: [...new Set(removed)].sort(), kept, dryRun };
     }
-    for (const hook of SESSION_HOOKS) if (await removeSessionHook(root, hook)) removed.push(hook.file);
+    for (const hook of SESSION_HOOKS) {
+      try {
+        if (await removeSessionHook(root, hook)) removed.push(hook.file);
+      } catch {
+        // Not JSON (comments, a hand edit): the file is left as it is and the uninstall goes on.
+        if (await mentionsInstaller(root, hook))
+          kept.push({ path: hook.file, reason: 'not valid JSON: remove the foker-install hook by hand' });
+      }
+    }
     for (const file of state.new_files ?? []) {
       const path = join(root, file);
       if (!(file in RESIDUE) || !existsSync(path)) continue;

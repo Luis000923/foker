@@ -45,13 +45,16 @@ function walkUp(start: string, test: (dir: string) => boolean): string | undefin
  */
 export function resolveProjectRoot(
   cwd: string,
-  options: { allowNew?: boolean } = {},
+  options: { allowNew?: boolean; configuredFirst?: boolean } = {},
 ): { root: string; reason: string } {
   const configured = walkUp(cwd, (dir) => existsSync(join(dir, 'foker.config.yaml')));
   const declaring = walkUp(cwd, (dir) => declaresInstaller(readJson(join(dir, 'package.json'))));
   // The nearest of both: a nested workspace that declares the installer is its own project.
   const candidates = [configured, declaring].filter((d): d is string => Boolean(d));
-  const nearest = candidates.sort((a, b) => b.length - a.length)[0];
+  // A session hook belongs to a configured project: started below it, a package that declares the installer must not
+  // become a second project (the MCP server and `foker` pick the configured one too).
+  const nearest =
+    options.configuredFirst && configured ? configured : candidates.sort((a, b) => b.length - a.length)[0];
   const root = nearest ?? (existsSync(join(cwd, 'package.json')) ? resolve(cwd) : undefined);
   if (!root) {
     // A directory without package.json becomes a new project only when the caller allows it (npx @foker/install).

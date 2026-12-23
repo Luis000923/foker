@@ -7,6 +7,8 @@ export const STATE_DIR = '.foker/install';
 export const STATE_FILE = `${STATE_DIR}/state.json`;
 /** Lock generations live here as `lock.<n>`; the highest generation is the current lock. */
 const LOCK_PREFIX = 'lock.';
+/** Raised when the session hooks change: the next session adds them even if the installer version did not. */
+export const HOOKS_REVISION = 1;
 
 export interface InstallState {
   schema: 1;
@@ -19,6 +21,8 @@ export interface InstallState {
   created: Record<string, string>;
   /** Hook entries this installer added, by file. */
   hooks: Record<string, string>;
+  /** HOOKS_REVISION of the last complete run. */
+  hooks_revision?: number;
   /** Paths that did not exist before this installer wrote them; uninstall deletes them if only residue is left. */
   new_files?: string[];
   /** Last SessionStart context and the key it is valid for (see fast.ts). */

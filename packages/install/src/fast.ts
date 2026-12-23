@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { fileHash, type InstallState, STATE_FILE, sha256 } from './state.js';
+import { fileHash, HOOKS_REVISION, type InstallState, STATE_FILE, sha256 } from './state.js';
 
 /**
  * Light SessionStart path: only node built-ins, no Foker engine. It decides from local files whether the context
@@ -103,5 +103,6 @@ export function cachedSession(root: string, env: NodeJS.ProcessEnv, version: str
     return undefined;
   }
   if (state.stage !== 'complete' || state.version !== version || !state.session) return undefined;
+  if (state.hooks_revision !== HOOKS_REVISION) return undefined;
   return sessionKey(root, env, version) === state.session.key ? state.session.context : undefined;
 }
