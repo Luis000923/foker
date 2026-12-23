@@ -86,8 +86,10 @@ Propietario (`foker.lock/1`): `token`, `pid`, `host`, `boot_id` (`/proc/sys/kern
 - **[L]** No hay lock por worktree (previsto en ftie.md §5.10). `approve` y `commit` de tareas
   distintas pueden solaparse. La rama queda protegida por el CAS de `update-ref` y por la recaptura del
   árbol en el gate.
-- **[L]** Sin `/proc` (macOS, Windows), `boot_id` y `start_time` son `null`. La detección se reduce a
-  la existencia del pid: un PID reutilizado deja el lock «vivo», y eso falla cerrado.
+- **[L]** Sin `/proc` (macOS, Windows), `boot_id` y `start_time` son `null`. El propietario anota `started_ms`, la hora
+  en que nació su proceso. Si el mismo propietario estorba un segundo, o al agotar la espera, se pregunta una vez al
+  sistema (`ps` o PowerShell) cuándo se creó ese pid: si es posterior, el pid se ha reutilizado y el lock es huérfano.
+  Si el sistema no responde, o el lock es de una versión anterior, el pid vivo se respeta.
 
 ## 5. Persistencia durable
 
