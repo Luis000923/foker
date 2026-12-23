@@ -5,7 +5,8 @@
  * command is run again inside:
  *
  *   unshare --user --map-root-user --mount --pid --fork --kill-child --mount-proc
- *     sh (PID 1): mount -t tmpfs ... <TMPDIR>/foker-vitest-ns   (visible only in this mount namespace)
+ *     sh (PID 1): mount -t tmpfs ... /tmp                       (private, when nothing the run needs is in /tmp)
+ *                 mount -t tmpfs ... <TMPDIR>/foker-vitest-ns   (visible only in this mount namespace)
  *       unshare --user --map-user=UID --map-group=GID          (back to this user's uid/gid, no capabilities)
  *         node vitest ...
  *
@@ -14,6 +15,8 @@
  * - Lifetime: when vitest exits, PID 1 exits and the kernel kills every process left in the PID namespace (also
  *   ones started in the background); with the mount namespace gone, the kernel frees the tmpfs and its inodes.
  *   If unshare itself is killed, its forked PID 1 is killed too (--kill-child).
+ * - Attribution: with a private /tmp, an entry that appears there was written by this run. The files other programs
+ *   of the same user create in the real /tmp meanwhile (a browser, another test run) are not visible (#63).
  * - No deletion: the mount point is one fixed directory per parent, created once and never removed. On the host it
  *   stays empty: runs at the same time each mount their own tmpfs on it in their own mount namespace.
  *
@@ -24,7 +27,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { closeSync, lstatSync, mkdirSync, writeSync } from 'node:fs';
 import { constants, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve, sep } from 'node:path';
 
 /** Name prefix of every run directory (scripts/test-tmp.ts lists the ones left behind). */
 export const RUN_PREFIX = 'foker-vitest-';
@@ -45,6 +48,23 @@ export function launchedNamespaceDir(): string | undefined {
   return dir && process.ppid === 1 ? dir : undefined;
 }
 
+/** The system temporary directory that the namespace replaces with a private one. */
+export const SYSTEM_TMP = '/tmp';
+
+/**
+ * Whether the namespace can hide the real /tmp: the run directory may be directly in it, but nothing the command
+ * needs (repository, program, a TMPDIR of its own below /tmp) can be.
+ */
+export function canHideSystemTmp(parent: string, needed: readonly string[]): boolean {
+  const below = (path: string) => resolve(path).startsWith(`${SYSTEM_TMP}${sep}`);
+  return !below(parent) && !needed.some((path) => below(path) || resolve(path) === SYSTEM_TMP);
+}
+
+/** True in a vitest process the launcher started with a private /tmp. */
+export function launchedWithPrivateTmp(): boolean {
+  return launchedNamespaceDir() !== undefined && process.env['FOKER_TEST_PRIVATE_TMP'] === '1';
+}
+
 /** The mount point: created if missing, then a real directory of this user with mode 0700, or nothing. */
 function mountPoint(): string | undefined {
   const dir = join(tmpdir(), NS_DIR_NAME);
@@ -61,10 +81,13 @@ function mountPoint(): string | undefined {
   }
 }
 
-function unshareArgs(dir: string, uid: number, gid: number, inner: string[]): string[] {
+function unshareArgs(dir: string, uid: number, gid: number, inner: string[], hideTmp = false): string[] {
   const options = process.env['FOKER_TEST_TMPFS_OPTIONS'] ?? TMPFS_OPTIONS;
   // PID 1 does not exec: it waits for vitest, and its exit takes every process of the namespace with it.
   const script =
+    (hideTmp
+      ? `mount -t tmpfs -o "mode=1777,$1" foker-test-tmp ${SYSTEM_TMP} || exit 125; mkdir -p -m 0700 "$0" || exit 125; `
+      : '') +
     `mount -t tmpfs -o "mode=0700,$1" foker-test "$0" || exit 125; ` +
     `shift; unshare --user --map-user=${uid} --map-group=${gid} -- "$@"; status=$?; exit "$status"`;
   return [
@@ -118,12 +141,18 @@ export async function enterTestNamespace(): Promise<void> {
   const uid = process.getuid?.() as number;
   const gid = process.getgid?.() as number;
   const dir = mountPoint() as string;
+  const hideTmp = canHideSystemTmp(tmpdir(), [process.cwd(), process.execPath, ...process.argv.slice(1, 2)]);
   const child = spawn(
     'unshare',
-    unshareArgs(dir, uid, gid, [process.execPath, ...process.execArgv, ...process.argv.slice(1)]),
+    unshareArgs(dir, uid, gid, [process.execPath, ...process.execArgv, ...process.argv.slice(1)], hideTmp),
     {
       stdio: ['inherit', 'inherit', 'inherit', 'pipe'],
-      env: { ...process.env, FOKER_TEST_NS_DIR: dir, FOKER_TEST_NS_STARTED: String(STARTED_FD) },
+      env: {
+        ...process.env,
+        FOKER_TEST_NS_DIR: dir,
+        FOKER_TEST_NS_STARTED: String(STARTED_FD),
+        FOKER_TEST_PRIVATE_TMP: hideTmp ? '1' : '',
+      },
     },
   );
   let started = false;

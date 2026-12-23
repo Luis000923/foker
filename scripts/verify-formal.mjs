@@ -131,7 +131,9 @@ if (digest !== PIN.sha256) {
 }
 
 // 2. Java
-const java = spawnSync('java', ['-version'], { encoding: 'utf8' });
+// The JVM keeps its performance counters in /tmp/hsperfdata_<user> whatever TMPDIR says: off, nothing reads them.
+const NO_PERF_DATA = '-XX:-UsePerfData';
+const java = spawnSync('java', [NO_PERF_DATA, '-version'], { encoding: 'utf8' });
 if (java.error) notVerified('java was not found.', `Install a JDK ${PIN.java_min}+ (dev only) and retry.`);
 const major = Number(/version "(\d+)/.exec(java.stderr)?.[1] ?? 0);
 if (major < PIN.java_min) notVerified(`java ${major} is older than ${PIN.java_min}.`);
@@ -193,6 +195,7 @@ function runTlc(cfg, spec) {
     const child = spawn(
       'java',
       [
+        NO_PERF_DATA,
         `-Xmx${xmx}`,
         '-XX:+UseParallelGC',
         '-cp',

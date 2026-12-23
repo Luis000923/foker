@@ -15,11 +15,14 @@
  *    shown, so the run directory is kept and reported with the command to remove it, and the next run lists it
  *    again. Never a failure, not even in strict mode. CI runners are ephemeral.
  *
- * Leak detection is a heuristic with a narrow contract: Foker fixture names (see FIXTURE_PREFIX) that appear during
- * the run, owned by this user, directly in the parent directory or in the system default temporary directory,
- * outside the run directory. They are reported at the end of the run; in CI or with FOKER_TEST_LEAKS=fail they fail
- * the run. Another process of the same user that creates such names at the same time is indistinguishable; that is
- * why local runs only warn.
+ * Leak detection looks at entries that appear during the run, owned by this user, directly in the parent directory
+ * or in the system default temporary directory, outside the run directory. They are reported at the end of the run
+ * with what is known about them; in CI or with FOKER_TEST_LEAKS=fail they fail the run.
+ *
+ *  - Private /tmp (see `scripts/test-namespace.ts`): only this run can write there, so every entry counts,
+ *    whatever its name.
+ *  - Shared directory: a heuristic by name (see FIXTURE_PREFIX). Another process of the same user that creates such
+ *    names at the same time is indistinguishable; that is why local runs only warn.
  *
  * A kept run directory left by a run that was killed is listed by the next run (owner process gone, owner file
  * missing or older than a day) with the command to remove it. Nothing is ever deleted for the person.
@@ -37,7 +40,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { launchedNamespaceDir, NS_DIR_NAME, RUN_PREFIX } from './test-namespace.js';
+import { launchedNamespaceDir, launchedWithPrivateTmp, NS_DIR_NAME, RUN_PREFIX, SYSTEM_TMP } from './test-namespace.js';
 
 export { RUN_PREFIX };
 export const OWNER_FILE = '.foker-vitest-owner.json';
@@ -69,6 +72,10 @@ export interface TestTmpOptions {
    * really is a tmpfs mount of its own. `null` forces the kept mode.
    */
   namespaceDir?: string | null;
+  /** Watched directories that only this run can write to: every new entry in them is a leak. */
+  exclusive?: string[];
+  /** Exact paths that the test runner itself created and removes when it closes. */
+  runner?: string[];
   /** Throw on leaks instead of warning. */
   strict?: boolean;
   log?: (message: string) => void;
@@ -228,8 +235,39 @@ function staleRuns(
   return { dead: dead.sort(), uncertain: uncertain.sort() };
 }
 
-/** Fixture entries of this user directly in `dir`, by path, with their identity. */
-function fixtureEntries(dir: string): Map<string, { id: string; ctime: number }> {
+/**
+ * What is known about a leaked entry, to find the program that made it: the name alone was not enough (#63). Names
+ * only, never contents.
+ */
+export function describeEntry(path: string): string {
+  const st = lstat(path);
+  if (!st) return `${path} (gone)`;
+  const type = st.isDirectory()
+    ? 'directory'
+    : st.isSymbolicLink()
+      ? 'symlink'
+      : st.isSocket()
+        ? 'socket'
+        : st.isFIFO()
+          ? 'fifo'
+          : 'file';
+  let inside = '';
+  if (st.isDirectory())
+    try {
+      const names = readdirSync(path).sort();
+      inside = `, contains ${names.length ? names.slice(0, 5).join(', ') : 'nothing'}${names.length > 5 ? `… (${names.length})` : ''}`;
+    } catch {
+      inside = ', not readable';
+    }
+  const at = (ms: number) => new Date(ms).toISOString();
+  return (
+    `${path} (${type}, ${st.size} bytes, mode ${(st.mode & 0o7777).toString(8)}, uid ${st.uid}, ` +
+    `created ${at(st.birthtimeMs)}, modified ${at(st.mtimeMs)}${inside})`
+  );
+}
+
+/** Fixture entries of this user directly in `dir`, by path, with their identity; all entries with `every`. */
+function fixtureEntries(dir: string, every = false): Map<string, { id: string; ctime: number }> {
   const out = new Map<string, { id: string; ctime: number }>();
   let names: string[];
   try {
@@ -238,7 +276,7 @@ function fixtureEntries(dir: string): Map<string, { id: string; ctime: number }>
     return out;
   }
   for (const name of names) {
-    if (!isFixtureName(name) || NOT_FIXTURE.test(name) || name.startsWith(RUN_PREFIX)) continue;
+    if (name.startsWith(RUN_PREFIX) || (!every && (!isFixtureName(name) || NOT_FIXTURE.test(name)))) continue;
     const st = lstat(join(dir, name));
     if (st && mine(st)) out.set(join(dir, name), { id: `${st.dev}:${st.ino}`, ctime: st.ctimeMs });
   }
@@ -272,7 +310,9 @@ export function createTestTmp(options: TestTmpOptions = {}): TestTmp {
     );
 
   const started = Date.now() - 1000; // file times are real time; allow coarse timestamps
-  const before = watch.map((d) => fixtureEntries(d));
+  const exclusive = new Set(options.exclusive ?? []);
+  const runner = new Set(options.runner ?? []);
+  const before = watch.map((d) => fixtureEntries(d, exclusive.has(d)));
   const dir = contained ? (ns as string) : mkdtempSync(join(parent, RUN_PREFIX));
   active.add(dir);
   if (!contained) {
@@ -312,14 +352,14 @@ export function createTestTmp(options: TestTmpOptions = {}): TestTmp {
       );
     const leaks: string[] = [];
     watch.forEach((d, i) => {
-      for (const [path, e] of fixtureEntries(d))
-        if (e.ctime >= started && before[i]?.get(path)?.id !== e.id) leaks.push(path);
+      for (const [path, e] of fixtureEntries(d, exclusive.has(d)))
+        if (e.ctime >= started && before[i]?.get(path)?.id !== e.id && !runner.has(path)) leaks.push(path);
     });
     leaks.sort();
     if (leaks.length > 0) {
       const problem =
         `foker tests: ${leaks.length} temporary entr${leaks.length === 1 ? 'y' : 'ies'} written outside the run ` +
-        `directory (hard-coded path or a child process without the inherited TMPDIR):\n  ${leaks.slice(0, 20).join('\n  ')}`;
+        `directory (hard-coded path or a child process without the inherited TMPDIR):\n  ${leaks.slice(0, 20).map(describeEntry).join('\n  ')}`;
       if (options.strict) throw new Error(problem);
       log(problem);
     }
@@ -328,11 +368,22 @@ export function createTestTmp(options: TestTmpOptions = {}): TestTmp {
   return { dir, contained, stale, uncertain, teardown };
 }
 
-/** vitest globalSetup entry point. */
-export default function setup(): () => void {
+/** The part of the Vitest project given to a global setup that says where Vitest keeps its own files. */
+interface RunnerProject {
+  tmpDir?: unknown;
+  vitest?: { _tmpDir?: unknown };
+}
+
+/**
+ * vitest globalSetup entry point. Vitest makes `<tmp>/<21 random characters>` before this runs, so TMPDIR cannot
+ * redirect it, and removes it after the teardown. About 1 in 40 of those names has the mkdtemp shape: that was the
+ * intermittent report of #63. It is recognised by its exact path, not by its name.
+ */
+export default function setup(project?: RunnerProject): () => void {
+  const runner = [project?.tmpDir, project?.vitest?._tmpDir].filter((p): p is string => typeof p === 'string');
   const mode = process.env['FOKER_TEST_LEAKS'];
   const strict = mode === 'fail' || (Boolean(process.env['CI']) && mode !== 'warn');
-  const run = createTestTmp({ strict });
+  const run = createTestTmp({ strict, runner, ...(launchedWithPrivateTmp() ? { exclusive: [SYSTEM_TMP] } : {}) });
   return () => {
     run.teardown();
   };

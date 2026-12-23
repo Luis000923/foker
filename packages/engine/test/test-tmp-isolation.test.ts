@@ -20,9 +20,10 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { NS_DIR_NAME, namespaceAvailable } from '../../../scripts/test-namespace.js';
+import { canHideSystemTmp, NS_DIR_NAME, namespaceAvailable } from '../../../scripts/test-namespace.js';
 import {
   createTestTmp,
+  describeEntry,
   isOwnTmpfs,
   OWNER_FILE,
   pidNamespace,
@@ -180,6 +181,53 @@ describe('test run temporary directory', () => {
     expect(existsSync(strict.dir)).toBe(true); // kept: nothing is ever deleted outside a namespace tmpfs
   });
 
+  it('says what a leaked entry is, without its contents', () => {
+    const parent = parentDir();
+    const run = quiet(parent, { strict: true });
+    const leak = join(parent, 'Vqbp5bplXyAXeb-DLzl3W');
+    mkdirSync(leak, { mode: 0o700 });
+    writeFileSync(join(leak, 'SingletonLock'), 'private content');
+    let message = '';
+    try {
+      run.teardown();
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    expect(message).toContain(leak);
+    expect(message).toMatch(
+      /directory, \d+ bytes, mode \d+, uid -?\d+, created \d{4}-.*, modified .*contains SingletonLock\)/,
+    );
+    expect(message).not.toContain('private content');
+    expect(describeEntry(join(parent, 'missing'))).toMatch(/\(gone\)$/);
+  });
+
+  it('in a directory only this run can write to, every new entry is a leak whatever its name', () => {
+    const parent = parentDir();
+    writeFileSync(join(parent, 'before.txt'), '');
+    const run = quiet(parent, { exclusive: [parent] });
+    writeFileSync(join(parent, 'plain.txt'), '');
+    mkdirSync(join(parent, 'claude-like'));
+    expect(run.teardown().map((p) => basename(p))).toEqual(['claude-like', 'plain.txt']);
+  });
+
+  it("the runner's own directory is known by its path; another one with the same shape is a leak (#63)", () => {
+    const parent = parentDir();
+    const own = join(parent, 'Vqbp5bplXyAXeb-DLzl3W');
+    const run = quiet(parent, { runner: [own] });
+    mkdirSync(join(own, 'ssr'), { recursive: true });
+    mkdirSync(join(parent, 'Wqbp5bplXyAXeb-DLzl3W'));
+    expect(run.teardown()).toEqual([join(parent, 'Wqbp5bplXyAXeb-DLzl3W')]);
+  });
+
+  it('the real /tmp is hidden only when nothing the run needs is in it', () => {
+    expect(canHideSystemTmp('/tmp', ['/home/x/repo', '/usr/bin/node'])).toBe(true);
+    expect(canHideSystemTmp('/var/tmp', ['/home/x/repo'])).toBe(true);
+    expect(canHideSystemTmp('/tmp/mine', ['/home/x/repo'])).toBe(false);
+    expect(canHideSystemTmp('/tmp', ['/tmp/repo'])).toBe(false);
+    expect(canHideSystemTmp('/tmp', ['/tmp'])).toBe(false);
+    expect(canHideSystemTmp('/tmp', ['/tmpfoo/repo'])).toBe(true);
+  });
+
   it('a run killed abruptly is reported by the next run (dead owner, no owner file once idle), never deleted', () => {
     const parent = parentDir();
     const dead = join(parent, `${RUN_PREFIX}dead01`);
@@ -317,6 +365,60 @@ describe('test run temporary directory: real vitest runs', () => {
     expect(readFileSync(join(outside, 'user-data'), 'utf8')).toBe('keep');
     expect(left).toEqual([]);
   });
+
+  // Outside /tmp and never removed: fixed files of this checkout, rewritten by each run.
+  const cache = join(REPO, 'node_modules/.cache/foker-leak-attribution');
+  it.skipIf(!namespaces || process.env['FOKER_TEST_PRIVATE_TMP'] !== '1')(
+    'a file another program makes in /tmp meanwhile is not blamed on the run; one of the run is (#63)',
+    async () => {
+      mkdirSync(cache, { recursive: true });
+      writeFileSync(
+        join(cache, 'vitest.config.mjs'),
+        `import { enterTestNamespace } from ${JSON.stringify(join(REPO, 'scripts/test-namespace.ts'))};\n` +
+          'await enterTestNamespace();\n' +
+          "export default { test: { include: ['*.test.mjs'], globals: true, " +
+          `globalSetup: [${JSON.stringify(join(REPO, 'scripts/test-tmp.ts'))}] } };\n`,
+      );
+      writeFileSync(
+        join(cache, 'a.test.mjs'),
+        "import { existsSync, mkdirSync, writeFileSync } from 'node:fs';\n" +
+          "test('waits for the other program', async () => {\n" +
+          "  writeFileSync(process.env.READY, 'ready');\n" +
+          '  await new Promise((r) => setTimeout(r, 1500));\n' +
+          '  expect(existsSync(process.env.FOREIGN)).toBe(false);\n' +
+          '  if (process.env.LEAK) mkdirSync(process.env.LEAK);\n' +
+          '}, 60_000);\n',
+      );
+      const go = async (name: string, leak: string) => {
+        const ready = join(cache, `ready-${name}`);
+        writeFileSync(ready, '');
+        const foreign = `/tmp/.org.chromium.Chromium.${name}`;
+        made.push(foreign);
+        const args = [join(REPO, 'node_modules/vitest/vitest.mjs'), 'run', '--root', cache];
+        const child = spawn(process.execPath, [...args, '--config', 'vitest.config.mjs'], {
+          cwd: cache,
+          env: {
+            ...process.env,
+            ...{ TMPDIR: '/tmp', TMP: '/tmp', TEMP: '/tmp', FOKER_TEST_LEAKS: 'fail', FOKER_TEST_NAMESPACE: '' },
+            ...{ READY: ready, FOREIGN: foreign, LEAK: leak },
+          },
+        });
+        let output = '';
+        for (const stream of [child.stdout, child.stderr]) stream.on('data', (d) => (output += d));
+        const exited = new Promise<number | null>((resolve) => child.on('close', resolve));
+        await until(() => readFileSync(ready, 'utf8') === 'ready');
+        mkdirSync(foreign);
+        return { code: await exited, output };
+      };
+      const clean = await go('Ab12Cd', '');
+      expect(clean.output).not.toMatch(/outside the run directory/);
+      expect(clean.code).toBe(0);
+      const leaky = await go('Ef34Gh', '/tmp/any name');
+      expect(leaky.code).not.toBe(0);
+      expect(leaky.output).toMatch(/1 temporary entry written outside[\s\S]*\/tmp\/any name \(directory/);
+    },
+    120_000,
+  );
 
   /** Processes whose command line carries `marker` (a unique sleep duration): host view, from /proc. */
   const running = (marker: string) =>
