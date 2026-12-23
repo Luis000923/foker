@@ -33,18 +33,25 @@ only lists the checks your configuration already declares.
 
 Foker asks when the request names no action or object, when it deletes something without saying what, or when it
 creates payments, sign-in or a data migration and neither the request nor the project requirements decide how.
+Deleting stored data always asks unless the request says which items and how they can be recovered.
 Answer with `--answer id=value`, repeatable. Questions with a safe default do not block.
 
 ## Skills
 
-Included and project skills are scored from their name, description and category, with an es/en synonym table.
-At most four per task. A project skill takes part through its `description`: no code change is needed.
-`foker autofoker --tasks` uses the same selection; skills and acceptance criteria that you write in a task file win.
+Included skills are chosen from what the task is about (a report, slowness, a phone layout, a deletion, a
+payment…), usually one or two, never more than four. A project skill takes part through its `name` and
+`description`: no code change is needed. `foker autofoker --tasks` uses the same selection; skills and acceptance
+criteria that you write in a task file win.
+
+## New products
+
+"An app for my bakery" is not a task. The brief asks up to three plain questions, each with a safe default, and
+points to `foker autofoker --plan`; `--tasks` creates nothing for it.
 
 ## Limits
 
-- It matches words, not meaning. Read the brief before handing it over, and ignore a skill that does not apply.
-- On the labelled corpus about one in two selected skills is not one a person would have chosen
-  ([measurements](benchmarks/prompt-engine.md)).
+- It matches words and patterns, not meaning. Read the brief before handing it over.
+- Figures measured on the author's own corpus are optimistic ([measurements](benchmarks/prompt-engine.md)).
+- Two things joined by "and" without a second verb ("a calendar page and a settings page") stay one task.
 - A brief is longer than the request. The expected saving is fewer correction rounds, which is not measured.
 - Secret redaction recognises known formats only: keep secrets out of requests.
