@@ -44,7 +44,13 @@ import { readSession, sessionIsLive } from './checkpoint.js';
 import { bindDelegation, delegationSteps } from './delegation.js';
 import { designGate, prototypeFiles } from './design.js';
 import { msg } from './messages.js';
-import { describeFailures, PERFORMANCE_ITEM, performanceGate, queueGateFixes } from './performance.js';
+import {
+  describeFailures,
+  PERFORMANCE_ITEM,
+  performanceGate,
+  queueGateFixes,
+  recordPerformanceState,
+} from './performance.js';
 import { type AgentFloors, DEFAULT_FLOORS, planItems, renderBacklog, renderPlan, topoOrder } from './planner.js';
 import { PROJECT_MARKER, projectSections, renderArchitecture, renderProject, resolveProject } from './project.js';
 import { sanitizeText } from './protect.js';
@@ -89,7 +95,10 @@ export function computePhase(items: AutofokerItem[]): AutofokerPhase {
   if (!all((i) => /^T\d+$/.test(i.id))) return 'development';
   if (!items.filter((i) => i.origin === 'user').every(settled)) return 'development';
   // `O01` exists only in runs planned with the performance phase; older runs finish as before.
-  if (!all((i) => ['Q01', 'S01', 'O01'].includes(i.id) || i.origin === 'audit')) return 'hardening';
+  // A cancelled `O01` is a person's decision (`cancelItem` refuses anyone else) and settles the gate.
+  const hardened = (i: AutofokerItem) => i.status === 'done' || (i.id === PERFORMANCE_ITEM && i.status === 'cancelled');
+  if (!items.filter((i) => ['Q01', 'S01', 'O01'].includes(i.id) || i.origin === 'audit').every(hardened))
+    return 'hardening';
   if (!done(items, 'L01')) return 'delivery';
   return 'done';
 }
@@ -199,7 +208,11 @@ export async function applyPlan(
       const removed = state.items
         .filter((i) => i.origin !== 'audit' && !plan.items.some((p) => p.id === i.id))
         .map((i) => i.id);
-      state.items = [...next, ...audits];
+      // A run that is already done is not reopened just to add the performance gate.
+      const reopens = !(state.phase === 'done' && added.length === 1 && added[0] === PERFORMANCE_ITEM);
+      if (!reopens) added.length = 0;
+      state.items = [...(reopens ? next : next.filter((i) => i.id !== PERFORMANCE_ITEM)), ...audits];
+      if (added.includes(PERFORMANCE_ITEM)) await recordPerformanceState(root, { replace: false });
       state.mode = options.mode;
       state.project_hash = projectHash;
       state.phase = computePhase(state.items);
@@ -221,6 +234,7 @@ export async function applyPlan(
     cooldowns: {},
   };
   await store.create(state);
+  if (plan.items.some((i) => i.id === PERFORMANCE_ITEM)) await recordPerformanceState(root, { replace: true });
   await store.event('run.created', { mode: options.mode, items: plan.items.length });
   const created = activityHook(root, { session_id: runBudgetScope(state).replace(/^session:/, ''), agent: 'foker' });
   for (const item of plan.items) await created({ kind: 'task_created', ref: item.id });
@@ -868,7 +882,7 @@ export async function reconcile(
         if (!hash) {
           item.status = 'blocked';
           item.blocked_reason = 'COMPLETED sin evidencia en el ledger';
-        } else if (item.id === PERFORMANCE_ITEM && !performanceReport?.thresholds.pass) {
+        } else if (item.id === PERFORMANCE_ITEM && !performanceReport?.pass) {
           // Never done while thresholds fail: queue the fixes, or stay blocked and re-evaluate later.
           await settleClaim(root, item.task_id, options.clock);
           const reason = performanceReport ? describeFailures(performanceReport) : 'not evaluated yet';

@@ -740,7 +740,7 @@ export const MANIFEST: ManifestEntry[] = [
         description: 'Aplica solo correcciones que no cambian el comportamiento (árbol limpio)',
         default: false,
       },
-      { name: 'dry-run', type: 'boolean', description: 'Con --fix: previsualiza sin escribir', default: false },
+      { name: 'dry-run', type: 'boolean', description: 'Con --fix: previsualiza sin escribir nada', default: false },
       { name: 'tasks', type: 'boolean', description: 'Añade los hallazgos como tareas de Autofoker', default: false },
     ],
     maxArgs: 0,

@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -52,6 +53,17 @@ describe('foker optimize', () => {
     for (const args of [['--area', 'nope'], ['--dry-run'], ['--compare']])
       expect((await run('optimize', ...args)).code).toBe(2);
     expect((await run('optimize', '--area', 'database')).code).toBe(0);
+  });
+
+  it('--dry-run writes nothing, whatever other flags are given (review 14)', async () => {
+    const git = (...args: string[]) =>
+      execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', ...args], { cwd: root });
+    git('init', '-q');
+    git('add', '-A');
+    git('commit', '-qm', 'base');
+    await run('optimize', '--fix', '--dry-run', '--baseline', '--tasks');
+    expect(existsSync(join(root, '.foker'))).toBe(false);
+    expect(existsSync(join(root, 'foker'))).toBe(false);
   });
 
   it('autofoker --optimize analyses an existing project, saves a baseline and adds tasks', async () => {

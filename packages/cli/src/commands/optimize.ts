@@ -67,7 +67,8 @@ async function run(ctx: Context): Promise<Result> {
   const root = resolve(ctx.cwd);
   await applyUiLanguage(root);
   const on = (name: string) => Boolean(ctx.flags[name]);
-  if (on('dry-run') && !on('fix')) throw new FokerError('FKR-INP-001', msg('optimize.dryRun'));
+  const dryRun = on('dry-run');
+  if (dryRun && !on('fix')) throw new FokerError('FKR-INP-001', msg('optimize.dryRun'));
   const areas = areasOf(ctx);
   const configPath = ctx.flags['config'] ? String(ctx.flags['config']) : undefined;
   const options = {
@@ -76,12 +77,14 @@ async function run(ctx: Context): Promise<Result> {
     ...(ctx.trustBaseDir ? { trustBaseDir: ctx.trustBaseDir } : {}),
     env: ctx.env,
     measure: on('measure'),
+    // Asked for measures: one that did not measure is a failure.
+    requireMeasures: on('measure'),
   };
   let report = await runPerformance(root, options);
   const human: string[] = [];
   let fixes: Awaited<ReturnType<typeof fixPerformance>> | undefined;
   if (on('fix')) {
-    fixes = await fixPerformance(root, report, { dryRun: on('dry-run'), configPath });
+    fixes = await fixPerformance(root, report, { dryRun, configPath });
     human.push(
       msg(fixes.dry_run ? 'optimize.wouldFix' : 'optimize.fixed', { count: fixes.applied.length }),
       ...fixes.applied.map((f) => `  ${f.id} ${f.path}: ${f.change}`),
@@ -89,15 +92,17 @@ async function run(ctx: Context): Promise<Result> {
     if (!fixes.dry_run && fixes.applied.length) report = await runPerformance(root, options);
   }
   // A baseline run records the state; otherwise an existing one is the "before" of the comparison.
+  // `--dry-run` writes nothing, whatever else was asked.
+  const save = on('baseline') && !dryRun;
   const baseline = on('baseline') ? null : await loadBaseline(root);
   if (on('compare') && !baseline) throw new FokerError('FKR-INP-001', msg('optimize.noBaseline'));
   const comparison = baseline ? compareReports(baseline, report) : undefined;
-  if (on('baseline')) await saveBaseline(root, report);
+  if (save) await saveBaseline(root, report);
   human.push(renderPerformance(report));
   if (comparison) human.push(table(comparison));
-  if (on('baseline')) human.push(msg('optimize.saved'));
+  if (save) human.push(msg('optimize.saved'));
   let tasks: Awaited<ReturnType<typeof addPerformanceTasks>> | undefined;
-  if (on('tasks')) {
+  if (on('tasks') && !dryRun) {
     tasks = await addPerformanceTasks(root, report);
     human.push(msg('optimize.tasks', { ids: tasks?.added.map((t) => t.id).join(', ') || '—' }));
   }
@@ -124,7 +129,7 @@ export const optimizeCommand: Command = {
     flag('compare', 'boolean', 'Exige línea base y muestra antes/después'),
     flag('measure', 'boolean', 'Ejecuta performance.measures (requiere foker trust)'),
     flag('fix', 'boolean', 'Aplica solo correcciones que no cambian el comportamiento (árbol limpio)'),
-    flag('dry-run', 'boolean', 'Con --fix: previsualiza sin escribir'),
+    flag('dry-run', 'boolean', 'Con --fix: previsualiza sin escribir nada'),
     flag('tasks', 'boolean', 'Añade los hallazgos como tareas de Autofoker'),
   ],
   run,

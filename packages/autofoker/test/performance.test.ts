@@ -1,9 +1,17 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { PerformanceReport } from '@foker/engine';
+import { approveLegacyTrust, type PerformanceReport } from '@foker/engine';
 import type { AutofokerItem } from '@foker/schemas';
 import { describe, expect, it } from 'vitest';
-import { claimItem, computePhase, nextItems, performanceTasks, reconcile, StateStore } from '../src/index.js';
+import {
+  cancelItem,
+  claimItem,
+  computePhase,
+  nextItems,
+  performanceTasks,
+  reconcile,
+  StateStore,
+} from '../src/index.js';
 import { commitAll, planned, project, work } from './helpers.js';
 
 const state = (root: string) => new StateStore(root).load();
@@ -41,6 +49,14 @@ const GOOD =
   '<html lang="en"><head><title>T</title></head><body><img src="a.png" alt="" width="1" height="1"></body></html>';
 const BAD = '<html lang="en"><head></head><body><img src="a.png"></body></html>';
 
+/** An error introduced after planning. */
+function regress(env: Awaited<ReturnType<typeof atHardening>>) {
+  env.write('site/index.html', BAD);
+  commitAll(env.root, 'regression');
+}
+const cancel = (root: string, kind: 'agent' | 'terminal') =>
+  cancelItem(root, 'O01', { origin: kind === 'agent' ? { kind, host: 'claude-code' } : { kind } });
+
 describe('performance gate (ADR-059)', () => {
   it('plans the gate before delivery and a passing project finishes it', async () => {
     const env = await atHardening(GOOD);
@@ -51,8 +67,32 @@ describe('performance gate (ADR-059)', () => {
     expect((await state(env.root)).phase).toBe('delivery');
   }, 120_000);
 
-  it('cannot finish while thresholds fail: fixes are queued and the gate waits for them', async () => {
+  it('finishes a run whose errors existed before it was planned (review 7)', async () => {
     const env = await atHardening(BAD);
+    await submitGate(env);
+    expect((await item(env.root, 'O01')).status).toBe('done');
+    expect((await state(env.root)).items.filter((i) => i.origin === 'user')).toEqual([]);
+    await claimItem(env.root, 'L01');
+    const last = await item(env.root, 'L01');
+    await work(env.root, env.trustBaseDir, last.task_id as string, last.scope, env.write);
+    await reconcile(env.root, { trustBaseDir: env.trustBaseDir });
+    expect((await state(env.root)).phase).toBe('done');
+    // A finished run is not re-evaluated nor reopened by a later regression or a replan.
+    regress(env);
+    // As a run planned before the gate existed: replanning must not add it to a finished run.
+    await new StateStore(env.root).update((s) => {
+      s.items = s.items.filter((i) => i.id !== 'O01');
+    });
+    await planned(env.root, 'full');
+    await reconcile(env.root, { trustBaseDir: env.trustBaseDir });
+    const after = await state(env.root);
+    expect(after.phase).toBe('done');
+    expect(after.items.map((i) => i.id)).not.toContain('O01');
+  }, 120_000);
+
+  it('cannot finish with new errors: fixes are queued and the gate waits for them', async () => {
+    const env = await atHardening(GOOD);
+    regress(env);
     await submitGate(env);
     const gate = await item(env.root, 'O01');
     expect(gate.status).toBe('pending');
@@ -75,6 +115,40 @@ describe('performance gate (ADR-059)', () => {
     env.write('dist/app.js', 'ok()');
     await reconcile(env.root, { trustBaseDir: env.trustBaseDir });
     expect((await item(env.root, 'O01')).status).toBe('done');
+  }, 120_000);
+
+  it('only a person cancels the gate, and a cancelled gate settles hardening (review 7)', async () => {
+    const env = await atHardening(GOOD);
+    regress(env);
+    await submitGate(env);
+    await expect(cancel(env.root, 'agent')).rejects.toMatchObject({ code: 'FKR-TSK-002' });
+    await expect(cancelItem(env.root, 'O01', {})).rejects.toMatchObject({ code: 'FKR-TSK-002' });
+    await cancel(env.root, 'terminal');
+    await reconcile(env.root, { trustBaseDir: env.trustBaseDir });
+    const after = await state(env.root);
+    expect(after.phase).toBe('delivery');
+    expect(after.items.filter((i) => i.origin === 'user' && i.status !== 'cancelled')).toEqual([]);
+    expect(nextItems(after).ready.map((i) => i.id)).toContain('L01');
+  }, 120_000);
+
+  it('does not run the measures again while nothing changed', async () => {
+    const env = await atHardening(
+      GOOD,
+      'performance:\n  measures:\n    m: { run: [node, m.mjs], parser: json, metrics: { rps: rps } }\n' +
+        '  thresholds: { metrics: { m.rps: { min: 10 } } }\n',
+    );
+    env.write(
+      'm.mjs',
+      "import { appendFileSync, mkdirSync } from 'node:fs';\nmkdirSync('.foker', { recursive: true });\n" +
+        "appendFileSync('.foker/marker', 'x');\nconsole.log(JSON.stringify({ rps: 1 }));\n",
+    );
+    commitAll(env.root, 'measure');
+    await approveLegacyTrust(env.root, { trustBaseDir: env.trustBaseDir, approvedBy: 'test' });
+    await submitGate(env);
+    await reconcile(env.root, { trustBaseDir: env.trustBaseDir });
+    await reconcile(env.root, { trustBaseDir: env.trustBaseDir });
+    expect((await item(env.root, 'O01')).status).not.toBe('done');
+    expect(readFileSync(join(env.root, '.foker/marker'), 'utf8')).toBe('x');
   }, 120_000);
 
   it('a run planned before the performance phase still finishes', () => {

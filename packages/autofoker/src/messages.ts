@@ -16,6 +16,10 @@ export const MESSAGES = {
   // Performance Engine (ADR-059).
   'optimize.area': { es: '--area: una de {areas}', en: '--area: one of {areas}' },
   'optimize.dryRun': { es: '--dry-run requiere --fix', en: '--dry-run requires --fix' },
+  'optimize.cancelPerson': {
+    es: 'O01 solo lo cancela una persona: ejecuta "foker autofoker cancel O01" en tu terminal y confirma',
+    en: 'Only a person cancels O01: run "foker autofoker cancel O01" in your terminal and confirm',
+  },
   'optimize.noBaseline': {
     es: 'No hay línea base: ejecuta foker optimize --baseline',
     en: 'No baseline: run foker optimize --baseline',
