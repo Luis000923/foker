@@ -56,9 +56,9 @@ Pensado para desarrolladores y equipos pequeños que usan agentes en monorepos T
 | Seguridad | Comandos autorizados, alcance por tarea, secretos, dependencias | Implementado |
 | Rendimiento | Núcleo en Rust y mapa incremental | Implementado |
 
-## Novedades desde 0.1.5 (aún sin publicar)
+## Novedades de 0.1.6 (candidata, aún sin publicar)
 
-Estos cambios están en `main` y saldrán en la próxima versión. El detalle está en el [CHANGELOG](CHANGELOG.md).
+El detalle está en el [CHANGELOG](CHANGELOG.md) y en [docs/versions/0.1.6.md](docs/versions/0.1.6.md).
 
 - **Licencia AGPL-3.0-or-later.** Las versiones hasta 0.1.5 siguen bajo Apache-2.0. Lo que construyes *con*
   Foker sigue siendo tuyo (ver [Licencia](#license--licencia)).
@@ -100,8 +100,8 @@ Estos cambios están en `main` y saldrán en la próxima versión. El detalle es
 - **MCP y `foker sync`**: la misma configuración, skills y roles en los cuatro anfitriones.
 - **Seguridad por defecto**: `foker trust`, escáner de secretos, `check-security` y `check-deps`.
 - **Autofoker**: de la idea a un MVP con agentes especializados (`/autofoker --full`).
-- **Token Budget** *(próxima versión)*: presupuestos por proyecto, sesión, tarea y agente, reservas y consumo normalizado entre proveedores (`foker budget`).
-- **Resolución de bloqueos** *(próxima versión)*: diagnóstico determinista, preautorizaciones humanas acotadas y aviso temprano cuando hace falta una persona.
+- **Token Budget** *(0.1.6)*: presupuestos por proyecto, sesión, tarea y agente, reservas y consumo normalizado entre proveedores (`foker budget`).
+- **Resolución de bloqueos** *(0.1.6)*: diagnóstico determinista, preautorizaciones humanas acotadas y aviso temprano cuando hace falta una persona.
 - **Integridad**: aprobaciones firmadas con SSHSIG, commits atestados y recuperación transaccional.
 
 ## Inicio rápido
@@ -117,11 +117,11 @@ Instala Foker con el gestor del proyecto (npm, pnpm, Yarn o Bun), detecta tus ag
 No concede confianza: una persona revisa y autoriza los comandos con `npx foker trust`. Opciones, compatibilidad
 por anfitrión y desinstalación en [Instalación con @foker/install](docs/install.md).
 
-> **Disponible con la próxima versión.** `@foker/install` aún no está publicado en npm y hoy el comando falla con
+> **Disponible con la 0.1.6.** `@foker/install` aún no está publicado en npm y hoy el comando falla con
 > `E404`. Hasta entonces, instala la 0.1.5 así:
 >
 > ```sh
-> npm install -D @foker/cli
+> npm install -D @foker/cli@0.1.5
 > npx foker init --targets claude-code   # también codex, opencode, antigravity
 > npx foker trust                        # una persona revisa y autoriza los comandos
 > npx foker map

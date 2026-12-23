@@ -49,7 +49,7 @@ import { taskId } from './ulid.js';
 export { BASELINE_DIRTY_SAMPLE, BaselineTamperedError, diffSinceBaseline, projectBaseline } from './baseline.js';
 export { assertTransition, nextAction, TRANSITIONS } from './fsm.js';
 export { type ActionOrigin, actionOrigin, eventOrigin, originReason } from './origin.js';
-export { atomicJson, withLock } from './storage.js';
+export { atomicJson, isSharingError, retrySharing, withLock } from './storage.js';
 export { taskId } from './ulid.js';
 
 const hash = (value: unknown) => hashCanonicalJson(JSON.stringify(value));

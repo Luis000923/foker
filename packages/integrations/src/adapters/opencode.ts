@@ -1,17 +1,24 @@
 import { agentsBlock, devCommandFile, MCP_ARGS, roleBody, skillFiles, yamlString } from '../content.js';
 import type { Desired, HostAdapter, Role } from '../types.js';
 
+const DENIED_COMMANDS = ['git push *', 'git reset --hard *', 'git clean *', 'git checkout -- .'];
+
+/**
+ * OpenCode appends the rules of an agent after those of the project and the last match wins: a broad `edit: allow`
+ * would cancel every `deny` of opencode.json, also those a person added. A role that edits declares no edit rule and
+ * inherits them. Its commands still ask, so Foker's own denials are repeated after that broad rule.
+ */
 function agent(role: Role, model: string | undefined): string {
-  const edit = role.native === 'edit' ? 'allow' : 'deny';
-  const bash = role.native === 'edit' ? 'ask' : 'deny';
+  const edits = role.native === 'edit';
   return [
     '---',
     `description: ${yamlString(role.description)}`,
     'mode: subagent',
     ...(model ? [`model: ${yamlString(model)}`] : []),
     'permission:',
-    `  edit: ${edit}`,
-    `  bash: ${bash}`,
+    ...(edits
+      ? ['  bash:', '    "*": ask', ...DENIED_COMMANDS.map((command) => `    ${yamlString(command)}: deny`)]
+      : ['  edit: deny', '  bash: deny']),
     '---',
     '',
     roleBody(role),
@@ -35,7 +42,7 @@ export const opencode: HostAdapter = {
           },
           ...input.protectedPaths.map((glob) => ({ pointer: ['permission', 'edit', glob], value: 'deny' as const })),
           ...input.secretGlobs.map((glob) => ({ pointer: ['permission', 'read', glob], value: 'deny' as const })),
-          ...['git push *', 'git reset --hard *', 'git clean *', 'git checkout -- .'].map((cmd) => ({
+          ...DENIED_COMMANDS.map((cmd) => ({
             pointer: ['permission', 'bash', cmd],
             value: 'deny' as const,
           })),

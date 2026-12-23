@@ -1,6 +1,6 @@
 # ADR-055 · Token Budget: hierarchical budgets, reservations and normalized usage
 
-- **Status**: Proposed (issue #26, target v0.1.6-alpha)
+- **Status**: Proposed (issue #26). Implemented in `main`, included in 0.1.6; acceptance pending
 - **Extends**: ADR-043 (Autofoker, `usage`), ADR-054 (continuity), ADR-051 (human decisions).
 - **Guide**: [docs/budget/README.md](../budget/README.md) · provider matrix: [docs/budget/provider-capabilities.md](../budget/provider-capabilities.md)
 

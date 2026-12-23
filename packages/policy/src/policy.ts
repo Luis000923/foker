@@ -15,6 +15,7 @@ export const DEFAULT_POLICY = {
     '.claude/**',
     '.opencode/**',
     '.agents/**',
+    '.codex/**',
     'opencode.json',
     '.mcp.json',
   ],

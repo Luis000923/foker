@@ -1,6 +1,6 @@
 # ADR-056 · Trust bound to the effective validation commands
 
-- Status: Proposed
+- Status: Proposed. Implemented in `main`, included in 0.1.6; acceptance pending
 - Date: 2026-12-20
 - Related: ADR-050 (authorization root, registry lock order), ADR-051 (deterministic resolution and
   pre-authorizations), ADR-053 (zero-config installer), ADR-054 (Autofoker continuity)

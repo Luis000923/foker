@@ -1,6 +1,6 @@
 {
   "name": "foker-monorepo",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "private": true,
   "description": "Foker: infraestructura determinista para agentes de IA que desarrollan monorepos TypeScript.",
   "license": "AGPL-3.0-or-later",

@@ -56,12 +56,28 @@ export async function renameReplacing(
   platform: NodeJS.Platform = process.platform,
   doRename: (from: string, to: string) => Promise<void> = rename,
 ): Promise<void> {
+  return retrySharing(() => doRename(from, to), platform);
+}
+
+/** True for the codes Windows returns while another process has the file open without sharing it. */
+export function isSharingError(error: unknown, platform: NodeJS.Platform = process.platform): boolean {
+  return platform === 'win32' && SHARING_ERRORS.has((error as NodeJS.ErrnoException)?.code ?? '');
+}
+
+/**
+ * Repeats an idempotent file operation while Windows reports a transient sharing violation (#65): an antivirus, an
+ * indexer or a concurrent reader holds the file for a moment. Bounded (10 attempts, about 1.6 s); a persistent
+ * error, such as missing permissions, is thrown as it is. On POSIX it is a direct call.
+ */
+export async function retrySharing<T>(
+  operation: () => Promise<T>,
+  platform: NodeJS.Platform = process.platform,
+): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     try {
-      return await doRename(from, to);
+      return await operation();
     } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code ?? '';
-      if (platform !== 'win32' || !SHARING_ERRORS.has(code) || attempt >= 9) throw error;
+      if (!isSharingError(error, platform) || attempt >= 9) throw error;
       await setTimeout(Math.min(10 * 2 ** attempt, 250));
     }
   }
@@ -88,7 +104,7 @@ export async function replaceFileDurable(path: string, data: string, mode = 0o60
     faultPoint('durable.after-rename');
     await fsyncDir(dirname(path));
   } finally {
-    await unlink(temporary).catch(() => {});
+    await retrySharing(() => unlink(temporary)).catch(() => {});
   }
 }
 
@@ -164,17 +180,36 @@ export function lockVerdict(owner: LockOwner | null): LockVerdict {
   return 'alive';
 }
 
+async function readOwnerFile(path: string): Promise<LockOwner> {
+  const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+  try {
+    return JSON.parse(await handle.readFile('utf8')) as LockOwner;
+  } finally {
+    await handle.close();
+  }
+}
+
 export async function readLockOwner(path: string): Promise<LockOwner | null> {
   try {
-    const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
-    try {
-      return JSON.parse(await handle.readFile('utf8')) as LockOwner;
-    } finally {
-      await handle.close();
-    }
+    return await readOwnerFile(path);
   } catch {
     return null;
   }
+}
+
+/**
+ * Removes the lock of `owner`. A file that Windows does not let this process read or delete for a moment is still
+ * its lock: giving up at once would leave it behind, held by a live process, and block every other writer (#65).
+ */
+async function releaseLock(path: string, owner: LockOwner): Promise<void> {
+  const current = await retrySharing(() => readOwnerFile(path)).catch((error) => {
+    if (isSharingError(error)) throw error;
+    return null;
+  });
+  if (current?.token !== owner.token)
+    throw new FokerError('FKR-VAL-003', `El lock ${path} ya no pertenece a este proceso`);
+  await retrySharing(() => unlink(path));
+  await fsyncDir(dirname(path)).catch(() => {});
 }
 
 /** Recupera un lock huérfano sin poder robar uno vivo adquirido entretanto. */
@@ -183,17 +218,23 @@ async function reclaim(path: string, stale: LockOwner): Promise<boolean> {
   try {
     await rename(path, moved);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    // A sharing violation: the caller tries again until its own deadline.
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT' || isSharingError(error)) return false;
     throw error;
   }
-  const owner = await readLockOwner(moved);
+  const owner = await retrySharing(() => readOwnerFile(moved)).catch(() => null);
   if (owner && JSON.stringify(owner) === JSON.stringify(stale)) {
     await unlink(moved).catch(() => {});
     await fsyncDir(dirname(path)).catch(() => {});
     return true;
   }
   // Carrera: el lock movido era de otro proceso. Se devuelve si el hueco sigue libre.
-  await link(moved, path).catch(() => {});
+  try {
+    await retrySharing(() => link(moved, path));
+  } catch (error) {
+    // Still unreadable to this process: the only copy of a lock that may be alive is not deleted.
+    if (isSharingError(error)) return false;
+  }
   await unlink(moved).catch(() => {});
   return false;
 }
@@ -247,16 +288,13 @@ export async function acquireLock(path: string, options: LockOptions = {}): Prom
         return {
           owner,
           recovered,
-          async release() {
-            const current = await readLockOwner(path);
-            if (current?.token !== owner.token)
-              throw new FokerError('FKR-VAL-003', `El lock ${path} ya no pertenece a este proceso`);
-            await unlink(path);
-            await fsyncDir(dirname(path)).catch(() => {});
-          },
+          release: () => releaseLock(path, owner),
         };
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+        // On Windows a lock that is being deleted, or is open without sharing, answers EPERM, EACCES or EBUSY
+        // instead of EEXIST: it is contention until the deadline, and then the original error.
+        if (isSharingError(error) && Date.now() >= deadline) throw error;
+        if ((error as NodeJS.ErrnoException).code !== 'EEXIST' && !isSharingError(error)) throw error;
       }
       const holder = await readLockOwner(path);
       const verdict = lockVerdict(holder);
@@ -269,7 +307,7 @@ export async function acquireLock(path: string, options: LockOptions = {}): Prom
       await setTimeout(Math.min(50, 5 + attempt * 2) + Math.floor(Math.random() * 5));
     }
   } finally {
-    await unlink(temporary).catch(() => {});
+    await retrySharing(() => unlink(temporary)).catch(() => {});
   }
   const detail =
     last?.verdict === 'foreign_host'

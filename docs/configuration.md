@@ -93,10 +93,10 @@ Los defaults de objetos resumen la configuración efectiva sin archivo. `<nombre
 
 | Clave | Tipo | Default | Descripción |
 |---|---|---|---|
-| policy | object | {"secret_globs":[".env",".env.*","**/*.pem","**/*.key","**/id_rsa*","**/*.p12","**/.npmrc","**/secrets/**"],"protected_paths":[".git/**",".foker/**","foker.config.yaml","foker/rules.md","foker/skills/**","foker/roles/**","foker/config/**","foker/commands/**","foker/sync-manifest.json",".claude/**",".opencode/**",".agents/**","opencode.json",".mcp.json"],"approval_required":{"paths":[".github/workflows/**","**/next.config.*","**/middleware.ts","AGENTS.md","CLAUDE.md"],"dependency_changes":true,"file_deletions_outside_scope":true},"env_allowlist":["PATH","HOME","USERPROFILE","SystemRoot","TEMP","TMP","LANG","LC_ALL","CI","NODE_OPTIONS","NODE_ENV"],"tasks":{"max_attempts_default":3,"max_active":5}} | FOKER-SPEC §11.3. El proyecto solo puede añadir restricciones (REQ-POL-001); relajar exige overrides. Opcional. |
+| policy | object | {"secret_globs":[".env",".env.*","**/*.pem","**/*.key","**/id_rsa*","**/*.p12","**/.npmrc","**/secrets/**"],"protected_paths":[".git/**",".foker/**","foker.config.yaml","foker/rules.md","foker/skills/**","foker/roles/**","foker/config/**","foker/commands/**","foker/sync-manifest.json",".claude/**",".opencode/**",".agents/**",".codex/**","opencode.json",".mcp.json"],"approval_required":{"paths":[".github/workflows/**","**/next.config.*","**/middleware.ts","AGENTS.md","CLAUDE.md"],"dependency_changes":true,"file_deletions_outside_scope":true},"env_allowlist":["PATH","HOME","USERPROFILE","SystemRoot","TEMP","TMP","LANG","LC_ALL","CI","NODE_OPTIONS","NODE_ENV"],"tasks":{"max_attempts_default":3,"max_active":5}} | FOKER-SPEC §11.3. El proyecto solo puede añadir restricciones (REQ-POL-001); relajar exige overrides. Opcional. |
 | policy.secret_globs | array | [".env",".env.*","**/*.pem","**/*.key","**/id_rsa*","**/*.p12","**/.npmrc","**/secrets/**"] | Rutas de secretos excluidas antes de leer archivos para el mapa. Opcional. |
 | policy.secret_globs[] | string | Sin default | Glob relativo al root con separador /. Opcional. Patrón: ^(?!/)[^\\\u0000]+$. Longitud mínima: 1. Longitud máxima: 512. |
-| policy.protected_paths | array | [".git/**",".foker/**","foker.config.yaml","foker/rules.md","foker/skills/**","foker/roles/**","foker/config/**","foker/commands/**","foker/sync-manifest.json",".claude/**",".opencode/**",".agents/**","opencode.json",".mcp.json"] | Cambios en estas rutas bloquean la tarea. Opcional. |
+| policy.protected_paths | array | [".git/**",".foker/**","foker.config.yaml","foker/rules.md","foker/skills/**","foker/roles/**","foker/config/**","foker/commands/**","foker/sync-manifest.json",".claude/**",".opencode/**",".agents/**",".codex/**","opencode.json",".mcp.json"] | Cambios en estas rutas bloquean la tarea. Opcional. |
 | policy.protected_paths[] | string | Sin default | Glob relativo al root con separador /. Opcional. Patrón: ^(?!/)[^\\\u0000]+$. Longitud mínima: 1. Longitud máxima: 512. |
 | policy.approval_required | object | {"paths":[".github/workflows/**","**/next.config.*","**/middleware.ts","AGENTS.md","CLAUDE.md"],"dependency_changes":true,"file_deletions_outside_scope":true} | Opcional. |
 | policy.approval_required.paths | array | [".github/workflows/**","**/next.config.*","**/middleware.ts","AGENTS.md","CLAUDE.md"] | Cambios que requieren aprobación humana. Opcional. |
@@ -273,6 +273,7 @@ policy:
     - .claude/**
     - .opencode/**
     - .agents/**
+    - .codex/**
     - opencode.json
     - .mcp.json
   approval_required:

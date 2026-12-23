@@ -1,6 +1,6 @@
 # ADR-054 · Existing projects, task lists and cross-provider continuity
 
-- **Status**: Proposed (issues #19 and #20, target v0.1.6-alpha)
+- **Status**: Proposed (issues #19 and #20). Implemented in `main`, included in 0.1.6; acceptance pending
 - **Extends**: ADR-043 (Autofoker), ADR-042 (requirements), ADR-051 (deterministic resolution).
 - **Architecture**: [docs/autofoker/CONTINUITY.md](../autofoker/CONTINUITY.md) · host matrix: [docs/autofoker/HOSTS.md](../autofoker/HOSTS.md)
 

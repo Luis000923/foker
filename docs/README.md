@@ -42,7 +42,7 @@
 | Documento | Contenido |
 |---|---|
 | [Benchmarks](benchmarks/README.md) | Métricas de 0.1.5, metodología y cómo reproducirlas |
-| [Historial de versiones](versions/README.md) | De 0.0.0 a 0.1.5, con evidencias |
+| [Historial de versiones](versions/README.md) | De 0.0.0 a 0.1.5, con evidencias, y la candidata 0.1.6 |
 | [Roadmap](roadmap.md) | Lo planificado y aún no implementado |
 | [Desarrollo](development.md) | Compilar, probar y publicar Foker |
 | [CHANGELOG](../CHANGELOG.md) | Cambios por versión |

@@ -70,7 +70,6 @@ export function hostSpawn(
   const base = { cwd: p.dirname(binary), env: childEnv };
   if (platform !== 'win32' || !/\.(cmd|bat)$/i.test(binary))
     return { executable: binary, args: [...args], windowsVerbatimArguments: false, ...base };
-  const comspec = systemComSpec(env, root);
-  if (!comspec) throw new Error('No se encontró el cmd.exe del sistema');
-  return { ...buildSpawnCommand(binary, args, platform, { ComSpec: comspec }), ...base };
+  if (!systemComSpec(env, root)) throw new Error('No se encontró el cmd.exe del sistema');
+  return { ...buildSpawnCommand(binary, args, platform, env), ...base };
 }

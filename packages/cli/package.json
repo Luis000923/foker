@@ -1,6 +1,6 @@
 {
   "name": "@foker/cli",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Foker CLI: deterministic infrastructure for AI agents working on TypeScript monorepos.",
   "keywords": [
     "foker",

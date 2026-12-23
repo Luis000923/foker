@@ -191,7 +191,13 @@ y su paquete de plataforma con `npm pack`, los instala en un directorio limpio y
 
 Ningún workflow publica: las reglas de CI prohíben `secrets` y `github.token` (`scripts/check-ci-sandbox.mjs`), así que la publicación la hace una persona desde su máquina con su propia sesión.
 
-`pnpm pack:local` empaqueta los 9 paquetes (`@foker/*`) y el addon nativo del host. Los demás addons salen de `release-beta.yml` (artefacto `tarballs-native`).
+`pnpm pack:local` empaqueta los 10 paquetes (`@foker/*`) y el addon nativo del host. Los demás addons salen de `release-beta.yml` (artefacto `tarballs-native`).
+
+**`@foker/core` se publica siempre desde `tarballs-native`, nunca desde `pack-local`.** El tarball de `pack-local` solo declara en `optionalDependencies` el addon del equipo que lo creó: publicado, dejaría sin addon a las demás plataformas. Antes de publicar, comprueba que el manifiesto lista las cinco:
+
+```sh
+tar xOzf foker-core-X.Y.Z.tgz package/package.json | grep '@foker/core-'
+```
 
 | Destino | Empaquetado | Registro |
 |---|---|---|
@@ -200,7 +206,7 @@ Ningún workflow publica: las reglas de CI prohíben `secrets` y `github.token` 
 
 `--scope` reescribe `@foker/` por el scope indicado en los archivos de texto de cada paquete (manifiestos, JS compilado y tipos), nunca en binarios, y añade `publishConfig.registry` de GitHub Packages. El código fuente conserva `@foker/*`. GitHub Packages exige que el scope sea el del dueño del repositorio, por eso no se puede publicar `@foker` allí.
 
-Orden de publicación (cada paquete antes que quienes dependen de él): `schemas`, `core` y su paquete de plataforma, `policy`, `integrations`, `engine`, `mcp`, `autofoker`, `devcmd`, `cli`. Usa la etiqueta `beta` mientras la versión sea beta.
+Orden de publicación (cada paquete antes que quienes dependen de él): `schemas`, `core` y su paquete de plataforma, `policy`, `integrations`, `engine`, `mcp`, `autofoker`, `devcmd`, `cli`, `install`. Pasa siempre `--tag` de forma explícita: los manifiestos declaran `beta` y los paquetes de plataforma, `latest` en versiones estables. Después de publicar, ejecuta el workflow «Smoke del registro».
 
 ```sh
 # GitHub Packages: token clásico con permiso write:packages (nunca lo pegues en un chat ni en el repositorio)

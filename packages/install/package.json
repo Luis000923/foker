@@ -1,6 +1,6 @@
 {
   "name": "@foker/install",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Zero-config installer for Foker: one devDependency prepares the project and the AI agent hosts it detects.",
   "keywords": [
     "foker",

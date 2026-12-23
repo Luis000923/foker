@@ -7,7 +7,7 @@ certificación ni una garantía de que código aprobado sea seguro. Política de
 
 | Capa | Implementación | Límite |
 |---|---|---|
-| C1 permisos del anfitrión | `packages/integrations/src/` genera deny/ask; Claude Code añade hooks de `packages/cli/src/commands/policy.ts`. | Depende del anfitrión; un subproceso puede abrir archivos. Antigravity tiene soporte básico, sin permisos verificados. |
+| C1 permisos del anfitrión | `packages/integrations/src/` genera deny/ask; Claude Code, Codex y Antigravity añaden hooks de `packages/cli/src/commands/policy.ts`. | Depende del anfitrión; un subproceso puede abrir archivos. Los hooks de Codex y Antigravity no actúan hasta que la persona los confía ([límites](resolution.md#restricciones-en-los-anfitriones)). |
 | C2 herramientas Foker | `packages/mcp/src/index.ts`: herramientas enumeradas, esquemas de entrada/salida, sin API para escribir código ni aprobar/confiar. | No controla las herramientas nativas ni lo que ejecutan los checks confiados. |
 | C3 gates | `packages/engine/src/tasks/gates.ts`: alcance, política, mapa, checks y skill sobre diff/baseline. | Detecta antes de COMPLETED; no revierte daño ni exfiltración ya ocurrida. |
 | C4 aislamiento del SO | Sandbox del anfitrión o contenedor, administrado fuera de Foker. Doctor avisa en `packages/cli/src/commands/doctor.ts`. | Foker no crea ni certifica ese aislamiento. |

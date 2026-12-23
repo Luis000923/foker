@@ -5,6 +5,20 @@ import type { Desired, HostAdapter } from '../types.js';
 /** Límite de tamaño de una regla de Antigravity (FOKER-SPEC §14.2, FKR-065). */
 export const RULE_MAX_BYTES = 24 * 1024;
 
+/**
+ * Issue #24: Antigravity has no project file with read rules; its hooks are the documented project-level control.
+ * They run with `.agents/` as working directory, once the person trusts the folder, and a hook that fails lets the
+ * call through.
+ */
+const HOOK = {
+  PreToolUse: [
+    {
+      matcher: 'run_command|view_.*|read_.*|grep_search|write_.*|edit_.*|replace_.*|multi_replace_.*',
+      hooks: [{ type: 'command', command: 'npx --no-install foker policy check --hook antigravity', timeout: 30 }],
+    },
+  ],
+};
+
 export const antigravity: HostAdapter = {
   id: 'antigravity',
   detect: (exists) => exists('.agents/rules') || exists('.agents/mcp_config.json'),
@@ -20,6 +34,12 @@ export const antigravity: HostAdapter = {
         kind: 'json',
         path: '.agents/mcp_config.json',
         set: [{ pointer: ['mcpServers', 'foker'], value: { command: 'npx', args: [...MCP_ARGS, '.'] } }],
+        arrays: [],
+      },
+      {
+        kind: 'json',
+        path: '.agents/hooks.json',
+        set: [{ pointer: ['foker-policy'], value: HOOK }],
         arrays: [],
       },
     ];

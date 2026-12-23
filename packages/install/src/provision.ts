@@ -4,6 +4,7 @@ import { copyFile, mkdir, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parse } from 'yaml';
 import { STATE_DIR } from './state.js';
 
 export type PackageManager = 'npm' | 'pnpm' | 'yarn' | 'bun';
@@ -104,6 +105,11 @@ export interface Plan {
   add: string[];
   /** Declared already: kept at the version the project chose. */
   kept: string[];
+  /**
+   * Missing packages the project already overrides, with the literal override spec. They are written to
+   * devDependencies as they are instead of being passed to the package manager (see `overriddenSpec`).
+   */
+  pinned: Record<string, string>;
   args: string[];
   createdPackageJson: boolean;
 }
@@ -118,6 +124,63 @@ function spec(name: string, env: NodeJS.ProcessEnv): string {
   return `${name}@${OWN_VERSION}`;
 }
 
+type Manifest = Record<string, unknown>;
+const record = (value: unknown): Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+
+const DEPENDENCY_FIELDS = ['devDependencies', 'dependencies', 'optionalDependencies', 'peerDependencies'];
+function declaredSpec(manifest: Manifest, name: string): string | undefined {
+  for (const field of DEPENDENCY_FIELDS) {
+    const value = record(manifest[field])[name];
+    if (typeof value === 'string') return value;
+  }
+  return undefined;
+}
+
+/** Overrides that apply to direct dependencies of `root`, from the file the package manager reads them from. */
+function projectOverrides(root: string, pm: PackageManager, manifest: Manifest): Record<string, unknown> {
+  if (pm === 'npm') return record(manifest['overrides']);
+  if (pm !== 'pnpm') return {};
+  // pnpm: the nearest pnpm-workspace.yaml (a member uses the one of its workspace root), or the older
+  // package.json field.
+  for (let dir = resolve(root); ; dir = dirname(dir)) {
+    const file = join(dir, 'pnpm-workspace.yaml');
+    if (existsSync(file)) {
+      let workspace: Manifest = {};
+      try {
+        workspace = record(parse(readFileSync(file, 'utf8')));
+      } catch {
+        // Invalid YAML: pnpm reports it better than this function could.
+      }
+      return { ...record(record(manifest['pnpm'])['overrides']), ...record(workspace['overrides']) };
+    }
+    if (dirname(dir) === dir || existsSync(join(dir, '.git'))) break;
+  }
+  return record(record(manifest['pnpm'])['overrides']);
+}
+
+/**
+ * Literal spec that the project's overrides impose on `name`, if any. npm refuses a direct dependency whose text
+ * differs from its override (EOVERRIDE), also when both resolve to the same version, and `--save-exact` rewrites
+ * ranges and file paths; pnpm asks the registry for the requested version before it applies the override. Both
+ * accept a direct dependency declared with the text of the override. Yarn and Bun apply theirs by themselves.
+ */
+export function overriddenSpec(overrides: Record<string, unknown>, manifest: Manifest, name: string) {
+  for (const [key, value] of Object.entries(overrides)) {
+    // A key can be limited to a version. Only the forms that cover the requested version for sure are used: a
+    // rule for another version does not apply to this dependency.
+    if (![name, `${name}@*`, `${name}@${OWN_VERSION}`].includes(key)) continue;
+    const spec = typeof value === 'string' ? value : record(value)['.'];
+    // No spec of its own (only nested rules), or pnpm's "remove this dependency": nothing to match.
+    if (typeof spec !== 'string' || spec === '' || spec === '-') continue;
+    if (!spec.startsWith('$')) return spec;
+    // "$other" follows the spec of another direct dependency; "$name" follows this one, so any spec is valid.
+    const target = spec.slice(1);
+    return target === name ? undefined : declaredSpec(manifest, target);
+  }
+  return undefined;
+}
+
 function workspaceRoot(root: string, pm: PackageManager): boolean {
   if (pm === 'pnpm') return existsSync(join(root, 'pnpm-workspace.yaml'));
   return Array.isArray(readJson(join(root, 'package.json'))?.['workspaces']);
@@ -127,25 +190,43 @@ export function planProvision(root: string, env: NodeJS.ProcessEnv, explicitPm?:
   const createdPackageJson = !existsSync(join(root, 'package.json'));
   const { pm, source } = detectPackageManager(root, env, explicitPm);
   const manifest = readJson(join(root, 'package.json')) ?? {};
-  const declared = (name: string) =>
-    ['devDependencies', 'dependencies', 'optionalDependencies', 'peerDependencies'].some((f) => {
-      const deps = manifest[f];
-      return typeof deps === 'object' && deps !== null && name in deps;
-    });
+  const declared = (name: string) => DEPENDENCY_FIELDS.some((f) => name in record(manifest[f]));
   const wanted = ['@foker/install', '@foker/cli'];
   const add = wanted.filter((n) => !declared(n));
   const kept = wanted.filter((n) => declared(n));
-  const specs = add.map((n) => spec(n, env));
+  const pinned: Record<string, string> = {};
+  // With a local bundle its tarballs decide; `provision` writes matching overrides.
+  if (!env['FOKER_INSTALL_SOURCE']) {
+    const overrides = projectOverrides(root, pm, manifest);
+    for (const name of add) {
+      const value = overriddenSpec(overrides, manifest, name);
+      if (value) pinned[name] = value;
+    }
+  }
+  const specs = add.filter((n) => !(n in pinned)).map((n) => spec(n, env));
   const ws = workspaceRoot(root, pm);
   const args =
     pm === 'npm'
       ? ['install', '--save-dev', '--save-exact', '--ignore-scripts', '--no-fund', '--no-audit', ...specs]
-      : pm === 'pnpm'
-        ? ['add', '--save-dev', '--save-exact', '--ignore-scripts', ...(ws ? ['--workspace-root'] : []), ...specs]
-        : pm === 'yarn'
-          ? ['add', '--dev', '--exact', '--mode=skip-build', ...specs]
-          : ['add', '--dev', '--exact', '--ignore-scripts', ...specs];
-  return { pm, pmSource: source, add, kept, args, createdPackageJson };
+      : pm === 'pnpm' && !specs.length
+        ? // Everything is in package.json already; in CI pnpm would refuse to update the lockfile.
+          ['install', '--ignore-scripts', '--no-frozen-lockfile']
+        : pm === 'pnpm'
+          ? ['add', '--save-dev', '--save-exact', '--ignore-scripts', ...(ws ? ['--workspace-root'] : []), ...specs]
+          : pm === 'yarn'
+            ? ['add', '--dev', '--exact', '--mode=skip-build', ...specs]
+            : ['add', '--dev', '--exact', '--ignore-scripts', ...specs];
+  return { pm, pmSource: source, add, kept, pinned, args, createdPackageJson };
+}
+
+/** Edits package.json in place, keeping its indentation and final newline. */
+async function editManifest(root: string, edit: (manifest: Manifest) => void): Promise<void> {
+  const file = join(root, 'package.json');
+  const text = readFileSync(file, 'utf8');
+  const manifest = JSON.parse(text.replace(/^\uFEFF/, '')) as Manifest;
+  edit(manifest);
+  const indent = /^([ \t]+)"/m.exec(text)?.[1] ?? '  ';
+  await writeFile(file, `${JSON.stringify(manifest, null, indent)}${text.endsWith('\n') ? '\n' : ''}`);
 }
 
 /** Executable for a package manager; on Windows the shims are .cmd files. */
@@ -209,12 +290,23 @@ export async function provision(
     const bundle = JSON.parse(readFileSync(join(resolve(source), 'install-local.json'), 'utf8')) as {
       overrides: Record<string, string>;
     };
-    const manifest = readJson(join(root, 'package.json')) ?? {};
-    const overrides = { ...((manifest['overrides'] as Record<string, string>) ?? {}), ...bundle.overrides };
-    for (const name of plan.add) delete overrides[name];
-    manifest['overrides'] = overrides;
-    await writeFile(join(root, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+    await editManifest(root, (manifest) => {
+      const own = record(manifest['overrides']);
+      const overrides = { ...own, ...bundle.overrides };
+      for (const name of [...plan.add, ...plan.kept]) {
+        // A direct dependency must not differ from its override (EOVERRIDE): the added ones are requested by
+        // tarball path and the kept ones stay as the project declared them.
+        if (plan.kept.includes(name) && name in own) overrides[name] = own[name] as string;
+        else delete overrides[name];
+      }
+      manifest['overrides'] = overrides;
+    });
   }
+  if (Object.keys(plan.pinned).length)
+    await editManifest(root, (manifest) => {
+      const merged = { ...record(manifest['devDependencies']), ...plan.pinned };
+      manifest['devDependencies'] = Object.fromEntries(Object.entries(merged).sort(([a], [b]) => (a < b ? -1 : 1)));
+    });
   log(`${plan.pm} ${plan.args.join(' ')}`);
   // Windows runs the .cmd shims through a shell: quote arguments that contain spaces (paths of local bundles).
   const args = process.platform === 'win32' ? plan.args.map((a) => (/\s/.test(a) ? `"${a}"` : a)) : plan.args;
@@ -253,12 +345,24 @@ export function packageName(dir: string): string {
   return slug.slice(start, end) || 'app';
 }
 
+/**
+ * The installer that the project itself has in node_modules, here or in a parent directory. Node's own resolution
+ * also looks in NODE_PATH, which the launchers of `pnpm dlx` point at their temporary cache: the copy that is running
+ * would pass for the project's and nothing would be installed. Plug'n'Play has no directories to look at.
+ */
 export function localBin(root: string): string | undefined {
-  try {
-    const entry = createRequire(join(root, 'package.json')).resolve('@foker/install');
-    const file = join(dirname(entry), 'bin.js');
-    return existsSync(file) ? file : undefined;
-  } catch {
-    return undefined;
+  if (process.versions['pnp']) {
+    try {
+      const entry = createRequire(join(root, 'package.json')).resolve('@foker/install');
+      const file = join(dirname(entry), 'bin.js');
+      return existsSync(file) ? file : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+  for (let dir = resolve(root); ; dir = dirname(dir)) {
+    const file = join(dir, 'node_modules', '@foker', 'install', 'dist', 'bin.js');
+    if (existsSync(file)) return file;
+    if (dirname(dir) === dir) return undefined;
   }
 }

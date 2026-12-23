@@ -1,6 +1,16 @@
 import { agentsBlock, MCP_ARGS, roleBody, skillFiles } from '../content.js';
 import type { Desired, HostAdapter } from '../types.js';
 
+/**
+ * Issue #24: Codex has no per-path read rule outside its permission profiles, and a project profile would replace a
+ * stricter `sandbox_mode` chosen by the person (checked with Codex 0.178), so Foker does not generate one. The hook
+ * covers the session and its subagents once the person trusts it in `/hooks`.
+ */
+const HOOK = {
+  matcher: 'Bash|apply_patch|view_image',
+  hooks: [{ type: 'command', command: 'npx --no-install foker policy check --hook codex', timeout: 30 }],
+};
+
 /** Configuración TOML: cadenas JSON son también cadenas básicas TOML para estos valores. */
 export const codex: HostAdapter = {
   id: 'codex',
@@ -23,6 +33,12 @@ export const codex: HostAdapter = {
       });
     }
     desired.push({ kind: 'block', syntax: 'toml', path: '.codex/config.toml', body: `${sections.join('\n')}\n` });
+    desired.push({
+      kind: 'json',
+      path: '.codex/hooks.json',
+      set: [],
+      arrays: [{ pointer: ['hooks', 'PreToolUse'], values: [HOOK] }],
+    });
     for (const skill of input.skills) {
       for (const file of skillFiles('.agents/skills', skill)) desired.push({ kind: 'file', ...file });
     }

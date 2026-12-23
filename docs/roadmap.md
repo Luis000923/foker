@@ -3,11 +3,14 @@
 Lo que figura aquí **no está implementado**. Cada punto enlaza el documento que lo define. El estado de lo
 que ya existe está en el [historial de versiones](versions/README.md).
 
-## Siguiente: publicar 0.1.5
+## Siguiente: publicar 0.1.6
 
-- Publicar en npm los paquetes de las cinco plataformas y mover el dist-tag `latest` a 0.1.5.
-- Recorrer la CLI instalada desde npm con el workflow «Smoke del registro»
-  ([.github/workflows/smoke-registry.yml](../.github/workflows/smoke-registry.yml)).
+La candidata y sus requisitos pendientes están en [versions/0.1.6.md](versions/0.1.6.md).
+
+- Publicar en npm los 15 paquetes (10 de Foker, incluido `@foker/install`, y 5 nativos) y mover el dist-tag
+  `latest` a 0.1.6.
+- Recorrer la CLI y el instalador desde npm con el workflow «Smoke del registro»
+  ([.github/workflows/smoke-registry.yml](../.github/workflows/smoke-registry.yml), issue #46).
 
 ## Integridad (FTIE-7)
 

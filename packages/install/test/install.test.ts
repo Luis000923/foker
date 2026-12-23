@@ -1,4 +1,5 @@
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import Module, { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -25,6 +26,7 @@ import {
   trustStatus,
   uninstall,
 } from '../src/index.js';
+import { localBin, OWN_VERSION, runsFromProject } from '../src/provision.js';
 
 const dirs: string[] = [];
 function project(files: Record<string, string> = {}): string {
@@ -310,6 +312,44 @@ describe('provisioning commands and rollback', () => {
     writeFileSync(join(root, 'package.json'), JSON.stringify({ peerDependencies: { '@foker/cli': '0.1.0' } }));
     expect(planProvision(root, {}, 'npm').kept).toContain('@foker/cli');
   });
+  it('declares the literal override spec instead of requesting its own version (npm EOVERRIDE)', () => {
+    const tarball = 'file:/bundle/foker-install-0.1.5.tgz';
+    const plan = (overrides: unknown, pm = 'npm', extra: Record<string, unknown> = {}) =>
+      planProvision(project({ 'package.json': JSON.stringify({ name: 'x', overrides, ...extra }) }), {}, pm);
+    const both = plan({ '@foker/install': tarball, '@foker/cli': { '.': '^0.1.0', yaml: '2.9.1' } });
+    expect(both.add).toEqual(['@foker/install', '@foker/cli']);
+    expect(both.pinned).toEqual({ '@foker/install': tarball, '@foker/cli': '^0.1.0' });
+    expect(both.args.filter((a) => a.includes('@foker/'))).toEqual([]);
+    // Only the overridden package is pinned; the other one is requested as always.
+    const one = plan({ '@foker/install': tarball });
+    expect(one.args.filter((a) => a.includes('@foker/'))).toEqual([`@foker/cli@${OWN_VERSION}`]);
+    // References: to another direct dependency, to itself, and rules that do not change this package.
+    expect(plan({ '@foker/cli': '$tool' }, 'npm', { dependencies: { tool: '1.2.3' } }).pinned).toEqual({
+      '@foker/cli': '1.2.3',
+    });
+    expect(plan({ '@foker/cli': '$@foker/cli', '@foker/install': { yaml: '2.9.1' } }).pinned).toEqual({});
+    expect(plan({ '@foker/cli@0.0.1': '0.0.2', [`@foker/install@${OWN_VERSION}`]: tarball }).pinned).toEqual({
+      '@foker/install': tarball,
+    });
+    // Yarn and Bun apply their overrides to direct dependencies by themselves.
+    expect(plan({ '@foker/cli': tarball }, 'bun').pinned).toEqual({});
+    expect(plan(undefined, 'yarn', { resolutions: { '@foker/cli': tarball } }).pinned).toEqual({});
+  });
+  it('reads pnpm overrides from the workspace root, the older package.json field and invalid YAML', () => {
+    const root = project({
+      'pnpm-workspace.yaml': 'packages: ["packages/*"]\noverrides:\n  "@foker/install": "file:/b/i.tgz"\n',
+      'packages/a/package.json': '{"name":"a"}',
+    });
+    const member = planProvision(join(root, 'packages', 'a'), {}, 'pnpm');
+    expect(member.pinned).toEqual({ '@foker/install': 'file:/b/i.tgz' });
+    expect(member.args[0]).toBe('add');
+    const old = { name: 'x', pnpm: { overrides: { '@foker/install': 'file:/i', '@foker/cli': 'file:/c' } } };
+    const all = planProvision(project({ 'package.json': JSON.stringify(old) }), {}, 'pnpm');
+    expect(all.pinned).toEqual({ '@foker/install': 'file:/i', '@foker/cli': 'file:/c' });
+    expect(all.args).toEqual(['install', '--ignore-scripts', '--no-frozen-lockfile']);
+    const broken = project({ 'package.json': '{"name":"x"}', 'pnpm-workspace.yaml': 'overrides: [\n' });
+    expect(planProvision(broken, {}, 'pnpm').pinned).toEqual({});
+  });
   it('workspace members use the lockfile of their root', () => {
     const root = project({ 'pnpm-lock.yaml': '', 'packages/a/package.json': '{"name":"a"}' });
     expect(detectPackageManager(join(root, 'packages', 'a'), { npm_config_user_agent: 'npm/10' }).pm).toBe('pnpm');
@@ -486,5 +526,37 @@ describe('trust preflight in the installer (FKR-POL-010)', () => {
     expect((await offerTrust({ root, env: env(root), tty, trustBaseDir: base, prompt: async () => 'y' })).message).toBe(
       '',
     );
+  });
+});
+
+describe('the copy of the project', () => {
+  const COPY = {
+    'node_modules/@foker/install/package.json': '{"name":"@foker/install","main":"dist/index.js"}',
+    'node_modules/@foker/install/dist/index.js': '',
+    'node_modules/@foker/install/dist/bin.js': '',
+  };
+  it('is not the one a launcher puts in NODE_PATH (pnpm dlx)', () => {
+    const cache = project(COPY);
+    const root = project({ 'packages/a/package.json': '{}' });
+    const before = process.env['NODE_PATH'];
+    const init = (Module as unknown as { _initPaths(): void })._initPaths;
+    process.env['NODE_PATH'] = join(cache, 'node_modules');
+    init();
+    try {
+      // Node finds the cached copy from the project: the premise of the defect.
+      expect(createRequire(join(root, 'package.json')).resolve('@foker/install')).toContain('dist');
+      expect(localBin(root)).toBeUndefined();
+      expect(runsFromProject(root)).toBe(false);
+    } finally {
+      if (before === undefined) delete process.env['NODE_PATH'];
+      else process.env['NODE_PATH'] = before;
+      init();
+    }
+  });
+  it('is found in the directory or in a parent (workspace)', () => {
+    const root = project({ ...COPY, 'packages/a/package.json': '{}' });
+    const bin = join(root, 'node_modules/@foker/install/dist/bin.js');
+    expect(localBin(root)).toBe(bin);
+    expect(localBin(join(root, 'packages/a'))).toBe(bin);
   });
 });
