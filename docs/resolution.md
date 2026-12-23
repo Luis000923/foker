@@ -173,9 +173,9 @@ NODE_ENV=development
 | Anfitrión | Herramienta de lectura | Shell | Estado |
 |---|---|---|---|
 | Claude Code | `permissions.deny: Read(...)` | hook `PreToolUse` (`foker policy check`) deniega `cat`, `grep`, `source`, `cp`, `< archivo`… sobre `secret_globs` | Verificado con pruebas del hook real |
-| OpenCode | `permission.read.<glob>: deny` | sin filtro de comandos por ruta | Parcial |
+| OpenCode | `permission.read`: `deny` en la raíz y en subdirectorios, plantillas permitidas; el plugin aplica además la política | plugin `.opencode/plugins/foker.js` (`foker policy check --hook opencode`) | Verificado con OpenCode 2.5.1 y modelo simulado |
 | Codex | hook `PreToolUse` en `.codex/hooks.json` (`view_image`; Codex lee el resto por shell) | el mismo hook, con el filtro de Claude Code | Verificado con Codex 0.178, sesión y subagentes, **solo si la persona confía en el hook** (`/hooks`) |
-| Antigravity | hook `PreToolUse` en `.agents/hooks.json` (`view_*`, `read_*`, `grep_search`) | el mismo hook (`run_command`) | Parcial: respuesta comprobada contra el contrato de `agy` 1.5.8, sin sesión real |
+| Antigravity | hook `PreToolUse` en `.agents/hooks.json` (`view_*`, `read_*`, `grep_search`) | el mismo hook (`run_command`) | Verificado con `agy` 1.6.2 y modelo simulado; sin sesión con cuenta |
 
 #### Codex
 
@@ -214,13 +214,29 @@ NODE_ENV=development
   editan no declaran ninguna regla de edición, así que heredan las de `opencode.json`, también las tuyas.
 - Sus comandos siempre preguntan (`"*": ask`), salvo los destructivos, que se deniegan. Por eso una denegación de
   comandos que añadas a `opencode.json` se convierte en pregunta dentro de esos roles.
+- El plugin se ejecuta antes de `shell`, `read`, `grep`, `edit`, `write` y `patch` (≈85 ms por llamada, medido en
+  Linux x64). Las llamadas hechas desde `execute` (modo código) a otras herramientas no pasan por el filtro.
+- Si la comprobación no puede ejecutarse (CLI ausente, configuración no válida, más de 30 s), la llamada **pasa**,
+  igual que en los demás anfitriones; las reglas de `opencode.json` siguen vigentes.
+- En los patrones de OpenCode `*` también cruza `/`, así que `*.pem` o `*/.env` cubren cualquier profundidad.
+  Las plantillas `.env.example` y `.env.<nombre>.example` (también `sample` y `template`) se leen a cualquier
+  profundidad, salvo dentro de un directorio de secretos.
+- `grep` muestra líneas sin nombrar los archivos, así que antes se buscan los archivos de `secret_globs` que existen
+  dentro de la ruta buscada (también los ignorados y los de repositorios anidados). Sin ninguno, pasa. Con alguno,
+  solo pasa si no hay `include`, `.gitignore` o `.git/info/exclude` los excluyen todos y no hay `.ignore` ni
+  `.rgignore` en el árbol ni en sus directorios superiores; o si `include` es `*.ext` o `*.{ext1,ext2}` (con un
+  directorio literal o `**/` delante) y no abarca ninguno. Cualquier otra forma se deniega. Sin Git, un árbol de
+  más de 20 000 entradas no se puede comprobar y se deniega. Medido con 20 500 archivos (Linux x64): 120–250 ms.
+- Límite de `grep`: se confía en lo que git ignora. Una regla de `.gitignore` que `ripgrep` lea de otro modo
+  (`!{.env,zz}`, o mayúsculas distintas en macOS y Windows) puede dejar pasar un archivo.
 
 #### Antigravity
 
 - Los hooks solo se cargan cuando la persona confía en la carpeta. Si el hook falla, no termina a tiempo o no
   devuelve JSON, Antigravity **permite** la llamada.
 - Una búsqueda (`grep_search`) sobre un directorio que contiene un archivo de secretos solo se deniega si su filtro
-  (`Includes`) lo nombra: el hook ve el directorio, no los archivos que se leerán.
+  (`Includes`) lo nombra: el hook ve el directorio, no los archivos que se leerán. `agy` 1.6.2 no ofrece esa
+  herramienta al modelo (busca por shell).
 
 #### Alcance del filtro
 
@@ -228,7 +244,9 @@ El filtro de shell es heurístico (capa C1), no un aislamiento. Reconoce rutas l
 habituales, también dentro de `sh -c`/`bash -c`/`eval`, tras `time`, `timeout` o `sudo`, con `find` y `git show ref:ruta`; las plantillas `.env.example`, `.env.sample` y `.env.template`
 se leen libremente. Es conservador con el destino: `cp .env.example .env`, `git add .env` o `git diff -- .env`
 se deniegan porque nombran `.env`; la persona los ejecuta fuera del agente. No reconoce rutas construidas en tiempo de ejecución (`cat $(printf .e)nv`,
-`${HOME}/.env`), comodines de shell (`cat .e*`), nombres de comando partidos (`c\d`), búsquedas recursivas (`grep -r . .`), programas que no conoce ni intérpretes que abren el archivo por su cuenta
+`${HOME}/.env`), comodines de shell (`cat .e*`), nombres de comando partidos (`c\d`), búsquedas recursivas por shell (`grep -r . .`, `rg --no-ignore .`, en todos los anfitriones; en Claude Code y
+Antigravity es la vía habitual de búsqueda: las versiones probadas no ofrecen `Grep`/`Glob` al modelo, y si otra
+versión las ofrece solo las cubre `permissions.deny: Read(...)`, sin verificar), programas que no conoce ni intérpretes que abren el archivo por su cuenta
 (`python3 script.py`). Donde no hay cobertura, los secretos deben quedar fuera del árbol de
 trabajo del agente o en un gestor de secretos.
 

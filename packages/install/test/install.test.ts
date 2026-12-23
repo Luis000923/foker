@@ -275,7 +275,8 @@ describe('setup / session / uninstall', () => {
       JSON.parse(readFileSync(join(root, '.claude/settings.json'), 'utf8')).hooks.SessionStart,
     );
     expect(commands).not.toContain(legacy);
-    expect(commands).toContain('node node_modules/@foker/install/dist/bin.js session');
+    expect(commands).toContain('${CLAUDE_PROJECT_DIR}/node_modules/@foker/install/dist/bin.js');
+    expect(commands).not.toContain('"node node_modules');
     expect(commands).toContain(mine);
     await uninstall({ root, env: env(root) });
     expect(readFileSync(join(root, '.claude/settings.json'), 'utf8')).toContain(mine);

@@ -3,6 +3,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:pat
 import { FokerError, loadConfig, matchGlobs, normalizePath, TaskStore } from '@foker/engine';
 import { findProjectRoot } from '../root.js';
 import { type Command, flag } from '../types.js';
+import { judgeSearch, SAFE_FORMS } from './search-guard.js';
 
 /** Comandos de shell que Foker niega siempre (T14). */
 const DANGEROUS = [/\bgit\s+push\b/, /\bgit\s+reset\s+--hard\b/, /\bgit\s+clean\b/, /\bgit\s+checkout\s+--\s+\./];
@@ -168,7 +169,7 @@ export function evaluateSecretPath(root: string, path: string, secretGlobs: stri
     : { allowed: true };
 }
 
-const HOOK_HOSTS = ['claude-code', 'codex', 'antigravity'];
+const HOOK_HOSTS = ['claude-code', 'codex', 'antigravity', 'opencode'];
 
 /** What a host tool call does, in host-neutral terms. */
 interface ToolAction {
@@ -179,6 +180,8 @@ interface ToolAction {
   reads: string[];
   /** Why the call cannot be judged. It is denied: guessing could let a protected path through. */
   unclear?: string;
+  /** A search over a directory that the host runs by itself: every file it walks is read. */
+  search?: { path: string; include: string | undefined };
 }
 
 const UNCLEAR_PATCH =
@@ -231,6 +234,33 @@ function includeArguments(args: Record<string, unknown>): string[] {
     .filter(Boolean);
 }
 
+/** Tools of OpenCode, as its plugin passes them on: `shell`, `read`, `grep`, `edit`, `write`, `patch`. */
+function opencodeAction(input: HookInput): ToolAction {
+  const args = (input.tool_input ?? {}) as Record<string, unknown>;
+  const text = (key: string) => (typeof args[key] === 'string' && args[key] !== '' ? (args[key] as string) : undefined);
+  const path = text('path') ?? text('filePath');
+  const paths = path ? [path] : [];
+  switch (input.tool_name) {
+    case 'shell':
+    case 'bash':
+      return { command: text('command'), writes: [], reads: [] };
+    case 'edit':
+    case 'write':
+      return { writes: paths, reads: [] };
+    case 'patch':
+    case 'apply_patch':
+      return { writes: patchPaths(text('patchText') ?? text('patch') ?? ''), reads: [] };
+    case 'grep':
+      return {
+        writes: [],
+        reads: [...paths, ...includeArguments({ include: args['include'] })],
+        search: { path: path ?? '.', include: text('include') },
+      };
+    default:
+      return { writes: [], reads: paths };
+  }
+}
+
 export function toolAction(hook: string, root: string, input: HookInput, cwd = root): ToolAction {
   if (hook === 'antigravity') {
     const { name = '', args = {} } = input.toolCall ?? {};
@@ -243,6 +273,7 @@ export function toolAction(hook: string, root: string, input: HookInput, cwd = r
         { writes: paths.filter((p) => projectNames(root, cwd, p).length > 0), reads: [] }
       : { writes: [], reads: [...paths, ...includeArguments(args)] };
   }
+  if (hook === 'opencode') return opencodeAction(input);
   const { command, file_path: file, path } = input.tool_input ?? {};
   if (hook === 'codex') {
     if (input.tool_name === 'apply_patch') return { writes: patchPaths(command ?? ''), reads: [] };
@@ -253,6 +284,28 @@ export function toolAction(hook: string, root: string, input: HookInput, cwd = r
     return { command, writes: patched.map((p) => resolve(dir, p)), reads: path ? [path] : [] };
   }
   return { command, writes: file ? [file] : [], reads: [] };
+}
+
+async function evaluateSearch(
+  root: string,
+  search: { path: string; include: string | undefined },
+  secretGlobs: string[],
+  cwd: string,
+): Promise<Decision> {
+  const verdict = await judgeSearch(
+    root,
+    resolve(cwd, search.path),
+    search.include,
+    secretGlobs,
+    FOLD_CASE,
+    (file) => !evaluateSecretPath(root, file, secretGlobs, cwd).allowed,
+  );
+  if (!verdict) return { allowed: true };
+  const why =
+    verdict.hit === 'too-large'
+      ? 'No se puede comprobar que la búsqueda no lea secretos'
+      : `La búsqueda podría leer ${verdict.hit}, archivo de secretos (secret_globs)`;
+  return { allowed: false, reason: `${why}. Acota «path» o usa un «include» que no lo abarque: ${SAFE_FORMS}.` };
 }
 
 /** Answer in the format of each host. Without an objection the host keeps its own permission flow. */
@@ -288,7 +341,7 @@ export const policyCheckCommand: Command = {
     flag(
       'hook',
       'string',
-      'Formato del anfitrión que llama (claude-code, codex, antigravity); lee el JSON del hook por stdin',
+      'Formato del anfitrión que llama (claude-code, codex, antigravity, opencode); lee el JSON del hook por stdin',
     ),
     flag('event', 'string', 'Evento del hook (stop)'),
     flag('path', 'string', 'Ruta a evaluar'),
@@ -333,8 +386,10 @@ export const policyCheckCommand: Command = {
     const action: ToolAction = hook
       ? toolAction(hook, root, input, base)
       : { command: flagged('command'), writes: path ? [path] : [], reads: [] };
+    const searched = action.search ? await evaluateSearch(root, action.search, secretGlobs, base) : undefined;
     const checks: (() => Decision)[] = [
       ...(action.unclear ? [() => ({ allowed: false, reason: action.unclear as string })] : []),
+      ...(searched ? [() => searched] : []),
       ...action.writes.map((p) => () => evaluatePath(root, p, protectedPaths, base)),
       ...action.reads.map((p) => () => evaluateSecretPath(root, p, secretGlobs, base)),
       ...(action.command

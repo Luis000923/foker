@@ -16,6 +16,9 @@ use crate::path::normalize_lexical;
 /// Directorios que nunca se recorren, a cualquier profundidad.
 const ALWAYS_SKIPPED_DIRS: [&str; 3] = ["node_modules", ".git", ".foker"];
 
+/// Source files that Foker itself writes into a project: they say nothing about the project.
+const GENERATED: [&str; 1] = [".opencode/plugins/foker.js"];
+
 /// Lenguaje según la extensión (FOKER-SPEC §8.3, paso 3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Language {
@@ -259,7 +262,7 @@ pub fn discover(root: &Path, config: &MapConfig) -> Result<Discovery, DiscoveryE
             }
         };
         // Los secretos se descartan antes de cualquier stat o lectura.
-        if filters.secrets.is_match(&id) {
+        if filters.secrets.is_match(&id) || GENERATED.contains(&id.as_str()) {
             continue;
         }
         let manifest = is_manifest(&id);

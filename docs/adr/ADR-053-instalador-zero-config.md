@@ -35,6 +35,19 @@ antes de abrir el agente. El issue #23 pide un solo paquete y que abrir el agent
 - Flujo: `npx @foker/install` + abrir el agente. El paso de instalación de paquetes sigue visible en la
   salida; `node_modules` no se revierte si el gestor falla.
 - Yarn PnP no está soportado (hook y MCP necesitan `node_modules`).
-- Codex, OpenCode, Antigravity y Devin dependen de los archivos generados (`AGENTS.md`, MCP); sus hooks de
-  sesión quedan pendientes de verificación.
+- Devin depende de `AGENTS.md`; los demás tienen inicio de sesión (enmienda siguiente).
 - `foker init` desde el instalador omite hooks de Git, atribución y asistente de requisitos.
+
+## Amendment 2026-12-23 (issues #43, #44, #47, #24)
+
+- **Session start per host (replaces decision 4 as Claude-only).** The installer manages one `SessionStart` hook in
+  `.claude/settings.json`, `.codex/hooks.json` and `.agents/hooks.json`; OpenCode gets a project plugin generated
+  by `foker sync`. All run `foker-install session`. No hook is approved or trusted by Foker. The Claude hook now
+  uses the exec form with `${CLAUDE_PROJECT_DIR}` so a changed directory does not break it; Codex and Antigravity
+  run `npx --no-install`, which resolves from any depth.
+- **OpenCode policy plugin.** It fails open when the check cannot run, like the hooks of the other hosts.
+- **Lazy setup rejected (#44).** With only `AGENTS.md`, no host has the MCP tools on its first message (real
+  client, simulated model). With no signal every host is still prepared.
+- **Nested start (#47).** `foker mcp --root .` resolves the project root upwards and tells the model, through the
+  MCP `instructions` field, when the session is below it. Only Claude Code loses the root settings there; Foker
+  does not copy hooks into subdirectories.
