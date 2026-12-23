@@ -4,6 +4,8 @@ import { opencode, type Role, type SyncInput } from '../src/index.js';
 
 type Rules = Record<string, string>;
 const PROTECTED = ['.foker/**', '.opencode/**', 'foker.config.yaml'];
+/** Denials a person added to opencode.json. */
+const PERSON = [['edit', 'prod/**']] as const;
 const role = (name: string, native: Role['native']): Role => ({
   name,
   description: 'x',
@@ -31,10 +33,12 @@ function effective(name: string, kind: 'edit' | 'bash', value: string): string {
   const file = plan.find((d) => d.kind === 'file' && d.path === `.opencode/agents/${name}.md`);
   const text = file?.kind === 'file' ? String(file.content) : '';
   const own = (parse(text.split('---\n')[1] ?? '') as { permission: Record<string, string | Rules> }).permission[kind];
+  // Built-in base policy of OpenCode: everything is allowed.
+  const base = [['*', 'allow'] as const, ...PERSON.filter((r) => r[0] === kind).map((r) => [r[1], 'deny'] as const)];
   const agent = typeof own === 'string' ? [['*', own] as const] : Object.entries(own ?? {});
   const matches = (pattern: string) =>
     new RegExp(`^${pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*+/g, '.*')}$`).test(value);
-  return [...project, ...agent].filter(([pattern]) => matches(pattern)).at(-1)?.[1] ?? 'none';
+  return [...base, ...project, ...agent].filter(([pattern]) => matches(pattern)).at(-1)?.[1] ?? 'none';
 }
 
 describe('OpenCode agent permissions', () => {
@@ -45,6 +49,13 @@ describe('OpenCode agent permissions', () => {
     expect(effective('foker-writer', 'bash', 'npm test')).toBe('ask');
     for (const command of ['git push origin main', 'git reset --hard HEAD~1', 'git clean -fd', 'git checkout -- .'])
       expect(effective('foker-writer', 'bash', command)).toBe('deny');
+  });
+
+  it('a role that edits keeps the edit denials of the person and accepts a protected path `*`', () => {
+    expect(effective('foker-writer', 'edit', 'prod/x.ts')).toBe('deny');
+    const plan = opencode.plan({ ...input, protectedPaths: ['*'] });
+    const file = plan.find((d) => d.kind === 'file' && d.path === '.opencode/agents/foker-writer.md');
+    expect(() => parse(String(file?.kind === 'file' && file.content).split('---\n')[1] ?? '')).not.toThrow();
   });
 
   it('a read-only role neither edits nor runs commands', () => {

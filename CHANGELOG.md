@@ -125,6 +125,9 @@ Candidata. Estado, evidencias y requisitos pendientes: [docs/versions/0.1.6.md](
   (`.codex/hooks.json`, `.agents/hooks.json`), como ya hacía el de Claude Code. En Codex solo actúa cuando una persona
   confía en el hook (`/hooks`), y Codex no avisa si falta esa confianza. El de Antigravity sigue su contrato documentado
   y no se ha probado en una sesión real. Límites en [docs/resolution.md](docs/resolution.md).
+- OpenCode: los subagentes que editan heredan las rutas protegidas y las denegaciones que la persona añada a
+  `opencode.json`, y se les deniega `git push`. Antes sus propias reglas, que OpenCode aplica al final, las anulaban:
+  podían cambiar `.foker/**` sin preguntar. Ejecuta `foker sync` para regenerarlos.
 - `.codex/**` pasa a ser ruta protegida.
 - Windows: los shims `.cmd` y `.bat` se ejecutan siempre con el `cmd.exe` del directorio de Windows. Antes se usaba el
   programa indicado en `ComSpec` o un `cmd.exe` relativo, que Windows busca primero en el proyecto.

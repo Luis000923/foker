@@ -208,6 +208,13 @@ NODE_ENV=development
   Se comprueba sin modelo: `codex sandbox -- cat .env` debe fallar. Pasar `--sandbox` o `-c sandbox_mode=…` al
   iniciar Codex desactiva el perfil. `"**/.env.*"` también bloquea `.env.example`.
 
+#### OpenCode
+
+- Las reglas de un agente se aplican después de las del proyecto y gana la última que coincide. Los roles de Foker que
+  editan no declaran ninguna regla de edición, así que heredan las de `opencode.json`, también las tuyas.
+- Sus comandos siempre preguntan (`"*": ask`), salvo los destructivos, que se deniegan. Por eso una denegación de
+  comandos que añadas a `opencode.json` se convierte en pregunta dentro de esos roles.
+
 #### Antigravity
 
 - Los hooks solo se cargan cuando la persona confía en la carpeta. Si el hook falla, no termina a tiempo o no

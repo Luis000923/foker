@@ -4,14 +4,11 @@ import type { Desired, HostAdapter, Role } from '../types.js';
 const DENIED_COMMANDS = ['git push *', 'git reset --hard *', 'git clean *', 'git checkout -- .'];
 
 /**
- * OpenCode appends the rules of an agent after those of the project and the last match wins: a bare `edit: allow`
- * would cancel every `deny` of opencode.json. A role that edits repeats them after its own broad rule.
+ * OpenCode appends the rules of an agent after those of the project and the last match wins: a broad `edit: allow`
+ * would cancel every `deny` of opencode.json, also those a person added. A role that edits declares no edit rule and
+ * inherits them. Its commands still ask, so Foker's own denials are repeated after that broad rule.
  */
-function rules(broad: 'allow' | 'ask', denied: string[]): string[] {
-  return [`    "*": ${broad}`, ...denied.map((pattern) => `    ${yamlString(pattern)}: deny`)];
-}
-
-function agent(role: Role, model: string | undefined, protectedPaths: string[]): string {
+function agent(role: Role, model: string | undefined): string {
   const edits = role.native === 'edit';
   return [
     '---',
@@ -19,8 +16,9 @@ function agent(role: Role, model: string | undefined, protectedPaths: string[]):
     'mode: subagent',
     ...(model ? [`model: ${yamlString(model)}`] : []),
     'permission:',
-    ...(edits ? ['  edit:', ...rules('allow', protectedPaths)] : ['  edit: deny']),
-    ...(edits ? ['  bash:', ...rules('ask', DENIED_COMMANDS)] : ['  bash: deny']),
+    ...(edits
+      ? ['  bash:', '    "*": ask', ...DENIED_COMMANDS.map((command) => `    ${yamlString(command)}: deny`)]
+      : ['  edit: deny', '  bash: deny']),
     '---',
     '',
     roleBody(role),
@@ -60,7 +58,7 @@ export const opencode: HostAdapter = {
       desired.push({
         kind: 'file',
         path: `.opencode/agents/${role.name}.md`,
-        content: agent(role, input.models?.opencode?.[role.name], input.protectedPaths),
+        content: agent(role, input.models?.opencode?.[role.name]),
       });
     }
     return desired;
