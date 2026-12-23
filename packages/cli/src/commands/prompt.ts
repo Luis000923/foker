@@ -24,6 +24,14 @@ import { applyUiLanguage } from './ui-language.js';
 
 /** `foker prompt`: a plain request in, a compact brief out (issue #21, ADR-058). Read-only without --tasks. */
 
+function decodeUtf8(data: Buffer): string | null {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(data);
+  } catch {
+    return null;
+  }
+}
+
 async function readRequest(path: string, shown: string): Promise<string> {
   const flags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
   const unreadable = (detail: string) =>
@@ -36,7 +44,10 @@ async function readRequest(path: string, shown: string): Promise<string> {
       throw unreadable('not a regular file');
     const data = await readHandleBounded(handle, MAX_TASK_INPUT_BYTES);
     if (!data) throw new FokerError('FKR-INP-001', msg('prompt.tooLarge', { max: MAX_TASK_INPUT_BYTES }));
-    return data.toString('utf8');
+    // Text only: a binary file is refused rather than read as noise.
+    const text = data.includes(0) ? null : decodeUtf8(data);
+    if (text === null) throw unreadable('binary content');
+    return text;
   } finally {
     await handle.close();
   }
@@ -56,10 +67,16 @@ export function parseAnswers(values: readonly string[]): Record<string, string> 
   const out: Record<string, string> = {};
   for (const value of values) {
     const match = /^([a-z]+(?:-\d{1,3})?)=([\s\S]*\S[\s\S]*)$/.exec(value);
-    if (!match) throw new FokerError('FKR-INP-001', msg('prompt.badAnswer', { value: sanitizeText(value, 80) }));
+    if (!match)
+      throw new FokerError('FKR-INP-001', msg('prompt.badAnswer', { value: sanitizeText(value.slice(0, 80), 80) }));
     out[match[1] as string] = (match[2] as string).trim();
   }
   return out;
+}
+
+/** A backlog list holds 20 entries of 300 characters: the rest is joined into the last one, not lost silently. */
+function capped(list: string[]): string[] {
+  return list.length <= 20 ? list : [...list.slice(0, 19), list.slice(19).join('; ').slice(0, 280)];
 }
 
 /** Backlog inputs of a ready brief. Dependencies travel as titles, which `addTasks` resolves to ids. */
@@ -77,8 +94,8 @@ export function taskInputs(brief: PromptBrief): TaskInput[] {
       priority: task.priority,
       ...(task.deps.length ? { deps: task.deps.map((id) => titles.get(id) as string) } : {}),
       skills: task.skills.map((s) => s.name),
-      tests: of(false),
-      ...(acceptance.length ? { acceptance } : {}),
+      tests: capped(of(false)),
+      ...(acceptance.length ? { acceptance: capped(acceptance) } : {}),
     };
   });
 }

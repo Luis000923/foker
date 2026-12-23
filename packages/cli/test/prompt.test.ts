@@ -108,4 +108,23 @@ describe('foker prompt', () => {
     };
     expect(state.items[0]?.skills).toContain('secure-form');
   });
+
+  it('warns about unknown skills in a tasks file instead of failing', async () => {
+    writeFileSync(join(root, 'tasks.yaml'), '- title: Add a login page\n  skills: [ghost, "Not Valid"]\n');
+    const result = await cli(['autofoker', '--tasks-file', 'tasks.yaml', '--json']);
+    expect(result.code).toBe(0);
+    expect(result.out).toContain('ghost');
+  });
+
+  it('refuses a binary file', async () => {
+    writeFileSync(join(root, 'bin.dat'), Buffer.from([0x61, 0x00, 0x62]));
+    writeFileSync(join(root, 'latin.dat'), Buffer.from([0xff, 0xfe, 0x61]));
+    for (const file of ['bin.dat', 'latin.dat']) expect((await cli(['prompt', '--file', file])).code).toBe(2);
+  });
+
+  it('says which questions take an answer', async () => {
+    const result = await cli(['prompt', 'add payments', '--answer', 'action=x']);
+    expect(result.code).toBe(2);
+    expect(result.out).toContain('payment');
+  });
 });

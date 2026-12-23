@@ -129,21 +129,37 @@ const CRITERION =
   /\b(older than \d+|de hace mas de \d+|anteriores a \d+|before \d{4}|created by|marked as|marcad\w+ como|whose|cuy[oa]s?)\b/;
 const RECOVERY = /\b(backup|copia de seguridad|soft.?delete|archive\w*|archiva\w*|reversible|recoverable)\b/;
 
+const PRESENTATION =
+  /\b(text|copy|label|wording|colou?r\w*|move|rename|style|icon|position|align\w*|table|texto|etiqueta|color\w*|mueve|mover|estilo|icono|tabla|titulo|title)\b/;
+
+/** An answer that forbids the deletion, or that names no target. */
+export function refusesTarget(answer: string): boolean {
+  const text = fold(answer).trim();
+  return (
+    /^(no\b|nope|nothing|none|nada|ningun\w*|never|don'?t|do not)/.test(text) ||
+    /^(yes|y|si|sure|ok|okay|vale|claro|adelante|all|everything|any\w*|todo|todos)[.! ]*$/.test(text)
+  );
+}
+
 /** Topics that need a question for one task, most blocking first. */
 export function questionTopics({ segment, profile, decisions }: QuestionContext): Topic[] {
   const { kind, action, facets } = profile;
   if (kind === 'product') return ['users', 'features', 'money'];
-  if (kind === 'test' || kind === 'docs') return [];
   if (segment.dataRemoval) {
     const request = fold([segment.title, ...segment.details].join(' '));
     return CRITERION.test(request) && RECOVERY.test(request) ? [] : ['target'];
   }
+  if (kind === 'test' || kind === 'docs') return [];
   if (facets.has('subjective')) return ['look'];
   if (segment.vague) return ['action'];
   const migration = /\b(migra\w*)\b/.test(fold(segment.title));
   const out: Topic[] = [];
   const building = (action === 'create' || action === 'change') && kind !== 'fix' && !facets.complaint;
-  if (building && facets.has('payment') && !DECIDED.payment.test(decisions)) out.push('payment');
+  // Only a new or changed charge needs a provider: moving a payments table or relabelling a button does not.
+  const presentation = PRESENTATION.test(fold(segment.title));
+  const charges = /\b(charge\w*|cobr\w+|accept\w*|acept\w+|subscri\w+|suscri\w+)\b/.test(fold(segment.title));
+  if (building && (!presentation || charges) && facets.has('payment') && !DECIDED.payment.test(decisions))
+    out.push('payment');
   if (building && action === 'create' && facets.has('auth') && !DECIDED.auth.test(decisions)) out.push('auth');
   if (migration && !DECIDED.migration.test(decisions)) out.push('migration');
   return out;

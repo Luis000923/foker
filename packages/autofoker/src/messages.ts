@@ -17,8 +17,8 @@ export const MESSAGES = {
   'prompt.empty': { es: 'La petición está vacía', en: 'The request is empty' },
   'prompt.tooLarge': { es: 'La petición supera {max} bytes', en: 'The request exceeds {max} bytes' },
   'prompt.unknownAnswer': {
-    es: '--answer: no hay ninguna pregunta con id {ids}',
-    en: '--answer: no question has the id {ids}',
+    es: '--answer: no hay ninguna pregunta con id {ids}. Preguntas que admiten respuesta: {open}',
+    en: '--answer: no question has the id {ids}. Questions that take an answer: {open}',
   },
   'prompt.badAnswer': { es: '--answer espera id=valor: {value}', en: '--answer expects id=value: {value}' },
   'prompt.oneSource': {
@@ -33,6 +33,10 @@ export const MESSAGES = {
   'prompt.product': {
     es: 'Es un producto nuevo: no se crean tareas sueltas; usa foker autofoker --plan para acordar los requisitos',
     en: 'This is a new product: no loose tasks are created; use foker autofoker --plan to agree the requirements',
+  },
+  'tasks.skillsDropped': {
+    es: 'Skills ignoradas por no existir o no ser válidas: {names}',
+    en: 'Ignored skills that do not exist or are not valid: {names}',
   },
   'prompt.added': { es: 'Tareas añadidas al backlog: {ids}', en: 'Tasks added to the backlog: {ids}' },
 

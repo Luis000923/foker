@@ -1,0 +1,111 @@
+[
+  { "t": "quisiera una plataforma donde los padres vean las notas de sus hijos", "product": true },
+  { "t": "we need a tool to schedule the shifts of our nurses", "product": true },
+  { "t": "una landing para presentar mi libro", "product": true },
+  {
+    "t": "the date shows one day earlier for some users",
+    "tasks": 1,
+    "need": ["debugging"],
+    "allow": ["regression-testing"],
+    "q": false
+  },
+  {
+    "t": "no me llegan los correos de confirmación",
+    "tasks": 1,
+    "need": ["debugging"],
+    "allow": ["backend-development", "integration-testing"],
+    "q": false
+  },
+  {
+    "t": "alguien podría adivinar las contraseñas probando muchas veces",
+    "tasks": 1,
+    "need": ["secure-coding"],
+    "allow": ["vulnerability-remediation", "threat-modeling", "backend-development", "debugging"],
+    "q": false
+  },
+  {
+    "t": "the buttons cannot be reached with the keyboard",
+    "tasks": 1,
+    "need": ["accessibility"],
+    "allow": ["debugging", "frontend-development"],
+    "q": false
+  },
+  {
+    "t": "escribe una guía para nuevos colaboradores",
+    "tasks": 1,
+    "need": ["technical-writing"],
+    "allow": [],
+    "q": false
+  },
+  {
+    "t": "move the price calculation out of the component",
+    "tasks": 1,
+    "need": ["code-refactoring"],
+    "allow": ["react-component", "frontend-development"],
+    "q": false
+  },
+  {
+    "t": "el informe mensual tarda minutos en generarse",
+    "tasks": 1,
+    "need": ["performance-optimization"],
+    "allow": ["debugging", "backend-development", "database-design"],
+    "q": false
+  },
+  {
+    "t": "añade a cada producto una categoría",
+    "tasks": 1,
+    "need": ["database-design"],
+    "allow": ["backend-development", "frontend-development", "api-design"],
+    "q": false
+  },
+  {
+    "t": "wipe the test bookings from production",
+    "tasks": 1,
+    "q": true,
+    "allow": ["database-design", "backend-development"]
+  },
+  { "t": "quita la palabra beta del título", "tasks": 1, "need": [], "allow": ["frontend-development"], "q": false },
+  {
+    "t": "comprueba con pruebas automáticas que el descuento se calcula bien",
+    "tasks": 1,
+    "need": ["write-tests"],
+    "allow": ["regression-testing", "integration-testing"],
+    "q": false
+  },
+  {
+    "t": "our Stripe secret was pushed to GitHub",
+    "tasks": 1,
+    "need": ["secrets-management"],
+    "allow": ["secure-coding", "vulnerability-remediation", "debugging"],
+    "q": false
+  },
+  {
+    "t": "make the pricing cards stack on small screens",
+    "tasks": 1,
+    "need": ["responsive-design"],
+    "allow": ["frontend-development", "ui-design", "react-component"],
+    "q": false
+  },
+  {
+    "t": "publica un servicio para que otras empresas consulten nuestro stock",
+    "tasks": 1,
+    "need": ["api-design"],
+    "allow": ["backend-development", "secure-coding"],
+    "q": false
+  },
+  { "t": "dale una vuelta al diseño", "tasks": 1, "q": true, "allow": ["ui-design", "design-system"] },
+  {
+    "t": "prepare the 2.0 release",
+    "tasks": 1,
+    "need": ["release-management"],
+    "allow": ["technical-writing"],
+    "q": false
+  },
+  {
+    "t": "add a page with our opening hours",
+    "tasks": 1,
+    "need": [],
+    "allow": ["frontend-development", "ui-design", "accessibility", "next-route", "responsive-design"],
+    "q": false
+  }
+]

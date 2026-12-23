@@ -60,6 +60,7 @@ import {
   type TaskInput,
   unpauseItem,
   verifyStaleItem,
+  vetTaskSkills,
   withSessionWriter,
   writeCheckpoint,
 } from '@foker/autofoker';
@@ -885,9 +886,9 @@ async function runAutofoker(ctx: Context): Promise<Result> {
         return !input.scope && proposal?.parallel_safe ? { ...input, scope: proposal.scope } : input;
       });
       // Skills and verifiable criteria from the prompt engine (#21); what the person wrote wins.
-      const enriched = await loadPromptProject(root)
-        .then((project) => enrichTaskInputs(scoped, project, getMessageLanguage()))
-        .catch(() => scoped);
+      const project = await loadPromptProject(root).catch(() => null);
+      const vetted = vetTaskSkills(scoped, project ? project.skills.map((s) => s.name) : null);
+      const enriched = project ? enrichTaskInputs(vetted.inputs, project, getMessageLanguage()) : vetted.inputs;
       const result = await addTasks(root, enriched, {
         defaultScope: authorized,
         ...(text(ctx, 'objective') ? { objective: text(ctx, 'objective') } : {}),
@@ -910,6 +911,9 @@ async function runAutofoker(ctx: Context): Promise<Result> {
                 ? msg('cli.tasks.duplicate', { title: s.title, of: s.duplicate_of ?? '' })
                 : msg('cli.tasks.empty'),
           })),
+          ...(vetted.dropped.length
+            ? [{ code: 'FKR-INP-001', message: msg('tasks.skillsDropped', { names: vetted.dropped.join(', ') }) }]
+            : []),
           ...(ambiguous.length
             ? [{ code: 'FKR-INP-001', message: msg('cli.tasks.ambiguous', { titles: ambiguous.join(', ') }) }]
             : []),

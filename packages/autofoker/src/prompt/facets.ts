@@ -90,6 +90,17 @@ const SOMETHING =
 const PRODUCT_ORDER =
   /^(?:(?:i|we) (?:want|need|would like|am looking for)|(?:quiero|queria|quisiera|necesito|queremos|necesitamos|me gustaria|deseo)|(?:can|could) you (?:build|make|create)|(?:puedes|podrias) (?:hacer|crear)|help me (?:build|make|create)|ayudame a|build|make|create|hazme|haz|crea|creame|arma\w*|monta\w*|constru\w+|desarrolla\w*|(?:an?|un|una) )/;
 
+/** A wish for some new thing ("we need a tool to …") that may be a whole product nobody listed. */
+export function mayBeProduct(text: string): boolean {
+  const folded = fold(text).replace(/^(please|por favor|hola|hello)[,\s]+/, '');
+  return (
+    PRODUCT_ORDER.test(folded) &&
+    !/^(build|make|create|crea|haz|can|could|puedes|podrias)\b(?! (me|us)\b)/.test(folded) &&
+    /(^|\s)(an?|un|una|something|algo)\s/.test(folded) &&
+    !PART.test(folded)
+  );
+}
+
 /** "An app for my bakery": a whole product, not a change to one. */
 export function isProduct(text: string): boolean {
   const folded = fold(text).replace(/^(please|por favor|hola|hello)[,\s]+/, '');

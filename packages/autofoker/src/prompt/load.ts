@@ -1,6 +1,6 @@
 import { lstat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { ANSWERS_FILE, listSkills, loadConfig, openEngine, REQUIREMENTS_FILE } from '@foker/engine';
+import { ANSWERS_FILE, listSkills, loadConfig, openEngine, REQUIREMENTS_FILE, validSkillName } from '@foker/engine';
 import type { ProjectMap } from '@foker/schemas';
 import { parse } from 'yaml';
 import { sanitizeText } from '../protect.js';
@@ -9,6 +9,7 @@ import { PATHS, readInside } from '../store.js';
 import type { TaskInput } from '../tasks.js';
 import { describeTasks, type PromptProject } from './index.js';
 import type { SkillInfo } from './skills.js';
+import { bounded } from './text.js';
 
 /** Bounded, read-only gathering of what the prompt engine knows about a project. Nothing is executed. */
 
@@ -31,8 +32,8 @@ export function parseSkillInfo(name: string, markdown: string): SkillInfo | null
     const category = object(front['metadata'])['foker-category'];
     return {
       name,
-      description: sanitizeText(description, 1024),
-      ...(typeof category === 'string' ? { category: sanitizeText(category, 64) } : {}),
+      description: sanitizeText(bounded(description, 1024), 1024),
+      ...(typeof category === 'string' ? { category: sanitizeText(bounded(category, 64), 64) } : {}),
     };
   } catch {
     return null;
@@ -44,6 +45,8 @@ export async function loadSkillInfos(root: string): Promise<SkillInfo[]> {
   const out: SkillInfo[] = [];
   let projectSkills = 0;
   for (const entry of await listSkills(root)) {
+    // A directory name is project content: only well-formed skill names enter the brief.
+    if (!validSkillName(entry.name)) continue;
     if (entry.source === 'project' && ++projectSkills > MAX_PROJECT_SKILLS) continue;
     try {
       // Included skills ship with Foker; project skills are read inside the root, bounded and without links.
@@ -120,4 +123,28 @@ export function enrichTaskInputs(inputs: TaskInput[], project: PromptProject, la
       ...(input.acceptance === undefined && criteria.length ? { tests: criteria } : {}),
     };
   });
+}
+
+/**
+ * Skills written in a task file are kept when they exist. Invalid or unknown names are dropped and reported,
+ * never fatal: earlier versions ignored the field. `known` is null when the skills could not be listed.
+ */
+export function vetTaskSkills(
+  inputs: TaskInput[],
+  known: readonly string[] | null,
+): { inputs: TaskInput[]; dropped: string[] } {
+  const dropped: string[] = [];
+  const names = known ? new Set(known) : null;
+  const vetted = inputs.map((input) => {
+    if (input.skills === undefined) return input;
+    const kept: string[] = [];
+    for (const name of input.skills) {
+      if (validSkillName(name) && (!names || names.has(name)) && kept.length < 8) kept.push(name);
+      else dropped.push(sanitizeText(bounded(name, 80), 80));
+    }
+    // Nothing usable left: the engine selects, as when the field is absent.
+    const { skills: _listed, ...rest } = input;
+    return kept.length || !input.skills.length ? { ...rest, skills: [...new Set(kept)] } : rest;
+  });
+  return { inputs: vetted, dropped: [...new Set(dropped)] };
 }

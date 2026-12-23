@@ -33,7 +33,10 @@ only lists the checks your configuration already declares.
 
 Foker asks when the request names no action or object, when it deletes something without saying what, or when it
 creates payments, sign-in or a data migration and neither the request nor the project requirements decide how.
-Deleting stored data always asks unless the request says which items and how they can be recovered.
+Removing stored data, an environment, a server, a backup or history (or a forced push) asks, unless the request
+says which items and how they can be recovered; removing interface or code does not. Recognition is by wording,
+so it can miss a case: it is not a safety control. An answer that says no, a bare yes or text that reads as an
+instruction does not count as a target.
 Answer with `--answer id=value`, repeatable. Questions with a safe default do not block.
 
 ## Skills
@@ -52,7 +55,7 @@ points to `foker autofoker --plan`; `--tasks` creates nothing for it.
 
 - It is a deterministic first pass over words and patterns; the host model decides. A task with
   `skills_confident: false` or `kind_confident: false` tells the host to check.
-- On fully new requests an independent check of an earlier version found about half of the expected skills.
+- On fully new requests an independent check found 0.46 of the expected skills and 1 of 3 whole products.
 - Figures measured on the author's own corpus are optimistic ([measurements](benchmarks/prompt-engine.md)).
 - Two things joined by "and" without a second verb ("a calendar page and a settings page") stay one task.
 - A brief is longer than the request. The expected saving is fewer correction rounds, which is not measured.

@@ -1,6 +1,8 @@
 // Prompt engine evaluation (issue #21): skill precision and recall, task kind, questions and tokens over a
 // labelled es/en corpus. Deterministic and local: no model is called, so product quality is not measured.
-// Usage: node scripts/bench-prompt.ts [--split dev|holdout] [--json] [--details]   (after `pnpm build`)
+// Usage: node scripts/bench-prompt.ts [--split dev|holdout] [--blind] [--details]   (after `pnpm build`)
+// --blind reruns the three independent sets (bench/prompt/blind-{1,2,3}.json). They are published, so no
+// longer blind: the engine must not be tuned on them.
 
 import { readFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -113,6 +115,57 @@ export function score(cases: Case[], run: (c: Case) => Brief, details?: (line: s
   };
 }
 
+export interface IndependentCase {
+  t: string;
+  product?: boolean;
+  /** Expected number of tasks, or an accepted range. */
+  tasks?: number | [number, number];
+  need?: string[];
+  allow?: string[];
+  q?: boolean;
+}
+
+export const independent = (set: 1 | 2 | 3): IndependentCase[] =>
+  JSON.parse(readFileSync(new URL(`../bench/prompt/blind-${set}.json`, import.meta.url), 'utf8')) as IndependentCase[];
+
+/** The metrics of the independent check: skills allowed or needed count as right; products must ask. */
+export function scoreIndependent(cases: IndependentCase[], run: (text: string) => Brief) {
+  let selected = 0;
+  let right = 0;
+  let needed = 0;
+  let found = 0;
+  let asked = 0;
+  let split = 0;
+  let others = 0;
+  let products = 0;
+  let productsRight = 0;
+  for (const c of cases) {
+    const out = run(c.t);
+    if (c.product) {
+      products++;
+      productsRight += Number(out.tasks.some((t) => t.kind === 'product') && out.questions.length > 0);
+      continue;
+    }
+    const skills = [...new Set(out.tasks.flatMap((t) => t.skills.map((s) => s.name)))];
+    const accepted = [...(c.need ?? []), ...(c.allow ?? [])];
+    selected += skills.length;
+    right += skills.filter((s) => accepted.includes(s)).length;
+    needed += c.need?.length ?? 0;
+    found += (c.need ?? []).filter((s) => skills.includes(s)).length;
+    others++;
+    asked += Number(out.questions.length > 0 === c.q);
+    const n = out.tasks.length;
+    split += Number(Array.isArray(c.tasks) ? n >= c.tasks[0] && n <= c.tasks[1] : n === c.tasks);
+  }
+  return {
+    skill_precision: round(selected ? right / selected : 1),
+    skill_recall: round(needed ? found / needed : 1),
+    questions: `${asked}/${others}`,
+    tasks: `${split}/${others}`,
+    products: `${productsRight}/${products}`,
+  };
+}
+
 async function main() {
   // The built package, like the other benchmarks; tests pass their own runner to `score`.
   const { optimizePrompt, loadSkillInfos } = await import(
@@ -124,6 +177,16 @@ async function main() {
     const run = (c: Case) => optimizePrompt({ text: c.text, language: c.lang, recognition: null, skills });
     const only = process.argv.includes('--split') ? process.argv[process.argv.indexOf('--split') + 1] : undefined;
     const details = process.argv.includes('--details') ? (line: string) => console.error(line) : undefined;
+    if (process.argv.includes('--blind')) {
+      const each = ([1, 2, 3] as const).map((set) => [
+        `blind-${set}`,
+        scoreIndependent(independent(set), (text) =>
+          optimizePrompt({ text, language: 'en', recognition: null, skills }),
+        ),
+      ]);
+      console.log(JSON.stringify(Object.fromEntries(each), null, 2));
+      return;
+    }
     const report = Object.fromEntries(
       (['dev', 'holdout'] as const)
         .filter((split) => !only || split === only)

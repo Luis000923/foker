@@ -295,13 +295,16 @@ export function parseTaskFile(text: string): TaskInput[] {
     };
     if (typeof r['title'] !== 'string') throw new FokerError('FKR-INP-001', msg('tasks.titleRequired', { n: i + 1 }));
     const out: TaskInput = { title: r['title'] };
+    // Never fatal: `vetTaskSkills` drops what is not a skill and says so.
+    if (r['skills'] !== undefined && r['skills'] !== null)
+      out.skills = (Array.isArray(r['skills']) ? r['skills'] : [r['skills']]).map(String);
     if (typeof r['description'] === 'string') out.description = r['description'];
     if (r['priority'] !== undefined) {
       if (!Number.isInteger(r['priority']))
         throw new FokerError('FKR-INP-001', msg('tasks.priorityRange', { n: i + 1 }));
       out.priority = r['priority'] as number;
     }
-    for (const key of ['deps', 'scope', 'acceptance', 'files', 'skills'] as const) {
+    for (const key of ['deps', 'scope', 'acceptance', 'files'] as const) {
       const v = strings(key);
       if (v) out[key] = v;
     }
@@ -421,16 +424,19 @@ function applyTasks(state: AutofokerState, inputs: TaskInput[], options: AddTask
   if (options.objective && !state.objective) state.objective = sanitizeText(options.objective, 500);
   const result: AddTasksResult = { added: [], skipped: [], inferred_deps: [], order: [] };
   const keys = new Map<string, string>();
-  for (const item of state.items) if (item.status !== 'cancelled') keys.set(taskKey(item.title), item.id);
+  // A title longer than the stored 200 characters is kept whole in the description and compared whole.
+  const fullTitle = (item: AutofokerItem) => (item.description?.startsWith(item.title) ? item.description : item.title);
+  for (const item of state.items) if (item.status !== 'cancelled') keys.set(taskKey(fullTitle(item)), item.id);
   let next = Math.max(0, ...state.items.filter((i) => /^U\d+$/.test(i.id)).map((i) => Number(i.id.slice(1)))) + 1;
   const fresh: { item: AutofokerItem; rawDeps: string[]; explicit: boolean }[] = [];
   for (const input of inputs) {
-    const title = sanitizeText(input.title ?? '', 200);
+    const full = sanitizeText(input.title ?? '', 2000);
+    const title = full.slice(0, 200).trim();
     if (!title) {
       result.skipped.push({ title: '', reason: 'empty' });
       continue;
     }
-    const key = taskKey(title);
+    const key = taskKey(full);
     const dup = keys.get(key);
     if (dup) {
       result.skipped.push({ title, reason: 'duplicate', duplicate_of: dup });
@@ -450,7 +456,7 @@ function applyTasks(state: AutofokerState, inputs: TaskInput[], options: AddTask
       throw new FokerError('FKR-INP-001', msg('tasks.priorityMustBe', { id }));
     const scope = cleanList(input.scope?.length ? input.scope : options.defaultScope, 32, 'scope', SCOPE_GLOB);
     if (!scope.length) throw new FokerError('FKR-INP-001', msg('tasks.noScope', { id }));
-    const description = input.description ? sanitizeText(input.description, 2000) : '';
+    const description = input.description ? sanitizeText(input.description, 2000) : full.length > 200 ? full : '';
     const item: AutofokerItem = {
       id,
       title,
@@ -460,7 +466,7 @@ function applyTasks(state: AutofokerState, inputs: TaskInput[], options: AddTask
       scope,
       deps: [],
       spec: [],
-      skills: cleanList(input.skills, 8, 'skills', SKILL_NAME),
+      skills: [...new Set((input.skills ?? []).filter((s) => SKILL_NAME.test(s)))].slice(0, 8),
       tests: cleanList(input.tests, 20, 'tests'),
       priority: input.priority ?? guess.priority,
       status: 'pending',
@@ -483,7 +489,7 @@ function applyTasks(state: AutofokerState, inputs: TaskInput[], options: AddTask
   const known = new Set([...state.items.map((i) => i.id), ...fresh.map((f) => f.item.id)]);
   for (const f of fresh) {
     for (const raw of f.rawDeps) {
-      const ref = sanitizeText(raw, 200);
+      const ref = sanitizeText(raw, 2000);
       const id = known.has(ref.toUpperCase()) ? ref.toUpperCase() : byKey.get(taskKey(ref));
       if (!id)
         throw new FokerError('FKR-INP-001', msg('tasks.unknownDependency', { id: f.item.id, ref: ref.slice(0, 80) }));

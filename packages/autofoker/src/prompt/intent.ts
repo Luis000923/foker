@@ -37,16 +37,47 @@ const VAGUE = wordSet(
   'it this that them something everything anything all stuff thing things app application project code better good nice great more faster slower quickly now again todo toda todos todas algo cosa cosas aplicacion proyecto codigo mejor bien bonito bonita mas rapido rapida ahora otra vez eso esto lo',
 );
 
-/** Stored things whose deletion cannot be undone. */
-const STORED = wordSet(
-  'data database databases db datos files archivos records record registros users user usuarios accounts account cuentas cuenta customers customer clientes cliente orders order pedidos pedido invoices facturas products productos bookings reservas messages mensajes posts photos fotos members miembros subscribers suscriptores patients pacientes inventory inventario tables table tablas entries history historial content contenido information informacion all everything todo',
-);
-/** Deleting these edits code or the interface, not stored data. */
-const CODE = wordSet(
-  'cache import imports function funcion component componente button boton page pagina code codigo variable field campo column columna log logs warning dependency dependencia package paquete comment comentario line linea file folder method class style link enlace banner menu',
+/** Head nouns of the interface or the code: removing one of these touches no stored data. */
+const UI_OR_CODE = wordSet(
+  'import imports function functions funcion funciones component components componente componentes button buttons boton botones page pages pagina paginas link links enlace enlaces banner banners menu menus icon icono logo text texto section seccion variable variables class clase method metodo comment comments comentario comentarios line lines linea code codigo dependency dependencies dependencia dependencias package packages paquete paquetes warning warnings toggle box input filter filtro selection modal popup sidebar header encabezado footer style estilo animation spinner tooltip border margin padding spacing console duplicate duplicates duplicado duplicados duplication',
 );
 /** "let people delete …" describes a feature, not a deletion. */
-const FEATURE = /\b(let|allow\w*|enable\w*|permit\w*|deja\w*|para que|so that|button|boton)\b/;
+const FEATURE =
+  /\b(let|allow\w*|enable\w*|permit\w*|deja\w*|para que|so that)\b.{0,40}\b(delet\w+|remov\w+|borr\w+|elimin\w+)|\b(delete|remove) (button|link|option)\b|\b(button|option|boton|opcion) (to|para|de) (delete|remove|borrar|eliminar)\b/;
+/** Destructive wording that is not a removal verb. */
+const FORCE =
+  /\bforce.?push\w*|\bpush\b.{0,30}--force|\b(clean|limpia\w*)\b.{0,30}\b(database|base de datos|data|datos|server|servidor|backups?|history|historial)\b/;
+/** Where something is removed from, which is not what is removed. */
+const PLACE = /\s(?:from|on|in|for|at|desde|en)\s/;
+
+/** True when some removal in the text takes something other than interface or code. */
+function removesData(title: string): boolean {
+  const folded = fold(title);
+  if (FORCE.test(folded)) return true;
+  if (FEATURE.test(folded)) return false;
+  // Drag and drop, dropdowns and password resets delete nothing.
+  const clean = folded.replace(/drag (and|&) drop|drop.?down|password reset|reset (the |de )?password/g, ' ');
+  const list = words(clean);
+  const verb = list.findIndex((w) => actionOf(w) === 'remove');
+  if (verb < 0) return false;
+  const after = clean.slice(clean.indexOf(list[verb] as string) + (list[verb] as string).length);
+  const phrases = (after.split(PLACE)[0] ?? '')
+    .split(/[,;]|\s(?:and|y|e)\s/)
+    .map((phrase) => ({ phrase, objects: objectWords(phrase) }))
+    .filter((p) => p.objects.length);
+  // The head noun is last in English ("users page") and first in Spanish ("botón de pedidos").
+  return (
+    !phrases.length ||
+    phrases.some(({ phrase, objects }) => {
+      const head = /\s(?:de|del)\s/.test(phrase) ? objects[0] : objects.at(-1);
+      return !UI_OR_CODE.has(head as string) && !UI_OR_CODE.has(words(phrase).at(-1) as string);
+    })
+  );
+}
+
+/** Verbs of wishing: they ask for something without saying what to do. */
+const WISH = wordSet('want need quiero necesito queremos necesitamos quisiera queria');
+
 const DETAIL = /(:|\b(with|that|including|showing|where|for|which|con|que|incluyendo|mostrando|donde|para)\b)/;
 const SEQUENCE = /[,;]?\s+(?:and then|then|y luego|y despues|luego|despues)\s+/i;
 
@@ -106,23 +137,25 @@ function objectWords(text: string): string[] {
 
 function describe(title: string, sequential: boolean): Segment {
   // Phrasal forms of "delete".
-  const list = words(title.replace(/\b(get rid of|clear out|deshazte de)\b/gi, 'delete'));
+  const spoken = title.replace(/\b(get rid of|clear out|deshazte de)\b/gi, 'delete');
+  const list = words(spoken);
   const found = list.map(actionOf).find((a) => a !== null) ?? null;
   // An order that mentions a failure ("add a page for when the upload fails") is not a report.
   const order = actionOf(list[0] ?? '');
   const bug = (order === null || order === 'fix') && isComplaint(title);
   // "the save button does not work" is a report, even though "save" is also a verb.
   let action: PromptAction = bug && found !== 'test' && found !== 'docs' ? 'fix' : (found ?? 'create');
-  if (action === 'remove' && FEATURE.test(fold(title))) action = 'create';
+  if (action === 'remove' && FEATURE.test(fold(spoken))) action = 'create';
+  const dataRemoval = !['fix', 'test', 'docs', 'design'].includes(action) && removesData(spoken);
   const objects = objectWords(title);
-  const removal = action === 'remove';
   return {
     title,
     details: [],
     action,
-    assumedAction: !found && !bug,
-    vague: !removal && !bug && objects.length === 0,
-    dataRemoval: removal && (!objects.length || (list.some((w) => STORED.has(w)) && !list.some((w) => CODE.has(w)))),
+    // A wish ("I want …") names no action either.
+    assumedAction: !bug && list.every((w) => !actionOf(w) || WISH.has(w)),
+    vague: action !== 'remove' && !dataRemoval && !bug && objects.length === 0,
+    dataRemoval,
     sequential,
   };
 }
@@ -188,15 +221,21 @@ export function analyzeIntent(text: string): Intent {
         flagged.push(sentence);
         continue;
       }
-      let sequential = false;
-      for (const chunk of sentence.split(SEQUENCE)) {
+      let sequential: boolean;
+      // "Then add …", "Also add …": the connector is not part of the task.
+      const opening =
+        /^(then|after that|also|and|next|luego|despu[eé]s|tambi[eé]n|adem[aá]s|y)\b[,\s]+/i.exec(sentence)?.[0] ?? '';
+      sequential = segments.length > 0 && /^(then|after|next|luego|despu[eé]s)/i.test(opening);
+      for (const chunk of sentence.slice(opening.length).split(SEQUENCE)) {
         for (const title of titles(chunk)) {
           if (!words(title).length) continue;
           const segment = describe(title, sequential);
           const previous = segments.at(-1);
           const startsWithVerb = actionOf(words(title)[0] ?? '') !== null;
+          // "The footer is broken too": one more thing, not a description of the previous one.
+          const another = /\b(too|also|as well|tambien|ademas)\b/.test(fold(title)) && !segment.vague;
           // A later sentence that is no order of its own, or that only says "make it faster", describes the previous task.
-          if (previous && !sequential && (segment.vague || (!firstOfLine && !startsWithVerb)))
+          if (previous && !sequential && !another && (segment.vague || (!firstOfLine && !startsWithVerb)))
             previous.details.push(title);
           else segments.push(segment);
           sequential = false;
