@@ -689,20 +689,32 @@ export const MESSAGES = {
     en: 'Written by the Autofoker command after the claim; stays PLANNED until that write happens.',
   },
   'adaptive.note.preferCheaper': {
-    es: 'Foker nunca cambia de modelo ni de proveedor automáticamente: lo decide una persona.',
-    en: 'Foker never switches model or provider automatically: a person decides.',
+    es: 'La reclamación cambia solo a un modelo autorizado más barato del mismo proveedor que cumpla el nivel; nunca sobre tu preferencia.',
+    en: 'The claim switches only to a cheaper authorised model of the same provider at the required tier; never over your preference.',
+  },
+  'adaptive.note.preferKept': {
+    es: 'Sin cambio de modelo: lo impide tu preferencia, un escalado o reintentos, el anfitrión, un límite del modelo o no hay uno estrictamente más barato.',
+    en: 'No model change: ruled out by your preference, an escalation or retries, the host, a model limit, or nothing is strictly cheaper.',
   },
   'adaptive.note.avoidDelegations': {
-    es: 'La delegación la decide el anfitrión; Foker solo lo recomienda.',
-    en: 'The host decides delegation; Foker only recommends it.',
+    es: 'Solo consejo: Foker no lanza agentes ni observa quién ejecuta un brief; no puede evitar una delegación.',
+    en: 'Advice only: Foker launches no agent and cannot observe who runs a brief, so it cannot prevent a delegation.',
   },
   'adaptive.note.redistribute': {
-    es: 'Redistribuir cuotas requiere a una persona; testing y review no se tocan.',
-    en: 'Redistributing shares needs a person; testing and review are never touched.',
+    es: 'Solo consejo: las fases no protegidas no tienen sublímite propio y ya se prestan cuota; testing y review no se tocan.',
+    en: 'Advice only: unprotected phases have no sub-limit of their own and already share the headroom; testing and review are never touched.',
   },
   'adaptive.note.reclaim': {
-    es: 'Solo una persona o un «recover» explícito libera reservas; las dudosas siguen retenidas.',
-    en: 'Only a person or an explicit "recover" settles reservations; uncertain ones stay held.',
+    es: 'Foker no libera reservas por su cuenta: usa reconcile, recover o release; las dudosas siguen retenidas.',
+    en: 'Foker does not settle reservations on its own: use reconcile, recover or release; uncertain ones stay held.',
+  },
+  'adaptive.note.reconcileHolds': {
+    es: '{tokens} tokens retenidos de tareas terminadas: ejecuta `foker autofoker reconcile`.',
+    en: '{tokens} tokens held by finished tasks: run `foker autofoker reconcile`.',
+  },
+  'adaptive.note.releaseHolds': {
+    es: '{tokens} tokens retenidos con consumo incierto: cuando confirmes que el agente paró, ejecuta `{command}`.',
+    en: '{tokens} tokens held with uncertain usage: once you confirm the agent stopped, run `{command}`.',
   },
   'adaptive.note.handoff': {
     es: 'El contenido del handoff es indispensable: nunca se recorta.',

@@ -126,11 +126,13 @@ export interface ActivityEvent {
   operation?: string | null;
   before?: number | null;
   after?: number | null;
-  unit?: 'tokens' | 'claims' | 'checkpoints' | null;
+  unit?: 'tokens' | 'claims' | 'checkpoints' | 'micro_price' | null;
   /** `limit` and `hold` are never savings; only `measured` tokens are. */
   evidence_kind?: 'limit' | 'hold' | 'measured' | null;
   /** Actual tokens the operation delivered, when known. */
   observed?: number | null;
+  /** ISO 4217 code of a `micro_price` effect. */
+  currency?: string | null;
 }
 
 type OptionalActivityFields =
@@ -144,7 +146,8 @@ type OptionalActivityFields =
   | 'after'
   | 'unit'
   | 'evidence_kind'
-  | 'observed';
+  | 'observed'
+  | 'currency';
 export type ActivityInput = Omit<ActivityEvent, 'schema' | 'at' | 'key' | OptionalActivityFields> &
   Partial<Pick<ActivityEvent, OptionalActivityFields>> & { at?: string; raw_key: string };
 
@@ -169,7 +172,7 @@ function checkedHash(value: string | null, name: string): string | null {
 }
 
 const EFFECT_ID = /^[a-z][a-z0-9_.]{0,63}$/;
-const EFFECT_UNITS = ['tokens', 'claims', 'checkpoints'] as const;
+const EFFECT_UNITS = ['tokens', 'claims', 'checkpoints', 'micro_price'] as const;
 
 function checkedEffectId(value: string | null | undefined, name: string): string | null {
   if (value === null || value === undefined) return null;
@@ -222,6 +225,9 @@ export async function recordActivity(
       throw new FokerError('FKR-INP-001', 'Invalid activity evidence kind.');
     event.evidence_kind = input.evidence_kind ?? null;
     event.observed = checkedTokens(input.observed ?? null);
+    if (input.currency && !/^[A-Z]{3}$/.test(input.currency))
+      throw new FokerError('FKR-INP-001', 'Invalid activity currency.');
+    event.currency = input.currency ?? null;
   }
   if (!ACTIVITY_SOURCES.includes(event.source as ActivitySource))
     throw new FokerError('FKR-INP-001', 'Invalid activity source.');
