@@ -27,7 +27,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { closeSync, lstatSync, mkdirSync, writeSync } from 'node:fs';
 import { constants, tmpdir } from 'node:os';
-import { join, resolve, sep } from 'node:path';
+import { join, posix } from 'node:path';
 
 /** Name prefix of every run directory (scripts/test-tmp.ts lists the ones left behind). */
 export const RUN_PREFIX = 'foker-vitest-';
@@ -56,8 +56,9 @@ export const SYSTEM_TMP = '/tmp';
  * needs (repository, program, a TMPDIR of its own below /tmp) can be.
  */
 export function canHideSystemTmp(parent: string, needed: readonly string[]): boolean {
-  const below = (path: string) => resolve(path).startsWith(`${SYSTEM_TMP}${sep}`);
-  return !below(parent) && !needed.some((path) => below(path) || resolve(path) === SYSTEM_TMP);
+  // Only Linux launches a namespace: its paths are POSIX, also when a test calls this on Windows.
+  const below = (path: string) => posix.resolve(path).startsWith(`${SYSTEM_TMP}/`);
+  return !below(parent) && !needed.some((path) => below(path) || posix.resolve(path) === SYSTEM_TMP);
 }
 
 /** True in a vitest process the launcher started with a private /tmp. */
