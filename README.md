@@ -64,6 +64,13 @@ El detalle está en el [CHANGELOG](CHANGELOG.md) y en [docs/versions/0.1.6.md](d
   Foker sigue siendo tuyo (ver [Licencia](#license--licencia)).
 - **Token Budget** (`foker budget`): límites de tokens y de dinero por proyecto, sesión, tarea, agente,
   proveedor y fase, con reservas y consumo normalizado entre proveedores ([docs](docs/budget/README.md)).
+- **De la idea al encargo** (`foker prompt`): convierte una petición llana en tareas, skills y criterios, sin gastar
+  tokens ([docs](docs/prompt.md)).
+- **Calidad del producto final** (`foker optimize`): rendimiento, accesibilidad, SEO y servidor, con línea base y
+  umbrales ([docs](docs/performance.md)).
+- **Imágenes como texto** (`foker vision`): se analizan una vez en local y se reutilizan ([docs](docs/vision.md)).
+- **Inicio de sesión en los cuatro anfitriones**: Claude Code, Codex, OpenCode y Antigravity cargan Foker al abrirse
+  ([docs](docs/install.md)).
 - **Más autonomía con las mismas garantías.** Foker diagnostica y resuelve solo los bloqueos seguros
   (`foker task diagnose|resolve`). Las personas pueden dar preautorizaciones acotadas (`foker approvals`).
   Cuando hace falta una persona, Foker lo dice al principio, con el comando exacto. Un agente nunca se concede

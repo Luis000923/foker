@@ -20,6 +20,26 @@ Candidata. Estado, evidencias y requisitos pendientes: [docs/versions/0.1.6.md](
   Code. El brief incluye `delegation` (qué modelo pasar en la llamada, o parar si se ejecutaría otro) y
   `autofoker claim --ref` entrega el brief por referencia. Benchmark determinista `scripts/bench-agents.ts`
   ([resultado](docs/benchmarks/anthropic-5-6-agents.md)); sin mediciones con modelos reales.
+- Issue #21 · Motor de prompts ([ADR-058](docs/adr/ADR-058-prompt-engine.md), [docs/prompt.md](docs/prompt.md)):
+  `foker prompt "<petición>"` convierte una petición en español o inglés en tareas, skills con su motivo, criterios
+  verificables y tres preguntas como máximo, sin llamar a ningún modelo. Un producto completo se deriva a
+  `foker autofoker --plan`; pregunta antes de destruir datos o cobrar, y avisa cuando no está seguro.
+  `autofoker --tasks` asigna skills y criterios con el mismo motor, e ignora con un aviso las skills desconocidas.
+  Límite: en un conjunto ciego de peticiones nuevas acierta el 75 % de las skills que propone y encuentra el 46 % de las
+  esperadas. No se ha medido con modelos reales.
+- Issue #22 · Performance Engine ([ADR-059](docs/adr/ADR-059-performance-engine.md),
+  [docs/performance.md](docs/performance.md)): `foker optimize` analiza siete áreas del producto, guarda una línea base y
+  la compara, aplica umbrales y ejecuta las medidas configuradas solo con confianza vigente. `--fix` solo añade
+  `<html lang>`. Autofoker suma `--optimize` y el paso `O01`, que falla por errores nuevos o umbrales
+  incumplidos; una medida parcial nunca aprueba.
+- Issue #25 · Vision Engine ([ADR-060](docs/adr/ADR-060-vision-engine.md), [docs/vision.md](docs/vision.md)):
+  `foker vision scan|show|note|compare|list` guarda el conocimiento de cada imagen como texto reutilizable, ligado a su
+  contenido. El análisis es local y el OCR, opcional. `compare` falla por tamaño, píxeles, opacidad o número de
+  fotogramas. El addon de linux-x64 crece 1,4 MB; los tokens que muestra son estimaciones.
+- Issues #43, #44 y #47 · Inicio de sesión nativo en Codex (una persona debe aprobar el hook con `/hooks`), OpenCode
+  (plugin) y Antigravity, además de Claude Code. El primer anfitrión que abre un proyecto instalado sin anfitriones
+  completa su configuración, y todo funciona desde subdirectorios, incluido `foker mcp --root .`. Comprobado con clientes
+  reales y un modelo simulado (`scripts/verify-host-sessions.mjs`), no con sesiones de una cuenta real.
 - Cambio de enrutado: pruebas, correcciones, componentes, QA y documentación técnica pasan de `economy` a `standard`;
   un refactor acotado, de `advanced` a `standard`. `foker-implementer` y `foker-reviewer` declaran `standard`. Con
   catálogo cambia el coste, también en Codex y OpenCode, donde esos dos roles dejan de
@@ -66,6 +86,9 @@ Candidata. Estado, evidencias y requisitos pendientes: [docs/versions/0.1.6.md](
   `APPLIED` solo con evidencia medida. Modelo TLA+ `BudgetFeasible.tla` de la política de claims (sin
   sobrerreservas, consumo conservado, idempotencia, reserva de QA, aplazar/reanudar, progreso con equidad
   débil) con controles negativos de la regla anterior y de una política sin reserva de QA.
+- Issue #26 · en `adaptive`, `autofoker claim` puede cambiar a un modelo autorizado más barato del mismo proveedor y
+  moneda, sin bajar el nivel que pide la tarea ni contradecir preferencias o límites. No se cuenta como ahorro.
+  Recuperar reservas, evitar delegaciones, repartir cuotas y hacer handoff siguen siendo consejos, con el comando exacto.
 - Issue #23 · Paquete `@foker/install` (sin publicar; [ADR-053](docs/adr/ADR-053-instalador-zero-config.md),
   [docs/install.md](docs/install.md)): `npx @foker/install` (o `pnpm dlx`, `yarn dlx`, `bunx`) añade
   `@foker/install` y `@foker/cli` como devDependencies exactas con el gestor del proyecto, sin scripts de ciclo
@@ -123,11 +146,14 @@ Candidata. Estado, evidencias y requisitos pendientes: [docs/versions/0.1.6.md](
 
 - Codex y Antigravity: `foker init` y `foker sync` generan un hook que deniega leer archivos de `secret_globs`
   (`.codex/hooks.json`, `.agents/hooks.json`), como ya hacía el de Claude Code. En Codex solo actúa cuando una persona
-  confía en el hook (`/hooks`), y Codex no avisa si falta esa confianza. El de Antigravity sigue su contrato documentado
-  y no se ha probado en una sesión real. Límites en [docs/resolution.md](docs/resolution.md).
+  confía en el hook (`/hooks`), y Codex no avisa si falta esa confianza. El de Antigravity se ha
+  comprobado con el cliente real y un modelo simulado, no en una sesión con cuenta. Límites en [docs/resolution.md](docs/resolution.md).
 - OpenCode: los subagentes que editan heredan las rutas protegidas y las denegaciones que la persona añada a
   `opencode.json`, y se les deniega `git push`. Antes sus propias reglas, que OpenCode aplica al final, las anulaban:
   podían cambiar `.foker/**` sin preguntar. Ejecuta `foker sync` para regenerarlos.
+- OpenCode: la política se aplica antes de leer, escribir y ejecutar, y su búsqueda no muestra archivos de secretos. Antes
+  permitía leer `secrets/x`.
+- La redacción de secretos tarda un tiempo lineal con cualquier texto. Antes, un texto preparado podía bloquearla.
 - `.codex/**` pasa a ser ruta protegida.
 - Windows: los shims `.cmd` y `.bat` se ejecutan siempre con el `cmd.exe` del directorio de Windows. Antes se usaba el
   programa indicado en `ComSpec` o un `cmd.exe` relativo, que Windows busca primero en el proyecto.
