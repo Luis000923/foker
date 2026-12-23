@@ -1,5 +1,6 @@
 import { agentsBlock, devCommandFile, MCP_ARGS, roleBody, skillFiles, yamlString } from '../content.js';
 import { readRules } from '../opencode-paths.js';
+import { OPENCODE_PLUGIN, OPENCODE_PLUGIN_PATH } from '../opencode-plugin.js';
 import type { Desired, HostAdapter, Role } from '../types.js';
 
 const DENIED_COMMANDS = ['git push *', 'git reset --hard *', 'git clean *', 'git checkout -- .'];
@@ -55,6 +56,7 @@ export const opencode: HostAdapter = {
       for (const file of skillFiles('.agents/skills', skill)) desired.push({ kind: 'file', ...file });
     }
     desired.push({ kind: 'file', path: '.opencode/commands/foker.md', content: devCommandFile() });
+    desired.push({ kind: 'file', path: OPENCODE_PLUGIN_PATH, content: OPENCODE_PLUGIN });
     for (const role of input.roles) {
       desired.push({
         kind: 'file',

@@ -27,6 +27,7 @@ export {
 export * from './execution.js';
 export { formatJson } from './json.js';
 export { findBlock, removeBlock, upsertBlock } from './markdown.js';
+export { OPENCODE_PLUGIN_PATH } from './opencode-plugin.js';
 export { loadRoles, parseRole } from './roles.js';
 export {
   ADAPTERS,

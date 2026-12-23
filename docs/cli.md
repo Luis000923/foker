@@ -810,7 +810,7 @@ Evalúa una acción contra la política (lo usan los hooks generados por sync)
 
 | Flag | Tipo | Default | Descripción |
 |---|---|---|---|
-| --hook | string | "" | Formato del anfitrión que llama (claude-code, codex, antigravity); lee el JSON del hook por stdin |
+| --hook | string | "" | Formato del anfitrión que llama (claude-code, codex, antigravity, opencode); lee el JSON del hook por stdin |
 | --event | string | "" | Evento del hook (stop) |
 | --path | string | "" | Ruta a evaluar |
 | --command | string | "" | Comando de shell a evaluar |

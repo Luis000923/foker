@@ -168,7 +168,7 @@ export function evaluateSecretPath(root: string, path: string, secretGlobs: stri
     : { allowed: true };
 }
 
-const HOOK_HOSTS = ['claude-code', 'codex', 'antigravity'];
+const HOOK_HOSTS = ['claude-code', 'codex', 'antigravity', 'opencode'];
 
 /** What a host tool call does, in host-neutral terms. */
 interface ToolAction {
@@ -231,6 +231,27 @@ function includeArguments(args: Record<string, unknown>): string[] {
     .filter(Boolean);
 }
 
+/** Tools of OpenCode, as its plugin passes them on: `shell`, `read`, `grep`, `edit`, `write`, `patch`. */
+function opencodeAction(input: HookInput): ToolAction {
+  const args = (input.tool_input ?? {}) as Record<string, unknown>;
+  const text = (key: string) => (typeof args[key] === 'string' && args[key] !== '' ? (args[key] as string) : undefined);
+  const path = text('path') ?? text('filePath');
+  const paths = path ? [path] : [];
+  switch (input.tool_name) {
+    case 'shell':
+    case 'bash':
+      return { command: text('command'), writes: [], reads: [] };
+    case 'edit':
+    case 'write':
+      return { writes: paths, reads: [] };
+    case 'patch':
+    case 'apply_patch':
+      return { writes: patchPaths(text('patchText') ?? text('patch') ?? ''), reads: [] };
+    default:
+      return { writes: [], reads: [...paths, ...includeArguments({ include: args['include'] })] };
+  }
+}
+
 export function toolAction(hook: string, root: string, input: HookInput, cwd = root): ToolAction {
   if (hook === 'antigravity') {
     const { name = '', args = {} } = input.toolCall ?? {};
@@ -243,6 +264,7 @@ export function toolAction(hook: string, root: string, input: HookInput, cwd = r
         { writes: paths.filter((p) => projectNames(root, cwd, p).length > 0), reads: [] }
       : { writes: [], reads: [...paths, ...includeArguments(args)] };
   }
+  if (hook === 'opencode') return opencodeAction(input);
   const { command, file_path: file, path } = input.tool_input ?? {};
   if (hook === 'codex') {
     if (input.tool_name === 'apply_patch') return { writes: patchPaths(command ?? ''), reads: [] };
@@ -288,7 +310,7 @@ export const policyCheckCommand: Command = {
     flag(
       'hook',
       'string',
-      'Formato del anfitrión que llama (claude-code, codex, antigravity); lee el JSON del hook por stdin',
+      'Formato del anfitrión que llama (claude-code, codex, antigravity, opencode); lee el JSON del hook por stdin',
     ),
     flag('event', 'string', 'Evento del hook (stop)'),
     flag('path', 'string', 'Ruta a evaluar'),
