@@ -27,6 +27,8 @@ export interface TaskInput {
   files?: string[];
   agent?: string;
   kind?: AutofokerItem['kind'];
+  /** Skills of the generated task (not read from task files). */
+  skills?: string[];
 }
 
 export const MAX_TASK_INPUT_BYTES = 16 * 1024;
@@ -412,7 +414,7 @@ export async function addTasks(root: string, inputs: TaskInput[], options: AddTa
 }
 
 /** Validates the list against `state` and appends it in memory. Throws before any change on invalid input. */
-function applyTasks(state: AutofokerState, inputs: TaskInput[], options: AddTasksOptions): AddTasksResult {
+export function applyTasks(state: AutofokerState, inputs: TaskInput[], options: AddTasksOptions): AddTasksResult {
   if (options.objective && !state.objective) state.objective = sanitizeText(options.objective, 500);
   const result: AddTasksResult = { added: [], skipped: [], inferred_deps: [], order: [] };
   const keys = new Map<string, string>();
@@ -455,7 +457,7 @@ function applyTasks(state: AutofokerState, inputs: TaskInput[], options: AddTask
       scope,
       deps: [],
       spec: [],
-      skills: [],
+      skills: cleanList(input.skills, 8, 'skills'),
       tests: [],
       priority: input.priority ?? guess.priority,
       status: 'pending',

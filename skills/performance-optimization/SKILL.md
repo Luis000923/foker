@@ -3,7 +3,7 @@ name: performance-optimization
 description: Improves a measured bottleneck. Use when something is slow or heavy, never by speculation.
 license: MIT
 metadata:
-  foker-skill-version: "1.1.0"
+  foker-skill-version: "1.2.0"
   foker-contract: "foker.skill.yaml"
   foker-category: "development"
 ---
@@ -11,6 +11,8 @@ metadata:
 # performance-optimization
 
 ## Procedure
+Task from `foker optimize`: `npx foker optimize --area <area> --json` lists the findings. `--fix` applies only the safe ones (clean tree, `--dry-run` previews). Done when those ids are gone.
+
 1. Choose one metric and a reproducible command.
 2. Measure the baseline several times and note the spread.
 3. Locate the bottleneck with a profile, `EXPLAIN` or a bundle analyzer.

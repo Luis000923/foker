@@ -82,6 +82,7 @@ Autofoker: de la idea al MVP con agentes especializados. Sin acción: descubre y
 | --fix | boolean | false | Reconcilia y prioriza las tareas de corrección pendientes |
 | --status | boolean | false | Estado de la ejecución |
 | --cost | boolean | false | Consumo y costes registrados por agente, tarea y modelo |
+| --optimize | boolean | false | Analiza el rendimiento de un proyecto existente: línea base y tareas |
 | --answers | string | "" | Respuestas de descubrimiento (autofoker-project/v1, JSON o YAML) |
 | --force | boolean | false | Sobrescribe documentos existentes (copia en .foker/backups/) |
 | --skip-attribution | boolean | false | No aplica Foker Attribution al crear el proyecto |
@@ -361,6 +362,20 @@ Developer Commands: asistencia especializada bajo demanda (analyze, explain, deb
 | --output-tokens | string | "" | finish: tokens de salida informados por el anfitrión |
 | --amount | string | "" | finish: coste real informado por el proveedor |
 | --currency | string | "" | finish: moneda ISO del coste |
+
+## foker optimize
+
+Analiza y optimiza el rendimiento del producto (ADR-059)
+
+| Flag | Tipo | Default | Descripción |
+|---|---|---|---|
+| --area | string[] | [] | Áreas: frontend, backend, database, infrastructure, dependencies, seo, accessibility |
+| --baseline | boolean | false | Guarda el estado actual como línea base |
+| --compare | boolean | false | Exige línea base y muestra antes/después |
+| --measure | boolean | false | Ejecuta performance.measures (requiere foker trust) |
+| --fix | boolean | false | Aplica solo correcciones que no cambian el comportamiento (árbol limpio) |
+| --dry-run | boolean | false | Con --fix: previsualiza sin escribir |
+| --tasks | boolean | false | Añade los hallazgos como tareas de Autofoker |
 
 ## foker git-sanitizer
 

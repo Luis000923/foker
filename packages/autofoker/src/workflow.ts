@@ -44,6 +44,7 @@ import { readSession, sessionIsLive } from './checkpoint.js';
 import { bindDelegation, delegationSteps } from './delegation.js';
 import { designGate, prototypeFiles } from './design.js';
 import { msg } from './messages.js';
+import { describeFailures, PERFORMANCE_ITEM, performanceGate, queueGateFixes } from './performance.js';
 import { type AgentFloors, DEFAULT_FLOORS, planItems, renderBacklog, renderPlan, topoOrder } from './planner.js';
 import { PROJECT_MARKER, projectSections, renderArchitecture, renderProject, resolveProject } from './project.js';
 import { sanitizeText } from './protect.js';
@@ -87,7 +88,8 @@ export function computePhase(items: AutofokerItem[]): AutofokerPhase {
   if (!done(items, 'D02')) return 'design_review';
   if (!all((i) => /^T\d+$/.test(i.id))) return 'development';
   if (!items.filter((i) => i.origin === 'user').every(settled)) return 'development';
-  if (!all((i) => ['Q01', 'S01'].includes(i.id) || i.origin === 'audit')) return 'hardening';
+  // `O01` exists only in runs planned with the performance phase; older runs finish as before.
+  if (!all((i) => ['Q01', 'S01', 'O01'].includes(i.id) || i.origin === 'audit')) return 'hardening';
   if (!done(items, 'L01')) return 'delivery';
   return 'done';
 }
@@ -783,10 +785,21 @@ export async function reconcile(
   const models = await loadModels(root);
   const maxEscalations = models?.escalation?.max_escalations ?? 2;
   const tasks = new TaskStore(root, options.clock ? { clock: options.clock } : {});
+  // The performance gate may run measured tools: evaluated before taking the state lock.
+  const gated = (await store.load()).items.find(
+    (i) => i.id === PERFORMANCE_ITEM && i.task_id && ['claimed', 'blocked'].includes(i.status),
+  );
+  const performanceReport =
+    gated?.task_id && (await tasks.get(gated.task_id)).state === 'COMPLETED'
+      ? await performanceGate(root, options.trustBaseDir)
+      : null;
   return store.update(async (state) => {
     const changes: ReconcileResult['changes'] = [];
     const recoveries: NonNullable<ReconcileResult['recoveries']> = [];
     const before = state.phase;
+    // A cancelled fix must not leave the gate waiting forever: the thresholds still decide.
+    const gate = state.items.find((i) => i.id === PERFORMANCE_ITEM);
+    if (gate) gate.deps = gate.deps.filter((d) => state.items.find((i) => i.id === d)?.status !== 'cancelled');
     for (const item of state.items) {
       if (!item.task_id || !['claimed', 'blocked'].includes(item.status)) continue;
       let task = await tasks.get(item.task_id);
@@ -855,6 +868,19 @@ export async function reconcile(
         if (!hash) {
           item.status = 'blocked';
           item.blocked_reason = 'COMPLETED sin evidencia en el ledger';
+        } else if (item.id === PERFORMANCE_ITEM && !performanceReport?.thresholds.pass) {
+          // Never done while thresholds fail: queue the fixes, or stay blocked and re-evaluate later.
+          await settleClaim(root, item.task_id, options.clock);
+          const reason = performanceReport ? describeFailures(performanceReport) : 'not evaluated yet';
+          if (performanceReport && queueGateFixes(state, performanceReport)) {
+            item.status = 'pending';
+            item.task_id = null;
+            item.blocked_reason = null;
+          } else {
+            item.status = 'blocked';
+            item.blocked_reason = `performance thresholds: ${reason}`;
+          }
+          await store.event('item.blocked', { id: item.id, performance: reason });
         } else {
           item.status = 'done';
           await settleClaim(root, item.task_id, options.clock);
