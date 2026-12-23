@@ -6,9 +6,12 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { estimateTokens } from '../packages/core/dist/index.js';
-import { renderImage, scanImages, showImage } from '../packages/engine/dist/index.js';
 import { BLUE, type Color, GREY, png, RED, type Rect } from '../packages/engine/test/vision-images.ts';
+
+// Loaded at run time: the type check runs before the packages are built.
+const built = (name: string) => import(new URL(`../packages/${name}/dist/index.js`, import.meta.url).href);
+const { estimateTokens }: typeof import('../packages/core/src/index.ts') = await built('core');
+const { renderImage, scanImages, showImage }: typeof import('../packages/engine/src/index.ts') = await built('engine');
 
 const USES = 10;
 // https://platform.claude.com/docs/en/build-with-claude/vision#resolution-and-token-cost (read 2026-12-23):
