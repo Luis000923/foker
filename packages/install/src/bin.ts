@@ -3,8 +3,10 @@ import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { createInterface } from 'node:readline/promises';
 import { parseArgs } from 'node:util';
+import type { HostId } from '@foker/integrations';
 import { resolveProjectRoot } from './environment.js';
 import { cachedSession } from './fast.js';
+import { nestedStart } from './nested.js';
 
 // Modules that load the Foker engine are imported lazily: the unchanged-session path needs only built-ins.
 const VERSION = (createRequire(import.meta.url)('../package.json') as { version: string }).version;
@@ -70,13 +72,25 @@ function summarize(paths: string[]): string {
   return `${paths.length} files (${[...groups].map(([k, n]) => (n > 1 ? `${k} ${n}` : k)).join(', ')})`;
 }
 
+/** Antigravity reads a JSON answer from its hook; the other hosts take the text as context. */
+function sessionOutput(context: string): string {
+  if (values.host !== 'antigravity') return context;
+  return `${JSON.stringify({ injectSteps: [{ systemMessage: { systemMessage: context } }] })}\n`;
+}
+
 async function sessionCommand(): Promise<number> {
   // A hook must never block the user's first message: every failure becomes one line of context.
   try {
+    // Claude Code loads the hook of the directory it started in; a parent project is a different root (#47).
+    const started = values.host === 'claude-code' ? (process.env['CLAUDE_PROJECT_DIR'] ?? cwd) : cwd;
     const { root } = resolveProjectRoot(cwd);
+    const nested = nestedStart(root, started);
+    const note = nested
+      ? `This session started in ${JSON.stringify(nested.directory)}, below the project root: ${nested.hosts[String(values.host)] ?? `the root is ${root}`}.\n`
+      : '';
     const cached = cachedSession(root, process.env, VERSION);
     if (cached) {
-      process.stdout.write(cached);
+      process.stdout.write(sessionOutput(cached + note));
       return 0;
     }
     const { session } = await import('./bootstrap.js');
@@ -86,10 +100,12 @@ async function sessionCommand(): Promise<number> {
       env: process.env,
       ...(values.host ? { hosts: parseHosts(String(values.host)) } : {}),
     });
-    process.stdout.write(context);
+    process.stdout.write(sessionOutput(context + note));
   } catch (error) {
     process.stdout.write(
-      `Foker setup did not finish (${(error as Error).message}). Ask the user to run "npx @foker/install" in a terminal.\n`,
+      sessionOutput(
+        `Foker setup did not finish (${(error as Error).message}). Ask the user to run "npx @foker/install" in a terminal.\n`,
+      ),
     );
   }
   return 0;
@@ -160,6 +176,7 @@ async function run(): Promise<number> {
     const { parseHosts } = await import('./hosts.js');
     const base = {
       root,
+      cwd,
       env: process.env,
       ...(values.host ? { hosts: parseHosts(String(values.host)) } : {}),
       ...(values.language ? { language: String(values.language) as 'es' | 'en' } : {}),
@@ -206,6 +223,16 @@ async function run(): Promise<number> {
       }
       case 'doctor': {
         const { main } = await import('@foker/cli');
+        const { sessionHooks } = await import('./bootstrap.js');
+        const { loadConfig } = await import('@foker/engine');
+        const targets = await loadConfig(root).then(
+          (l) => (l.config.integrations.targets ?? []) as HostId[],
+          () => [],
+        );
+        // On stderr, so that --json keeps the doctor report alone on stdout.
+        for (const hook of await sessionHooks(root, targets)) if (hook.approval) err(`note: ${hook.approval}`);
+        const nested = nestedStart(root, cwd);
+        if (nested) err(`note: run from ${JSON.stringify(nested.directory)}; ${nested.hosts['claude-code']}`);
         return main(
           ['doctor', '--cwd', root, ...(values.fix ? ['--fix'] : []), ...(json ? ['--json'] : [])],
           process.env,

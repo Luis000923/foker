@@ -4,7 +4,6 @@ export {
   type Options,
   offerTrust,
   type Report,
-  SESSION_COMMAND,
   session,
   setup,
   status,
@@ -23,4 +22,5 @@ export {
   planProvision,
   provision,
 } from './provision.js';
+export { SESSION_HOOKS, type SessionHook } from './session-hooks.js';
 export { acquireLock, type InstallState, readState, STATE_FILE } from './state.js';

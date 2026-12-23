@@ -15,34 +15,23 @@ import {
   trustState,
   writeFileAtomic,
 } from '@foker/engine';
-import type { HostId } from '@foker/integrations';
+import { type HostId, OPENCODE_PLUGIN_PATH } from '@foker/integrations';
 import { parseDocument } from 'yaml';
 import { cachedSession, managedFilesPresent, sessionKey } from './fast.js';
 import { type HostReport, reportHosts, selectTargets } from './hosts.js';
+import { nestedStart } from './nested.js';
+import { ensureSessionHook, hasSessionHook, removeSessionHook, SESSION_HOOKS } from './session-hooks.js';
 import { acquireLock, fileHash, type InstallState, readState, STATE_FILE, writeState } from './state.js';
 
 export const VERSION = (createRequire(import.meta.url)('../package.json') as { version: string }).version;
-
-/**
- * Claude Code runs this at session start; its stdout becomes context (code.claude.com/docs/en/hooks). Hooks run in
- * the project directory, so a relative path works in bash, cmd and PowerShell alike; node runs the project's copy
- * directly (about 25 ms, against about 160 ms through npx).
- */
-export const SESSION_COMMAND = 'node node_modules/@foker/install/dist/bin.js session --host claude-code';
-/** Exact hook commands written by this or earlier installer versions; anything else belongs to the user. */
-const OWN_COMMANDS = new Set([
-  SESSION_COMMAND,
-  'npx --no-install foker-install session --host claude-code',
-  'node "$CLAUDE_PROJECT_DIR/node_modules/@foker/install/dist/bin.js" session --host claude-code || npx --no-install foker-install session --host claude-code',
-]);
-const ours = (command: string | undefined) => Boolean(command && OWN_COMMANDS.has(command));
-const CLAUDE_SETTINGS = '.claude/settings.json';
 
 export type Language = 'es' | 'en';
 
 export interface Options {
   root: string;
   env: NodeJS.ProcessEnv;
+  /** Directory the command was run from, when it may differ from the root. */
+  cwd?: string;
   hosts?: HostId[];
   language?: Language;
   dryRun?: boolean;
@@ -246,48 +235,6 @@ export async function offerTrust(
     : { outcome: 'failed', message: instruction };
 }
 
-/** Idempotently adds the Claude Code SessionStart hook. Returns the file hash it left, or undefined if unchanged. */
-async function ensureSessionHook(root: string, dryRun: boolean): Promise<boolean> {
-  const path = join(root, CLAUDE_SETTINGS);
-  const text = existsSync(path) ? await readFile(path, 'utf8') : '{}';
-  let settings: Record<string, unknown>;
-  try {
-    settings = JSON.parse(text) as Record<string, unknown>;
-  } catch {
-    throw new Error(`${CLAUDE_SETTINGS} is not valid JSON; fix it and rerun foker-install`);
-  }
-  const hooks = (settings['hooks'] ?? {}) as Record<string, unknown[]>;
-  const entries = (hooks['SessionStart'] ?? []) as { hooks?: { command?: string }[] }[];
-  if (entries.some((e) => e.hooks?.some((h) => h.command === SESSION_COMMAND))) return false;
-  // Replace an entry from an earlier installer version instead of adding a second one.
-  const others = entries
-    .map((e) => ({ ...e, hooks: (e.hooks ?? []).filter((h) => !ours(h.command)) }))
-    .filter((e) => e.hooks.length > 0);
-  hooks['SessionStart'] = [...others, { hooks: [{ type: 'command', command: SESSION_COMMAND }] }];
-  settings['hooks'] = hooks;
-  if (!dryRun) await writeFileAtomic(root, CLAUDE_SETTINGS, `${JSON.stringify(settings, null, 2)}\n`);
-  return true;
-}
-
-async function removeSessionHook(root: string): Promise<boolean> {
-  const path = join(root, CLAUDE_SETTINGS);
-  if (!existsSync(path)) return false;
-  const settings = JSON.parse(await readFile(path, 'utf8')) as Record<string, unknown>;
-  const hooks = settings['hooks'] as Record<string, { hooks?: { command?: string }[] }[]> | undefined;
-  const entries = hooks?.['SessionStart'];
-  if (!hooks || !entries) return false;
-  const kept = entries
-    .map((e) => ({ ...e, hooks: (e.hooks ?? []).filter((h) => !ours(h.command)) }))
-    .filter((e) => e.hooks.length > 0);
-  if (kept.length === entries.length && kept.every((e, i) => e.hooks.length === entries[i]?.hooks?.length))
-    return false;
-  if (kept.length) hooks['SessionStart'] = kept;
-  else delete hooks['SessionStart'];
-  if (Object.keys(hooks).length === 0) delete settings['hooks'];
-  await writeFileAtomic(root, CLAUDE_SETTINGS, `${JSON.stringify(settings, null, 2)}\n`);
-  return true;
-}
-
 export const LANGUAGE_QUESTION =
   'Select your preferred language\nSelecciona tu idioma preferido\n\n1. Español\n2. English\n> ';
 
@@ -394,11 +341,14 @@ export async function setup(options: Options): Promise<Report> {
           'some managed files were edited by hand; they were kept. Review them, then run "npx foker sync --force" to regenerate',
         );
     }
-    if (targets.includes('claude-code')) noteNew([CLAUDE_SETTINGS]);
-    if (targets.includes('claude-code') && (await ensureSessionHook(root, dryRun))) {
-      writes.add(CLAUDE_SETTINGS);
-      actions.push('claude-code SessionStart hook');
-      state.hooks[CLAUDE_SETTINGS] = SESSION_COMMAND;
+    for (const hook of SESSION_HOOKS.filter((h) => targets.includes(h.host))) {
+      noteNew([hook.file]);
+      if (!(await ensureSessionHook(root, hook, dryRun))) continue;
+      writes.add(hook.file);
+      actions.push(`${hook.host} SessionStart hook`);
+      state.hooks[hook.file] = hook.host;
+      // Said once, next to the change; `status` repeats it on request.
+      if (hook.approval) warnings.push(hook.approval);
     }
     if (!existsSync(join(root, 'node_modules', '.bin', process.platform === 'win32' ? 'foker.cmd' : 'foker')))
       warnings.push(
@@ -489,7 +439,9 @@ export async function session(options: Options): Promise<{ context: string; ran:
         : `Workspace trust is pending, so Foker will not run this repository's validation commands. Do not grant it yourself: ${trust.action}.`,
     );
   }
-  for (const w of warnings) lines.push(`Note: ${w}.`);
+  // Approval notes are for the person (setup, status, doctor): the agent cannot act on them.
+  const forAgent = warnings.filter((w) => !SESSION_HOOKS.some((h) => h.approval === w));
+  for (const w of forAgent) lines.push(`Note: ${w}.`);
   const context = `${lines.join('\n')}\n`;
   // Cache the block for the zero-write fast path; written only when something changed since the last session.
   const key = sessionKey(options.root, options.env, VERSION);
@@ -504,6 +456,25 @@ export async function session(options: Options): Promise<{ context: string; ran:
     }
   }
   return { context, ran };
+}
+
+/** How each configured host starts a Foker session, and what a person still has to approve. */
+export async function sessionHooks(root: string, targets: HostId[]) {
+  const result: { host: HostId; file: string; installed: boolean; approval?: string }[] = [];
+  for (const hook of SESSION_HOOKS.filter((h) => targets.includes(h.host)))
+    result.push({
+      host: hook.host,
+      file: hook.file,
+      installed: await hasSessionHook(root, hook),
+      ...(hook.approval ? { approval: hook.approval } : {}),
+    });
+  if (targets.includes('opencode'))
+    result.push({
+      host: 'opencode',
+      file: OPENCODE_PLUGIN_PATH,
+      installed: existsSync(join(root, OPENCODE_PLUGIN_PATH)),
+    });
+  return result;
 }
 
 export async function status(options: Options) {
@@ -532,6 +503,8 @@ export async function status(options: Options) {
     trust: await trustStatus(options.root, options.trustBaseDir),
     sync_pending: pending,
     conflicts,
+    session_hooks: await sessionHooks(options.root, saved.targets),
+    ...(options.cwd ? { nested: nestedStart(options.root, options.cwd) } : {}),
   };
 }
 
@@ -559,7 +532,11 @@ async function pruneEmptyDirs(root: string, paths: string[]): Promise<void> {
 }
 
 /** Exact content Foker leaves in a file it created once its own block or key is gone. */
-const RESIDUE: Record<string, string> = { 'CLAUDE.md': '@AGENTS.md', [CLAUDE_SETTINGS]: '{}', 'AGENTS.md': '' };
+const RESIDUE: Record<string, string> = {
+  'CLAUDE.md': '@AGENTS.md',
+  'AGENTS.md': '',
+  ...Object.fromEntries(SESSION_HOOKS.map((h) => [h.file, '{}'])),
+};
 
 export async function uninstall(options: Options & { purge?: boolean }) {
   const { root } = options;
@@ -585,13 +562,13 @@ export async function uninstall(options: Options & { purge?: boolean }) {
       if (plan.applied || dryRun) for (const w of plan.plan.writes) removed.push(w.path);
     }
     if (dryRun) {
-      if (state.hooks[CLAUDE_SETTINGS]) removed.push(CLAUDE_SETTINGS);
+      removed.push(...SESSION_HOOKS.filter((h) => state.hooks[h.file]).map((h) => h.file));
       if (options.purge)
         for (const [file, hash] of Object.entries(state.created))
           if (fileHash(join(root, file)) === hash) removed.push(file);
       return { root, removed: [...new Set(removed)].sort(), kept, dryRun };
     }
-    if (await removeSessionHook(root)) removed.push(CLAUDE_SETTINGS);
+    for (const hook of SESSION_HOOKS) if (await removeSessionHook(root, hook)) removed.push(hook.file);
     for (const file of state.new_files ?? []) {
       const path = join(root, file);
       if (!(file in RESIDUE) || !existsSync(path)) continue;

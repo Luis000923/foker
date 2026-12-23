@@ -19,7 +19,8 @@ const EXECUTABLES: Record<HostId, string[]> = {
   'claude-code': ['claude'],
   codex: ['codex'],
   opencode: ['opencode'],
-  antigravity: ['antigravity'],
+  // The CLI is `agy` (the name doctor uses); `antigravity` launches the application.
+  antigravity: ['antigravity', 'agy'],
 };
 
 export function parseHosts(value: string): HostId[] {
