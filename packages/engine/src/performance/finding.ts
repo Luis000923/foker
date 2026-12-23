@@ -1,4 +1,4 @@
-import { redactSecrets } from '@foker/policy';
+import { redactFreeText } from '@foker/policy';
 import { canonicalDigest } from '../integrity/canonical.js';
 import type { Area, Confidence, Finding, Severity } from './types.js';
 
@@ -38,7 +38,7 @@ export const ruleId = (rule: Pick<Rule, 'area' | 'n'>): string =>
   `PERF-${AREA_CODES[rule.area]}-${String(rule.n).padStart(3, '0')}`;
 
 /** Evidence comes from project files: redacted, single line, bounded. */
-const clean = (text: string) => redactSecrets(text.slice(0, 400)).replace(/\s+/g, ' ').trim().slice(0, 160);
+const clean = (text: string) => redactFreeText(text.slice(0, 400)).replace(/\s+/g, ' ').trim().slice(0, 160);
 
 export function finding(rule: Rule, draft: Draft): Finding {
   return {

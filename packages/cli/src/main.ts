@@ -1,9 +1,9 @@
 import { createRequire } from 'node:module';
-import { resolve } from 'node:path';
+import { relative, resolve } from 'node:path';
 import { type ParseArgsConfig, parseArgs } from 'node:util';
 import { FokerError } from '@foker/core';
 import { commands, globalFlags, groupHelp, help, isGroup, overview, suggest, topLevelNames } from './registry.js';
-import { findProjectRoot } from './root.js';
+import { findAutofokerRoot, findProjectRoot } from './root.js';
 import type { Message, Result } from './types.js';
 export interface IO {
   stdout(text: string): void;
@@ -28,7 +28,7 @@ function systemHint(error: unknown): string | undefined {
   return undefined;
 }
 /** Comandos que crean un proyecto o fijan su raíz explícitamente: usan el directorio actual tal cual. */
-const ROOTLESS = new Set(['init', 'spec', 'autofoker', 'mcp']);
+const ROOTLESS = new Set(['init', 'spec', 'mcp']);
 /**
  * Git warnings live in a light engine entry point (no engine barrel): it loads only when a command is about to
  * run; the schema catalogue loads only when an error needs its exit code. Never for --version or --help.
@@ -146,6 +146,19 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv, io: IO): Prom
       }
       drainGitWarnings = (await loadGitWarnings()).drainGitWarnings;
       drainGitWarnings(); // descarta avisos de ejecuciones previas en el mismo proceso
+      // --cwd es explícito y se respeta; sin él, se sube hasta la raíz del proyecto (foker.config.yaml)
+      // para que `foker map`, `foker task …` o los hooks funcionen igual desde cualquier subdirectorio.
+      const here = process.cwd();
+      const cwd = flags['cwd']
+        ? resolve(String(flags['cwd']))
+        : ROOTLESS.has(command.name)
+          ? here
+          : command.name === 'autofoker'
+            ? findAutofokerRoot(here, args, flags)
+            : findProjectRoot(here);
+      // Autofoker writes plans and tasks: say which project they go to when it is not the current directory.
+      if (command.name === 'autofoker' && !quiet && !flags['cwd'] && relative(here, cwd))
+        io.stderr(`foker autofoker: ${cwd} (--cwd)\n`);
       result = await command.run({
         env,
         ...(io.confirm ? { confirm: io.confirm } : {}),
@@ -153,13 +166,7 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv, io: IO): Prom
         ...(io.trustBaseDir ? { trustBaseDir: io.trustBaseDir } : {}),
         ...(io.stdin ? { stdin: io.stdin } : {}),
         display: io.stderr,
-        // --cwd es explícito y se respeta; sin él, se sube hasta la raíz del proyecto (foker.config.yaml)
-        // para que `foker map`, `foker task …` o los hooks funcionen igual desde cualquier subdirectorio.
-        cwd: flags['cwd']
-          ? resolve(String(flags['cwd']))
-          : ROOTLESS.has(command.name)
-            ? process.cwd()
-            : findProjectRoot(process.cwd()),
+        cwd,
         flags,
         args,
         nonInteractive: ci || Boolean(flags['non-interactive']) || !io.isTTY,

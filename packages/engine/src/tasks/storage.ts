@@ -17,8 +17,10 @@
  *   hora de inicio: reutilización de PID). La antigüedad nunca basta. Un lock de otro host (repositorio
  *   compartido) o de formato desconocido (versión anterior, escritura ajena) no se rompe: falla cerrado al
  *   agotar la espera y pide intervención humana;
- * - la recuperación renombra el lock a un nombre único y comprueba que era el huérfano (token); si otro
- *   proceso lo adquirió entretanto, lo devuelve;
+ * - sin `/proc` (Windows, macOS) se pregunta al sistema cuándo se creó el proceso, solo si el lock sigue ocupado tras
+ *   un segundo o al agotar la espera: un proceso creado después de que naciera el propietario no es el propietario;
+ * - la recuperación exige un permiso exclusivo ligado al propietario huérfano y comprueba de nuevo el lock antes de
+ *   borrarlo: un lock vivo nunca se mueve ni se borra (#65);
  * - espera con reintentos acotados y jitter; sin cola justa (posible inanición bajo contención extrema);
  *   orden de adquisición documentado en docs/fsde/ftie-5.md para evitar interbloqueos.
  * Los locks son cooperativos: no protegen frente a un proceso que ignore el protocolo.
@@ -28,11 +30,12 @@
  * reentrada del mismo lock antes de esperar: sin esto, una reentrada esperaría hasta `waitMs` contra sí misma.
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { constants, readFileSync, realpathSync } from 'node:fs';
 import { link, mkdir, open, rename, unlink } from 'node:fs/promises';
 import { hostname } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
+import { performance } from 'node:perf_hooks';
 import { setTimeout } from 'node:timers/promises';
 import { FokerError } from '@foker/core';
 import { fsyncDir } from '../integrity/evidence.js';
@@ -135,6 +138,8 @@ export interface LockOwner {
   host: string;
   boot_id: string | null;
   start_time: string | null;
+  /** When the process started (epoch ms), written only where `start_time` is not available. */
+  started_ms?: number;
   acquired_at: string;
 }
 export type LockVerdict = 'alive' | 'stale' | 'foreign_host' | 'unknown';
@@ -162,6 +167,64 @@ function processAlive(pid: number): boolean {
   } catch (error) {
     return (error as NodeJS.ErrnoException).code === 'EPERM';
   }
+}
+
+/** Creation time (epoch ms) of a process, asked to the system. `null` when it cannot be known. */
+async function processCreated(pid: number): Promise<number | null> {
+  const windows = process.platform === 'win32';
+  // Absolute paths: a program of the same name in PATH is never run.
+  const [command, args] = windows
+    ? [
+        join(process.env['SystemRoot'] ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
+        [
+          '-NoProfile',
+          '-NonInteractive',
+          '-Command',
+          // A local time that a clock change repeats has two meanings: no answer is better than a wrong one.
+          `$d = (Get-CimInstance Win32_Process -Filter "ProcessId=${pid}").CreationDate; ` +
+            `if ($d -and -not [TimeZoneInfo]::Local.IsAmbiguousTime($d)) { $d.ToUniversalTime().ToString("o") }`,
+        ],
+      ]
+    : ['/bin/ps', ['-o', 'lstart=', '-p', String(pid)]];
+  const { execFile } = await import('node:child_process');
+  const text = await new Promise<string>((done) => {
+    execFile(
+      command,
+      args,
+      { timeout: 5000, windowsHide: true, env: { ...process.env, LC_ALL: 'C', TZ: 'UTC' } },
+      (error, stdout) => done(error ? '' : stdout.trim()),
+    );
+  });
+  const created = text ? Date.parse(windows ? text : `${text} UTC`) : Number.NaN;
+  return Number.isNaN(created) ? null : created;
+}
+
+/**
+ * True when the pid of `owner` now belongs to another process. Both times are fixed when a process starts, so a later
+ * change of the clock does not matter. A process is created before it can read its own start time: one created after
+ * that moment is a different one. Unknown means false: the lock is respected.
+ */
+export async function pidReused(owner: LockOwner): Promise<boolean> {
+  if (owner.start_time || typeof owner.started_ms !== 'number' || owner.host !== hostname()) return false;
+  if (!Number.isSafeInteger(owner.pid) || owner.pid <= 0) return false;
+  const created = await processCreated(owner.pid);
+  return created !== null && created > owner.started_ms + 500;
+}
+
+/** What one acquisition knows about the owners it met, by token: first seen, and whether their pid was reused. */
+type Seen = Map<string, { since: number; reused?: boolean }>;
+
+/**
+ * Verdict of `owner`, asking the system about a live pid once per acquisition: after the same owner has been in the
+ * way for a second, or when `last` says that there is no more time to wait.
+ */
+async function verdictOf(owner: LockOwner | null, seen: Seen, last: boolean): Promise<LockVerdict> {
+  const verdict = lockVerdict(owner);
+  if (verdict !== 'alive' || !owner) return verdict;
+  const entry = seen.get(owner.token) ?? { since: Date.now() };
+  seen.set(owner.token, entry);
+  if (entry.reused === undefined && (last || Date.now() - entry.since >= 1000)) entry.reused = await pidReused(owner);
+  return entry.reused ? 'stale' : verdict;
 }
 
 /** Clasifica un propietario. Conservador: ante la duda, `alive` o `unknown`, nunca `stale`. */
@@ -212,31 +275,89 @@ async function releaseLock(path: string, owner: LockOwner): Promise<void> {
   await fsyncDir(dirname(path)).catch(() => {});
 }
 
-/** Recupera un lock huérfano sin poder robar uno vivo adquirido entretanto. */
-async function reclaim(path: string, stale: LockOwner): Promise<boolean> {
-  const moved = `${path}.stale.${randomUUID()}`;
+/**
+ * Removes the lock that `stale`, a process that has ended, left behind. True when this call removed it.
+ *
+ * The lock may have changed since the caller read it: its owner released it and a live process holds it now. Moving
+ * the file away to look at it, as an earlier version did, left that live lock missing for a moment, so its owner
+ * could not release it and a third process could take it as well (#65). A lock is therefore never touched before it
+ * is certain. The right to remove it is a file created exclusively and named after that exact owner. While this
+ * process holds the right and the lock still names the ended owner, nobody else can remove or replace it.
+ */
+export async function reclaim(path: string, stale: LockOwner, seen: Seen = new Map(), last = false): Promise<boolean> {
+  const wanted = JSON.stringify(stale);
+  const right = reclaimRight(path, wanted);
+  const mine: LockOwner = newOwner();
+  const temporary = `${right}.${mine.token}.tmp`;
   try {
-    await rename(path, moved);
-  } catch (error) {
-    // A sharing violation: the caller tries again until its own deadline.
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT' || isSharingError(error)) return false;
-    throw error;
+    await writeOwner(temporary, mine);
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await link(temporary, right);
+        break;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'EEXIST' && !isSharingError(error)) throw error;
+        // Its holder may have ended too. The right is a lock itself, with an owner of its own: the same rule applies.
+        const holder = await readLockOwner(right);
+        const ended = (await verdictOf(holder, seen, last)) === 'stale';
+        const freed = holder !== null && ended && (await reclaim(right, holder, seen, last));
+        if (!freed || attempt > 0) return false; // The caller tries again until its own deadline.
+      }
+    }
+  } finally {
+    await retrySharing(() => unlink(temporary)).catch(() => {});
   }
-  const owner = await retrySharing(() => readOwnerFile(moved)).catch(() => null);
-  if (owner && JSON.stringify(owner) === JSON.stringify(stale)) {
-    await unlink(moved).catch(() => {});
+  try {
+    const current = await retrySharing(() => readOwnerFile(path)).catch(() => null);
+    if (!current || JSON.stringify(current) !== wanted) return false;
+    faultPoint('lock.reclaim');
+    await retrySharing(() => unlink(path));
     await fsyncDir(dirname(path)).catch(() => {});
     return true;
-  }
-  // Carrera: el lock movido era de otro proceso. Se devuelve si el hueco sigue libre.
-  try {
-    await retrySharing(() => link(moved, path));
   } catch (error) {
-    // Still unreadable to this process: the only copy of a lock that may be alive is not deleted.
     if (isSharingError(error)) return false;
+    throw error;
+  } finally {
+    await retrySharing(() => unlink(right)).catch(() => {});
   }
-  await unlink(moved).catch(() => {});
-  return false;
+}
+
+/** Name of the right to remove a lock. Its length does not grow when a right is itself reclaimed. */
+function reclaimRight(path: string, owner: string): string {
+  const base = path.replace(/\.reclaim\.[0-9a-f]{32}$/, '');
+  const id = createHash('sha256')
+    .update(`${basename(path)}\n${owner}`)
+    .digest('hex')
+    .slice(0, 32);
+  return `${base}.reclaim.${id}`;
+}
+
+function newOwner(): LockOwner {
+  const startTime = processStartTime(process.pid);
+  return {
+    schema: 'foker.lock/1',
+    token: randomUUID(),
+    pid: process.pid,
+    host: hostname(),
+    boot_id: bootId(),
+    start_time: startTime,
+    ...(startTime ? {} : { started_ms: Math.round(performance.timeOrigin) }),
+    acquired_at: new Date().toISOString(),
+  };
+}
+
+async function writeOwner(path: string, owner: LockOwner): Promise<void> {
+  const handle = await open(
+    path,
+    constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW,
+    0o600,
+  );
+  try {
+    await handle.writeFile(`${JSON.stringify(owner)}\n`);
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
 }
 
 export interface HeldLock {
@@ -255,28 +376,11 @@ export interface LockOptions {
 export async function acquireLock(path: string, options: LockOptions = {}): Promise<HeldLock> {
   const waitMs = options.waitMs ?? 10_000;
   await mkdir(dirname(path), { recursive: true });
-  const owner: LockOwner = {
-    schema: 'foker.lock/1',
-    token: randomUUID(),
-    pid: process.pid,
-    host: hostname(),
-    boot_id: bootId(),
-    start_time: processStartTime(process.pid),
-    acquired_at: new Date().toISOString(),
-  };
+  const owner = newOwner();
   const temporary = `${path}.${owner.token}.tmp`;
-  const handle = await open(
-    temporary,
-    constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW,
-    0o600,
-  );
-  try {
-    await handle.writeFile(`${JSON.stringify(owner)}\n`);
-    await handle.sync();
-  } finally {
-    await handle.close();
-  }
+  await writeOwner(temporary, owner);
   const deadline = Date.now() + waitMs;
+  const seen: Seen = new Map();
   let recovered = false;
   let last: { owner: LockOwner | null; verdict: LockVerdict } | undefined;
   try {
@@ -297,13 +401,14 @@ export async function acquireLock(path: string, options: LockOptions = {}): Prom
         if ((error as NodeJS.ErrnoException).code !== 'EEXIST' && !isSharingError(error)) throw error;
       }
       const holder = await readLockOwner(path);
-      const verdict = lockVerdict(holder);
+      const expired = Date.now() >= deadline;
+      const verdict = await verdictOf(holder, seen, expired);
       last = { owner: holder, verdict };
-      if (verdict === 'stale' && holder && (await reclaim(path, holder))) {
+      if (verdict === 'stale' && holder && (await reclaim(path, holder, seen, expired))) {
         recovered = true;
         continue;
       }
-      if (Date.now() >= deadline) break;
+      if (expired) break;
       await setTimeout(Math.min(50, 5 + attempt * 2) + Math.floor(Math.random() * 5));
     }
   } finally {
@@ -314,9 +419,11 @@ export async function acquireLock(path: string, options: LockOptions = {}): Prom
       ? ` (propietario en otro host: ${last.owner?.host}; no se rompe automáticamente)`
       : last?.verdict === 'unknown'
         ? ` (propietario desconocido: formato anterior o escritura ajena; si no hay procesos de Foker activos, elimina ${path} manualmente)`
-        : last?.owner
-          ? ` (pid ${last.owner.pid} activo)`
-          : '';
+        : last?.owner && last.verdict === 'stale'
+          ? ` (el proceso ${last.owner.pid} terminó sin liberarlo y no se pudo recuperar; si no hay procesos de Foker activos, elimina ${path} y ${path}.reclaim.* manualmente)`
+          : last?.owner
+            ? ` (pid ${last.owner.pid} activo)`
+            : '';
   throw new FokerError('FKR-VAL-003', `${options.busy ?? 'Recurso ocupado'}${detail}`);
 }
 

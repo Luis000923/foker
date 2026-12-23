@@ -1,6 +1,7 @@
 /**
  * Issue #24 (ADR-051) · CLI del motor de resolución, de las preautorizaciones y del entorno seguro.
  */
+
 import { readFile, realpath } from 'node:fs/promises';
 import { userInfo } from 'node:os';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
@@ -21,8 +22,8 @@ import {
   resolveAuthz,
   resolveTask,
 } from '@foker/engine';
-
 import { type Command, type Context, flag } from '../types.js';
+import { userFile } from '../user-file.js';
 
 const SETTLED = new Set(['COMPLETED', 'VALIDATED', 'APPROVED']);
 
@@ -104,7 +105,7 @@ interface RawBundleEntry {
 /** Parses `--bundle` (inline JSON or `@file`). Expiry and risks are mandatory per entry: there are no defaults. */
 async function parseBundle(ctx: Context): Promise<BundleEntryInput[]> {
   const raw = String(ctx.flags['bundle']);
-  const text = raw.startsWith('@') ? await readFile(resolve(ctx.cwd, raw.slice(1)), 'utf8') : raw;
+  const text = raw.startsWith('@') ? await readFile(await userFile(ctx, raw.slice(1)), 'utf8') : raw;
   let parsed: { entries?: RawBundleEntry[] };
   try {
     parsed = JSON.parse(text) as { entries?: RawBundleEntry[] };

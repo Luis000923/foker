@@ -5,6 +5,7 @@ export * from './dependencies/index.js';
 export * from './env/index.js';
 export * from './exec.js';
 export * from './policy.js';
+export * from './secrets/free-text.js';
 export * from './secrets/index.js';
 export * from './security/index.js';
 export * from './trust.js';

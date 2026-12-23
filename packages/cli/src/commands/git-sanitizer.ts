@@ -22,6 +22,7 @@ import { type FokerConfig, formatIssues, validate } from '@foker/schemas';
 import { parseDocument } from 'yaml';
 import { readHandleBounded } from '../fs-bounded.js';
 import { type Command, flag, type Message, type Result } from '../types.js';
+import { userFile } from '../user-file.js';
 
 const ACTIONS = ['install', 'uninstall', 'status', 'test', 'config', 'hook'] as const;
 const RULES = ['remove_agent_mentions', 'remove_empty_lines', 'normalize_whitespace'] as const;
@@ -213,7 +214,7 @@ async function editConfig(ctx: Parameters<Command['run']>[0]): Promise<Result> {
 async function runTest(ctx: Parameters<Command['run']>[0]): Promise<Result> {
   const { settings } = await settingsFor(ctx.cwd);
   const input =
-    ctx.args[1] ?? (ctx.flags['path'] ? await readFile(resolve(ctx.cwd, String(ctx.flags['path'])), 'utf8') : null);
+    ctx.args[1] ?? (ctx.flags['path'] ? await readFile(await userFile(ctx, String(ctx.flags['path'])), 'utf8') : null);
   if (input !== null) {
     const result = sanitizeCommitMessage(input, settings);
     const human = result.changed

@@ -20,3 +20,20 @@ export function findProjectRoot(start: string): string {
     dir = parent;
   }
 }
+
+const AUTOFOKER_STATE = '.foker/autofoker/state.json';
+/** Modes and options of `foker autofoker` that work on an existing project; anything else can create one. */
+const EXISTING = ['tasks', 'tasks-file', 'optimize', 'analyze', 'audit', 'fix', 'status', 'cost'];
+
+/**
+ * Root for `foker autofoker`: the nearest run, from `start` up to the project root. Without a run, a call that
+ * can create a project stays in `start`, so a new application in a subfolder is not planned over its parent.
+ */
+export function findAutofokerRoot(start: string, args: string[], flags: Record<string, unknown>): string {
+  const project = findProjectRoot(start);
+  for (let dir = resolve(start); ; dir = dirname(dir)) {
+    if (existsSync(join(dir, AUTOFOKER_STATE))) return dir;
+    if (dir === project || dirname(dir) === dir) break;
+  }
+  return args.length || EXISTING.some((name) => flags[name]) ? project : resolve(start);
+}

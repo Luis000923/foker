@@ -19,6 +19,7 @@ import {
 import { FokerError } from '@foker/engine';
 import { assertOpenedPathIsRegular, readHandleBounded } from '../fs-bounded.js';
 import { type Command, type Context, flag, type Message } from '../types.js';
+import { userFile } from '../user-file.js';
 import { defaultScope } from './autofoker.js';
 import { applyUiLanguage } from './ui-language.js';
 
@@ -57,7 +58,7 @@ async function requestText(ctx: Context): Promise<string> {
   const [argument] = ctx.args;
   const file = String(ctx.flags['file'] || '');
   if ((argument === undefined) === !file) throw new FokerError('FKR-INP-001', msg('prompt.oneSource'));
-  if (file) return readRequest(resolve(ctx.cwd, file), file);
+  if (file) return readRequest(await userFile(ctx, file), file);
   if (argument !== '-') return argument as string;
   if (!ctx.stdin) throw new FokerError('FKR-INP-001', msg('prompt.oneSource'));
   return ctx.stdin();

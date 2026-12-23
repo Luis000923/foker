@@ -72,6 +72,16 @@ describe('prompt engine: intent', () => {
   it('splits separate actions and lists, and keeps one described thing whole', () => {
     expect(run('Add a signup page and write tests for it').tasks.map((t) => t.kind)).toEqual(['feature', 'test']);
     expect(run('auth, dashboard and tests').tasks).toHaveLength(3);
+    for (const [request, kinds] of [
+      ['Añade una página de contacto con formulario y pruebas', ['feature', 'test']],
+      ['Add a contact page with a form and tests', ['feature', 'test']],
+      ['Crea un endpoint de facturas y sus tests', ['feature', 'test']],
+      ['Implementa la búsqueda de productos con pruebas unitarias', ['feature', 'test']],
+      ['Add unit and integration tests', ['test']],
+      ['Add tests for the cart and its tests', ['test']],
+      ['Añade pruebas para el carrito', ['test']],
+    ] as const)
+      expect([request, run(request).tasks.map((t) => t.kind)]).toEqual([request, kinds]);
     expect(run('Add a users table with search, filters and pagination').tasks).toHaveLength(1);
     expect(run('Add an export button, then document it in the guide').tasks[1]?.deps).toEqual(['P1']);
   });
