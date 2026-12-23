@@ -22,24 +22,37 @@ import {
   writeFileAtomic,
 } from '@foker/engine';
 import { ANTHROPIC_MODELS, type Delegation, loadRoles, type ModelTier } from '@foker/integrations';
-import type { AutofokerItem, AutofokerModels, AutofokerPhase, AutofokerProject, AutofokerState } from '@foker/schemas';
+import type {
+  AutofokerItem,
+  AutofokerModel,
+  AutofokerModels,
+  AutofokerPhase,
+  AutofokerProject,
+  AutofokerState,
+} from '@foker/schemas';
 import { stringify } from 'yaml';
 import { activityHook } from './budget/activity-hook.js';
 import {
+  ADAPTIVE_LEVELS,
+  type AdaptiveDecision,
   type AdaptiveModelOption,
   type AdaptiveWorkItem,
   adaptiveSettings,
   bindingUtilization,
+  levelFor,
   planAdaptive,
   protectedShareReserve,
   reservationViews,
 } from './budget/adaptive.js';
+import { ADAPTIVE_OPERATIONS, declineEffect } from './budget/effects.js';
 import { estimateTask, featuresFromItem, historyFromReservations } from './budget/estimate.js';
 import { BudgetLedger, isIncrease, scopeKeys } from './budget/ledger.js';
 import { costOfTokens, formatMoney } from './budget/money.js';
-import { applyEffect } from './budget/operations.js';
+import { applyEffect, planForOperation } from './budget/operations.js';
 import { catalogPrices, openBudget } from './budget/project.js';
+import { reclaimDeadHolds } from './budget/reclaim.js';
 import { guardRecovery, type RecoveryGate } from './budget/recovery.js';
+import type { BudgetSettings } from './budget/types.js';
 import { readSession, sessionIsLive } from './checkpoint.js';
 import { bindDelegation, delegationSteps } from './delegation.js';
 import { designGate, prototypeFiles } from './design.js';
@@ -48,10 +61,12 @@ import { type AgentFloors, DEFAULT_FLOORS, planItems, renderBacklog, renderPlan,
 import { PROJECT_MARKER, projectSections, renderArchitecture, renderProject, resolveProject } from './project.js';
 import { sanitizeText } from './protect.js';
 import {
+  cheaperModel,
   classifyTask,
   HOSTS_WITH_AGENT_MODEL,
   type HostTarget,
   type RouteDecision,
+  type RouteInput,
   retryRatesFromItems,
   route,
   tierIndex,
@@ -568,7 +583,9 @@ export async function claimItem(root: string, id: string, options: ClaimOptions 
       spent,
       retryRates: retryRatesFromItems(state.items),
     });
-    const { decision, delegation } = await bindDelegation(root, item.agent, routed, options.host);
+    const bound = await bindDelegation(root, item.agent, routed, options.host);
+    const decision = bound.decision;
+    let delegation = bound.delegation;
     await store.append(PATHS.router, { at: store.now(), item: id, agent: item.agent, ...decision });
     const activity = activityHook(root, { session_id: runBudgetScope(state).replace(/^session:/, ''), agent: 'foker' });
     await activity({ kind: 'routed', ref: id, tier: decision.tier, agent: item.agent });
@@ -602,6 +619,42 @@ export async function claimItem(root: string, id: string, options: ClaimOptions 
     const budget = await reserveClaim(root, item, task.task_id, decision, runBudgetScope(state), options.clock, {
       independentReady: next.ready.filter((i) => i.id !== id).length,
       runItems: state.items,
+      // prefer_cheaper: the same routing input, so the replacement obeys every router rule.
+      cheaper: async () => {
+        const input: RouteInput = {
+          config: models,
+          features: classifyTask(item, floors[item.agent] ?? 'economy'),
+          agent: item.agent,
+          ...(options.host ? { host: options.host } : {}),
+          cooldowns: state.cooldowns,
+          now: options.clock?.() ?? Date.now(),
+          retryRates: retryRatesFromItems(state.items),
+        };
+        const model = item.attempts > 0 ? null : cheaperModel(input, decision);
+        if (!model) return null;
+        const replaced: RouteDecision = {
+          ...decision,
+          model: model.id,
+          tier: model.tier,
+          host_model: decision.host_model ? (model.host_ids?.[options.host as 'claude-code'] ?? null) : null,
+          estimated_cost:
+            decision.estimated_tokens !== null && model.cost?.input_per_mtok !== undefined
+              ? (decision.estimated_tokens / 1_000_000) * model.cost.input_per_mtok
+              : null,
+          reasons: [...decision.reasons, `Token Budget: ${model.id} is cheaper than ${decision.model}`],
+        };
+        const rebound = await bindDelegation(root, item.agent, replaced, options.host);
+        if (rebound.decision.blocked) return null;
+        return {
+          model,
+          commit: async () => {
+            Object.assign(decision, rebound.decision);
+            delegation = rebound.delegation;
+            // Last router line wins: `brief` shows the model the claim really chose.
+            await store.append(PATHS.router, { at: store.now(), item: id, agent: item.agent, ...decision });
+          },
+        };
+      },
     });
     const refusal = budget.rejected ?? budget.deferred;
     if (budget.checkpoint_requested)
@@ -762,6 +815,8 @@ async function evidenceHash(root: string, taskId: string): Promise<string | null
 export interface ReconcileResult {
   phase: AutofokerPhase;
   changes: { id: string; from: AutofokerItem['status']; to: AutofokerItem['status']; task_state: string }[];
+  /** Dead budget holds closed by this run (adaptive mode under pressure); absent when none. */
+  reclaimed?: { operations: string[]; held_before: number; held_after: number };
   /** Items refused by the Token Budget, after a human raise: re-queued, or kept with the check that failed. */
   requeue?: { id: string; requeued: boolean; reason: string }[];
   /** Recovery gate per blocked item with an agent or engine recovery (issue #26); absent when there is none. */
@@ -934,6 +989,9 @@ export async function reconcile(
       changes,
       ...(recoveries.length ? { recoveries } : {}),
       ...(requeue.length ? { requeue } : {}),
+      ...(await reclaimAtReconcile(root, runBudgetScope(state), options.clock).then((r) =>
+        r ? { reclaimed: r } : {},
+      )),
     };
   });
 }
@@ -1155,14 +1213,17 @@ async function reserveClaim(
   decision: RouteDecision,
   session: string,
   clock?: () => number,
-  hints: { independentReady?: number; runItems?: AutofokerItem[] } = {},
+  hints: {
+    independentReady?: number;
+    runItems?: AutofokerItem[];
+    cheaper?: () => Promise<{ model: AutofokerModel; commit: () => Promise<void> } | null>;
+  } = {},
 ): Promise<{ rejected: string | null; deferred: string | null; checkpoint_requested: boolean; history: number }> {
   const { ledger, models } = await openBudget(root, clock ? { clock } : {});
-  const { state, totals } = await ledger.snapshot();
+  let { state, totals } = await ledger.snapshot();
   // Ledger history length when the decision was taken: a re-queue needs a human raise after it.
   const none = { rejected: null, deferred: null, checkpoint_requested: false, history: state.history.length };
   if (state.mode === 'off') return none;
-  const prices = catalogPrices(models, decision.model);
   const estimate = estimateTask(featuresFromItem(item), historyFromReservations(Object.values(state.reservations)));
   // The router's per-task estimate (models.yaml) wins when declared; otherwise the expected estimate.
   let tokens = decision.estimated_tokens ?? estimate.expected;
@@ -1173,7 +1234,16 @@ async function reserveClaim(
     provider: decision.provider,
     model: decision.model,
   });
-  const binding = bindingUtilization(ledger, state, totals, scopes);
+  let binding = bindingUtilization(ledger, state, totals, scopes);
+  // reclaim_reservations: dead holds are closed before planning, so the freed headroom counts for this claim.
+  let reclaimed: Awaited<ReturnType<typeof reclaimDeadHolds>> | null = null;
+  if (state.mode === 'adaptive' && underPressure(binding.utilization, state.settings)) {
+    reclaimed = await reclaimDeadHolds(root, ledger);
+    if (reclaimed.released.length) {
+      ({ state, totals } = await ledger.snapshot());
+      binding = bindingUtilization(ledger, state, totals, scopes);
+    }
+  }
   const option = (m: {
     id: string;
     provider: string;
@@ -1232,15 +1302,31 @@ async function reserveClaim(
   });
   if (plan.level !== 'normal' && (state.mode === 'adaptive' || state.mode === 'advisory')) decision.adaptive = plan;
   const who = { session_id: session, task_id: taskId, agent: 'foker' };
+  if (reclaimed && (await applyReclaim(root, plan, reclaimed, who))) decision.adaptive = plan;
+  declineEffect(plan, 'reclaim_reservations', msg('adaptive.note.nothingDead'));
   const requestedTokens = tokens;
   if (plan.applied) {
     if (!plan.claim.allowed) {
       // The claim gate really holds the item back: one claim becomes none.
       await applyEffect(root, plan, 'defer_claim', { before: 1, after: 0, unit: 'claims' }, who);
+      declineEffect(plan, 'prefer_cheaper', msg('adaptive.note.preferKept'));
       return { ...none, deferred: plan.claim.reason, checkpoint_requested: plan.checkpoint_requested };
     }
     tokens = plan.adjustments.effective_tokens;
   }
+  // prefer_cheaper: swap before reserving, so the hold, its model scope and its price are the new model's.
+  let swap: { before: number; after: number; model: string } | null = null;
+  if (plan.applied && plan.effects.some((e) => e.effect === 'prefer_cheaper')) {
+    const previous = models?.models?.find((m) => m.id === decision.model);
+    const found = await hints.cheaper?.();
+    const room = found ? ledger.view(state, totals, `model:${found.model.id}`).remaining_tokens : null;
+    if (previous && found && (room === null || room >= tokens)) {
+      await found.commit();
+      swap = { before: microPrice(previous), after: microPrice(found.model), model: found.model.id };
+    } else declineEffect(plan, 'prefer_cheaper', msg('adaptive.note.preferKept'));
+  }
+  const prices = catalogPrices(models, decision.model);
+  const reservedScopes = { provider: decision.provider, model: decision.model };
   try {
     await ledger.reserve({
       operation_id: `claim-${taskId}`,
@@ -1248,8 +1334,8 @@ async function reserveClaim(
       task_id: taskId,
       session_id: session,
       tokens,
-      ...(decision.provider ? { provider: decision.provider } : {}),
-      ...(decision.model ? { model: decision.model } : {}),
+      ...(reservedScopes.provider ? { provider: reservedScopes.provider } : {}),
+      ...(reservedScopes.model ? { model: reservedScopes.model } : {}),
       estimate: { optimistic: estimate.optimistic, expected: estimate.expected, conservative: estimate.conservative },
       // Conservative price: every reserved token at the dearer of the catalog input/output prices.
       ...(prices
@@ -1267,11 +1353,70 @@ async function reserveClaim(
     // Counted as applied only after the ledger really holds the smaller reservation.
     if (plan.applied && tokens < requestedTokens)
       await applyEffect(root, plan, 'reserve_tokens', { before: requestedTokens, after: tokens, unit: 'tokens' }, who);
+    if (swap)
+      await applyEffect(
+        root,
+        plan,
+        'prefer_cheaper',
+        { before: swap.before, after: swap.after, unit: 'micro_price', ref: swap.model },
+        who,
+      );
     return { ...none, checkpoint_requested: plan.applied && plan.checkpoint_requested };
   } catch (error) {
     if (error instanceof FokerError && error.code === 'FKR-BUD-001') return { ...none, rejected: error.message };
     throw error;
   }
+}
+
+/** Catalog input + output price per Mtok in millionths of the currency. */
+function microPrice(m: { cost?: { input_per_mtok?: number; output_per_mtok?: number } }): number {
+  return Math.round(((m.cost?.input_per_mtok ?? 0) + (m.cost?.output_per_mtok ?? 0)) * 1e6);
+}
+
+/** Holds are reclaimed from the level that plans `reclaim_reservations` (reduce) upwards. */
+function underPressure(utilization: number | null, settings: BudgetSettings): boolean {
+  const level = levelFor(utilization, adaptiveSettings(settings));
+  return ADAPTIVE_LEVELS.indexOf(level) >= ADAPTIVE_LEVELS.indexOf('reduce');
+}
+
+/** Records the reclaim on `plan` when it freed held tokens; the plan of the new level may not list it. */
+async function applyReclaim(
+  root: string,
+  plan: AdaptiveDecision,
+  reclaimed: { released: string[]; before: number; after: number },
+  who: { session_id?: string; task_id?: string; agent?: string },
+): Promise<boolean> {
+  if (!reclaimed.released.length || reclaimed.after >= reclaimed.before) return false;
+  plan.effects = [
+    ...plan.effects.filter((e) => e.effect !== 'reclaim_reservations'),
+    {
+      effect: 'reclaim_reservations',
+      strategy: 'reclaim_reservations',
+      operation: ADAPTIVE_OPERATIONS.recover,
+      status: 'PLANNED',
+      evidence: null,
+    },
+  ];
+  const evidence = { before: reclaimed.before, after: reclaimed.after, unit: 'tokens' as const };
+  return (await applyEffect(root, plan, 'reclaim_reservations', evidence, who)).applied;
+}
+
+/** The same reclaim when `reconcile` runs: adaptive mode under pressure only. */
+async function reclaimAtReconcile(
+  root: string,
+  session: string,
+  clock?: () => number,
+): Promise<ReconcileResult['reclaimed']> {
+  const plan = await planForOperation(root, { session, ...(clock ? { clock } : {}) });
+  if (plan?.mode !== 'adaptive') return undefined;
+  if (ADAPTIVE_LEVELS.indexOf(plan.level) < ADAPTIVE_LEVELS.indexOf('reduce')) return undefined;
+  // Opportunistic: a busy or damaged ledger must not lose the reconciled run state; the next run retries.
+  const result = await openBudget(root, clock ? { clock } : {})
+    .then(({ ledger }) => reclaimDeadHolds(root, ledger))
+    .catch(() => null);
+  if (!result?.released.length) return undefined;
+  await applyReclaim(root, plan, result, { session_id: session, agent: 'foker' });
+  return { operations: result.released, held_before: result.before, held_after: result.after };
 }
 
 /** Closes the claim reservation: reconciled when usage was reported, pending otherwise (never freed blindly). */

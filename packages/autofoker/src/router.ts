@@ -371,6 +371,39 @@ export function route(input: RouteInput): RouteDecision {
 }
 
 /**
+ * A strictly cheaper model that may replace `decision` under budget pressure (ADR-055 amendment), or null.
+ * Never below the required tier, never over a person's preference or fallback list, never for escalated work,
+ * never a model the host cannot select.
+ */
+export function cheaperModel(input: RouteInput, decision: RouteDecision): AutofokerModel | null {
+  const { config, features, agent, host } = input;
+  if (!config?.models?.length || !decision.model || decision.blocked) return null;
+  if (config.preference === 'quality' || decision.fallback_used || features.escalations > 0) return null;
+  if (decision.binding === 'manual' || (host && !decision.host_model)) return null;
+  const preferred =
+    agent === 'foker-orchestrator' ? (config.orchestrator ?? config.agents?.[agent]) : config.agents?.[agent];
+  if (preferred) return null;
+  const current = config.models.find((m) => m.id === decision.model);
+  if (!current || !Number.isFinite(price(current))) return null;
+  const effective = (m: AutofokerModel) => price(m) * attempts(input.retryRates?.[m.tier]);
+  const now = input.now ?? Date.now();
+  const candidates = config.models.filter(
+    (m) =>
+      m.provider === current.provider &&
+      tierIndex(m.tier) >= tierIndex(decision.required_tier) &&
+      !ineligible(config, m, features, input.cooldowns ?? {}, now) &&
+      (m.cost?.input_per_mtok ?? 0) <= (current.cost?.input_per_mtok ?? 0) &&
+      (m.cost?.output_per_mtok ?? 0) <= (current.cost?.output_per_mtok ?? 0) &&
+      m.cost?.input_per_mtok !== undefined &&
+      m.cost?.output_per_mtok !== undefined &&
+      price(m) < price(current) &&
+      effective(m) < effective(current) &&
+      (!host || !decision.host_model || Boolean(m.host_ids?.[host as 'claude-code'])),
+  );
+  return rank(candidates).sort((a, b) => price(a) - price(b))[0] ?? null;
+}
+
+/**
  * Modelo por rol para `foker sync`: el que el router elegiría para una tarea típica del rol (nivel
  * mínimo del rol, sin riesgo). Solo devuelve roles con id para ese anfitrión.
  */

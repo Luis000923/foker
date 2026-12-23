@@ -28,7 +28,7 @@ export interface FokerActivity {
   operation?: string | null;
   before?: number | null;
   after?: number | null;
-  unit?: 'tokens' | 'claims' | 'checkpoints' | null;
+  unit?: 'tokens' | 'claims' | 'checkpoints' | 'micro_price' | null;
   evidence_kind?: 'limit' | 'hold' | 'measured' | null;
   observed?: number | null;
 }

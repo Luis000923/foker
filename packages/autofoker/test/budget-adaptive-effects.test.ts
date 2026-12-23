@@ -85,7 +85,8 @@ describe('effect statuses by mode', () => {
     expect(by('reserve_tokens')?.status).toBe('PLANNED');
     expect(by('context_budget')?.status).toBe('PLANNED');
     expect(by('command_output_cap')?.status).toBe('PLANNED');
-    for (const id of ['prefer_cheaper', 'avoid_delegations', 'handoff', 'redistribute_shares'])
+    expect(by('prefer_cheaper')).toMatchObject({ status: 'PLANNED', evidence: null });
+    for (const id of ['avoid_delegations', 'handoff', 'redistribute_shares'])
       expect(by(id)).toMatchObject({ status: 'ADVISORY_ONLY', evidence: null });
     for (const id of ['prefer_cheaper', 'avoid_delegations', 'handoff']) expect(by(id)?.note).toBeTruthy();
     expect(by('drop_redundant_refs')).toMatchObject({

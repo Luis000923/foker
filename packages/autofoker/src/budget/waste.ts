@@ -126,7 +126,7 @@ export interface ActivityEvent {
   operation?: string | null;
   before?: number | null;
   after?: number | null;
-  unit?: 'tokens' | 'claims' | 'checkpoints' | null;
+  unit?: 'tokens' | 'claims' | 'checkpoints' | 'micro_price' | null;
   /** `limit` and `hold` are never savings; only `measured` tokens are. */
   evidence_kind?: 'limit' | 'hold' | 'measured' | null;
   /** Actual tokens the operation delivered, when known. */
@@ -169,7 +169,7 @@ function checkedHash(value: string | null, name: string): string | null {
 }
 
 const EFFECT_ID = /^[a-z][a-z0-9_.]{0,63}$/;
-const EFFECT_UNITS = ['tokens', 'claims', 'checkpoints'] as const;
+const EFFECT_UNITS = ['tokens', 'claims', 'checkpoints', 'micro_price'] as const;
 
 function checkedEffectId(value: string | null | undefined, name: string): string | null {
   if (value === null || value === undefined) return null;

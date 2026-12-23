@@ -985,6 +985,46 @@ export class BudgetLedger {
   }
 
   /**
+   * Closes active holds that the caller proved dead (their task ledger entry is terminal or gone). Re-checked
+   * under the lock against the durable log: only complete, non-zero linked usage reconciles. Zero or unknown
+   * usage and `pending_reconciliation` are never touched (only a person releases them). Idempotent; with
+   * unreadable log lines nothing is closed, because they could hold the missing usage.
+   */
+  async settleDead(operationIds: readonly string[]): Promise<{ released: string[]; before: number; after: number }> {
+    const done: Reservation[] = [];
+    const result = await this.locked(async () => {
+      await this.repairTail();
+      const state = await this.loadState();
+      const log = await this.readLog(state);
+      const before = this.held(state, 'project');
+      if (log.bad_lines > 0) return { released: [], before, after: before };
+      const targets = operationIds.flatMap((op) => {
+        const r = state.reservations[op];
+        return r?.status === 'active' ? [r] : [];
+      });
+      this.relink(state, log.events, targets);
+      for (const r of targets) {
+        if (r.status !== 'active' || r.consumed_unknown || r.consumed_tokens <= 0) continue;
+        r.status = 'reconciled';
+        r.settled_at = this.now();
+        r.note = 'reclaimed: task ended';
+        done.push(r);
+      }
+      if (done.length) await this.saveState(state);
+      return { released: done.map((r) => r.operation_id), before, after: this.held(state, 'project') };
+    });
+    for (const r of done)
+      await recordFokerActivity(this.root, {
+        kind: 'reconciled',
+        ref: r.operation_id,
+        agent: r.agent,
+        tokens: r.consumed_tokens,
+        outcome: 'ok',
+      });
+    return result;
+  }
+
+  /**
    * Crash recovery, idempotent: repairs a torn tail and closes expired reservations. Expired holds
    * with complete linked usage are reconciled; the rest wait as pending_reconciliation (never freed).
    */

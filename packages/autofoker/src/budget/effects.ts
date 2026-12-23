@@ -32,7 +32,8 @@ export type AdaptiveEffectId =
   | 'handoff'
   | 'drop_redundant_refs';
 
-export type AdaptiveEffectUnit = 'tokens' | 'claims' | 'checkpoints';
+/** `micro_price`: catalog input + output price per Mtok, in millionths of the currency (an estimate, never billing). */
+export type AdaptiveEffectUnit = 'tokens' | 'claims' | 'checkpoints' | 'micro_price';
 
 /**
  * What the before/after numbers are.
@@ -121,15 +122,10 @@ export function buildEffects(input: EffectPlanInput): AdaptiveEffect[] {
   if (input.toolCap !== null) push('command_output_cap', 'trim_tool_results', ADAPTIVE_OPERATIONS.exec, 'plan');
   if (input.checkpointRequested)
     push('checkpoint', 'checkpoint', ADAPTIVE_OPERATIONS.checkpoint, 'plan', msg('adaptive.note.checkpoint'));
-  // Effects Foker must not apply automatically.
+  // Applied by the claim only when the choice really changes (see `cheaperModel`).
   if (input.strategies.has('prefer_cheaper'))
-    push(
-      'prefer_cheaper',
-      'prefer_cheaper',
-      ADAPTIVE_OPERATIONS.router,
-      'advisory',
-      msg('adaptive.note.preferCheaper'),
-    );
+    push('prefer_cheaper', 'prefer_cheaper', ADAPTIVE_OPERATIONS.router, 'plan', msg('adaptive.note.preferCheaper'));
+  // Effects Foker cannot (or must not) apply.
   if (input.strategies.has('avoid_delegations'))
     push(
       'avoid_delegations',
@@ -145,7 +141,7 @@ export function buildEffects(input: EffectPlanInput): AdaptiveEffect[] {
       'reclaim_reservations',
       'reclaim_reservations',
       ADAPTIVE_OPERATIONS.recover,
-      'advisory',
+      'plan',
       msg('adaptive.note.reclaim'),
     );
   push('handoff', null, ADAPTIVE_OPERATIONS.handoff, 'advisory', msg('adaptive.note.handoff'));
@@ -172,7 +168,23 @@ export const EFFECT_EVIDENCE: Partial<
   command_output_cap: { unit: 'tokens', kinds: ['limit', 'measured'] },
   drop_redundant_refs: { unit: 'tokens', kinds: ['measured'] },
   checkpoint: { unit: 'checkpoints', kinds: ['measured'], ref: true },
+  // A lower catalog price is a ceiling change, never a measured saving. `ref` is the chosen model id.
+  prefer_cheaper: { unit: 'micro_price', kinds: ['limit'], ref: true },
+  // Holds freed from reservations whose task already ended: headroom, not a saving.
+  reclaim_reservations: { unit: 'tokens', kinds: ['hold'] },
 };
+
+/** A PLANNED effect the operation could not apply goes back to advice, with the reason. */
+export function declineEffect(
+  decision: Pick<AdaptiveDecision, 'effects'>,
+  effect: AdaptiveEffectId,
+  note: string,
+): void {
+  const target = decision.effects.find((e) => e.effect === effect);
+  if (target?.status !== 'PLANNED') return;
+  target.status = 'ADVISORY_ONLY';
+  target.note = note;
+}
 
 /** Evidence with its kind resolved, or null when it is not valid for the effect. */
 export function resolveEvidence(
