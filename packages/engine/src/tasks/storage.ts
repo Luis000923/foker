@@ -17,8 +17,8 @@
  *   hora de inicio: reutilización de PID). La antigüedad nunca basta. Un lock de otro host (repositorio
  *   compartido) o de formato desconocido (versión anterior, escritura ajena) no se rompe: falla cerrado al
  *   agotar la espera y pide intervención humana;
- * - la recuperación renombra el lock a un nombre único y comprueba que era el huérfano (token); si otro
- *   proceso lo adquirió entretanto, lo devuelve;
+ * - la recuperación exige un permiso exclusivo ligado al propietario huérfano y comprueba de nuevo el lock antes de
+ *   borrarlo: un lock vivo nunca se mueve ni se borra (#65);
  * - espera con reintentos acotados y jitter; sin cola justa (posible inanición bajo contención extrema);
  *   orden de adquisición documentado en docs/fsde/ftie-5.md para evitar interbloqueos.
  * Los locks son cooperativos: no protegen frente a un proceso que ignore el protocolo.
@@ -28,7 +28,7 @@
  * reentrada del mismo lock antes de esperar: sin esto, una reentrada esperaría hasta `waitMs` contra sí misma.
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { constants, readFileSync, realpathSync } from 'node:fs';
 import { link, mkdir, open, rename, unlink } from 'node:fs/promises';
 import { hostname } from 'node:os';
@@ -212,31 +212,73 @@ async function releaseLock(path: string, owner: LockOwner): Promise<void> {
   await fsyncDir(dirname(path)).catch(() => {});
 }
 
-/** Recupera un lock huérfano sin poder robar uno vivo adquirido entretanto. */
-async function reclaim(path: string, stale: LockOwner): Promise<boolean> {
-  const moved = `${path}.stale.${randomUUID()}`;
+/**
+ * Removes the lock that `stale`, a process that has ended, left behind. True when this call removed it.
+ *
+ * The lock may have changed since the caller read it: its owner released it and a live process holds it now. Moving
+ * the file away to look at it, as an earlier version did, left that live lock missing for a moment, so its owner
+ * could not release it and a third process could take it as well (#65). A lock is therefore never touched before it
+ * is certain. The right to remove it is a file created exclusively and named after that exact owner. While this
+ * process holds the right and the lock still names the ended owner, nobody else can remove or replace it.
+ */
+export async function reclaim(path: string, stale: LockOwner): Promise<boolean> {
+  const wanted = JSON.stringify(stale);
+  const right = `${path}.reclaim.${createHash('sha256').update(wanted).digest('hex').slice(0, 32)}`;
+  const mine: LockOwner = newOwner();
+  const temporary = `${right}.${mine.token}.tmp`;
   try {
-    await rename(path, moved);
-  } catch (error) {
-    // A sharing violation: the caller tries again until its own deadline.
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT' || isSharingError(error)) return false;
-    throw error;
+    await writeOwner(temporary, mine);
+    try {
+      await link(temporary, right);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST' && !isSharingError(error)) throw error;
+      // Its holder may have ended too. The right is a lock itself, with an owner of its own: the same rule applies.
+      const holder = await readLockOwner(right);
+      if (holder && lockVerdict(holder) === 'stale') await reclaim(right, holder);
+      return false; // The caller tries again until its own deadline.
+    }
+  } finally {
+    await retrySharing(() => unlink(temporary)).catch(() => {});
   }
-  const owner = await retrySharing(() => readOwnerFile(moved)).catch(() => null);
-  if (owner && JSON.stringify(owner) === JSON.stringify(stale)) {
-    await unlink(moved).catch(() => {});
+  try {
+    const current = await retrySharing(() => readOwnerFile(path)).catch(() => null);
+    if (!current || JSON.stringify(current) !== wanted) return false;
+    faultPoint('lock.reclaim');
+    await retrySharing(() => unlink(path));
     await fsyncDir(dirname(path)).catch(() => {});
     return true;
-  }
-  // Carrera: el lock movido era de otro proceso. Se devuelve si el hueco sigue libre.
-  try {
-    await retrySharing(() => link(moved, path));
   } catch (error) {
-    // Still unreadable to this process: the only copy of a lock that may be alive is not deleted.
     if (isSharingError(error)) return false;
+    throw error;
+  } finally {
+    await retrySharing(() => unlink(right)).catch(() => {});
   }
-  await unlink(moved).catch(() => {});
-  return false;
+}
+
+function newOwner(): LockOwner {
+  return {
+    schema: 'foker.lock/1',
+    token: randomUUID(),
+    pid: process.pid,
+    host: hostname(),
+    boot_id: bootId(),
+    start_time: processStartTime(process.pid),
+    acquired_at: new Date().toISOString(),
+  };
+}
+
+async function writeOwner(path: string, owner: LockOwner): Promise<void> {
+  const handle = await open(
+    path,
+    constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW,
+    0o600,
+  );
+  try {
+    await handle.writeFile(`${JSON.stringify(owner)}\n`);
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
 }
 
 export interface HeldLock {
@@ -255,27 +297,9 @@ export interface LockOptions {
 export async function acquireLock(path: string, options: LockOptions = {}): Promise<HeldLock> {
   const waitMs = options.waitMs ?? 10_000;
   await mkdir(dirname(path), { recursive: true });
-  const owner: LockOwner = {
-    schema: 'foker.lock/1',
-    token: randomUUID(),
-    pid: process.pid,
-    host: hostname(),
-    boot_id: bootId(),
-    start_time: processStartTime(process.pid),
-    acquired_at: new Date().toISOString(),
-  };
+  const owner = newOwner();
   const temporary = `${path}.${owner.token}.tmp`;
-  const handle = await open(
-    temporary,
-    constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW,
-    0o600,
-  );
-  try {
-    await handle.writeFile(`${JSON.stringify(owner)}\n`);
-    await handle.sync();
-  } finally {
-    await handle.close();
-  }
+  await writeOwner(temporary, owner);
   const deadline = Date.now() + waitMs;
   let recovered = false;
   let last: { owner: LockOwner | null; verdict: LockVerdict } | undefined;
