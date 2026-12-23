@@ -17,6 +17,7 @@
       "!packages/schemas/src/generated",
       "!packages/core/src/error-codes.generated.ts",
       "!templates",
+      "!bench/performance/app",
       "!docs/benchmarks/selfdev.json"
     ]
   },
