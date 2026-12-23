@@ -93,8 +93,14 @@ const INTERNAL_EXCLUDE = '--exclude=/.foker/';
 
 export async function repoInfo(root: string): Promise<RepoInfo> {
   const toplevel = await realpath(await gitText(root, ['rev-parse', '--show-toplevel']));
-  const gitDir = await realpath(await gitText(toplevel, ['rev-parse', '--absolute-git-dir']));
-  const commonRaw = await gitText(toplevel, ['rev-parse', '--git-common-dir']);
+  // One Git process for both answers. Separate calls when a path contains a newline or Git refuses the pair.
+  const both = await gitText(toplevel, ['rev-parse', '--absolute-git-dir', '--git-common-dir']).catch(() => '');
+  const [first, second, ...rest] = both.split('\n');
+  const paired = Boolean(first && second && !rest.length);
+  const gitDir = await realpath(
+    paired ? (first as string) : await gitText(toplevel, ['rev-parse', '--absolute-git-dir']),
+  );
+  const commonRaw = paired ? (second as string) : await gitText(toplevel, ['rev-parse', '--git-common-dir']);
   const commonDir = await realpath(isAbsolute(commonRaw) ? commonRaw : join(toplevel, commonRaw));
   const format = (await gitOptional(toplevel, ['rev-parse', '--show-object-format'])) ?? 'sha1';
   if (format !== 'sha1' && format !== 'sha256')
