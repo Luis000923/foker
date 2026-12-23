@@ -1,4 +1,4 @@
-import { readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { approveLegacyTrust, type PerformanceReport } from '@foker/engine';
 import type { AutofokerItem } from '@foker/schemas';
@@ -185,11 +185,16 @@ describe('performance gate (ADR-059)', () => {
       'performance:\n  measures:\n    m: { run: [node, m.mjs], parser: json, metrics: { rps: rps } }\n' +
         '  thresholds: { metrics: { m.rps: { min: 10 } } }\n',
     );
-    env.write(
-      'm.mjs',
-      "import { appendFileSync, mkdirSync } from 'node:fs';\nmkdirSync('.foker', { recursive: true });\n" +
-        "appendFileSync('.foker/marker', 'x');\nconsole.log(JSON.stringify({ rps: 1 }));\n",
-    );
+    // Same size and time in both versions.
+    const measure = (rps: number) => {
+      env.write(
+        'm.mjs',
+        "import { appendFileSync, mkdirSync } from 'node:fs';\nmkdirSync('.foker', { recursive: true });\n" +
+          `appendFileSync('.foker/marker', 'x');\nconsole.log(JSON.stringify({ rps: ${rps} }));\n`,
+      );
+      utimesSync(join(env.root, 'm.mjs'), 1_700_000_000, 1_700_000_000);
+    };
+    measure(1);
     commitAll(env.root, 'measure');
     await approveLegacyTrust(env.root, { trustBaseDir: env.trustBaseDir, approvedBy: 'test' });
     await submitGate(env);
@@ -198,10 +203,7 @@ describe('performance gate (ADR-059)', () => {
     expect((await evaluate()).pass).toBe(false);
     expect(readFileSync(join(env.root, '.foker/marker'), 'utf8')).toBe('x');
     // The contents decide, not size and time.
-    const script = join(env.root, 'm.mjs');
-    const { atime, mtime } = statSync(script);
-    writeFileSync(script, readFileSync(script, 'utf8').replace('rps: 1 ', 'rps: 2 '));
-    utimesSync(script, atime, mtime);
+    measure(2);
     await approveLegacyTrust(env.root, { trustBaseDir: env.trustBaseDir, approvedBy: 'test' });
     await evaluate();
     expect(readFileSync(join(env.root, '.foker/marker'), 'utf8')).toBe('xx');
