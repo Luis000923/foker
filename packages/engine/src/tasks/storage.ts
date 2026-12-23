@@ -229,7 +229,12 @@ async function reclaim(path: string, stale: LockOwner): Promise<boolean> {
     return true;
   }
   // Carrera: el lock movido era de otro proceso. Se devuelve si el hueco sigue libre.
-  await link(moved, path).catch(() => {});
+  try {
+    await retrySharing(() => link(moved, path));
+  } catch (error) {
+    // Still unreadable to this process: the only copy of a lock that may be alive is not deleted.
+    if (isSharingError(error)) return false;
+  }
   await unlink(moved).catch(() => {});
   return false;
 }
