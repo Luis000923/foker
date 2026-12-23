@@ -82,6 +82,7 @@ Autofoker: de la idea al MVP con agentes especializados. Sin acción: descubre y
 | --fix | boolean | false | Reconcilia y prioriza las tareas de corrección pendientes |
 | --status | boolean | false | Estado de la ejecución |
 | --cost | boolean | false | Consumo y costes registrados por agente, tarea y modelo |
+| --optimize | boolean | false | Analiza el rendimiento de un proyecto existente: línea base y tareas |
 | --answers | string | "" | Respuestas de descubrimiento (autofoker-project/v1, JSON o YAML) |
 | --force | boolean | false | Sobrescribe documentos existentes (copia en .foker/backups/) |
 | --skip-attribution | boolean | false | No aplica Foker Attribution al crear el proyecto |
@@ -116,6 +117,17 @@ Autofoker: de la idea al MVP con agentes especializados. Sin acción: descubre y
 | --refs | string | "" | decide: referencias a archivos o tareas, separadas por comas |
 | --supersedes | string | "" | decide: id de la decisión que reemplaza |
 | --apply | boolean | false | protect: reescribe los logs locales sin redactar (originales en .foker/backups/) |
+
+## foker prompt
+
+Convierte una petición en lenguaje natural en un encargo compacto para el agente, sin modelo
+
+| Flag | Tipo | Default | Descripción |
+|---|---|---|---|
+| --file | string | "" | Lee la petición de un archivo (o usa - como texto para leer stdin) |
+| --answer | string[] | [] | Responde una pregunta: id=valor (repetible) |
+| --tasks | boolean | false | Añade las tareas al backlog de Autofoker; exige que el encargo esté listo |
+| --session | string | "" | --tasks: tu id de sesión de Autofoker (o FOKER_SESSION) |
 
 ## foker autonomy status
 
@@ -362,6 +374,20 @@ Developer Commands: asistencia especializada bajo demanda (analyze, explain, deb
 | --amount | string | "" | finish: coste real informado por el proveedor |
 | --currency | string | "" | finish: moneda ISO del coste |
 
+## foker optimize
+
+Analiza y optimiza el rendimiento del producto (ADR-059)
+
+| Flag | Tipo | Default | Descripción |
+|---|---|---|---|
+| --area | string[] | [] | Áreas: frontend, backend, database, infrastructure, dependencies, seo, accessibility |
+| --baseline | boolean | false | Guarda el estado actual como línea base |
+| --compare | boolean | false | Exige línea base y muestra antes/después |
+| --measure | boolean | false | Ejecuta performance.measures (requiere foker trust) |
+| --fix | boolean | false | Aplica solo correcciones que no cambian el comportamiento (árbol limpio) |
+| --dry-run | boolean | false | Con --fix: previsualiza sin escribir nada |
+| --tasks | boolean | false | Añade los hallazgos como tareas de Autofoker |
+
 ## foker git-sanitizer
 
 Git Commit Sanitizer: elimina menciones internas de agentes (@claude, @codex…) de los mensajes de commit mediante hooks
@@ -417,6 +443,55 @@ Construye un Context Pack
 | --explain | boolean | false | Explica selección |
 | --session | string | "" | Sesión: no reenvía archivos ya entregados y sin cambios |
 | --run | string | "" | Con --session: comparte entregas con otras sesiones del mismo run (solo si comparten contexto) |
+
+## foker vision scan
+
+Indexa las imágenes del proyecto (local, incremental, sin modificarlas)
+
+| Flag | Tipo | Default | Descripción |
+|---|---|---|---|
+| --no-ocr | boolean | false | No ejecutar OCR (tesseract local) |
+| --prune-notes | boolean | false | Borrar también las notas de imágenes que ya no existen (escaneo completo) |
+
+## foker vision show
+
+Describe una imagen en texto compacto (colores, bloques, texto, notas)
+
+| Flag | Tipo | Default | Descripción |
+|---|---|---|---|
+| --detail | string | "" | Nivel: brief, standard, full (por defecto standard) |
+| --region | string | "" | Analizar solo la región x,y,ancho,alto (píxeles) |
+| --for | string | "" | Adaptar a: design, frontend, qa, accessibility, brand |
+| --no-ocr | boolean | false | No ejecutar OCR (tesseract local) |
+
+## foker vision note
+
+Guarda lo que un agente vio en una imagen, para que otro lo reutilice sin volver a mirarla
+
+| Flag | Tipo | Default | Descripción |
+|---|---|---|---|
+| --kind | string | "" | Tipo: ui, diagram, brand, qa, a11y |
+| --text | string | "" | Observación (máximo 2000 caracteres; los secretos se redactan) |
+| --host | string | "" | Anfitrión que la escribe: claude-code, codex, gemini... |
+| --region | string | "" | Región descrita x,y,ancho,alto |
+
+## foker vision compare
+
+Compara una captura con su referencia (código 1 si supera el umbral)
+
+| Flag | Tipo | Default | Descripción |
+|---|---|---|---|
+| --threshold | string | "" | Fracción máxima de píxeles distintos, 0-1 (por defecto 0) |
+| --tolerance | string | "" | Diferencia por canal que se ignora, 0-255 (por defecto 16) |
+| --diff | string | "" | Escribir un PNG con las diferencias (archivo nuevo o bajo .foker/vision/) |
+
+## foker vision list
+
+Lista las imágenes indexadas
+
+| Flag | Tipo | Default | Descripción |
+|---|---|---|---|
+
 
 ## foker mcp
 

@@ -1,6 +1,89 @@
 import type { Finding } from '@foker/schemas';
 
-const rules: [string, RegExp, number?][] = [
+/** What {@link matches} needs from a rule: a global `RegExp`, or a linear scanner with the same shape. */
+interface Pattern {
+  lastIndex: number;
+  exec(text: string): { 0: string; index: number; [group: number]: string | undefined } | null;
+}
+
+interface Span {
+  index: number;
+  value: string;
+}
+
+/** Adapts a whole-text scanner to the `lastIndex`/`exec` loop of the regular expressions. */
+function scanner(find: (text: string) => Span[]): Pattern {
+  let text: string | undefined;
+  let spans: Span[] = [];
+  const pattern: Pattern = {
+    lastIndex: 0,
+    exec(input) {
+      if (pattern.lastIndex === 0 || input !== text) {
+        text = input;
+        spans = find(input);
+      }
+      const span = spans[pattern.lastIndex];
+      if (!span) {
+        pattern.lastIndex = 0;
+        return null;
+      }
+      pattern.lastIndex++;
+      return { 0: span.value, index: span.index };
+    },
+  };
+  return pattern;
+}
+
+/**
+ * JSON Web Tokens: `eyJ<head>.<part>.<part>` with minimum lengths, as the regular expression
+ * `\beyJ[\w-]{head,}\.[\w-]{part,}\.[\w-]{part,}` (plus a final `\b` when `wordEnd`), but in linear time:
+ * the expression is quadratic on long runs such as `eyJ-eyJ-eyJ-…`.
+ */
+export function findJwtSpans(text: string, head: number, part: number, wordEnd: boolean): Span[] {
+  const found: Span[] = [];
+  for (const run of text.matchAll(/[A-Za-z0-9_.-]+/g)) {
+    const segments = run[0].split('.');
+    const starts: number[] = [];
+    let offset = run.index;
+    for (const segment of segments) {
+      starts.push(offset);
+      offset += segment.length + 1;
+    }
+    for (let i = 0; i + 2 < segments.length; i++) {
+      const [first, second, third] = [segments[i], segments[i + 1], segments[i + 2]] as [string, string, string];
+      let length = third.length;
+      // A final word boundary leaves trailing hyphens out.
+      if (wordEnd) while (length > 0 && third[length - 1] === '-') length--;
+      if (second.length < part || length < part) continue;
+      let at = first.indexOf('eyJ');
+      while (at > 0 && first[at - 1] !== '-') at = first.indexOf('eyJ', at + 1);
+      if (at < 0 || first.length - at - 3 < head) continue;
+      const index = (starts[i] as number) + at;
+      found.push({ index, value: text.slice(index, (starts[i + 2] as number) + length) });
+      i += 2;
+    }
+  }
+  return found;
+}
+
+/** PEM private keys, up to their first END marker when there is one; one pass for any number of markers. */
+function findPemSpans(text: string): Span[] {
+  const ends = [...text.matchAll(/-----END (?:[A-Z0-9]+ )?PRIVATE KEY-----/g)];
+  const found: Span[] = [];
+  let next = 0;
+  let consumed = 0;
+  for (const begin of text.matchAll(/-----BEGIN (?:[A-Z0-9]+ )?PRIVATE KEY-----/g)) {
+    if (begin.index < consumed) continue;
+    const body = begin.index + begin[0].length;
+    while (next < ends.length && (ends[next] as RegExpExecArray).index < body) next++;
+    const end = ends[next];
+    consumed = end ? end.index + end[0].length : body;
+    found.push({ index: begin.index, value: text.slice(begin.index, consumed) });
+  }
+  return found;
+}
+
+const rules: [string, Pattern, number?][] = [
   ['aws-access-key', /\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/g],
   ['aws-secret-key', /aws_secret_access_key["']?\s*[:=]\s*["']?([A-Za-z0-9/+]{40})(?![A-Za-z0-9/+=])/gi, 1],
   ['github-token', /\b(?:gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{82})\b/g],
@@ -11,10 +94,7 @@ const rules: [string, RegExp, number?][] = [
   ['google-api-key', /\bAIza[A-Za-z0-9_-]{35}\b/g],
   ['gcp-service-account', /"private_key_id"\s*:\s*"[^"]+"[\s\S]{0,4096}?"private_key"\s*:\s*"([^"\n]+)"/g, 1],
   ['gcp-service-account', /"private_key"\s*:\s*"([^"\n]+)"(?=[\s\S]{0,4096}?"private_key_id"\s*:\s*"[^"]+")/g, 1],
-  [
-    'private-key-pem',
-    /-----BEGIN (?:[A-Z0-9]+ )?PRIVATE KEY-----(?:[\s\S]*?-----END (?:[A-Z0-9]+ )?PRIVATE KEY-----)?/g,
-  ],
+  ['private-key-pem', scanner(findPemSpans)],
   ['npm-token', /\bnpm_[A-Za-z0-9]{36}\b/g],
   ['pypi-token', /\bpypi-AgEIcHlwaS5vcmc[A-Za-z0-9_-]{30,}\b/g],
   ['openai-key', /\bsk-(?:proj-[A-Za-z0-9_-]{48,}|[A-Za-z0-9]{48})\b/g],
@@ -23,7 +103,7 @@ const rules: [string, RegExp, number?][] = [
   ['twilio-key', /\bSK[a-fA-F0-9]{32}\b/g],
   ['sendgrid-key', /\bSG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}\b/g],
   ['mailgun-key', /\bkey-[a-fA-F0-9]{32}\b/g],
-  ['jwt', /\beyJ[A-Za-z0-9_-]{13,}\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}\b/g],
+  ['jwt', scanner((text) => findJwtSpans(text, 13, 16, true))],
   ['discord-bot-token', /\b[A-Za-z0-9_-]{24,26}\.[A-Za-z0-9_-]{6}\.[A-Za-z0-9_-]{27,38}\b/g],
   ['telegram-bot-token', /\b\d{8,10}:[A-Za-z0-9_-]{35}\b/g],
   [
@@ -108,6 +188,13 @@ export function scanAddedLines(diff: { file: string; lines: { line: number; text
   });
 }
 export function redactSecrets(text: string): string {
-  for (const m of matches(text).reverse()) text = `${text.slice(0, m.start)}[REDACTED:${m.rule}]${text.slice(m.end)}`;
-  return text;
+  // Matches are sorted and disjoint: the output is assembled once, whatever their number.
+  const out: string[] = [];
+  let at = 0;
+  for (const m of matches(text)) {
+    out.push(text.slice(at, m.start), `[REDACTED:${m.rule}]`);
+    at = m.end;
+  }
+  out.push(text.slice(at));
+  return out.join('');
 }

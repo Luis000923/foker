@@ -8,6 +8,7 @@
 | [Instalación con @foker/install](install.md) | Instalador zero-config (sin publicar): qué escribe, anfitriones, confianza, recuperación y desinstalación |
 | [Integración con IA](ai-integration.md) | Cómo usa Foker el agente anfitrión: MCP, `sync` y persistencia del contexto |
 | [Autofoker](autofoker/README.md) | De la idea al MVP con agentes especializados (`/autofoker --full`) |
+| [Motor de prompts](prompt.md) | `foker prompt`: de una petición llana a un encargo con skills y criterios |
 | [Plantilla nextjs-turbo](templates.md) | Proyecto nuevo con la plantilla web |
 | [Asistente de requisitos](requirements.md) | `REQUIREMENTS.md`, Design Tokens y backlog |
 
@@ -26,6 +27,7 @@
 | [Git Commit Sanitizer](git-sanitizer.md) y [Attribution](attribution.md) | Hooks de commit y badge «Built with Foker» |
 | [Integraciones](integrations/README.md) | Matriz por anfitrión |
 | [Idioma del proyecto](language.md) | `foker init --language`, selector y `foker language es\|en` |
+| [Vision Engine](vision.md) | `foker vision`: imágenes como texto compacto, notas y comparación |
 
 ## Funcionamiento interno
 
@@ -34,6 +36,7 @@
 | [Arquitectura](architecture.md) | Componentes, flujo y fronteras |
 | [Project Map](project-map.md) y [Context Engine](context-engine.md) | Indexación y selección del contexto |
 | [Seguridad](security.md) y [hallazgos y secretos](findings-secrets.md) | Modelo de amenazas y controles |
+| [Performance Engine](performance.md) | `foker optimize`: análisis, medidas, umbrales y correcciones seguras |
 | [Decisiones (ADR)](adr/README.md) | Decisiones de arquitectura vigentes |
 | [FSDE](fsde/README.md) | Integridad transaccional y autodesarrollo |
 

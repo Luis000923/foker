@@ -79,6 +79,7 @@ export async function applyEffect(
     unit: evidence.unit,
     evidence_kind: stored?.kind ?? null,
     observed: stored?.observed ?? null,
+    currency: stored?.currency ?? null,
   });
   if (target) target.recorded = event !== null;
   return { applied: true, recorded: event !== null };

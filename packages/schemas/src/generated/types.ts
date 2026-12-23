@@ -135,6 +135,7 @@ export type AttributionRelativeFile = string
 export type BudgetModeName = ("off" | "observe" | "advisory" | "adaptive" | "strict")
 export type BudgetDecimal = string
 export type BudgetPhaseName = ("exploration" | "planning" | "implementation" | "testing" | "review" | "contingency")
+export type VisionCategory = ("screenshot" | "design-reference" | "diagram" | "icon" | "photo" | "graphic")
 export type FokerCheckOutput = ({
 ok: boolean
 results: McpCheckResult[]
@@ -315,6 +316,8 @@ budgetState?: BudgetStateDocument
 budgetUsageEvent?: BudgetUsageEventDocument
 budgetBundle?: BudgetBundleDocument
 budgetReport?: BudgetReportDocument
+visionIndex?: VisionIndex
+visionRecord?: VisionRecord
 attributionConfig?: AttributionConfig
 foker_check_input?: FokerCheckInput
 foker_check_output?: FokerCheckOutput
@@ -906,6 +909,57 @@ checks: [Name, ...(Name)[]]
 }
 checks?: {
 [k: string]: CheckConfig | undefined
+}
+}
+/**
+ * Performance Engine (ADR-059): thresholds and measured tools. `measures` are commands: they are part of the command hash and binding, so adding or changing one needs `foker trust`.
+ */
+performance?: {
+/**
+ * Language of the product pages; only `foker optimize --fix` uses it to add <html lang>.
+ */
+lang?: string
+exclude?: Globs
+thresholds?: {
+max_errors?: number
+max_warnings?: number
+max_bundle_gzip_kb?: number
+max_image_kb?: number
+min_scores?: {
+performance?: number
+accessibility?: number
+seo?: number
+best_practices?: number
+}
+max_lcp_ms?: number
+max_cls?: number
+max_inp_ms?: number
+max_tbt_ms?: number
+max_fcp_ms?: number
+/**
+ * Limits for `<measure>.<metric>`.
+ */
+metrics?: {
+[k: string]: {
+max?: number
+min?: number
+} | undefined
+}
+}
+measures?: {
+[k: string]: {
+/**
+ * @minItems 1
+ */
+run: [string, ...(string)[]]
+parser: ("lighthouse" | "json" | "regex-number")
+report?: string
+metrics?: {
+[k: string]: string | undefined
+}
+timeout_s?: number
+cwd?: string
+} | undefined
 }
 }
 policy?: PolicyConfig
@@ -2220,6 +2274,27 @@ gate?: ({
 } | null)
 }
 /**
+ * Performance gate (ADR-059): hash of the record of pre-existing errors and results of the last measures.
+ */
+performance_gate?: {
+record_hash: string
+measured?: {
+inputs_hash: string
+/**
+ * @maxItems 100
+ */
+results: {
+name: string
+status: ("measured" | "failed" | "unavailable" | "untrusted" | "invalid")
+metrics: {
+[k: string]: number | undefined
+}
+provides?: string[]
+note?: string
+}[]
+}
+}
+/**
  * @maxItems 500
  */
 items: AutofokerItem[]
@@ -2810,6 +2885,136 @@ by?: {
 
 }
 [k: string]: unknown | undefined
+}
+export interface VisionIndex {
+schema: "foker.vision/1"
+engine: string
+/**
+ * @maxItems 5000
+ */
+entries: VisionEntry[]
+/**
+ * @maxItems 5000
+ */
+noted: {
+path: string
+hash: string
+}[]
+}
+export interface VisionEntry {
+path: string
+hash: string
+size: number
+mtimeMs: number
+ctimeMs: number
+category: VisionCategory
+reason: string
+/**
+ * @maxItems 32
+ */
+sensitive: ("gps" | "secret-text")[]
+notedHash?: string
+ocrPending?: boolean
+}
+export interface VisionRecord {
+schema: "foker.vision/1"
+hash: string
+engine: string
+kind: ("raster" | "svg")
+bytes: number
+analysis?: VisionAnalysis
+svg?: VisionSvg
+ocr: VisionOcr
+/**
+ * @maxItems 32
+ */
+notes: VisionNote[]
+}
+export interface VisionAnalysis {
+engineVersion: number
+format: ("png" | "jpeg" | "gif" | "webp" | "bmp")
+width: number
+height: number
+alpha: boolean
+animated: boolean
+orientation: number
+hasGps: boolean
+/**
+ * @maxItems 32
+ */
+palette: VisionSwatch[]
+luminance: number
+contrast: number
+dhash: string
+background: string
+/**
+ * @maxItems 64
+ */
+blocks: VisionBlock[]
+blockCount: number
+precision: number
+region?: VisionRegion
+}
+export interface VisionSwatch {
+hex: string
+share: number
+}
+export interface VisionBlock {
+x: number
+y: number
+width: number
+height: number
+share: number
+hex: string
+parent?: number
+}
+export interface VisionRegion {
+x: number
+y: number
+width: number
+height: number
+}
+export interface VisionSvg {
+viewBox?: string
+width?: string
+height?: string
+/**
+ * @maxItems 32
+ */
+colors: {
+value: string
+count: number
+}[]
+/**
+ * @maxItems 48
+ */
+elements: {
+name: string
+count: number
+}[]
+text: string
+truncated: boolean
+redacted: boolean
+doctype: boolean
+externalReferences: number
+scripts: number
+}
+export interface VisionOcr {
+status: ("ok" | "empty" | "unavailable" | "skipped" | "failed")
+text: string
+truncated: boolean
+redacted: boolean
+untrusted: true
+}
+export interface VisionNote {
+kind: ("ui" | "diagram" | "brand" | "qa" | "a11y")
+text: string
+host: string
+region?: VisionRegion
+at: string
+path: string
+redacted: boolean
+untrusted: true
 }
 export interface FokerCheckInput {
 profile?: string

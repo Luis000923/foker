@@ -13,6 +13,74 @@ interface Template {
 }
 
 export const MESSAGES = {
+  // Prompt engine (#21).
+  'prompt.empty': { es: 'La petición está vacía', en: 'The request is empty' },
+  'prompt.tooLarge': { es: 'La petición supera {max} bytes', en: 'The request exceeds {max} bytes' },
+  'prompt.answerTooLarge': {
+    es: '--answer {id}: la respuesta supera {max} bytes',
+    en: '--answer {id}: the answer exceeds {max} bytes',
+  },
+  'prompt.unknownAnswer': {
+    es: '--answer: no hay ninguna pregunta con id {ids}. Preguntas que admiten respuesta: {open}',
+    en: '--answer: no question has the id {ids}. Questions that take an answer: {open}',
+  },
+  'prompt.badAnswer': { es: '--answer espera id=valor: {value}', en: '--answer expects id=value: {value}' },
+  'prompt.oneSource': {
+    es: 'Indica la petición de una sola forma: "texto", --file <ruta> o - (stdin)',
+    en: 'Give the request in exactly one way: "text", --file <path> or - (stdin)',
+  },
+  'prompt.unreadable': { es: 'No se puede leer {path}: {detail}', en: 'Cannot read {path}: {detail}' },
+  'prompt.notReady': {
+    es: 'La petición no está lista: responde con --answer {ids}= antes de crear tareas',
+    en: 'The request is not ready: answer with --answer {ids}= before creating tasks',
+  },
+  'prompt.product': {
+    es: 'Es un producto nuevo: no se crean tareas sueltas; usa foker autofoker --plan para acordar los requisitos',
+    en: 'This is a new product: no loose tasks are created; use foker autofoker --plan to agree the requirements',
+  },
+  'tasks.skillsDropped': {
+    es: 'Skills ignoradas por no existir o no ser válidas: {names}',
+    en: 'Ignored skills that do not exist or are not valid: {names}',
+  },
+  'prompt.added': { es: 'Tareas añadidas al backlog: {ids}', en: 'Tasks added to the backlog: {ids}' },
+
+  // Performance Engine (ADR-059).
+  'optimize.area': { es: '--area: una de {areas}', en: '--area: one of {areas}' },
+  'optimize.dryRun': { es: '--dry-run requiere --fix', en: '--dry-run requires --fix' },
+  'optimize.gateRecord': {
+    es: 'el registro de errores previos (.foker/performance/gate.json) falta o cambió; una persona puede salir con "foker autofoker cancel O01"',
+    en: 'the record of pre-existing errors (.foker/performance/gate.json) is missing or changed; a person can leave with "foker autofoker cancel O01"',
+  },
+  'optimize.cancelPerson': {
+    es: 'O01 solo lo cancela una persona: ejecuta "foker autofoker cancel O01" en tu terminal y confirma',
+    en: 'Only a person cancels O01: run "foker autofoker cancel O01" in your terminal and confirm',
+  },
+  'optimize.noBaseline': {
+    es: 'No hay línea base: ejecuta foker optimize --baseline',
+    en: 'No baseline: run foker optimize --baseline',
+  },
+  'optimize.summary': {
+    es: 'Rendimiento: {error} errores, {warning} avisos, {info} notas en {files} archivos (análisis estático).',
+    en: 'Performance: {error} errors, {warning} warnings, {info} notes in {files} files (static analysis).',
+  },
+  'optimize.more': { es: '  … y {count} más (--json)', en: '  … and {count} more (--json)' },
+  'optimize.truncated': { es: 'Recortado: {what}', en: 'Truncated: {what}' },
+  'optimize.pass': { es: 'Umbrales: cumplidos', en: 'Thresholds: passed' },
+  'optimize.fail': { es: 'Umbrales: NO cumplidos', en: 'Thresholds: FAILED' },
+  'optimize.metric': { es: 'Métrica', en: 'Metric' },
+  'optimize.before': { es: 'Antes', en: 'Before' },
+  'optimize.after': { es: 'Después', en: 'After' },
+  'optimize.changes': {
+    es: 'Resueltos: {resolved} · nuevos: {added} · regresiones: {regressions}',
+    en: 'Resolved: {resolved} · new: {added} · regressions: {regressions}',
+  },
+  'optimize.saved': {
+    es: 'Línea base guardada en .foker/performance/baseline.json',
+    en: 'Baseline saved to .foker/performance/baseline.json',
+  },
+  'optimize.wouldFix': { es: 'Se aplicarían {count} correcciones:', en: '{count} fixes would be applied:' },
+  'optimize.fixed': { es: '{count} correcciones aplicadas:', en: '{count} fixes applied:' },
+  'optimize.tasks': { es: 'Tareas añadidas: {ids}', en: 'Tasks added: {ids}' },
   // Task input and backlog.
   'tasks.inputTooLarge': {
     es: '--tasks supera {max} bytes',
@@ -652,20 +720,32 @@ export const MESSAGES = {
     en: 'Written by the Autofoker command after the claim; stays PLANNED until that write happens.',
   },
   'adaptive.note.preferCheaper': {
-    es: 'Foker nunca cambia de modelo ni de proveedor automáticamente: lo decide una persona.',
-    en: 'Foker never switches model or provider automatically: a person decides.',
+    es: 'La reclamación cambia solo a un modelo autorizado más barato del mismo proveedor que cumpla el nivel; nunca sobre tu preferencia.',
+    en: 'The claim switches only to a cheaper authorised model of the same provider at the required tier; never over your preference.',
+  },
+  'adaptive.note.preferKept': {
+    es: 'Sin cambio de modelo: lo impide tu preferencia, un escalado o reintentos, el anfitrión, un límite del modelo o no hay uno estrictamente más barato.',
+    en: 'No model change: ruled out by your preference, an escalation or retries, the host, a model limit, or nothing is strictly cheaper.',
   },
   'adaptive.note.avoidDelegations': {
-    es: 'La delegación la decide el anfitrión; Foker solo lo recomienda.',
-    en: 'The host decides delegation; Foker only recommends it.',
+    es: 'Solo consejo: Foker no lanza agentes ni observa quién ejecuta un brief; no puede evitar una delegación.',
+    en: 'Advice only: Foker launches no agent and cannot observe who runs a brief, so it cannot prevent a delegation.',
   },
   'adaptive.note.redistribute': {
-    es: 'Redistribuir cuotas requiere a una persona; testing y review no se tocan.',
-    en: 'Redistributing shares needs a person; testing and review are never touched.',
+    es: 'Solo consejo: las fases no protegidas no tienen sublímite propio y ya se prestan cuota; testing y review no se tocan.',
+    en: 'Advice only: unprotected phases have no sub-limit of their own and already share the headroom; testing and review are never touched.',
   },
   'adaptive.note.reclaim': {
-    es: 'Solo una persona o un «recover» explícito libera reservas; las dudosas siguen retenidas.',
-    en: 'Only a person or an explicit "recover" settles reservations; uncertain ones stay held.',
+    es: 'Foker no libera reservas por su cuenta: usa reconcile, recover o release; las dudosas siguen retenidas.',
+    en: 'Foker does not settle reservations on its own: use reconcile, recover or release; uncertain ones stay held.',
+  },
+  'adaptive.note.reconcileHolds': {
+    es: '{tokens} tokens retenidos de tareas terminadas: ejecuta `foker autofoker reconcile`.',
+    en: '{tokens} tokens held by finished tasks: run `foker autofoker reconcile`.',
+  },
+  'adaptive.note.releaseHolds': {
+    es: '{tokens} tokens retenidos con consumo incierto: cuando confirmes que el agente paró, ejecuta `{command}`.',
+    en: '{tokens} tokens held with uncertain usage: once you confirm the agent stopped, run `{command}`.',
   },
   'adaptive.note.handoff': {
     es: 'El contenido del handoff es indispensable: nunca se recorta.',

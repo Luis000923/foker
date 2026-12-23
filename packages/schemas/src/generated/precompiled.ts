@@ -29,6 +29,8 @@ export const PRECOMPILED_REFS: ReadonlySet<string> = new Set([
   'task',
   'task#/$defs/event',
   'task#/$defs/evidence',
+  'vision#/$defs/index',
+  'vision#/$defs/record',
 ]);
 
 /** File name (without extension) of a precompiled ref. */

@@ -1,9 +1,9 @@
 ---
 name: autofoker
-description: "Orchestrates Autofoker from idea to MVP, or on an existing project, with specialized agents. Use with /autofoker and its modes --full, --plan, --design, --tasks, --resume, --audit, --fix, --status and --cost."
+description: "Orchestrates Autofoker from idea to MVP, or on an existing project, with specialized agents. Use with /autofoker and its modes --full, --plan, --design, --tasks, --resume, --optimize, --audit, --fix, --status and --cost."
 license: MIT
 metadata:
-  foker-skill-version: "1.2.0"
+  foker-skill-version: "1.3.0"
   foker-contract: "foker.skill.yaml"
   foker-category: "management"
 ---
@@ -18,6 +18,7 @@ Take the work to COMPLETED tasks in the Foker ledger. Nothing is done without th
    - Existing project, `--tasks`, `--resume`, or an interrupted run: [references/existing-project.md](references/existing-project.md).
 
    If you cannot open it, run `npx foker skill show autofoker references/<file>.md`.
+   For a vague or non-technical request, run `npx foker prompt "<request>"` first: it returns tasks, skills, criteria and the questions that block. Ask the person only those, then add the tasks with `--tasks`.
 2. Commit the plan before the first `claim`, and each COMPLETED task before the next: validation compares against the task's initial commit. Review `git status` first; never commit secrets.
 3. Loop until `next` returns no items:
    1. `npx foker autofoker next --json`. Run in parallel only items that it returned together.
@@ -30,7 +31,7 @@ Take the work to COMPLETED tasks in the Foker ledger. Nothing is done without th
 7. If a model fails on a limit or is unavailable: `npx foker autofoker model-error <model> --reason <text>` and claim again. The router only moves to an equal or stronger authorized model; if it blocks, ask the human.
 8. For a conflict or a repeated failure, ask `foker-orchestrator` for a decision with the evidence. It advises; you run the commands.
 9. Never delegate the design approval `D02`: run `npx foker autofoker approve-design --gate` yourself. In guided mode a person approves in a terminal; with `--full` the gate is enough. Visual work waits for it.
-10. At each milestone run `npx foker autofoker --audit`; its `Fxx` tasks enter the loop.
+10. At each milestone run `npx foker autofoker --audit`; its `Fxx` tasks enter the loop. `--optimize` on an existing project saves a performance baseline and adds one task per area. In a planned run `O01` fails only on new errors and configured thresholds; the fixes it queues run first. Only a person cancels `O01`: never try.
 11. Record the usage the host reports with `npx foker autofoker usage …`. Report progress in 3 lines: phase, done/total, blockers.
 
 Stop and ask the human before spending, production, irreversible deletions, credentials or Foker approvals. `--full` does not change this. Never clear a pause that a person set.

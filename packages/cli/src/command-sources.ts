@@ -15,8 +15,10 @@ import { languageCommand } from './commands/language.js';
 import { mapCommand } from './commands/map.js';
 import { mcpCommand } from './commands/mcp.js';
 import { modelsCommand } from './commands/models.js';
+import { optimizeCommand } from './commands/optimize.js';
 import { pendingCommands } from './commands/pending.js';
 import { policyCheckCommand } from './commands/policy.js';
+import { promptCommand } from './commands/prompt.js';
 import { requirementsCommand } from './commands/requirements.js';
 import { resolveCommands } from './commands/resolve.js';
 import { checkSecurityCommand } from './commands/security.js';
@@ -26,6 +28,7 @@ import { specCommand } from './commands/spec.js';
 import { syncCommand } from './commands/sync.js';
 import { commitVerifyCommand, recoverCommand, taskCommands, validateCommand } from './commands/tasks.js';
 import { trustCommand } from './commands/trust.js';
+import { visionCommands } from './commands/vision.js';
 import type { Command } from './types.js';
 /**
  * Eager command list: every command object, with its implementation module loaded.
@@ -36,13 +39,16 @@ export const eagerCommands: Command[] = [
   specCommand,
   requirementsCommand,
   autofokerCommand,
+  promptCommand,
   ...autonomyCommands,
   ...budgetCommands,
   devCommand,
+  optimizeCommand,
   gitSanitizerCommand,
   attributionCommand,
   mapCommand,
   contextCommand,
+  ...visionCommands,
   mcpCommand,
   ...pendingCommands
     .filter((c) => c.name !== 'validate' && !c.name.startsWith('task') && !c.name.startsWith('skill'))

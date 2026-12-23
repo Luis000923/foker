@@ -1,0 +1,455 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://foker.dev/schemas/vision/v1.json",
+  "title": "Vision Document",
+  "description": "Visual knowledge of the Foker Vision Engine (schema `foker.vision/1`, ADR-060): `.foker/vision/index.json` and `.foker/vision/records/<blake3>.json`. Text from images and notes is untrusted data.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/index"
+    },
+    {
+      "$ref": "#/$defs/record"
+    }
+  ],
+  "$defs": {
+    "region": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y", "width", "height"],
+      "properties": {
+        "x": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "y": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "swatch": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["hex", "share"],
+      "properties": {
+        "hex": {
+          "type": "string",
+          "pattern": "^#[0-9a-f]{6}$"
+        },
+        "share": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
+    "block": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y", "width", "height", "share", "hex"],
+      "properties": {
+        "x": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "y": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "share": {
+          "type": "number",
+          "minimum": 0
+        },
+        "hex": {
+          "type": "string",
+          "pattern": "^#[0-9a-f]{6}$"
+        },
+        "parent": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "analysis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "engineVersion",
+        "format",
+        "width",
+        "height",
+        "alpha",
+        "animated",
+        "orientation",
+        "hasGps",
+        "palette",
+        "luminance",
+        "contrast",
+        "dhash",
+        "background",
+        "blocks",
+        "blockCount",
+        "precision"
+      ],
+      "properties": {
+        "engineVersion": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "format": {
+          "enum": ["png", "jpeg", "gif", "webp", "bmp"]
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "alpha": {
+          "type": "boolean"
+        },
+        "animated": {
+          "type": "boolean"
+        },
+        "orientation": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8
+        },
+        "hasGps": {
+          "type": "boolean"
+        },
+        "palette": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/swatch"
+          }
+        },
+        "luminance": {
+          "type": "number",
+          "minimum": 0
+        },
+        "contrast": {
+          "type": "number",
+          "minimum": 0
+        },
+        "dhash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{16}$"
+        },
+        "background": {
+          "type": "string",
+          "pattern": "^#[0-9a-f]{6}$"
+        },
+        "blocks": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/block"
+          }
+        },
+        "blockCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "precision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "region": {
+          "$ref": "#/$defs/region"
+        }
+      }
+    },
+    "svg": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["colors", "elements", "text", "truncated", "redacted", "doctype", "externalReferences", "scripts"],
+      "properties": {
+        "viewBox": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "width": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "height": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "colors": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["value", "count"],
+            "properties": {
+              "value": {
+                "type": "string",
+                "maxLength": 32
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        },
+        "elements": {
+          "type": "array",
+          "maxItems": 48,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "count"],
+            "properties": {
+              "name": {
+                "type": "string",
+                "maxLength": 32
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "redacted": {
+          "type": "boolean"
+        },
+        "doctype": {
+          "type": "boolean"
+        },
+        "externalReferences": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "scripts": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "ocr": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "text", "truncated", "redacted", "untrusted"],
+      "properties": {
+        "status": {
+          "enum": ["ok", "empty", "unavailable", "skipped", "failed"]
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "redacted": {
+          "type": "boolean"
+        },
+        "untrusted": {
+          "const": true
+        }
+      }
+    },
+    "note": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "text", "host", "at", "path", "redacted", "untrusted"],
+      "properties": {
+        "kind": {
+          "enum": ["ui", "diagram", "brand", "qa", "a11y"]
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 2000,
+          "minLength": 1
+        },
+        "host": {
+          "type": "string",
+          "maxLength": 40,
+          "pattern": "^[a-z0-9][a-z0-9._-]*$"
+        },
+        "region": {
+          "$ref": "#/$defs/region"
+        },
+        "at": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "path": {
+          "type": "string",
+          "maxLength": 1024
+        },
+        "redacted": {
+          "type": "boolean"
+        },
+        "untrusted": {
+          "const": true
+        }
+      }
+    },
+    "record": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "hash", "engine", "kind", "bytes", "ocr", "notes"],
+      "properties": {
+        "schema": {
+          "const": "foker.vision/1"
+        },
+        "hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "engine": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "kind": {
+          "enum": ["raster", "svg"]
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "analysis": {
+          "$ref": "#/$defs/analysis"
+        },
+        "svg": {
+          "$ref": "#/$defs/svg"
+        },
+        "ocr": {
+          "$ref": "#/$defs/ocr"
+        },
+        "notes": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/note"
+          }
+        }
+      }
+    },
+    "entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "hash", "size", "mtimeMs", "ctimeMs", "category", "reason", "sensitive"],
+      "properties": {
+        "path": {
+          "type": "string",
+          "maxLength": 1024,
+          "minLength": 1
+        },
+        "hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "mtimeMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "ctimeMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "category": {
+          "$ref": "#/$defs/category"
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "sensitive": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "enum": ["gps", "secret-text"]
+          }
+        },
+        "notedHash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "ocrPending": {
+          "type": "boolean"
+        }
+      }
+    },
+    "category": {
+      "enum": ["screenshot", "design-reference", "diagram", "icon", "photo", "graphic"]
+    },
+    "index": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "engine", "entries", "noted"],
+      "properties": {
+        "schema": {
+          "const": "foker.vision/1"
+        },
+        "engine": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "entries": {
+          "type": "array",
+          "maxItems": 5000,
+          "items": {
+            "$ref": "#/$defs/entry"
+          }
+        },
+        "noted": {
+          "type": "array",
+          "maxItems": 5000,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "hash"],
+            "properties": {
+              "path": {
+                "type": "string",
+                "maxLength": 1024,
+                "minLength": 1
+              },
+              "hash": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

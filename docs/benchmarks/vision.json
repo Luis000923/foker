@@ -1,0 +1,109 @@
+{
+  "issue": 25,
+  "uses_per_image": 10,
+  "token_counts": "ESTIMATED (published image formula; Foker text estimator)",
+  "cost": "ESTIMATED (input tokens × list price quoted on the vision page)",
+  "semantic_accuracy_with_models": "NOT MEASURED",
+  "scan_ms": {
+    "cold": 131.1,
+    "warm": 44.7
+  },
+  "images": [
+    {
+      "id": "design/landing.png",
+      "size": "1280x720",
+      "text_tokens_per_use": 133,
+      "tiers": {
+        "standard": {
+          "model": "Claude Haiku 4.5 input",
+          "image_tokens_per_use": 1196,
+          "without_tokens": 11960,
+          "with_text_only_tokens": 1330,
+          "with_one_look_and_text_tokens": 2526,
+          "without_usd": 0.01196,
+          "with_text_only_usd": 0.00133
+        },
+        "high": {
+          "model": "Claude Opus 5.6 input",
+          "image_tokens_per_use": 1196,
+          "without_tokens": 11960,
+          "with_text_only_tokens": 1330,
+          "with_one_look_and_text_tokens": 2526,
+          "without_usd": 0.04784,
+          "with_text_only_usd": 0.00532
+        }
+      },
+      "show_cached_ms": 14.7,
+      "accuracy": {
+        "dimensions_exact": true,
+        "palette_colors_found": "5/5",
+        "blocks_found": "4/4",
+        "extra_blocks": 0
+      }
+    },
+    {
+      "id": "shots/dashboard.png",
+      "size": "1920x1080",
+      "text_tokens_per_use": 136,
+      "tiers": {
+        "standard": {
+          "model": "Claude Haiku 4.5 input",
+          "image_tokens_per_use": 1560,
+          "without_tokens": 15600,
+          "with_text_only_tokens": 1360,
+          "with_one_look_and_text_tokens": 2920,
+          "without_usd": 0.0156,
+          "with_text_only_usd": 0.00136
+        },
+        "high": {
+          "model": "Claude Opus 5.6 input",
+          "image_tokens_per_use": 2691,
+          "without_tokens": 26910,
+          "with_text_only_tokens": 1360,
+          "with_one_look_and_text_tokens": 4051,
+          "without_usd": 0.10764,
+          "with_text_only_usd": 0.00544
+        }
+      },
+      "show_cached_ms": 22.4,
+      "accuracy": {
+        "dimensions_exact": true,
+        "palette_colors_found": "4/4",
+        "blocks_found": "5/5",
+        "extra_blocks": 0
+      }
+    },
+    {
+      "id": "shots/mobile.png",
+      "size": "390x844",
+      "text_tokens_per_use": 108,
+      "tiers": {
+        "standard": {
+          "model": "Claude Haiku 4.5 input",
+          "image_tokens_per_use": 434,
+          "without_tokens": 4340,
+          "with_text_only_tokens": 1080,
+          "with_one_look_and_text_tokens": 1514,
+          "without_usd": 0.00434,
+          "with_text_only_usd": 0.00108
+        },
+        "high": {
+          "model": "Claude Opus 5.6 input",
+          "image_tokens_per_use": 434,
+          "without_tokens": 4340,
+          "with_text_only_tokens": 1080,
+          "with_one_look_and_text_tokens": 1514,
+          "without_usd": 0.01736,
+          "with_text_only_usd": 0.00432
+        }
+      },
+      "show_cached_ms": 13.7,
+      "accuracy": {
+        "dimensions_exact": true,
+        "palette_colors_found": "4/4",
+        "blocks_found": "3/3",
+        "extra_blocks": 0
+      }
+    }
+  ]
+}

@@ -266,11 +266,19 @@ export async function buildReport(root: string, options: BudgetReportOptions = {
     // An event without a kind (older line) is treated as a limit: never as a saving.
     const bucket =
       e.evidence_kind === 'measured' ? measuredEvidence : e.evidence_kind === 'hold' ? holdsReduced : limitsApplied;
-    const sum = bucket[e.unit as string] ?? { before: 0, after: 0, events: 0 };
+    // Never add unlike quantities: holds are kept per effect (a claim's own size differs from a project total),
+    // and prices per currency.
+    const key =
+      bucket === holdsReduced
+        ? (e.effect as string)
+        : e.currency
+          ? `${e.unit as string}:${e.currency}`
+          : (e.unit as string);
+    const sum = bucket[key] ?? { before: 0, after: 0, events: 0 };
     sum.before += e.before as number;
     sum.after += e.after as number;
     sum.events += 1;
-    bucket[e.unit as string] = sum;
+    bucket[key] = sum;
   }
   const measuredTokens = measuredEvidence['tokens'];
 

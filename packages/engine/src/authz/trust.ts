@@ -62,7 +62,10 @@ export async function trustSubjectWithBinding(
       commands_hash: loaded.commandsHash,
       config_digest: canonicalDigest(loaded.config.validation),
       policy_digest: canonicalDigest(loaded.policy),
-      commands: Object.keys(loaded.config.validation.checks).sort(),
+      commands: [
+        ...Object.keys(loaded.config.validation.checks),
+        ...Object.keys(loaded.config.validation.measures ?? {}).map((name) => `measure:${name}`),
+      ].sort(),
       binding_digest: binding.digest,
     },
   };
@@ -193,8 +196,13 @@ export function trustStatus(state: TrustState | null, hasRunChecks: boolean): Tr
   return 'invalid';
 }
 /** Does the validation config contain commands (`run`) whose trust matters? Builtin-only configs have none. */
-export const hasRunChecks = (validation: { checks?: Record<string, unknown> }): boolean =>
-  Object.values(validation.checks ?? {}).some((c) => Boolean(c) && typeof c === 'object' && 'run' in (c as object));
+export const hasRunChecks = (validation: {
+  checks?: Record<string, unknown>;
+  measures?: Record<string, unknown>;
+}): boolean =>
+  [...Object.values(validation.checks ?? {}), ...Object.values(validation.measures ?? {})].some(
+    (c) => Boolean(c) && typeof c === 'object' && 'run' in (c as object),
+  );
 export const isPositiveTrust = (status: TrustStatus): boolean => status === 'trusted' || status === 'not_applicable';
 
 /** Message for people when trust is not valid, with the renewal command. Never grants anything. */

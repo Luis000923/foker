@@ -29,7 +29,8 @@ export const TS_GRAPH = {
 export const RUST_GRAPH = {
   'foker-map': [],
   'foker-context': ['foker-map'],
-  'foker-napi': ['foker-context', 'foker-map'],
+  'foker-vision': [],
+  'foker-napi': ['foker-context', 'foker-map', 'foker-vision'],
 };
 
 /**

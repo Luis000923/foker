@@ -82,6 +82,7 @@ not transfer or grant copyright ownership. History is never rewritten to add att
 
   ```text
   Rust:   foker-map ──► foker-context ──► foker-napi
+          foker-vision ────────────────► foker-napi
   TS:     @foker/schemas ◄── @foker/policy ◄── @foker/engine ◄── @foker/mcp ◄── foker (cli)
           @foker/core ◄── @foker/engine
           @foker/schemas ◄── @foker/integrations ◄── foker (cli)

@@ -3,13 +3,15 @@ name: foker-workflow
 description: "Runs a code change as a Foker task: scope, context, checks and gates. Use for every edit in a project that uses Foker."
 license: MIT
 metadata:
-  foker-skill-version: "1.1.0"
+  foker-skill-version: "1.2.0"
   foker-contract: "foker.skill.yaml"
 ---
 
 # foker-workflow
 
 ## Procedure
+
+If the request is vague, run `npx foker prompt "<request>"` first and work from its brief.
 
 1. `foker_task_begin` with description, minimal scope and `context: true` or `{budget_tokens?, anchors?, intent?}`.
    Keep `task_id`; on `context_error`, call `foker_context` with that id.

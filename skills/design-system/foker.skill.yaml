@@ -1,6 +1,6 @@
 schema_version: 1
 name: design-system
-version: 1.1.0
+version: 1.2.0
 purpose: "Defines and applies Design Tokens and base components. Use when adding or styling shared UI."
 triggers:
   keywords: [design-system]

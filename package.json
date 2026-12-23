@@ -32,6 +32,7 @@
     "bench:exec": "node scripts/bench-exec.ts",
     "bench:exec:corpus": "node scripts/exec-corpus.ts",
     "bench:budget": "node scripts/bench-token-budget.ts",
+    "bench:vision": "node scripts/bench-vision.ts",
     "verify:formal": "node scripts/verify-formal.mjs",
     "verify:formal:fast": "node scripts/verify-formal.mjs --profile fast",
     "verify:formal:full": "node scripts/verify-formal.mjs --profile exhaustive"

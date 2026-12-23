@@ -12,3 +12,6 @@
    `REQUIREMENTS.md` is optional (`npx foker requirements init`).
 
 Then go back to the loop in `SKILL.md`.
+
+Reference images: run `npx foker vision scan`, then `npx foker vision show <image>` before you open one. After you look
+at an image, store it with `npx foker vision note`; check captures with `npx foker vision compare`.

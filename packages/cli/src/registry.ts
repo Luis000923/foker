@@ -79,10 +79,10 @@ function summary(text: string, width = 64): string {
 
 const SECTIONS: [string, string[]][] = [
   ['Primeros pasos', ['init', 'doctor', 'trust', 'sync']],
-  ['Contexto para agentes', ['map', 'context', 'skill']],
+  ['Contexto para agentes', ['map', 'context', 'vision', 'skill']],
   ['Tareas y validación', ['task', 'validate', 'exec', 'log', 'recover', 'snapshot', 'commit']],
   ['Seguridad', ['check-security', 'check-deps', 'policy', 'auth', 'git-sanitizer']],
-  ['Integraciones', ['agent', 'mcp', 'spec', 'dev', 'autofoker', 'budget', 'attribution']],
+  ['Integraciones', ['agent', 'mcp', 'spec', 'dev', 'prompt', 'autofoker', 'budget', 'attribution']],
 ];
 const GROUP_SUMMARIES: Record<string, string> = {
   task: 'Ciclo de vida de una tarea: begin, submit, status, list...',
@@ -90,6 +90,7 @@ const GROUP_SUMMARIES: Record<string, string> = {
   auth: 'Autorización firmada: status, doctor, challenge, sign...',
   agent: 'Registro MCP por cliente: detect, status, install...',
   commit: 'Verifica la attestation Foker de un commit',
+  vision: 'Imágenes: scan, show, note, compare, list',
   budget: 'Presupuesto de tokens: status, set, report, estimate, request...',
   policy: 'Evalúa una acción contra la política (hooks)',
 };

@@ -845,7 +845,8 @@ export class BudgetLedger {
     });
   }
 
-  private check(
+  /** Why holding `input` under `scopes` would break a token or cost limit. Read-only. */
+  check(
     state: BudgetState,
     totals: Map<string, ScopeTotals>,
     scopes: string[],

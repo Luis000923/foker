@@ -77,10 +77,11 @@ A calculated limit is a **plan**, not a saving. Every effect carries a status in
 
 Evidence kinds: `limit` (a cap or budget was lowered), `hold` (reservation size) and `measured` (actual
 comparable output, or a counted operation). **Only `measured` token evidence is a saving.**
-`foker budget report` lists `adaptive.limits_applied` and `adaptive.holds_reduced` separately, and
+`foker budget report` lists `adaptive.limits_applied` and `adaptive.holds_reduced` (per effect) separately, prices
+under one `micro_price:<currency>` key per currency, and
 `adaptive.savings.tokens_saved` comes from `adaptive.measured` alone.
 
-`markApplied` refuses (returns `false`) without numeric evidence of a real change (tokens and claims must
+`markApplied` refuses (returns `false`) without numeric evidence of a real change (tokens, claims and price must
 go down, checkpoints must go up), outside `adaptive` mode, for effects that are not `PLANNED`, and when
 the unit or kind is not the one the effect allows (table below; `checkpoint` also needs a `ref`).
 `observe`, `off` and `strict` produce no effects; `advisory` marks every effect `ADVISORY_ONLY`.
@@ -92,12 +93,29 @@ the unit or kind is not the one the effect allows (table below; `checkpoint` als
 | `context_budget` | `foker context` | `APPLIED` when the default budget is scaled by `context_multiplier` (floor 1000) | default → scaled budget (tokens, `limit`), plus `observed` pack tokens | A lowered limit, not a saving. An explicit `--budget` wins; with anchors or `--task` it is not reduced because the engine may degrade or reject anchors under a smaller budget |
 | `command_output_cap` | `foker exec` | `APPLIED` only when the capped summary is measurably smaller | uncapped summary → capped summary (tokens, `measured`) | Command output only. Skipped when the command did not pass or the log dropped bytes (failure information stays recoverable); `--mode full` and an explicit `--budget` win; no measured difference means not `APPLIED` |
 | `checkpoint` | Autofoker command after the claim (`autofoker.checkpoint`) | `PLANNED` in the library; `APPLIED` when `foker autofoker claim` writes the checkpoint | 0 → 1 (checkpoints, `measured`, with its id as `ref`) | The library cannot write it inside the state lock, so a host that calls `claimItem` directly keeps it `PLANNED` |
-| `prefer_cheaper` | Model Router | `ADVISORY_ONLY` | none | Foker never changes model or provider automatically |
-| `avoid_delegations` | Agent delegation | `ADVISORY_ONLY` | none | The host decides delegation |
-| `redistribute_shares` | Phase allocation | `ADVISORY_ONLY` | none | Needs a person; testing/review shares are never touched |
-| `reclaim_reservations` | `foker budget recover` | `ADVISORY_ONLY` | none | Only a person or an explicit `recover`; uncertain holds stay held |
+| `prefer_cheaper` | Autofoker claim (Model Router) | `APPLIED` only when the claim really picks another model | price per Mtok, input + output, before → after (`micro_price`, `limit`), new model id as `ref` | A lower catalog price, never a saving. See "Claim-time effects" |
+| `reclaim_reservations` | Autofoker claim | `ADVISORY_ONLY` | none | Names the held tokens and the command; nothing is released by itself. See "Claim-time effects" |
+| `avoid_delegations` | Agent delegation | `ADVISORY_ONLY` | none | Foker launches no agent and cannot observe who runs a brief |
+| `redistribute_shares` | Phase allocation | `ADVISORY_ONLY` | none | Unprotected phases have no sub-limit of their own; testing/review shares are never touched |
 | `handoff` | Continuity handoff | `ADVISORY_ONLY` | none | Handoff content is indispensable and is never trimmed |
 | `drop_redundant_refs` | `foker context --session` | `PLANNED`; `APPLIED` only with measured evidence | measured tokens (`measured`) | Becomes `APPLIED` only when `foker context --session` really replaced unchanged entries by references; otherwise it stays `PLANNED` and nothing is counted |
+
+### Claim-time effects
+
+`reclaim_reservations` is advice. A cancelled or missing task does not prove that its agent stopped, and
+complete usage events do not prove that all usage was reported, so no hold is released by itself. In
+`adaptive` mode from the `reduce` level up, a claim names the tokens held and the command that closes them:
+`foker autofoker reconcile` for finished tasks with complete usage, `foker budget release <id>` (a person,
+after confirming the agent stopped) for cancelled, missing and `pending_reconciliation` holds. Task records
+are only read.
+
+`prefer_cheaper` replaces the routed model at claim time with a strictly cheaper authorised model of the
+same provider and currency at or above the required tier, the lowest effective (price x expected attempts)
+one first. It does nothing when you declared a preference for the agent or
+`preference: quality`, after a fallback, escalation or retry, when the host cannot select the model, when
+retries make the cheaper model more expensive, or when a token or cost limit of `model:<id>` has no room. The router already
+takes the cheapest sufficient model once it has retry data (five or more tiered items in some tier), so in
+such a run this effect usually has nothing left to change.
 
 A standalone plan (`foker context`, `foker exec`) reads the state and log without the ledger lock, retries
 when compaction ran in between and gives up (no plan) when it cannot get a coherent pair. It is a
