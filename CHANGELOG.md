@@ -36,12 +36,13 @@ Candidata. Estado, evidencias y requisitos pendientes: [docs/versions/0.1.6.md](
   `foker vision scan|show|note|compare|list` guarda el conocimiento de cada imagen como texto reutilizable, ligado a su
   contenido. El análisis es local y el OCR, opcional. `compare` falla por tamaño, píxeles, opacidad o número de
   fotogramas. El addon de linux-x64 crece 1,4 MB; los tokens que muestra son estimaciones.
-- Issues #43, #44 y #47 · Inicio de sesión nativo en Codex (una persona debe aprobar el hook con `/hooks`), OpenCode
-  (plugin) y Antigravity, además de Claude Code. El primer anfitrión que abre un proyecto instalado sin anfitriones
-  completa su configuración, y `foker mcp --root .` y los hooks
-  encuentran el proyecto desde un subdirectorio. Excepción: Claude Code abierto en un subdirectorio no carga los hooks de
-  la raíz, así que allí no recibe el contexto ni deniega leer secretos por shell. Comprobado con clientes
-  reales y un modelo simulado (`scripts/verify-host-sessions.mjs`), no con sesiones de una cuenta real.
+- Issues #43 y #47 · Inicio de sesión nativo en Codex (una persona debe aprobar el hook con `/hooks`), OpenCode (plugin)
+  y Antigravity, además de Claude Code. `foker mcp --root .` y los hooks encuentran el proyecto desde un subdirectorio.
+  Excepción: Claude Code abierto en un subdirectorio no carga los hooks de la raíz, así que allí no recibe el contexto ni
+  deniega leer secretos por shell. Comprobado con clientes reales y un modelo simulado
+  (`scripts/verify-host-sessions.mjs`), no con sesiones de una cuenta real.
+- Issue #44 · La configuración diferida de anfitriones se probó y se descartó: solo con `AGENTS.md`, ninguno tiene las
+  herramientas MCP en el primer mensaje. Sin anfitriones detectados se preparan todos, como antes.
 - Cambio de enrutado: pruebas, correcciones, componentes, QA y documentación técnica pasan de `economy` a `standard`;
   un refactor acotado, de `advanced` a `standard`. `foker-implementer` y `foker-reviewer` declaran `standard`. Con
   catálogo cambia el coste, también en Codex y OpenCode, donde esos dos roles dejan de
