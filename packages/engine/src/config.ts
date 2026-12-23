@@ -26,6 +26,7 @@ export async function loadConfig(root: string, options: { configPath?: string } 
 /** Resuelve una configuración propuesta sin leer el disco. */
 export function resolveConfig(project: FokerConfig, source: string | null = null) {
   const { policy, overrides } = effectivePolicy(DEFAULT_POLICY, project.policy);
+  const measures = Object.entries(project.performance?.measures ?? {});
   const validation = {
     profiles: project.validation?.profiles ?? {},
     checks: Object.fromEntries(
@@ -36,6 +37,14 @@ export function resolveConfig(project: FokerConfig, source: string | null = null
     ),
     // FTIE-2: solo presente si se configura, para no cambiar el hash de comandos de quien no la usa.
     ...(project.validation?.isolation ? { isolation: project.validation.isolation } : {}),
+    // ADR-059: measures are commands, so trust covers them like checks. Absent = the hash does not change.
+    ...(measures.length
+      ? {
+          measures: Object.fromEntries(
+            measures.map(([name, measure]) => [name, { timeout_s: 600, ...measure }] as const),
+          ),
+        }
+      : {}),
   };
   const config = {
     ...project,

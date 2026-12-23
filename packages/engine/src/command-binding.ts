@@ -44,6 +44,8 @@ export interface CommandBinding {
 /** Structural subset of the loaded validation config that the binding needs. */
 export interface BindingValidation {
   checks?: Record<string, unknown>;
+  /** `performance.measures` (ADR-059): bound like checks, under `measure:<name>`. */
+  measures?: Record<string, unknown>;
 }
 
 /** Digest of a missing input: adding the input later changes the binding. */
@@ -1045,8 +1047,13 @@ export async function resolveCommandBinding(
   const files = new Files(real);
   const checks: Record<string, CheckBinding> = {};
   const unreadable: string[] = [];
-  for (const name of Object.keys(validation.checks ?? {}).sort()) {
-    const check = validation.checks?.[name] as { run?: unknown; cwd?: unknown } | undefined;
+  const commands = new Map([
+    ...Object.entries(validation.checks ?? {}),
+    // A check name never contains `:`, so a measure cannot shadow a check.
+    ...Object.entries(validation.measures ?? {}).map(([name, value]) => [`measure:${name}`, value] as const),
+  ]);
+  for (const name of [...commands.keys()].sort()) {
+    const check = commands.get(name) as { run?: unknown; cwd?: unknown } | undefined;
     if (!check || !Array.isArray(check.run) || !check.run.every((a) => typeof a === 'string')) continue;
     checks[name] = await bindCheck(files, { run: check.run as string[], cwd: check.cwd }, unreadable);
   }

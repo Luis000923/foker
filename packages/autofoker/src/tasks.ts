@@ -2,6 +2,7 @@ import { type ActionOrigin, FokerError, originReason, TaskStore } from '@foker/e
 import type { AutofokerItem, AutofokerState } from '@foker/schemas';
 import { parse } from 'yaml';
 import { msg } from './messages.js';
+import { PERFORMANCE_ITEM } from './performance-item.js';
 import { topoOrder } from './planner.js';
 import { sanitizeText } from './protect.js';
 import { actorOf, cancellationStop, causeOf, type ItemStop } from './stop.js';
@@ -420,7 +421,7 @@ export async function addTasks(root: string, inputs: TaskInput[], options: AddTa
 }
 
 /** Validates the list against `state` and appends it in memory. Throws before any change on invalid input. */
-function applyTasks(state: AutofokerState, inputs: TaskInput[], options: AddTasksOptions): AddTasksResult {
+export function applyTasks(state: AutofokerState, inputs: TaskInput[], options: AddTasksOptions): AddTasksResult {
   if (options.objective && !state.objective) state.objective = sanitizeText(options.objective, 500);
   const result: AddTasksResult = { added: [], skipped: [], inferred_deps: [], order: [] };
   const keys = new Map<string, string>();
@@ -595,6 +596,9 @@ export async function cancelItem(
     if (!item) throw new FokerError('FKR-INP-001', msg('tasks.unknownItem', { id }));
     if (item.status === 'done') throw new FokerError('FKR-TSK-002', msg('tasks.cancelDone', { id }));
     if (item.kind === 'approval') throw new FokerError('FKR-INP-001', msg('tasks.cancelApproval', { id }));
+    // The performance gate is the way out of a finding nobody can fix: only a person may take it.
+    const gateItem = item.id === PERFORMANCE_ITEM;
+    if (gateItem && origin.kind !== 'terminal') throw new FokerError('FKR-TSK-002', msg('optimize.cancelPerson'));
     let taskCancelled = false;
     // A task someone already cancelled keeps that decision's origin: a later cancel never re-attributes it.
     let earlier: ItemStop | null = null;
@@ -605,9 +609,11 @@ export async function cancelItem(
       });
       const task = await tasks.get(item.task_id);
       // Completed work is never discarded: it must be reconciled (done), not cancelled.
-      if (task.state === 'COMPLETED') throw new FokerError('FKR-TSK-002', msg('tasks.cancelCompletedTask', { id }));
+      // Except the gate: its task is completed exactly when the thresholds keep it blocked.
+      if (task.state === 'COMPLETED' && !gateItem)
+        throw new FokerError('FKR-TSK-002', msg('tasks.cancelCompletedTask', { id }));
       if (task.state === 'CANCELLED') earlier = await cancellationStop(tasks, item.task_id, store.now());
-      else if (task.state !== 'FAILED') {
+      else if (task.state !== 'FAILED' && task.state !== 'COMPLETED') {
         await tasks.cancel(item.task_id, originReason('cancel', origin));
         taskCancelled = true;
       }
@@ -622,6 +628,16 @@ export async function cancelItem(
       at: store.now(),
       task_id: item.task_id,
     };
+    if (gateItem) {
+      // Nothing waits for a cancelled gate, and the fixes it queued that nobody started go with it.
+      for (const other of state.items) {
+        if (other.status === 'pending' && other.title.startsWith('Performance') && item.deps.includes(other.id)) {
+          other.status = 'cancelled';
+          other.stop = { ...item.stop, task_id: other.task_id };
+        }
+        other.deps = other.deps.filter((d) => d !== PERFORMANCE_ITEM);
+      }
+    }
     await store.event('item.cancelled', {
       id,
       task_id: item.task_id,

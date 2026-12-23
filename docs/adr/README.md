@@ -62,3 +62,4 @@ Copia de `spec/adr/`. Una decisión nueva o modificada exige un ADR nuevo con n�
 | [ADR-056](ADR-056-trust-bound-to-effective-commands.md) | Confianza ligada a los comandos de validación efectivos | Propuesta |
 | [ADR-057](ADR-057-anthropic-5-6-agents.md) | Agentes para Opus 5.6, Sonnet 5.6 y Haiku 5.5 | Propuesta |
 | [ADR-058](ADR-058-prompt-engine.md) | Motor determinista de prompts (`foker prompt`) | Propuesta |
+| [ADR-059](ADR-059-performance-engine.md) | Performance Engine | Propuesta |

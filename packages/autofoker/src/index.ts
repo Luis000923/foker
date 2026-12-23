@@ -13,6 +13,7 @@ export * from './lifecycle.js';
 export * from './messages.js';
 export * from './migrate.js';
 export * from './models-preset.js';
+export * from './performance.js';
 export * from './planner.js';
 export * from './project.js';
 export * from './prompt/index.js';

@@ -89,6 +89,44 @@ Los defaults de objetos resumen la configuración efectiva sin archivo. `<nombre
 | validation.checks.<nombre> (variante 2).builtin | "secret-scan" / "static-security" / "dependency-security" | Sin default | Obligatoria si existe el objeto padre. Valores: ["secret-scan","static-security","dependency-security"]. |
 | validation.checks.<nombre> (variante 2).timeout_s | integer | 300 | Opcional. Mínimo: 1. Máximo: 3600. |
 
+## performance
+
+| Clave | Tipo | Default | Descripción |
+|---|---|---|---|
+| performance | object | Sin default | Performance Engine (ADR-059): thresholds and measured tools. `measures` are commands: they are part of the command hash and binding, so adding or changing one needs `foker trust`. Opcional. |
+| performance.lang | string | Sin default | Language of the product pages; only `foker optimize --fix` uses it to add <html lang>. Opcional. Patrón: ^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$. |
+| performance.exclude | array | Sin default | Opcional. |
+| performance.exclude[] | string | Sin default | Glob relativo al root con separador /. Opcional. Patrón: ^(?!/)[^\\\u0000]+$. Longitud mínima: 1. Longitud máxima: 512. |
+| performance.thresholds | object | Sin default | Opcional. |
+| performance.thresholds.max_errors | integer | 0 | Opcional. Mínimo: 0. |
+| performance.thresholds.max_warnings | integer | Sin default | Opcional. Mínimo: 0. |
+| performance.thresholds.max_bundle_gzip_kb | number | Sin default | Opcional. Mínimo: 0. |
+| performance.thresholds.max_image_kb | number | Sin default | Opcional. Mínimo: 0. |
+| performance.thresholds.min_scores | object | Sin default | Opcional. |
+| performance.thresholds.min_scores.performance | number | Sin default | Opcional. Mínimo: 0. Máximo: 100. |
+| performance.thresholds.min_scores.accessibility | number | Sin default | Opcional. Mínimo: 0. Máximo: 100. |
+| performance.thresholds.min_scores.seo | number | Sin default | Opcional. Mínimo: 0. Máximo: 100. |
+| performance.thresholds.min_scores.best_practices | number | Sin default | Opcional. Mínimo: 0. Máximo: 100. |
+| performance.thresholds.max_lcp_ms | number | Sin default | Opcional. Mínimo: 0. |
+| performance.thresholds.max_cls | number | Sin default | Opcional. Mínimo: 0. |
+| performance.thresholds.max_inp_ms | number | Sin default | Opcional. Mínimo: 0. |
+| performance.thresholds.max_tbt_ms | number | Sin default | Opcional. Mínimo: 0. |
+| performance.thresholds.max_fcp_ms | number | Sin default | Opcional. Mínimo: 0. |
+| performance.thresholds.metrics | object | Sin default | Limits for `<measure>.<metric>`. Opcional. |
+| performance.thresholds.metrics.<nombre> | object | Sin default | Opcional. |
+| performance.thresholds.metrics.<nombre>.max | number | Sin default | Opcional. |
+| performance.thresholds.metrics.<nombre>.min | number | Sin default | Opcional. |
+| performance.measures | object | Sin default | Opcional. |
+| performance.measures.<nombre> | object | Sin default | Opcional. |
+| performance.measures.<nombre>.run | array | Sin default | Obligatoria si existe el objeto padre. |
+| performance.measures.<nombre>.run[] | string | Sin default | Opcional. Longitud mínima: 1. |
+| performance.measures.<nombre>.parser | "lighthouse" / "json" / "regex-number" | Sin default | Obligatoria si existe el objeto padre. Valores: ["lighthouse","json","regex-number"]. |
+| performance.measures.<nombre>.report | string | Sin default | Opcional. Longitud mínima: 1. Longitud máxima: 300. |
+| performance.measures.<nombre>.metrics | object | Sin default | Opcional. |
+| performance.measures.<nombre>.metrics.<nombre> | string | Sin default | Opcional. Longitud mínima: 1. Longitud máxima: 200. |
+| performance.measures.<nombre>.timeout_s | integer | Sin default | Opcional. Mínimo: 1. Máximo: 3600. |
+| performance.measures.<nombre>.cwd | string | Sin default | Opcional. Longitud mínima: 1. |
+
 ## policy
 
 | Clave | Tipo | Default | Descripción |
