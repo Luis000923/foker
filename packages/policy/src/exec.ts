@@ -1,7 +1,7 @@
 import { execFile, spawn } from 'node:child_process';
 import { constants } from 'node:fs';
 import { access, realpath, stat } from 'node:fs/promises';
-import { delimiter, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { delimiter, isAbsolute, join, relative, resolve, sep, win32 } from 'node:path';
 import type { CheckResult } from '@foker/schemas';
 import { DEFAULT_POLICY, policyError } from './policy.js';
 import { redactSecrets } from './secrets/index.js';
@@ -121,7 +121,15 @@ export interface ExecOptions {
 }
 /** Lee una variable como Windows: sin distinguir mayúsculas (`Path`, `PATHEXT`). */
 function windowsEnv(env: NodeJS.ProcessEnv, name: string): string | undefined {
-  return env[name] ?? Object.entries(env).find(([key]) => key.toUpperCase() === name)?.[1];
+  return env[name] ?? Object.entries(env).find(([key]) => key.toUpperCase() === name.toUpperCase())?.[1];
+}
+/**
+ * The command processor of the Windows installation. `ComSpec` is not used: any program can be put there, and a bare
+ * `cmd.exe` would be looked up in the working directory first, which is the project.
+ */
+export function systemCmd(env: NodeJS.ProcessEnv): string {
+  const root = windowsEnv(env, 'SystemRoot') ?? windowsEnv(env, 'windir');
+  return win32.join(root && /^[A-Za-z]:[\\/]/.test(root) ? root : 'C:\\Windows', 'System32', 'cmd.exe');
 }
 /**
  * Resuelve un comando de Windows con PATH y PATHEXT, como haría cmd.exe. Sin extensión
@@ -166,7 +174,7 @@ export function buildSpawnCommand(
   )
     throw policyError('FKR-VAL-004', 'Shim .cmd/.bat rechazado: ejecutable o argumento inseguro para cmd.exe.');
   return {
-    executable: env['ComSpec'] || 'cmd.exe',
+    executable: systemCmd(env),
     args: ['/d', '/s', '/c', `""${executable}"${args.length ? ` ${args.join(' ')}` : ''}"`],
     windowsVerbatimArguments: true,
   };
