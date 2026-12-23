@@ -13,6 +13,37 @@ interface Template {
 }
 
 export const MESSAGES = {
+  // Prompt engine (#21).
+  'prompt.empty': { es: 'La petición está vacía', en: 'The request is empty' },
+  'prompt.tooLarge': { es: 'La petición supera {max} bytes', en: 'The request exceeds {max} bytes' },
+  'prompt.answerTooLarge': {
+    es: '--answer {id}: la respuesta supera {max} bytes',
+    en: '--answer {id}: the answer exceeds {max} bytes',
+  },
+  'prompt.unknownAnswer': {
+    es: '--answer: no hay ninguna pregunta con id {ids}. Preguntas que admiten respuesta: {open}',
+    en: '--answer: no question has the id {ids}. Questions that take an answer: {open}',
+  },
+  'prompt.badAnswer': { es: '--answer espera id=valor: {value}', en: '--answer expects id=value: {value}' },
+  'prompt.oneSource': {
+    es: 'Indica la petición de una sola forma: "texto", --file <ruta> o - (stdin)',
+    en: 'Give the request in exactly one way: "text", --file <path> or - (stdin)',
+  },
+  'prompt.unreadable': { es: 'No se puede leer {path}: {detail}', en: 'Cannot read {path}: {detail}' },
+  'prompt.notReady': {
+    es: 'La petición no está lista: responde con --answer {ids}= antes de crear tareas',
+    en: 'The request is not ready: answer with --answer {ids}= before creating tasks',
+  },
+  'prompt.product': {
+    es: 'Es un producto nuevo: no se crean tareas sueltas; usa foker autofoker --plan para acordar los requisitos',
+    en: 'This is a new product: no loose tasks are created; use foker autofoker --plan to agree the requirements',
+  },
+  'tasks.skillsDropped': {
+    es: 'Skills ignoradas por no existir o no ser válidas: {names}',
+    en: 'Ignored skills that do not exist or are not valid: {names}',
+  },
+  'prompt.added': { es: 'Tareas añadidas al backlog: {ids}', en: 'Tasks added to the backlog: {ids}' },
+
   // Performance Engine (ADR-059).
   'optimize.area': { es: '--area: una de {areas}', en: '--area: one of {areas}' },
   'optimize.dryRun': { es: '--dry-run requiere --fix', en: '--dry-run requires --fix' },

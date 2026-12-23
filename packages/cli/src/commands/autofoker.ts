@@ -23,10 +23,13 @@ import {
   costReport,
   deriveNextAction,
   designGate,
+  enrichTaskInputs,
+  getMessageLanguage,
   type HostTarget,
   HUMAN_SESSION_KIND,
   loadModels,
   loadProject,
+  loadPromptProject,
   type Mode,
   msg,
   nextItems,
@@ -59,6 +62,7 @@ import {
   type TaskInput,
   unpauseItem,
   verifyStaleItem,
+  vetTaskSkills,
   withSessionWriter,
   writeCheckpoint,
 } from '@foker/autofoker';
@@ -169,7 +173,7 @@ const csv = (value: string) =>
     .filter(Boolean);
 
 /** Scope for user tasks without one: --scope, else the source modules found by recognition, else src/**. */
-function defaultScope(ctx: Context, recognition: ProjectRecognition | null): string[] {
+export function defaultScope(ctx: Context, recognition: ProjectRecognition | null): string[] {
   const asked = csv(text(ctx, 'scope'));
   if (asked.length) return asked;
   const modules = (recognition?.modules ?? []).filter((m) => !m.startsWith('.') && !m.includes('*'));
@@ -899,7 +903,11 @@ async function runAutofoker(ctx: Context): Promise<Result> {
         const proposal = scopes[i];
         return !input.scope && proposal?.parallel_safe ? { ...input, scope: proposal.scope } : input;
       });
-      const result = await addTasks(root, scoped, {
+      // Skills and verifiable criteria from the prompt engine (#21); what the person wrote wins.
+      const project = await loadPromptProject(root).catch(() => null);
+      const vetted = vetTaskSkills(scoped, project ? project.skills.map((s) => s.name) : null);
+      const enriched = project ? enrichTaskInputs(vetted.inputs, project, getMessageLanguage()) : vetted.inputs;
+      const result = await addTasks(root, enriched, {
         defaultScope: authorized,
         ...(text(ctx, 'objective') ? { objective: text(ctx, 'objective') } : {}),
         ...(routingHost(ctx) ? { provider: routingHost(ctx) as string } : {}),
@@ -921,6 +929,9 @@ async function runAutofoker(ctx: Context): Promise<Result> {
                 ? msg('cli.tasks.duplicate', { title: s.title, of: s.duplicate_of ?? '' })
                 : msg('cli.tasks.empty'),
           })),
+          ...(vetted.dropped.length
+            ? [{ code: 'FKR-INP-001', message: msg('tasks.skillsDropped', { names: vetted.dropped.join(', ') }) }]
+            : []),
           ...(ambiguous.length
             ? [{ code: 'FKR-INP-001', message: msg('cli.tasks.ambiguous', { titles: ambiguous.join(', ') }) }]
             : []),

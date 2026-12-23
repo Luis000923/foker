@@ -8,6 +8,7 @@
 | [Instalación con @foker/install](install.md) | Instalador zero-config (sin publicar): qué escribe, anfitriones, confianza, recuperación y desinstalación |
 | [Integración con IA](ai-integration.md) | Cómo usa Foker el agente anfitrión: MCP, `sync` y persistencia del contexto |
 | [Autofoker](autofoker/README.md) | De la idea al MVP con agentes especializados (`/autofoker --full`) |
+| [Motor de prompts](prompt.md) | `foker prompt`: de una petición llana a un encargo con skills y criterios |
 | [Plantilla nextjs-turbo](templates.md) | Proyecto nuevo con la plantilla web |
 | [Asistente de requisitos](requirements.md) | `REQUIREMENTS.md`, Design Tokens y backlog |
 
