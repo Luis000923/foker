@@ -118,7 +118,7 @@ export async function planRequirements(
  * Escritura atómica: archivo temporal exclusivo en el mismo directorio, fsync y rename. Una
  * interrupción (SIGINT) deja el archivo anterior intacto o el nuevo completo, nunca uno a medias.
  */
-export async function writeFileAtomic(root: string, path: string, content: string): Promise<void> {
+export async function writeFileAtomic(root: string, path: string, content: string | Uint8Array): Promise<void> {
   await mkdir(root, { recursive: true });
   const relative = normalizePath(root, path);
   const target = join(root, relative);

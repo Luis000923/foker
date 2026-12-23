@@ -26,6 +26,7 @@ import { specCommand } from './commands/spec.js';
 import { syncCommand } from './commands/sync.js';
 import { commitVerifyCommand, recoverCommand, taskCommands, validateCommand } from './commands/tasks.js';
 import { trustCommand } from './commands/trust.js';
+import { visionCommands } from './commands/vision.js';
 import type { Command } from './types.js';
 /**
  * Eager command list: every command object, with its implementation module loaded.
@@ -43,6 +44,7 @@ export const eagerCommands: Command[] = [
   attributionCommand,
   mapCommand,
   contextCommand,
+  ...visionCommands,
   mcpCommand,
   ...pendingCommands
     .filter((c) => c.name !== 'validate' && !c.name.startsWith('task') && !c.name.startsWith('skill'))

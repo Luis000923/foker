@@ -135,6 +135,7 @@ export type AttributionRelativeFile = string
 export type BudgetModeName = ("off" | "observe" | "advisory" | "adaptive" | "strict")
 export type BudgetDecimal = string
 export type BudgetPhaseName = ("exploration" | "planning" | "implementation" | "testing" | "review" | "contingency")
+export type VisionCategory = ("screenshot" | "design-reference" | "diagram" | "icon" | "photo" | "graphic")
 export type FokerCheckOutput = ({
 ok: boolean
 results: McpCheckResult[]
@@ -315,6 +316,8 @@ budgetState?: BudgetStateDocument
 budgetUsageEvent?: BudgetUsageEventDocument
 budgetBundle?: BudgetBundleDocument
 budgetReport?: BudgetReportDocument
+visionIndex?: VisionIndex
+visionRecord?: VisionRecord
 attributionConfig?: AttributionConfig
 foker_check_input?: FokerCheckInput
 foker_check_output?: FokerCheckOutput
@@ -2810,6 +2813,126 @@ by?: {
 
 }
 [k: string]: unknown | undefined
+}
+export interface VisionIndex {
+schema: "foker.vision/1"
+engine: string
+/**
+ * @maxItems 5000
+ */
+entries: VisionEntry[]
+}
+export interface VisionEntry {
+path: string
+hash: string
+size: number
+mtimeMs: number
+category: VisionCategory
+reason: string
+/**
+ * @maxItems 32
+ */
+sensitive: ("gps" | "secret-text")[]
+notedHash?: string
+}
+export interface VisionRecord {
+schema: "foker.vision/1"
+hash: string
+engine: string
+kind: ("raster" | "svg")
+bytes: number
+analysis?: VisionAnalysis
+svg?: VisionSvg
+ocr: VisionOcr
+/**
+ * @maxItems 32
+ */
+notes: VisionNote[]
+}
+export interface VisionAnalysis {
+engineVersion: number
+format: ("png" | "jpeg" | "gif" | "webp" | "bmp")
+width: number
+height: number
+alpha: boolean
+animated: boolean
+orientation: number
+hasGps: boolean
+/**
+ * @maxItems 32
+ */
+palette: VisionSwatch[]
+luminance: number
+contrast: number
+dhash: string
+background: string
+/**
+ * @maxItems 64
+ */
+blocks: VisionBlock[]
+blockCount: number
+precision: number
+region?: VisionRegion
+}
+export interface VisionSwatch {
+hex: string
+share: number
+}
+export interface VisionBlock {
+x: number
+y: number
+width: number
+height: number
+share: number
+hex: string
+parent?: number
+}
+export interface VisionRegion {
+x: number
+y: number
+width: number
+height: number
+}
+export interface VisionSvg {
+viewBox?: string
+width?: string
+height?: string
+/**
+ * @maxItems 32
+ */
+colors: {
+value: string
+count: number
+}[]
+/**
+ * @maxItems 48
+ */
+elements: {
+name: string
+count: number
+}[]
+text: string
+truncated: boolean
+redacted: boolean
+doctype: boolean
+externalReferences: number
+scripts: number
+}
+export interface VisionOcr {
+status: ("ok" | "empty" | "unavailable" | "skipped" | "failed")
+text: string
+truncated: boolean
+redacted: boolean
+untrusted: true
+}
+export interface VisionNote {
+kind: ("ui" | "diagram" | "brand" | "qa" | "a11y")
+text: string
+host: string
+region?: VisionRegion
+at: string
+redacted: boolean
+untrusted: true
 }
 export interface FokerCheckInput {
 profile?: string
