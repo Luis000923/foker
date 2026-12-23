@@ -1,6 +1,6 @@
 {
   "name": "@foker/engine",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Foker engine: configuration, tasks, gates, validation, skills, audit, and deterministic Caveman payload compression.",
   "keywords": [
     "foker",

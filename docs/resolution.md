@@ -227,6 +227,7 @@ trabajo del agente o en un gestor de secretos.
 
 ## Plataformas verificadas
 
-Pruebas, benchmark y recuperación ante interrupciones se han ejecutado solo en Linux x64 (Node 22). Windows
-y macOS no se han ejecutado: las pruebas de interrupción con `SIGKILL` se omiten en Windows y la
-normalización de rutas del hook (`\\` → `/`) no está probada allí.
+La suite de pruebas se ejecuta en CI en Linux (x64 y arm64), macOS y Windows (último resultado verde de `main`:
+run [51184605802](https://github.com/Luis000923/Foker/actions/runs/51184605802)). El benchmark se ha medido solo en
+Linux x64. Las pruebas de interrupción con `SIGKILL` se omiten en Windows. Los hooks de Codex se han probado con el
+cliente real solo en Linux; el de Antigravity, en ningún sistema.

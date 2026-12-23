@@ -1,6 +1,6 @@
 # ADR-057 · Agents for the Claude 5.6 generation
 
-- Status: Proposed
+- Status: Proposed. Implemented in `main`, included in 0.1.6; acceptance pending
 - Date: 2026-12-22
 - Related: ADR-043 (Model Router), ADR-044 (Developer Commands), ADR-053 (installer), ADR-054 (continuity),
   ADR-055 (Token Budget)

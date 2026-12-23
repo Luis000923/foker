@@ -21,7 +21,7 @@ const keep = process.argv.includes('--keep');
 const registryAt = process.argv.indexOf('--registry');
 const registry = registryAt === -1 ? null : process.argv[registryAt + 1];
 if (registryAt !== -1 && (!registry || registry.startsWith('--'))) {
-  console.error('smoke-install: --registry exige una versión o etiqueta (p. ej. 0.1.5 o latest)');
+  console.error('smoke-install: --registry exige una versión o etiqueta (p. ej. 0.1.6 o latest)');
   process.exit(2);
 }
 const work = mkdtempSync(join(tmpdir(), 'foker smoke install '));

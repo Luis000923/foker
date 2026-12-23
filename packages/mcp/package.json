@@ -1,6 +1,6 @@
 {
   "name": "@foker/mcp",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Foker Model Context Protocol (MCP) stdio server.",
   "keywords": [
     "foker",

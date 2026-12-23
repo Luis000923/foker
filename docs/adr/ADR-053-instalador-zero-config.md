@@ -1,6 +1,6 @@
 # ADR-053 · Instalador zero-config `@foker/install`
 
-- Estado: propuesto (issue #23, objetivo 0.1.6-alpha)
+- Estado: propuesto (issue #23). Implementado en `main` (PR #42), incluido en la 0.1.6; pendiente de aceptación
 - Fecha: 2026-12-19
 
 ## Contexto

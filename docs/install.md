@@ -1,6 +1,6 @@
 # Instalación con `@foker/install`
 
-> Estado: **sin publicar en npm** (objetivo 0.1.6-alpha). Hasta la publicación, se prueba con el lote
+> Estado: **sin publicar en npm** (objetivo 0.1.6). Hasta la publicación, se prueba con el lote
 > local de `pnpm pack:local`. El flujo tradicional de [Primeros pasos](getting-started.md) sigue vigente.
 
 `@foker/install` prepara Foker en un proyecto con un solo comando. No reimplementa nada: orquesta los

@@ -8,6 +8,10 @@ El detalle de cada versión, con evidencias y límites, está en [docs/versions/
 
 ## [Unreleased]
 
+## [0.1.6] - sin publicar
+
+Candidata. Estado, evidencias y requisitos pendientes: [docs/versions/0.1.6.md](docs/versions/0.1.6.md).
+
 ### Añadido
 
 - Agentes para Opus 5.6, Sonnet 5.6 y Haiku 5.5 ([ADR-057](docs/adr/ADR-057-anthropic-5-6-agents.md)): comando
@@ -35,7 +39,7 @@ El detalle de cada versión, con evidencias y límites, está en [docs/versions/
   reparto por fases con testing/review protegidos, detección de desperdicio, `foker context --session` con
   referencias a contenido sin cambios, router por coste efectivo esperado, presupuesto del run en el handoff,
   `foker budget status|set|report|estimate|history|explain|export|import|record|reserve|settle|release|recover|compact|request|approve|reject`
-  y `foker autofoker --budget N`. Piloto TLA+ en `formal/budget/` (TLC sin ejecutar: NOT_VERIFIED) y benchmark
+  y `foker autofoker --budget N`. Modelo TLA+ en `formal/budget/` (resultados de TLC más abajo) y benchmark
   simulado `pnpm bench:budget` ([resultado](docs/benchmarks/token-budget.md)). Códigos FKR-BUD-001..003.
 - Issue #26 · estabilización de Token Budget: modo `adaptive` real (umbrales configurables 60/80/90/100 %,
   reservas más pequeñas, aplazamiento de trabajo no esencial, checkpoints; nunca reduce QA, no trunca
@@ -117,6 +121,13 @@ El detalle de cada versión, con evidencias y límites, está en [docs/versions/
 
 ### Seguridad
 
+- Codex y Antigravity: `foker init` y `foker sync` generan un hook que deniega leer archivos de `secret_globs`
+  (`.codex/hooks.json`, `.agents/hooks.json`), como ya hacía el de Claude Code. En Codex solo actúa cuando una persona
+  confía en el hook (`/hooks`), y Codex no avisa si falta esa confianza. El de Antigravity sigue su contrato documentado
+  y no se ha probado en una sesión real. Límites en [docs/resolution.md](docs/resolution.md).
+- `.codex/**` pasa a ser ruta protegida.
+- Windows: los shims `.cmd` y `.bat` se ejecutan siempre con el `cmd.exe` del directorio de Windows. Antes se usaba el
+  programa indicado en `ComSpec` o un `cmd.exe` relativo, que Windows busca primero en el proyecto.
 - La confianza queda ligada a la definición efectiva de los comandos de validación
   ([ADR-056](docs/adr/ADR-056-trust-bound-to-effective-commands.md)): además de `commandsHash`, el registro guarda el
   digest de un *binding* que cubre el cuerpo del script de `package.json` que ejecuta `npm run test` (y sus `pre`/`post`,
@@ -136,6 +147,16 @@ El detalle de cada versión, con evidencias y límites, está en [docs/versions/
 
 ### Corregido
 
+- `@foker/install`: si el proyecto ya fija `@foker/cli` o `@foker/install` con `overrides` (npm) o con los de pnpm, la
+  dependencia se declara con el mismo texto. Antes npm fallaba con `EOVERRIDE` y pnpm buscaba en el registro un paquete
+  fijado a un archivo local.
+- `@foker/install`: con `pnpm dlx`, el instalador se confundía con la copia del proyecto y terminaba sin instalar las
+  dependencias. Ahora solo cuenta la copia que está en `node_modules`.
+- Windows: un archivo de bloqueo o de sesión abierto un instante por otro programa (`EPERM`, `EACCES`, `EBUSY`) se
+  reintenta durante un tiempo limitado y ya no aborta el checkpoint ni deja el bloqueo huérfano (issue #65). Una sesión
+  ilegible se informa como error en lugar de tratarse como inexistente.
+- La consulta de los directorios de Git usa un proceso en lugar de dos: la mediana de `repoInfo` baja de 7,4 a 6,0 ms en
+  Linux.
 - Issue #26 · `adaptive` ya no aplaza trabajo solo por alcanzar el 90 %: el umbral es una señal de
   evaluación y un claim se aplaza únicamente si no es viable (necesidad conservadora frente a lo que queda
   menos la reserva de testing/review; en el nivel esencial, recorrido por prioridad y dependencias). Testing
