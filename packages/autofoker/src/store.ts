@@ -1,7 +1,7 @@
 import { constants } from 'node:fs';
-import { appendFile, type FileHandle, mkdir, open } from 'node:fs/promises';
+import { type FileHandle, lstat, mkdir, open } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
-import { atomicJson, FokerError, normalizePath, withLock } from '@foker/engine';
+import { atomicJson, FokerError, normalizePath, retrySharing, withLock } from '@foker/engine';
 import { type AutofokerModels, type AutofokerState, validate } from '@foker/schemas';
 import { parse } from 'yaml';
 import { assertOpenedPathIsRegular, classifyFailedOpen, readHandleBounded } from './fs-bounded.js';
@@ -37,6 +37,25 @@ const MAX_CONFIG_BYTES = 256 * 1024;
 export async function readInside(root: string, path: string, max = 4 * 1024 * 1024): Promise<string | undefined> {
   const absolute = join(root, normalizePath(root, path));
   const unsafe = () => new FokerError('FKR-INP-001', `Ruta insegura: ${path}`);
+  try {
+    // Every attempt repeats all the checks on a new descriptor.
+    return await retrySharing(() => readInsideOnce(absolute, path, max, unsafe));
+  } catch (error) {
+    throw error instanceof ReplacedWhileReading ? unsafe() : error;
+  }
+}
+
+/** Windows: the path is no longer the file that was opened. Normal when a writer replaces it atomically. */
+class ReplacedWhileReading extends Error {
+  readonly code = 'EBUSY';
+}
+
+async function readInsideOnce(
+  absolute: string,
+  path: string,
+  max: number,
+  unsafe: () => FokerError,
+): Promise<string | undefined> {
   let handle: FileHandle;
   try {
     // One descriptor for check and read: nothing can swap the path between them.
@@ -54,7 +73,10 @@ export async function readInside(root: string, path: string, max = 4 * 1024 * 10
     const info = await handle.stat();
     if (!info.isFile()) throw unsafe();
     // Platforms without O_NOFOLLOW (Windows) follow links on open: detect them after the fact.
-    if (!(await assertOpenedPathIsRegular(handle, absolute))) throw unsafe();
+    if (!(await assertOpenedPathIsRegular(handle, absolute))) {
+      const now = await lstat(absolute).catch(() => null);
+      throw now?.isSymbolicLink() ? unsafe() : new ReplacedWhileReading(path);
+    }
     const tooLarge = () => new FokerError('FKR-INP-001', `${path} supera ${max} bytes`);
     if (info.size > max) throw tooLarge();
     const bytes = await readHandleBounded(handle, max);
@@ -193,7 +215,14 @@ export class StateStore {
   async append(path: string, record: Record<string, unknown>): Promise<void> {
     const target = this.abs(path);
     await mkdir(dirname(target), { recursive: true });
-    await appendFile(target, `${JSON.stringify(protectDeep(record))}\n`);
+    const line = `${JSON.stringify(protectDeep(record))}\n`;
+    // Only the opening is retried: a line is never written twice.
+    const handle = await retrySharing(() => open(target, 'a'));
+    try {
+      await handle.appendFile(line);
+    } finally {
+      await handle.close();
+    }
   }
   async readLog<T>(path: string): Promise<T[]> {
     const text = await readInside(this.root, path, 64 * 1024 * 1024);

@@ -15,6 +15,7 @@ interface Run {
   code: number;
   // biome-ignore lint/suspicious/noExplicitAny: CLI JSON payloads are asserted structurally per test.
   json: Record<string, any> | null;
+  stderr: string;
 }
 
 let root: string;
@@ -41,12 +42,12 @@ function fokerIn(extra: NodeJS.ProcessEnv, ...argv: string[]): Promise<Run> {
         },
         timeout: 60_000,
       },
-      (error, stdout) => {
+      (error, stdout, stderr) => {
         let json: Run['json'] = null;
         try {
           json = JSON.parse(stdout) as Run['json'];
         } catch {}
-        done({ code: error ? ((error as { code?: number }).code ?? 1) : 0, json });
+        done({ code: error ? ((error as { code?: number }).code ?? 1) : 0, json, stderr });
       },
     );
   });
@@ -122,7 +123,8 @@ describe.skipIf(!existsSync(BIN))('session leases across independent processes',
     const runs = await Promise.all(
       Array.from({ length: 6 }, (_, i) => foker('autofoker', 'checkpoint', '--note', `n${i}`, '--session', owner)),
     );
-    expect(runs.every((r) => r.code === 0)).toBe(true);
+    // The failed runs themselves, not a boolean: #65 could not be diagnosed from "expected false to be true".
+    expect(runs.filter((r) => r.code !== 0)).toEqual([]);
     const files = readdirSync(join(root, '.foker/autofoker/checkpoints'));
     expect(new Set(files.map((f) => f.slice(0, 6))).size).toBe(files.length);
   });

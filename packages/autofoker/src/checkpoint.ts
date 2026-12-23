@@ -3,7 +3,16 @@ import { constants } from 'node:fs';
 import { mkdir, open, readdir, realpath, unlink } from 'node:fs/promises';
 import { hostname } from 'node:os';
 import { basename, join } from 'node:path';
-import { atomicJson, FokerError, gitDirtyFiles, gitRead, taskId, withLock } from '@foker/engine';
+import {
+  atomicJson,
+  FokerError,
+  gitDirtyFiles,
+  gitRead,
+  isSharingError,
+  retrySharing,
+  taskId,
+  withLock,
+} from '@foker/engine';
 import type { AutofokerCheckpoint, AutofokerCheckpointReason, AutofokerState } from '@foker/schemas';
 import { validate } from '@foker/schemas';
 import { recordFokerActivity } from './budget/activity-hook.js';
@@ -249,7 +258,13 @@ function parseSession(text: string | undefined): SessionRecord | null {
 }
 
 export async function readSession(root: string): Promise<SessionRecord | null> {
-  return parseSession(await readInside(root, PATHS.session, 16 * 1024).catch(() => undefined));
+  return parseSession(
+    await readInside(root, PATHS.session, 16 * 1024).catch((error) => {
+      // A lease that exists but cannot be read now is not a missing lease: another session could be opened over it.
+      if (isSharingError(error)) throw error;
+      return undefined;
+    }),
+  );
 }
 
 /** True while the lease heartbeat is fresh. Ownership is decided by session id, never by pid or host name. */
@@ -400,7 +415,7 @@ const FILE = /^(\d{6,})-(ckp_[0-9A-HJKMNP-TV-Z]{26})\.json$/;
 
 async function readBounded(path: string): Promise<string | null> {
   try {
-    const handle = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+    const handle = await retrySharing(() => open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0)));
     try {
       const info = await handle.stat();
       if (!info.isFile() || info.size > MAX_CHECKPOINT_BYTES) return null;
@@ -430,7 +445,11 @@ export function verifyCheckpoint(value: unknown, file?: string): string | null {
 /** All checkpoints, newest first, split into valid and ignored ones. Never throws on a bad file. */
 export async function readCheckpoints(root: string): Promise<CheckpointRead> {
   const dir = join(root, PATHS.checkpoints);
-  const names = await readdir(dir).catch(() => [] as string[]);
+  const names = await retrySharing(() => readdir(dir)).catch((error: NodeJS.ErrnoException) => {
+    // Only a missing directory means "no checkpoints": reading an error as such would restart the sequence.
+    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return [] as string[];
+    throw error;
+  });
   const out: CheckpointRead = { valid: [], corrupt: [] };
   for (const file of names
     .filter((n) => n.endsWith('.json'))
