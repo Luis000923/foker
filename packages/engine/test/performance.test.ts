@@ -635,6 +635,7 @@ describe('markup reading (review 4, 5)', () => {
   it('an apostrophe or a URL in JSX text hides no element', async () => {
     const jsx = (body: string) => `export const A = () => <p>${body}</p>;`;
     expect(await noAlt('src/A.tsx', jsx(`Don't <img src="a.png" /> won't`))).toBe(1);
+    expect(await noAlt('src/T.tsx', 'export const t = html`<img src="a.png">`;')).toBe(0);
     expect(await noAlt('src/B.tsx', jsx('see http://x <img src="a.png" />'))).toBe(1);
     expect(await noAlt('src/C.tsx', `const s = '<img>'; const t = x ? "<img>" : y; const f = () => '<img>';`)).toBe(0);
   });

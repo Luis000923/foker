@@ -235,7 +235,8 @@ export function mask(source: string, strings = true, jsx = false): string {
 
 /** Whether a quote of a JSX file stands where an expression can start; anywhere else it is text. */
 function opensString(source: string, quote: number): boolean {
-  if (/[\w$]/.test(source[quote - 1] ?? '')) return false;
+  // A backtick right after a name is a tagged template (html`…`); a quote there is an apostrophe.
+  if (/[\w$]/.test(source[quote - 1] ?? '')) return source[quote] === '`';
   let i = quote - 1;
   while (i >= 0 && /\s/.test(source[i] as string)) i--;
   if (i < 0 || '=([{,:;+-*?|&!<'.includes(source[i] as string)) return true;

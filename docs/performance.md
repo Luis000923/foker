@@ -91,13 +91,15 @@ is submitted, `reconcile` fails it only for:
 
 - errors that were not there when the run was planned, matched by rule and content: a renamed file or an
   edited page does not make old errors new, and fixing one element does not hide another broken one (a file
-  that is renamed and edited at once can count its whole-file errors as new);
+  that is renamed and edited at once can count its whole-file errors as new, and so does an element that is
+  edited without fixing its error);
 - thresholds written in `foker.config.yaml` (there is no implicit `max_errors: 0` here).
 
 While it fails, fix tasks are queued and `O01` waits for them, or it stays blocked when a task cannot help.
 Files that were not analysed are listed in the result: an error inside them is not seen.
 
-If the record is missing or does not match its hash, the gate stays closed. This detects accidents and silent
+If the record is missing or does not match its hash, the gate stays closed. It cannot be rebuilt: a clone that
+has the state without that file needs a person to cancel `O01` in that run. This detects accidents and silent
 edits of the record; it does not protect against an agent that can write the whole run state.
 
 Measures run only when a configured threshold needs them. Their results are reused only while the content of
