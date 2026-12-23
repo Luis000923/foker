@@ -3,6 +3,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:pat
 import { FokerError, loadConfig, matchGlobs, normalizePath, TaskStore } from '@foker/engine';
 import { findProjectRoot } from '../root.js';
 import { type Command, flag } from '../types.js';
+import { secretInSearch } from './search-guard.js';
 
 /** Comandos de shell que Foker niega siempre (T14). */
 const DANGEROUS = [/\bgit\s+push\b/, /\bgit\s+reset\s+--hard\b/, /\bgit\s+clean\b/, /\bgit\s+checkout\s+--\s+\./];
@@ -179,6 +180,8 @@ interface ToolAction {
   reads: string[];
   /** Why the call cannot be judged. It is denied: guessing could let a protected path through. */
   unclear?: string;
+  /** A search over a directory that the host runs by itself: every file it walks is read. */
+  search?: { path: string; include: string | undefined };
 }
 
 const UNCLEAR_PATCH =
@@ -247,8 +250,14 @@ function opencodeAction(input: HookInput): ToolAction {
     case 'patch':
     case 'apply_patch':
       return { writes: patchPaths(text('patchText') ?? text('patch') ?? ''), reads: [] };
+    case 'grep':
+      return {
+        writes: [],
+        reads: [...paths, ...includeArguments({ include: args['include'] })],
+        search: { path: path ?? '.', include: text('include') },
+      };
     default:
-      return { writes: [], reads: [...paths, ...includeArguments({ include: args['include'] })] };
+      return { writes: [], reads: paths };
   }
 }
 
@@ -275,6 +284,25 @@ export function toolAction(hook: string, root: string, input: HookInput, cwd = r
     return { command, writes: patched.map((p) => resolve(dir, p)), reads: path ? [path] : [] };
   }
   return { command, writes: file ? [file] : [], reads: [] };
+}
+
+async function evaluateSearch(
+  root: string,
+  search: { path: string; include: string | undefined },
+  secretGlobs: string[],
+  cwd: string,
+): Promise<Decision> {
+  const hit = await secretInSearch(
+    resolve(cwd, search.path),
+    search.include,
+    (file) => !evaluateSecretPath(root, file, secretGlobs, cwd).allowed,
+  );
+  if (!hit) return { allowed: true };
+  const why =
+    hit === 'too-large'
+      ? 'La búsqueda recorre demasiados archivos para comprobar que no lee secretos'
+      : `La búsqueda leería ${hit}, archivo de secretos (secret_globs)`;
+  return { allowed: false, reason: `${why}. Acota «path» o usa un «include» que lo excluya (por ejemplo «*.ts»).` };
 }
 
 /** Answer in the format of each host. Without an objection the host keeps its own permission flow. */
@@ -355,8 +383,10 @@ export const policyCheckCommand: Command = {
     const action: ToolAction = hook
       ? toolAction(hook, root, input, base)
       : { command: flagged('command'), writes: path ? [path] : [], reads: [] };
+    const searched = action.search ? await evaluateSearch(root, action.search, secretGlobs, base) : undefined;
     const checks: (() => Decision)[] = [
       ...(action.unclear ? [() => ({ allowed: false, reason: action.unclear as string })] : []),
+      ...(searched ? [() => searched] : []),
       ...action.writes.map((p) => () => evaluatePath(root, p, protectedPaths, base)),
       ...action.reads.map((p) => () => evaluateSecretPath(root, p, secretGlobs, base)),
       ...(action.command

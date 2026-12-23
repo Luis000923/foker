@@ -46,6 +46,22 @@ describe('policy check --hook opencode', () => {
     expect(check('read', { path: 'secrets/x' })).toContain('"deny"');
     expect(check('grep', { path: '.', include: '*.env' })).toContain('"deny"');
   });
+  it('denies a grep whose tree holds a secret file that the include does not leave out', async () => {
+    const dir = join(root, 'packages', 'web');
+    await writeFile(join(dir, '.env'), 'API_KEY=synthetic\n');
+    expect(check('grep', { pattern: 'KEY' })).toContain('secret_globs');
+    expect(check('grep', { pattern: 'KEY', path: 'packages' })).toContain('web/.env');
+    expect(check('grep', { pattern: 'KEY', include: '*.{env,txt}' })).toContain('"deny"');
+    expect(check('grep', { pattern: 'KEY', include: '**/*' })).toContain('"deny"');
+    expect(check('grep', { pattern: 'KEY', include: '*.ts' })).toBe('');
+    expect(check('grep', { pattern: 'KEY', path: '.opencode' })).toBe('');
+    // ripgrep leaves out what .gitignore lists, unless the ignored directory is named.
+    await writeFile(join(root, '.gitignore'), '.env\nsecrets/\n');
+    expect(check('grep', { pattern: 'KEY' })).toBe('');
+    await mkdir(join(root, 'secrets'), { recursive: true });
+    await writeFile(join(root, 'secrets', 'x'), 'synthetic\n');
+    expect(check('grep', { pattern: 'KEY', path: 'secrets' })).toContain('"deny"');
+  });
   it('denies writes to protected paths, through edit, write and patch', () => {
     expect(check('write', { path: 'foker.config.yaml' })).toContain('"deny"');
     expect(check('edit', { path: '.opencode/plugins/foker.js' })).toContain('"deny"');

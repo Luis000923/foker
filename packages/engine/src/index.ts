@@ -58,7 +58,7 @@ export {
 export { renderTokensCss } from './design/tokens.js';
 export * from './exec/index.js';
 export * from './findings/index.js';
-export { drainGitWarnings, GIT_UNAVAILABLE_WARNING, gitDirtyFiles, gitRead } from './git.js';
+export { drainGitWarnings, GIT_UNAVAILABLE_WARNING, gitDirtyFiles, gitIgnoredPaths, gitRead } from './git.js';
 export * from './git-hooks.js';
 export * from './integrity/index.js';
 export * from './requirements/index.js';
