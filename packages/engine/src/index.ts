@@ -61,6 +61,7 @@ export * from './findings/index.js';
 export { drainGitWarnings, GIT_UNAVAILABLE_WARNING, gitDirtyFiles, gitRead } from './git.js';
 export * from './git-hooks.js';
 export * from './integrity/index.js';
+export * from './performance/index.js';
 export * from './requirements/index.js';
 export { gatherRequirements, REQUIREMENTS_FILES, selectRequirements, splitSections } from './requirements.js';
 export * from './resolve/index.js';

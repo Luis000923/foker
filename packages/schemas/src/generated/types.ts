@@ -908,6 +908,57 @@ checks?: {
 [k: string]: CheckConfig | undefined
 }
 }
+/**
+ * Performance Engine (ADR-059): thresholds and measured tools. `measures` are commands: they are part of the command hash and binding, so adding or changing one needs `foker trust`.
+ */
+performance?: {
+/**
+ * Language of the product pages; only `foker optimize --fix` uses it to add <html lang>.
+ */
+lang?: string
+exclude?: Globs
+thresholds?: {
+max_errors?: number
+max_warnings?: number
+max_bundle_gzip_kb?: number
+max_image_kb?: number
+min_scores?: {
+performance?: number
+accessibility?: number
+seo?: number
+best_practices?: number
+}
+max_lcp_ms?: number
+max_cls?: number
+max_inp_ms?: number
+max_tbt_ms?: number
+max_fcp_ms?: number
+/**
+ * Limits for `<measure>.<metric>`.
+ */
+metrics?: {
+[k: string]: {
+max?: number
+min?: number
+} | undefined
+}
+}
+measures?: {
+[k: string]: {
+/**
+ * @minItems 1
+ */
+run: [string, ...(string)[]]
+parser: ("lighthouse" | "json" | "regex-number")
+report?: string
+metrics?: {
+[k: string]: string | undefined
+}
+timeout_s?: number
+cwd?: string
+} | undefined
+}
+}
 policy?: PolicyConfig
 skills?: {
 /**

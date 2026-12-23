@@ -1,0 +1,93 @@
+/** SEO and accessibility of static HTML and component markup. Dynamic values are never reported as errors. */
+import { posix } from 'node:path';
+import type { Collection } from './files.js';
+import { finding, RULES, type Rule } from './finding.js';
+import { MARKUP } from './frontend.js';
+import { inner, lineAt, stripMarkupComments, type Tag, tags } from './scan.js';
+import type { Finding } from './types.js';
+
+const has = (tag: Tag, ...names: string[]) => tag.spread || names.some((n) => tag.attrs.has(n));
+const meta = (all: Tag[], attr: string, value: string) =>
+  all.some((t) => t.name === 'meta' && t.attrs.get(attr)?.toLowerCase() === value);
+
+/** Visible text, expressions and child components count as a name; bare markup does not. */
+function named(body: string): boolean {
+  if (/<[A-Z][\w.]*|\{|<slot\b|<img\b[^>]*\balt\s*=\s*(["'])(?!\1)|aria-label|<title\b/.test(body)) return true;
+  return body.replace(/<[^<>]*>/g, ' ').trim().length > 0;
+}
+
+export async function analyzeMarkup(c: Collection): Promise<Finding[]> {
+  const findings: Finding[] = [];
+  let pages = 0;
+  let firstPage = '';
+  for (const file of c.files) {
+    if (!MARKUP.test(file.path)) continue;
+    const raw = await c.read(file.path);
+    if (raw === null) continue;
+    const text = stripMarkupComments(raw);
+    const all = tags(text);
+    const add = (rule: Rule, tag?: Tag, evidence?: string) =>
+      findings.push(
+        finding(rule, {
+          path: file.path,
+          ...(tag ? { line: lineAt(text, tag.index) } : {}),
+          evidence: evidence ?? (tag ? text.slice(tag.index, tag.end) : posix.basename(file.path)),
+        }),
+      );
+    const root = all.find((t) => t.name === 'html');
+    if (root && /\.(html?|astro)$/i.test(file.path)) {
+      pages++;
+      firstPage ||= file.path;
+      if (!all.some((t) => t.name === 'title' && named(inner(text, t) ?? ''))) add(RULES.noTitle);
+      if (!meta(all, 'name', 'description')) add(RULES.noDescription);
+      if (!has(root, 'lang')) add(RULES.noLang, root);
+      if (!all.some((t) => t.name === 'link' && t.attrs.get('rel')?.toLowerCase() === 'canonical'))
+        add(RULES.noCanonical);
+      if (!meta(all, 'name', 'viewport')) add(RULES.noViewport);
+    }
+    const labelled = new Set(
+      all.filter((t) => t.name === 'label').map((t) => t.attrs.get('for') ?? t.attrs.get('htmlfor') ?? ''),
+    );
+    const wrappers = all
+      .filter((t) => t.name === 'label' && !t.selfClosing)
+      .map((t) => [t.index, text.indexOf('</label', t.end)] as const);
+    let level = 0;
+    for (const tag of all) {
+      if (tag.name === 'img' && !has(tag, 'alt', 'aria-label', 'aria-hidden', 'role')) add(RULES.noAlt, tag);
+      if (
+        ['input', 'select', 'textarea'].includes(tag.name) &&
+        !has(tag, 'aria-label', 'aria-labelledby', 'title') &&
+        !['hidden', 'submit', 'button', 'reset', 'image'].includes(tag.attrs.get('type') ?? '') &&
+        !(tag.attrs.has('id') && (tag.attrs.get('id') === null || labelled.has(tag.attrs.get('id') as string))) &&
+        !wrappers.some(([from, to]) => tag.index > from && tag.index < to)
+      )
+        add(RULES.noLabel, tag);
+      const heading = /^h([1-6])$/.exec(tag.name);
+      if (heading) {
+        const next = Number(heading[1]);
+        if (level && next > level + 1) add(RULES.headingOrder, tag, `h${level} followed by h${next}`);
+        level = next;
+      }
+      if (
+        (tag.name === 'button' || (tag.name === 'a' && tag.attrs.has('href'))) &&
+        !has(tag, 'aria-label', 'aria-labelledby', 'title', 'dangerouslysetinnerhtml', 'v-text', 'v-html', 'innerhtml')
+      ) {
+        const body = inner(text, tag);
+        if (body !== null && !named(body)) add(RULES.noName, tag);
+      }
+    }
+  }
+  if (pages) {
+    const names = c.files.map((f) => f.path);
+    const robots = names.some((p) => /(^|\/)robots(\.txt|\.[jt]s)$/.test(p));
+    const sitemap = names.some((p) => /(^|\/)sitemap[\w.-]*\.(xml|[jt]s)$/.test(p));
+    if (!robots || !sitemap)
+      findings.push(
+        finding(RULES.noRobots, {
+          path: firstPage,
+          evidence: [robots ? '' : 'robots.txt', sitemap ? '' : 'sitemap'].filter(Boolean).join(', '),
+        }),
+      );
+  }
+  return findings;
+}
