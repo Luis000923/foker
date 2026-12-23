@@ -247,7 +247,7 @@ describe('operation plan and report', () => {
     expect(report.adaptive.applied_events).toBe(1);
     expect(report.adaptive.by_effect).toEqual({ reserve_tokens: 1 });
     // A smaller hold is headroom, not a saving.
-    expect(report.adaptive.holds_reduced['tokens']).toEqual({
+    expect(report.adaptive.holds_reduced['reserve_tokens']).toEqual({
       before: 8505,
       after: Math.ceil(8505 * 0.75),
       events: 1,

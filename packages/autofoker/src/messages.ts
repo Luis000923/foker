@@ -668,12 +668,16 @@ export const MESSAGES = {
     en: 'Advice only: unprotected phases have no sub-limit of their own and already share the headroom; testing and review are never touched.',
   },
   'adaptive.note.reclaim': {
-    es: 'La reclamación y «reconcile» cierran reservas cuya tarea ya terminó y con uso completo; las dudosas siguen retenidas.',
-    en: 'Claim and reconcile close holds whose task already ended with complete usage; uncertain ones stay held.',
+    es: 'Solo una persona o un «recover» explícito libera reservas; las dudosas siguen retenidas.',
+    en: 'Only a person or an explicit "recover" settles reservations; uncertain ones stay held.',
   },
-  'adaptive.note.nothingDead': {
-    es: 'No hay reservas demostrablemente muertas; las dudosas necesitan a una persona.',
-    en: 'No provably dead hold; uncertain ones need a person.',
+  'adaptive.note.reconcileHolds': {
+    es: '{tokens} tokens retenidos de tareas terminadas: ejecuta `foker autofoker reconcile`.',
+    en: '{tokens} tokens held by finished tasks: run `foker autofoker reconcile`.',
+  },
+  'adaptive.note.releaseHolds': {
+    es: '{tokens} tokens retenidos con consumo incierto: cuando confirmes que el agente paró, ejecuta `{command}`.',
+    en: '{tokens} tokens held with uncertain usage: once you confirm the agent stopped, run `{command}`.',
   },
   'adaptive.note.handoff': {
     es: 'El contenido del handoff es indispensable: nunca se recorta.',

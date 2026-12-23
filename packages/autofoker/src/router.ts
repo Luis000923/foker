@@ -386,10 +386,13 @@ export function cheaperModel(input: RouteInput, decision: RouteDecision): Autofo
   const current = config.models.find((m) => m.id === decision.model);
   if (!current || !Number.isFinite(price(current))) return null;
   const effective = (m: AutofokerModel) => price(m) * attempts(input.retryRates?.[m.tier]);
+  // Prices in different currencies cannot be compared.
+  const currency = (m: AutofokerModel) => m.cost?.currency ?? 'USD';
   const now = input.now ?? Date.now();
   const candidates = config.models.filter(
     (m) =>
       m.provider === current.provider &&
+      currency(m) === currency(current) &&
       tierIndex(m.tier) >= tierIndex(decision.required_tier) &&
       !ineligible(config, m, features, input.cooldowns ?? {}, now) &&
       (m.cost?.input_per_mtok ?? 0) <= (current.cost?.input_per_mtok ?? 0) &&
@@ -400,7 +403,7 @@ export function cheaperModel(input: RouteInput, decision: RouteDecision): Autofo
       effective(m) < effective(current) &&
       (!host || !decision.host_model || Boolean(m.host_ids?.[host as 'claude-code'])),
   );
-  return rank(candidates).sort((a, b) => price(a) - price(b))[0] ?? null;
+  return rank(candidates).sort((a, b) => effective(a) - effective(b))[0] ?? null;
 }
 
 /**

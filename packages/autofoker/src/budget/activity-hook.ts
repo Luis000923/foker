@@ -31,6 +31,7 @@ export interface FokerActivity {
   unit?: 'tokens' | 'claims' | 'checkpoints' | 'micro_price' | null;
   evidence_kind?: 'limit' | 'hold' | 'measured' | null;
   observed?: number | null;
+  currency?: string | null;
 }
 
 export interface ActivityHookOptions {
@@ -81,6 +82,7 @@ export async function recordFokerActivity(
               unit: event.unit ?? null,
               evidence_kind: event.evidence_kind ?? null,
               observed: event.observed ?? null,
+              currency: event.currency ?? null,
             }
           : {}),
       },

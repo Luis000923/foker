@@ -1,8 +1,9 @@
 /** `foker autofoker --budget N` end to end through the real CLI (issue #26). */
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { BudgetLedger, runBudgetScope, StateStore } from '@foker/autofoker';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { main } from '../src/main.js';
@@ -71,8 +72,14 @@ describe('foker autofoker --budget', () => {
 
     for (const bad of ['0', '-5', '1.5', 'many']) {
       const result = await foker('autofoker', '--status', `--budget=${bad}`);
-      expect(JSON.stringify(result.json), bad).toContain('FKR-INP-001');
+      expect(result.code, bad).toBe(2);
+      expect(result.json['errors'][0]['code'], bad).toBe('FKR-INP-001');
     }
+    // The shipped binary answers the same (needs `pnpm build`).
+    const bin = fileURLToPath(new URL('../dist/bin.js', import.meta.url));
+    const run = spawnSync(process.execPath, [bin, 'autofoker', '--status', '--budget=many', '--json', '--cwd', root]);
+    expect(run.status).toBe(2);
+    expect(JSON.parse(run.stdout.toString())['errors'][0]['code']).toBe('FKR-INP-001');
     expect((await runLimit()).tokens).toBe(40000);
   }, 120_000);
 
@@ -88,7 +95,8 @@ describe('foker autofoker --budget', () => {
   }, 120_000);
 
   it('without a run there is nothing to limit', async () => {
-    const result = await foker('autofoker', '--status', '--budget', '100');
-    expect(JSON.stringify(result.json)).toMatch(/no Autofoker run yet|FKR-/);
+    const result = await foker('autofoker', '--analyze', '--budget', '100');
+    expect(result.code).toBe(0);
+    expect(budgetWarnings(result.json).join()).toContain('no Autofoker run yet');
   }, 60_000);
 });

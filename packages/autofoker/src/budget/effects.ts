@@ -52,8 +52,10 @@ export interface AdaptiveEffectEvidence {
   kind?: AdaptiveEvidenceKind;
   /** Actual tokens the operation delivered (for example the returned context pack), when known. */
   observed?: number;
-  /** Opaque reference (checkpoint id, log ref). Never content. */
+  /** Opaque reference (checkpoint id, log ref, model id). Never content. */
   ref?: string;
+  /** ISO 4217 code of a `micro_price`. */
+  currency?: string;
 }
 
 export interface AdaptiveEffect {
@@ -141,7 +143,7 @@ export function buildEffects(input: EffectPlanInput): AdaptiveEffect[] {
       'reclaim_reservations',
       'reclaim_reservations',
       ADAPTIVE_OPERATIONS.recover,
-      'plan',
+      'advisory',
       msg('adaptive.note.reclaim'),
     );
   push('handoff', null, ADAPTIVE_OPERATIONS.handoff, 'advisory', msg('adaptive.note.handoff'));
@@ -170,8 +172,6 @@ export const EFFECT_EVIDENCE: Partial<
   checkpoint: { unit: 'checkpoints', kinds: ['measured'], ref: true },
   // A lower catalog price is a ceiling change, never a measured saving. `ref` is the chosen model id.
   prefer_cheaper: { unit: 'micro_price', kinds: ['limit'], ref: true },
-  // Holds freed from reservations whose task already ended: headroom, not a saving.
-  reclaim_reservations: { unit: 'tokens', kinds: ['hold'] },
 };
 
 /** A PLANNED effect the operation could not apply goes back to advice, with the reason. */
@@ -226,6 +226,7 @@ export function markApplied(
     kind: resolved.kind,
     ...(resolved.observed !== undefined ? { observed: resolved.observed } : {}),
     ...(resolved.ref ? { ref: resolved.ref } : {}),
+    ...(resolved.currency ? { currency: resolved.currency } : {}),
   };
   return true;
 }
