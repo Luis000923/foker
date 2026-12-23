@@ -103,13 +103,28 @@ export async function performanceGate(root: string, trustBaseDir?: string): Prom
   return runPerformance(root, { measure: true, ...(trustBaseDir ? { trustBaseDir } : {}) });
 }
 
+/** Only the findings a failing threshold counts: the gate never queues work that cannot make it pass. */
+function blocking(report: PerformanceReport): PerformanceReport {
+  const failed = new Set(report.thresholds.failures.filter((f) => f.reason !== 'unmeasured').map((f) => f.threshold));
+  return {
+    ...report,
+    findings: report.findings.filter(
+      (f) =>
+        (failed.has('max_errors') && f.severity === 'error') ||
+        (failed.has('max_warnings') && f.severity === 'warning') ||
+        (failed.has('max_image_kb') && f.id === 'PERF-FE-001') ||
+        (failed.has('max_bundle_gzip_kb') && f.id === 'PERF-FE-005'),
+    ),
+  };
+}
+
 /**
  * The thresholds failed after `O01` was submitted: queue the fixes and make `O01` wait for them. Returns
  * false when there is nothing new to queue (the item then stays blocked and is re-evaluated on reconcile).
  */
 export function queueGateFixes(state: AutofokerState, report: PerformanceReport): boolean {
   const item = state.items.find((i) => i.id === PERFORMANCE_ITEM);
-  const tasks = performanceTasks(report);
+  const tasks = performanceTasks(blocking(report));
   if (!item || !tasks.length) return false;
   const { added } = applyTasks(state, tasks, { defaultScope: ['**'] });
   if (!added.length) return false;

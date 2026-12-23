@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { PerformanceReport } from '@foker/engine';
 import type { AutofokerItem } from '@foker/schemas';
 import { describe, expect, it } from 'vitest';
@@ -12,8 +14,10 @@ const item = async (root: string, id: string) => {
 };
 
 /** A full run whose development, tests and security are already done: only the closing phase is left. */
-async function atHardening(html: string) {
+async function atHardening(html: string, extraConfig = '') {
   const env = await project();
+  if (extraConfig)
+    env.write('foker.config.yaml', `${readFileSync(join(env.root, 'foker.config.yaml'), 'utf8')}${extraConfig}`);
   env.write('site/index.html', html);
   commitAll(env.root, 'site');
   await planned(env.root, 'full');
@@ -58,6 +62,19 @@ describe('performance gate (ADR-059)', () => {
     expect(fixes[0]?.skills).toContain('performance-optimization');
     expect(nextItems(await state(env.root)).ready.map((i) => i.id)).not.toContain('O01');
     expect((await state(env.root)).phase).not.toBe('done');
+  }, 120_000);
+
+  it('stays blocked, not done, while a configured threshold cannot be measured', async () => {
+    const env = await atHardening(GOOD, 'performance:\n  thresholds: { max_bundle_gzip_kb: 100 }\n');
+    await submitGate(env);
+    const gate = await item(env.root, 'O01');
+    expect(gate.status).toBe('blocked');
+    expect(gate.blocked_reason).toContain('max_bundle_gzip_kb unmeasured');
+    expect((await state(env.root)).phase).toBe('hardening');
+    // The measurement appears: the same submitted task closes on the next reconcile.
+    env.write('dist/app.js', 'ok()');
+    await reconcile(env.root, { trustBaseDir: env.trustBaseDir });
+    expect((await item(env.root, 'O01')).status).toBe('done');
   }, 120_000);
 
   it('a run planned before the performance phase still finishes', () => {
