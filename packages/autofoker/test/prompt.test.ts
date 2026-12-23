@@ -612,6 +612,12 @@ describe('second review', () => {
     expect(run('delete all users', { answers: { target: 'only the test accounts' } }).ready).toBe(true);
   });
 
+  it('keeps a failure reported as `Error: …` and a request that is only a trace', () => {
+    expect(run('Error: the login button does nothing\nAdd a footer').tasks).toHaveLength(2);
+    expect(run('Error: el botón de guardar no funciona').tasks).toMatchObject([{ kind: 'fix' }]);
+    expect(run('TypeError: x is not a function\n    at add (src/a.js:1)').tasks).toMatchObject([{ kind: 'fix' }]);
+  });
+
   it('does not split abbreviations, code blocks or traces', () => {
     for (const text of [
       'Add a date filter, e.g. by month, to the orders page',

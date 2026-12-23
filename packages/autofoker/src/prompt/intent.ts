@@ -44,9 +44,9 @@ const WISH = wordSet('want need quiero necesito queremos necesitamos quisiera qu
 /** "let people delete …" describes a feature, not a deletion. */
 const FEATURE =
   /\b(let|allow\w*|enable\w*|permit\w*|deja\w*|para que|so that)\b.{0,40}\b(delet\w+|remov\w+|borr\w+|elimin\w+)|\b(delete|remove) (button|link|option)\b|\b(button|option|boton|opcion) (to|para|de) (delete|remove|borrar|eliminar)\b/;
-/** Stack traces and error dumps: context, never a task. */
+/** Stack traces and error dumps: context, never a task. A plain `Error: …` is how a person reports a failure. */
 const TRACE =
-  /^\s*(at\s+\S.*(:\d+|\))\s*$|Traceback \(|File ".*", line \d+|[\w.]*(Error|Exception):|Caused by:|\^+\s*$)/;
+  /^\s*(at\s+\S.*(:\d+|\))\s*$|Traceback \(|File ".*", line \d+|[\w.]+(Error|Exception):|Caused by:|\^+\s*$)/;
 const ABBREVIATION =
   /(?:\b(?:e\.g|i\.e|p\.\s?ej|vs|approx|aprox|sr|sra|dr|mr|mrs|etc|no|fig)\.|\b(?:\p{L}\.){2,}|\b\p{Lu}\.)$/iu;
 
@@ -70,7 +70,14 @@ function orders(text: string): string[] {
     plain ||= !indented && line.trim() !== '';
     out.push(line);
   }
-  return out;
+  // A request that is only an error dump still reports a failure: its first line says which one.
+  return plain
+    ? out
+    : text
+        .split('\n')
+        .filter((line) => TRACE.test(line))
+        .slice(0, 1)
+        .concat(out);
 }
 
 /** Sentences of a line. The dot of an abbreviation does not end one. */
