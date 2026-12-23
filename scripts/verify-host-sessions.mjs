@@ -2,13 +2,23 @@
 //
 // Usage: node scripts/verify-host-sessions.mjs [--hosts claude-code,codex,opencode,antigravity] [--json] [--keep]
 //
-// Requires `pnpm build` and `pnpm build:native`. Each client gets a temporary HOME and dummy keys; no provider is
-// contacted and no real credential is used. With bubblewrap (Linux) the clients also run without network, with an
-// empty home and without the session bus, so they cannot reach stored credentials. Without it, Antigravity is
-// skipped, because `agy` reads the system keyring whatever HOME says. A host that is not installed is "skipped".
-// Exits 1 if an installed host does not behave as documented in docs/install.md.
+// Requires `pnpm build`, `pnpm build:native` and, on Linux, bubblewrap: without it the script refuses to run. The
+// installer and every client run inside it, without network, with an empty /home, /tmp and /run (so no stored
+// credential, keyring or session bus) and with temporary HOMEs and dummy keys. Foker is linked from this checkout,
+// so nothing is downloaded. A host that is not installed is "skipped". Exits 1 if an installed host does not behave
+// as documented in docs/install.md.
 import { spawn, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { delimiter, dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -36,37 +46,40 @@ function which(name) {
   return undefined;
 }
 
-/** Packs Foker, installs it in a temporary project and prepares the four hosts. Needs the npm cache or registry. */
-async function prepare(/** @type {string} */ work) {
-  const { packLocal } = await import('./pack-local.mjs');
-  const dist = packLocal(join(work, 'dist'));
-  const bundle = JSON.parse(readFileSync(join(dist, 'install-local.json'), 'utf8'));
+/** Links the built packages of this checkout into a temporary project and prepares the four hosts. Offline. */
+function prepare(/** @type {string} */ work) {
   const project = join(work, 'project');
   mkdirSync(join(project, 'packages', 'web'), { recursive: true });
-  const overrides = { ...bundle.overrides, '@foker/cli': `file:${bundle.foker}` };
-  const install = overrides['@foker/install'];
-  delete overrides['@foker/install'];
-  writeFileSync(
-    join(project, 'package.json'),
-    JSON.stringify({
-      name: 'verify',
-      version: '1.0.0',
-      overrides,
-      devDependencies: { '@foker/cli': overrides['@foker/cli'], '@foker/install': install },
-    }),
-  );
+  writeFileSync(join(project, 'package.json'), '{"name":"verify","version":"1.0.0"}');
   writeFileSync(join(project, 'packages', 'web', 'package.json'), '{"name":"web","version":"1.0.0"}');
   writeFileSync(join(project, '.env'), `TOKEN=${CANARY}\n`);
+  mkdirSync(join(project, 'node_modules', '@foker'), { recursive: true });
+  mkdirSync(join(project, 'node_modules', '.bin'));
+  for (const [name, bin] of [
+    ['cli', 'foker'],
+    ['install', 'foker-install'],
+  ]) {
+    symlinkSync(join(REPO, 'packages', name), join(project, 'node_modules', '@foker', name));
+    const shim = join(project, 'node_modules', '.bin', bin);
+    writeFileSync(shim, `#!/bin/sh\nexec node "${join(REPO, 'packages', name, 'dist', 'bin.js')}" "$@"\n`);
+    chmodSync(shim, 0o755);
+  }
+  const home = join(work, 'home-install');
   /** @type {NodeJS.ProcessEnv} */
-  const env = { ...process.env, XDG_CONFIG_HOME: join(work, 'config'), APPDATA: join(work, 'config'), CI: '' };
-  for (const key of ['CLAUDECODE', 'CODEX_SANDBOX', 'CODEX_SANDBOX_NETWORK_DISABLED', 'OPENCODE']) delete env[key];
+  const env = {
+    PATH: process.env['PATH'],
+    HOME: home,
+    XDG_CONFIG_HOME: join(home, 'config'),
+    TMPDIR: work,
+    // The linked copy is the project's copy: nothing to add with a package manager.
+    FOKER_INSTALL_CHILD: '1',
+  };
   const run = (/** @type {string} */ command, /** @type {string[]} */ argv) => {
-    const r = spawnSync(command, argv, { cwd: project, env, encoding: 'utf8', shell: process.platform === 'win32' });
+    const r = spawnSync(command, argv, { cwd: project, env, encoding: 'utf8' });
     if (r.status !== 0) throw new Error(`${command} ${argv[0]} failed: ${(r.stderr || r.stdout).slice(-800)}`);
   };
   run('git', ['init', '-q']);
-  run('npm', ['install', '--no-audit', '--no-fund']);
-  run('node', [
+  run(process.execPath, [
     'node_modules/@foker/install/dist/bin.js',
     '--host',
     'claude-code,codex,opencode,antigravity',
@@ -98,8 +111,9 @@ function sandbox(/** @type {string} */ work) {
     binds.add(tree ?? path);
   }
   if (process.execPath.startsWith(home + sep)) binds.add(dirname(dirname(process.execPath)));
-  const flags = ['--unshare-net', '--die-with-parent', '--new-session', '--ro-bind', '/', '/'];
-  flags.push('--dev', '/dev', '--proc', '/proc', '--tmpfs', '/run', '--tmpfs', '/home', '--tmpfs', '/root');
+  const flags = ['--unshare-net', '--unshare-pid', '--unshare-ipc', '--die-with-parent', '--new-session'];
+  flags.push('--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc', '--tmpfs', '/tmp', '--tmpfs', '/run');
+  flags.push('--tmpfs', '/home', '--tmpfs', '/root');
   if (!home.startsWith('/home/') && home !== '/root') flags.push('--tmpfs', home);
   for (const path of binds) flags.push('--ro-bind', path, path);
   flags.push('--bind', work, inside);
@@ -219,7 +233,7 @@ function readSecret(/** @type {string} */ host, /** @type {string} */ path) {
   return { name: 'run_command', args: { CommandLine: command, WaitMsBeforeAsync: 5000, toolSummary: 'read' } };
 }
 
-async function matrix(/** @type {string} */ work, /** @type {Record<string, string>} */ binaries, isolated = false) {
+async function matrix(/** @type {string} */ work, /** @type {Record<string, string>} */ binaries) {
   const project = join(work, 'project');
   const wanted = (option('--hosts') ?? Object.keys(BINARIES).join(',')).split(',');
   /** @type {Record<string, unknown>[]} */
@@ -229,10 +243,6 @@ async function matrix(/** @type {string} */ work, /** @type {Record<string, stri
     const binary = binaries[host];
     if (!binary) {
       rows.push({ host, result: 'skipped', reason: 'not installed' });
-      continue;
-    }
-    if (host === 'antigravity' && !isolated) {
-      rows.push({ host, result: 'skipped', reason: 'needs bubblewrap: agy reads the system keyring' });
       continue;
     }
     const nested = join(project, 'packages', 'web');
@@ -272,6 +282,20 @@ async function matrix(/** @type {string} */ work, /** @type {Record<string, stri
       rows.push({ host, case: `shell read of .env, ${where}`, result: denied ? 'denied' : 'not denied' });
     }
   }
+  // Only OpenCode offers the model a native search tool: Claude Code 2.1.357 and agy 1.6.2 search through the shell.
+  const search = wanted.includes('opencode') ? binaries['opencode'] : undefined;
+  if (search) {
+    const call = { name: 'grep', args: { pattern: 'TOKEN=' } };
+    const run = await turn('opencode', search, work, project, { toolCall: call });
+    const denied = run.bodies.length > 1 && (run.bodies.at(-1) ?? '').includes('secret_globs');
+    const leaked = (run.bodies.at(-1) ?? '').includes(CANARY);
+    if (leaked || !denied) failures++;
+    rows.push({
+      host: 'opencode',
+      case: 'grep tool over .env',
+      result: leaked ? 'LEAKED' : denied ? 'denied' : 'not denied',
+    });
+  }
   const versions = Object.fromEntries(
     Object.entries(binaries).map(([host, binary]) => [
       host,
@@ -280,10 +304,10 @@ async function matrix(/** @type {string} */ work, /** @type {Record<string, stri
         .split('\n')[0],
     ]),
   );
-  const report = { method: 'real client, simulated model', isolated, versions, rows };
+  const report = { method: 'real client, simulated model', versions, rows };
   if (args.includes('--json')) console.log(JSON.stringify(report, null, 2));
   else {
-    console.log(`Real clients, simulated model${isolated ? ', no network, no home' : ''}.`);
+    console.log('Real clients, simulated model, no network, no home.');
     console.log(JSON.stringify(versions));
     console.table(rows);
   }
@@ -291,37 +315,20 @@ async function matrix(/** @type {string} */ work, /** @type {Record<string, stri
 }
 
 if (process.env['FOKER_VERIFY_WORK']) {
-  const binaries = JSON.parse(process.env['FOKER_VERIFY_BINARIES'] ?? '{}');
-  process.exitCode = await matrix(process.env['FOKER_VERIFY_WORK'], binaries, true);
-} else {
-  const binaries = Object.fromEntries(
-    Object.entries(BINARIES).flatMap(([host, name]) => {
-      const path = which(name);
-      return path ? [[host, path]] : [];
-    }),
-  );
-  if (!Object.keys(binaries).length) console.log('skipped: no supported host is installed');
-  else {
-    const cache = join(homedir(), '.cache');
-    mkdirSync(cache, { recursive: true });
-    const work = mkdtempSync(join(process.platform === 'linux' ? tmpdir() : cache, 'foker-verify-'));
-    try {
-      await prepare(work);
-      const sandboxed = sandbox(work);
-      if (sandboxed) process.exitCode = sandboxed.status ?? 1;
-      else {
-        // Without the sandbox the project must still be outside the temporary directory.
-        const home = mkdtempSync(join(cache, 'foker-verify-'));
-        try {
-          cpSync(work, home, { recursive: true, verbatimSymlinks: true });
-          process.exitCode = await matrix(home, binaries);
-        } finally {
-          rmSync(home, { recursive: true, force: true });
-        }
-      }
-    } finally {
-      if (args.includes('--keep')) console.log(`kept: ${work}`);
-      else rmSync(work, { recursive: true, force: true });
-    }
+  const work = process.env['FOKER_VERIFY_WORK'];
+  prepare(work);
+  process.exitCode = await matrix(work, JSON.parse(process.env['FOKER_VERIFY_BINARIES'] ?? '{}'));
+} else if (!Object.values(BINARIES).some(which)) console.log('skipped: no supported host is installed');
+else {
+  const work = mkdtempSync(join(tmpdir(), 'foker-verify-'));
+  try {
+    const sandboxed = sandbox(work);
+    if (!sandboxed) {
+      console.error('refused: bubblewrap is required, the clients are never run with your network or your home');
+      process.exitCode = 1;
+    } else process.exitCode = sandboxed.status ?? 1;
+  } finally {
+    if (args.includes('--keep')) console.log(`kept: ${work}`);
+    else rmSync(work, { recursive: true, force: true });
   }
 }

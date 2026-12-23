@@ -147,8 +147,14 @@ function phase0(/** @type {string} */ target) {
   // Temporary configuration homes: your own settings and credentials are neither read nor changed.
   const temp = mkdtempSync(join(tmpdir(), 'fkr070-'));
   try {
+    // Only what a client needs to start: nothing of your session (API keys, D-Bus, agent sockets) reaches it.
     const env = {
-      ...process.env,
+      ...Object.fromEntries(
+        ['PATH', 'PATHEXT', 'SystemRoot', 'ComSpec', 'LANG', 'TMPDIR', 'TEMP', 'TMP'].flatMap((name) => {
+          const value = process.env[name];
+          return value === undefined ? [] : [[name, value]];
+        }),
+      ),
       HOME: temp,
       USERPROFILE: temp,
       CLAUDE_CONFIG_DIR: join(temp, 'claude'),
