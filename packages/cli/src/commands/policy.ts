@@ -177,6 +177,28 @@ interface ToolAction {
   writes: string[];
   /** Files the tool reads by itself, checked against secret_globs. */
   reads: string[];
+  /** Why the call cannot be judged. It is denied: guessing could let a protected path through. */
+  unclear?: string;
+}
+
+const UNCLEAR_PATCH =
+  'No se puede saber en qué directorio se aplica el parche. Usa la herramienta apply_patch, o «cd <directorio> && apply_patch» sin nada más delante.';
+
+/**
+ * Directory where a patch written as a shell command applies, or null when the text does not make it certain. Only
+ * one leading `cd <literal> &&` is followed: a `cd` in a subshell, in a quoted text, after a failed command or before
+ * a second patch may or may not move the patch.
+ */
+function patchDirectory(command: string, cwd: string): string | null {
+  // The body of a patch is content. A region that names apply_patch again is not a plain body and stays.
+  const shell = command.replace(/\*\*\* Begin Patch[\s\S]*?\*\*\* End Patch/g, (body) =>
+    /\bapply_?patch\b/.test(body) ? body : '',
+  );
+  const moves = shell.match(/(?<![\w.-])(?:cd|chdir|pushd|popd)(?![\w.-])|\benv\s[^\n]*?(?:-C|--chdir)/g) ?? [];
+  if (moves.length === 0) return cwd;
+  const lead = /^\s*cd\s+(?:--\s+)?("[^"$`\\]+"|'[^']+'|[^\s;&|()<>"'$`\\*?[\]{}~]+)\s*&&\s*apply_?patch\b/.exec(shell);
+  const target = lead?.[1]?.replace(/^['"]|['"]$/g, '');
+  return moves.length === 1 && target && !target.startsWith('-') ? resolve(cwd, target) : null;
 }
 
 /**
@@ -224,14 +246,10 @@ export function toolAction(hook: string, root: string, input: HookInput, cwd = r
   if (hook === 'codex') {
     if (input.tool_name === 'apply_patch') return { writes: patchPaths(command ?? ''), reads: [] };
     // Codex also applies a patch written as a shell command (`apply_patch <<EOF`).
-    const [before = '', ...patch] = (command ?? '').split(/\bapply_?patch\b/);
-    // `cd dir && apply_patch`: the patch is relative to that directory.
-    const dir = [...before.matchAll(/(?:^|[\s;&|({])cd\s+(?:--\s+)?("[^"]*"|'[^']*'|[^\s;&|)]+)/g)].reduce(
-      (from, m) => resolve(from, (m[1] as string).replace(/^['"]|['"]$/g, '')),
-      cwd,
-    );
-    const patched = patchPaths(patch.join('')).map((p) => resolve(dir, p));
-    return { command, writes: patched, reads: path ? [path] : [] };
+    const patched = /\bapply_?patch\b/.test(command ?? '') ? patchPaths(command ?? '') : [];
+    const dir = patched.length ? patchDirectory(command ?? '', cwd) : cwd;
+    if (dir === null) return { command, writes: [], reads: [], unclear: UNCLEAR_PATCH };
+    return { command, writes: patched.map((p) => resolve(dir, p)), reads: path ? [path] : [] };
   }
   return { command, writes: file ? [file] : [], reads: [] };
 }
@@ -314,7 +332,8 @@ export const policyCheckCommand: Command = {
     const action: ToolAction = hook
       ? toolAction(hook, root, input, base)
       : { command: flagged('command'), writes: path ? [path] : [], reads: [] };
-    const checks = [
+    const checks: (() => Decision)[] = [
+      ...(action.unclear ? [() => ({ allowed: false, reason: action.unclear as string })] : []),
       ...action.writes.map((p) => () => evaluatePath(root, p, protectedPaths, base)),
       ...action.reads.map((p) => () => evaluateSecretPath(root, p, secretGlobs, base)),
       ...(action.command

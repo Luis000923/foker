@@ -191,6 +191,39 @@ describe('hooks of the other hosts (issue #24)', () => {
       expect(agy(name, args).out.trim(), JSON.stringify(args)).toBe('{}');
   });
 
+  it('denies a shell patch whose directory is not certain', async () => {
+    const P = (file: string) =>
+      `apply_patch <<'EOF'\n*** Begin Patch\n*** Add File: ${file}\n+cd x\n*** End Patch\nEOF`;
+    const run = (command: string) => codex('Bash', { command }).out;
+    for (const command of [
+      `(cd src) && ${P('foker/rules.md')}`,
+      `(cd src && ls); ${P('.claude/settings.json')}`,
+      `cd src && cd - && ${P('foker/rules.md')}`,
+      `false && cd src; ${P('foker/rules.md')}`,
+      `echo 'x; cd src'; ${P('foker/rules.md')}`,
+      `cd missing; ${P('foker/rules.md')}`,
+      `cd -P .foker && ${P('x')}`,
+      `cd $PWD/.foker && ${P('x')}`,
+      `cd .fo\\ker && ${P('x')}`,
+      `pushd .foker && ${P('x')}`,
+      `which apply_patch && cd .foker && ${P('x')}`,
+      `${P('a.md')}\ncd .foker && ${P('x')}`,
+      `# *** Begin Patch\ncd .foker && ${P('x')}`,
+      `env -C .foker ${P('x')}`,
+      `sh -c "cd .foker && ${P('x')}"`,
+      `cd .foker && ${P('x')}`,
+      P('foker/rules.md'),
+    ])
+      expect(run(command), command).toContain('"deny"');
+    for (const command of [
+      P('src/a.ts'),
+      `cd src && ${P('a.ts')}`,
+      `cd "src" && ${P('a.ts')}`,
+      'cd src && grep apply_patch a.ts',
+    ])
+      expect(run(command), command).toBe('');
+  });
+
   it('judges a patch as Codex applies it: indented headers, session directory, shell form', async () => {
     const patch = (header: string) => `*** Begin Patch\n${header}\n@@\n-a\n+b\n*** End Patch`;
     const at = (cwd: string, command: string, tool = 'apply_patch') =>
