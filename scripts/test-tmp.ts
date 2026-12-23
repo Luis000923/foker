@@ -39,7 +39,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { launchedNamespaceDir, launchedWithPrivateTmp, NS_DIR_NAME, RUN_PREFIX, SYSTEM_TMP } from './test-namespace.js';
 
 export { RUN_PREFIX };
@@ -311,7 +311,8 @@ export function createTestTmp(options: TestTmpOptions = {}): TestTmp {
 
   const started = Date.now() - 1000; // file times are real time; allow coarse timestamps
   const exclusive = new Set(options.exclusive ?? []);
-  const runner = new Set(options.runner ?? []);
+  // Vitest joins paths with `/` on Windows too: without this its own directory was never recognised there (#63).
+  const runner = new Set((options.runner ?? []).map((p) => resolve(p)));
   const before = watch.map((d) => fixtureEntries(d, exclusive.has(d)));
   const dir = contained ? (ns as string) : mkdtempSync(join(parent, RUN_PREFIX));
   active.add(dir);
