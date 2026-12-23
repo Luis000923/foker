@@ -147,6 +147,10 @@ Candidata. Estado, evidencias y requisitos pendientes: [docs/versions/0.1.6.md](
 
 ### Seguridad
 
+- Los comandos que leen un archivo indicado por la persona o el agente (`prompt --file`, `autofoker --tasks-file` y
+  `--answers`, `spec --answers`, `budget import`, `--bundle @archivo`) rechazan las rutas de `policy.secret_globs`
+  con `FKR-POL-001` antes de abrirlas, también a través de enlaces.
+- La evidencia de `foker optimize` redacta también contraseñas en atributos y URL.
 - Codex y Antigravity: `foker init` y `foker sync` generan un hook que deniega leer archivos de `secret_globs`
   (`.codex/hooks.json`, `.agents/hooks.json`), como ya hacía el de Claude Code. En Codex solo actúa cuando una persona
   confía en el hook (`/hooks`), y Codex no avisa si falta esa confianza. El de Antigravity se ha
@@ -179,6 +183,8 @@ Candidata. Estado, evidencias y requisitos pendientes: [docs/versions/0.1.6.md](
 
 ### Corregido
 
+- `foker autofoker` ejecutado en un subdirectorio usa la raíz del proyecto, como el resto de comandos; `--cwd` elige
+  otro directorio. Las rutas de archivos se buscan desde donde está la persona.
 - `@foker/install`: si el proyecto ya fija `@foker/cli` o `@foker/install` con `overrides` (npm) o con los de pnpm, la
   dependencia se declara con el mismo texto. Antes npm fallaba con `EOVERRIDE` y pnpm buscaba en el registro un paquete
   fijado a un archivo local.
