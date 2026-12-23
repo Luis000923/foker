@@ -1375,7 +1375,7 @@ function microPrice(m: { cost?: { input_per_mtok?: number; output_per_mtok?: num
   return Math.round(((m.cost?.input_per_mtok ?? 0) + (m.cost?.output_per_mtok ?? 0)) * 1e6);
 }
 
-/** Holds are reclaimed from the level that plans `reclaim_reservations` (reduce) upwards. */
+/** From the level that plans `reclaim_reservations` (reduce) upwards, the advice names the open holds. */
 function underPressure(utilization: number | null, settings: BudgetSettings): boolean {
   const level = levelFor(utilization, adaptiveSettings(settings));
   return ADAPTIVE_LEVELS.indexOf(level) >= ADAPTIVE_LEVELS.indexOf('reduce');

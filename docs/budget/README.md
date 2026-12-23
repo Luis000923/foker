@@ -77,7 +77,8 @@ A calculated limit is a **plan**, not a saving. Every effect carries a status in
 
 Evidence kinds: `limit` (a cap or budget was lowered), `hold` (reservation size) and `measured` (actual
 comparable output, or a counted operation). **Only `measured` token evidence is a saving.**
-`foker budget report` lists `adaptive.limits_applied` and `adaptive.holds_reduced` (per effect) separately, and
+`foker budget report` lists `adaptive.limits_applied` and `adaptive.holds_reduced` (per effect) separately, prices
+under one `micro_price:<currency>` key per currency, and
 `adaptive.savings.tokens_saved` comes from `adaptive.measured` alone.
 
 `markApplied` refuses (returns `false`) without numeric evidence of a real change (tokens, claims and price must

@@ -668,8 +668,8 @@ export const MESSAGES = {
     en: 'Advice only: unprotected phases have no sub-limit of their own and already share the headroom; testing and review are never touched.',
   },
   'adaptive.note.reclaim': {
-    es: 'Solo una persona o un «recover» explícito libera reservas; las dudosas siguen retenidas.',
-    en: 'Only a person or an explicit "recover" settles reservations; uncertain ones stay held.',
+    es: 'Foker no libera reservas por su cuenta: usa reconcile, recover o release; las dudosas siguen retenidas.',
+    en: 'Foker does not settle reservations on its own: use reconcile, recover or release; uncertain ones stay held.',
   },
   'adaptive.note.reconcileHolds': {
     es: '{tokens} tokens retenidos de tareas terminadas: ejecuta `foker autofoker reconcile`.',
