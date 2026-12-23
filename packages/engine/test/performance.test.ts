@@ -522,6 +522,15 @@ describe('baseline and fixes', () => {
     expect(read(p.root, 'index.html').toString()).not.toContain('width="640"');
   });
 
+  it('works when the root is reached through a link', async () => {
+    const p = project({ 'index.html': 'x' });
+    const link = join(temp(), 'link');
+    symlinkSync(p.root, link, 'junction');
+    await saveBaseline(link, await runPerformance(link));
+    expect(await loadBaseline(link)).not.toBeNull();
+    expect(await writeIfUnchanged(link, 'index.html', 'x', 'y')).toBe(true);
+  });
+
   it('does not overwrite a file changed since it was checked (review 6)', async () => {
     const p = project({ 'index.html': 'edited meanwhile' });
     expect(await writeIfUnchanged(p.root, 'index.html', 'checked', 'fixed')).toBe(false);
@@ -668,7 +677,7 @@ describe('noise (review 8, 11, 12)', () => {
         'src/C.vue': `<template>${img}</template>`,
       }),
     ).toEqual([]);
-    expect(await errors({ 'src/A.tsx': `export const A = () => ${img.replace('>', ' />')};` })).toEqual([
+    expect(await errors({ 'src/A.tsx': `export const A = () => ${img.slice(0, -1)} />;` })).toEqual([
       'PERF-A11Y-001 src/A.tsx',
     ]);
   });

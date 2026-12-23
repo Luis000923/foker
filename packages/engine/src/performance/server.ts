@@ -5,7 +5,7 @@ import { handlerBodies, type Loop, lineAt, lineText, loopBodies, mask } from './
 import type { Finding } from './types.js';
 
 const CODE = /\.(m?[jt]sx?|cjs|cts)$/i;
-const TEST = /(^|\/)(tests?|__tests__|e2e|fixtures?)\/|\.(test|spec)\.[a-z]+$/i;
+const TEST = /(?:(?:^|\/)(?:tests?|__tests__|e2e|fixtures?)\/)|(?:\.(?:test|spec)\.[a-z]+$)/i;
 const QUERY =
   /(\bawait\s+)?(?<![\w$.])([A-Za-z_$][\w$]{0,40}(?:\??\.[\w$]{1,40}){0,5}?)\??\.(findUnique|findFirst|findMany|findOne|findById|\$queryRaw|query|execute|aggregate|count|create|update|delete|upsert|save|insertOne|updateOne|deleteOne)\s*(?:<[^<>]{0,80}>)?\(/g;
 /** Method names that only a data layer uses; the others need a receiver that looks like one. */
