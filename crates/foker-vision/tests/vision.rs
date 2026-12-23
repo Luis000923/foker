@@ -312,3 +312,73 @@ fn tolerance_ignores_small_differences() {
     };
     assert_eq!(compare(&a, &b, strict).unwrap().changed_ratio, 1.0);
 }
+
+#[test]
+fn transparency_and_extra_frames_are_differences() {
+    let white = encode(&canvas(16, 16, &[]), ImageFormat::Png);
+    let clear = encode(
+        &canvas(16, 16, &[(0, 0, 16, 16, [0, 0, 0, 0])]),
+        ImageFormat::Png,
+    );
+    assert_eq!(
+        compare(&white, &clear, CompareOptions::default())
+            .unwrap()
+            .changed_ratio,
+        1.0
+    );
+    let gif = |colors: &[[u8; 4]]| {
+        let mut out = Vec::new();
+        let mut encoder = GifEncoder::new(&mut out);
+        for &color in colors {
+            let frame = Frame::new(canvas(8, 8, &[(0, 0, 8, 8, color)]));
+            encoder.encode_frame(frame).unwrap();
+        }
+        drop(encoder);
+        out
+    };
+    let c = compare(&gif(&[RED]), &gif(&[RED, BLUE]), CompareOptions::default()).unwrap();
+    assert_eq!((c.frames, c.changed_ratio), ((1, 2), 0.0));
+}
+
+#[test]
+fn a_cut_jpeg_is_an_error_not_a_grey_picture() {
+    let image = image::DynamicImage::ImageRgba8(canvas(64, 64, &[(8, 8, 32, 32, RED)])).to_rgb8();
+    let mut jpeg = Vec::new();
+    JpegEncoder::new(&mut jpeg)
+        .write_image(&image, 64, 64, image::ExtendedColorType::Rgb8)
+        .unwrap();
+    assert!(analyze(&jpeg, Options::default()).is_ok());
+    for cut in [jpeg.len() - 2, jpeg.len() * 3 / 4] {
+        let result = analyze(&jpeg[..cut], Options::default());
+        assert!(matches!(result, Err(VisionError::Malformed(_))), "{cut}");
+    }
+}
+
+#[test]
+fn a_sixteen_bit_image_cannot_exceed_the_allocation_ceiling() {
+    // 6000×6000 RGBA16 is 288 MB decoded: refused from the header, before any pixel is read.
+    let mut png = Vec::new();
+    let pixel = image::ImageBuffer::<image::Rgba<u16>, Vec<u16>>::new(1, 1);
+    image::DynamicImage::ImageRgba16(pixel)
+        .write_to(&mut Cursor::new(&mut png), ImageFormat::Png)
+        .unwrap();
+    png[16..20].copy_from_slice(&6000u32.to_be_bytes());
+    png[20..24].copy_from_slice(&6000u32.to_be_bytes());
+    let crc = crc32(&png[12..29]);
+    png[29..33].copy_from_slice(&crc.to_be_bytes());
+    assert!(matches!(
+        analyze(&png, Options::default()),
+        Err(VisionError::Limit(_))
+    ));
+}
+
+fn crc32(bytes: &[u8]) -> u32 {
+    let mut crc = !0u32;
+    for byte in bytes {
+        crc ^= u32::from(*byte);
+        for _ in 0..8 {
+            crc = (crc >> 1) ^ (0xEDB8_8320 & 0u32.wrapping_sub(crc & 1));
+        }
+    }
+    !crc
+}

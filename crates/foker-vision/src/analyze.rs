@@ -134,7 +134,7 @@ pub fn analyze(bytes: &[u8], options: Options) -> Result<Analysis, VisionError> 
     let Decoded {
         format,
         mut image,
-        animated,
+        frames,
         orientation,
         has_gps,
     } = decode(bytes, options.limits)?;
@@ -170,7 +170,7 @@ pub fn analyze(bytes: &[u8], options: Options) -> Result<Analysis, VisionError> 
         width,
         height,
         alpha,
-        animated,
+        animated: frames > 1,
         orientation,
         has_gps,
         palette: palette(&samples.cells, options.colors.clamp(1, 8) as usize),

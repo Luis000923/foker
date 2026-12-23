@@ -43,6 +43,8 @@ pub struct Comparison {
     pub actual: (u32, u32),
     /// The two sizes differ.
     pub size_mismatch: bool,
+    /// Frames of the reference and of the actual image. Only the first one of each is compared.
+    pub frames: (u32, u32),
     /// Hamming distance between the difference hashes, 0–64.
     pub dhash_distance: u32,
     /// Changed pixels over the union canvas; pixels present in one image only count as changed.
@@ -61,8 +63,10 @@ pub fn compare(
     actual: &[u8],
     options: CompareOptions,
 ) -> Result<Comparison, VisionError> {
-    let a = decode(reference, options.limits)?.image;
-    let b = decode(actual, options.limits)?.image;
+    let first = decode(reference, options.limits)?;
+    let second = decode(actual, options.limits)?;
+    let frames = (first.frames, second.frames);
+    let (a, b) = (first.image, second.image);
     let (aw, ah) = a.dimensions();
     let (bw, bh) = b.dimensions();
     let (w, h) = (aw.max(bw), ah.max(bh));
@@ -78,12 +82,16 @@ pub fn compare(
         for x in 0..w {
             let pa = (x < aw && y < ah).then(|| flatten(a.get_pixel(x, y).0));
             let pb = (x < bw && y < bh).then(|| flatten(b.get_pixel(x, y).0));
+            // Opaque white and full transparency look alike once composited: compare opacity too.
+            let opacity = pa.is_some()
+                && pb.is_some()
+                && a.get_pixel(x, y).0[3].abs_diff(b.get_pixel(x, y).0[3]) > options.tolerance;
             let differs = match (pa, pb) {
                 (Some(pa), Some(pb)) => {
                     let d = [0, 1, 2].map(|i| pa[i].abs_diff(pb[i]));
                     delta += d.iter().map(|&v| u64::from(v)).sum::<u64>();
                     overlap += 1;
-                    d.iter().any(|&v| v > options.tolerance)
+                    opacity || d.iter().any(|&v| v > options.tolerance)
                 }
                 (None, None) => false,
                 _ => true,
@@ -129,6 +137,7 @@ pub fn compare(
         reference: (aw, ah),
         actual: (bw, bh),
         size_mismatch: (aw, ah) != (bw, bh),
+        frames,
         dhash_distance: (dhash(&a) ^ dhash(&b)).count_ones(),
         changed_ratio: changed as f64 / (u64::from(w) * u64::from(h)) as f64,
         mean_delta: if overlap == 0 {

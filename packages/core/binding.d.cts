@@ -382,6 +382,10 @@ export interface ImageComparison {
   actual: ImageSize
   /** Sizes differ. */
   sizeMismatch: boolean
+  /** Frames of the reference. */
+  referenceFrames: number
+  /** Frames of the actual image. */
+  actualFrames: number
   /** Difference-hash Hamming distance. */
   dhashDistance: number
   /** Fraction of changed pixels. */

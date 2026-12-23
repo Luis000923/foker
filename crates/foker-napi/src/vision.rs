@@ -134,6 +134,10 @@ pub struct ImageComparison {
     pub actual: ImageSize,
     /// Sizes differ.
     pub size_mismatch: bool,
+    /// Frames of the reference.
+    pub reference_frames: u32,
+    /// Frames of the actual image.
+    pub actual_frames: u32,
     /// Difference-hash Hamming distance.
     pub dhash_distance: u32,
     /// Fraction of changed pixels.
@@ -257,6 +261,8 @@ pub async fn compare_images(
                 height: c.actual.1,
             },
             size_mismatch: c.size_mismatch,
+            reference_frames: c.frames.0,
+            actual_frames: c.frames.1,
             dhash_distance: c.dhash_distance,
             changed_ratio: c.changed_ratio,
             mean_delta: c.mean_delta,
