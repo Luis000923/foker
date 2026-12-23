@@ -92,6 +92,17 @@ describe('hook PreToolUse: lectura de secretos por Bash', () => {
     "sh -c 'grep KEY .env'",
     'find . -name .env -exec cat {} +',
     'git show HEAD:.env',
+    'true & cat .env',
+    '{ cat .env; }',
+    'if cat .env; then :; fi',
+    '! cat .env',
+    'time cat .env',
+    'timeout 5 cat .env',
+    'sudo -u app cat .env',
+    'nice bash -c "cat .env"',
+    'dd if=.env',
+    'paste .env',
+    'rev .env',
   ];
   const allowed = [
     'ls -la',
@@ -102,6 +113,8 @@ describe('hook PreToolUse: lectura de secretos por Bash', () => {
     'echo .env',
     'cat .env.example',
     'cp .env.example .env.sample',
+    'pnpm test > out.log 2>&1 & echo .env',
+    'timeout 5 pnpm test',
   ];
 
   it.each(denied)('deniega: %s', (command) => {
@@ -176,6 +189,40 @@ describe('hooks of the other hosts (issue #24)', () => {
       ['write_to_file', { TargetFile: join(base, 'artifact.md'), CodeContent: 'cat .env' }],
     ] as const)
       expect(agy(name, args).out.trim(), JSON.stringify(args)).toBe('{}');
+  });
+
+  it('judges a patch as Codex applies it: indented headers, session directory, shell form', async () => {
+    const patch = (header: string) => `*** Begin Patch\n${header}\n@@\n-a\n+b\n*** End Patch`;
+    const at = (cwd: string, command: string, tool = 'apply_patch') =>
+      hook('codex', { cwd, hook_event_name: 'PreToolUse', tool_name: tool, tool_input: { command } }).out;
+    const sub = join(root, 'foker');
+    await mkdir(sub, { recursive: true });
+    for (const out of [
+      at(root, patch('  *** Update File: .codex/hooks.json')),
+      at(root, patch('\t*** Update File: .foker/x')),
+      at(sub, patch('*** Update File: rules.md')),
+      at(sub, patch('*** Update File: ../.codex/hooks.json')),
+      at(sub, patch('*** Update File: ../../outside.ts')),
+      at(root, `apply_patch <<'EOF'\n${patch('*** Update File: .codex/hooks.json')}\nEOF`, 'Bash'),
+    ])
+      expect(out).toContain('"permissionDecision":"deny"');
+    expect(at(join(root, 'src'), patch('*** Add File: ../lib/a.ts'))).toBe('');
+  });
+
+  it('follows links: a project opened through one, and a link to a protected or secret file', async () => {
+    const link = join(base, 'opened');
+    await symlink(root, link, 'junction');
+    await mkdir(join(root, '.foker'), { recursive: true });
+    await symlink(join(root, '.foker'), join(root, 'src/state'), 'junction');
+    await mkdir(join(root, 'secrets'), { recursive: true });
+    await symlink(join(root, 'secrets'), join(root, 'src/plain'), 'junction');
+    const denied = (out: string) => expect(JSON.parse(out)).toMatchObject({ decision: 'deny' });
+    denied(agy('write_to_file', { TargetFile: join(link, '.agents/hooks.json') }).out);
+    denied(agy('write_to_file', { TargetFile: join(root, 'src/state/trust.json') }).out);
+    denied(agy('view_file', { AbsolutePath: join(root, 'src/plain/a.txt') }).out);
+    denied(agy('grep_search', { SearchPath: root, Query: '.', Includes: ['.env*'] }).out);
+    expect(agy('write_to_file', { TargetFile: join(link, 'src/a.ts') }).out.trim()).toBe('{}');
+    expect(agy('grep_search', { SearchPath: root, Query: '.', Includes: ['*.ts', '!.env'] }).out.trim()).toBe('{}');
   });
 
   it('an unknown host is an error and a call without arguments is not judged', () => {

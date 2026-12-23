@@ -1,4 +1,5 @@
-import { isAbsolute, relative } from 'node:path';
+import { realpathSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { FokerError, loadConfig, matchGlobs, normalizePath, TaskStore } from '@foker/engine';
 import { findProjectRoot } from '../root.js';
 import { type Command, flag } from '../types.js';
@@ -14,16 +15,49 @@ interface Decision {
   reason?: string;
 }
 
-export function evaluatePath(root: string, path: string, protectedPaths: string[]): Decision {
-  const rel = isAbsolute(path) ? relative(root, path) : path;
-  let id: string;
+/** The default file systems of macOS and Windows open `.ENV` as `.env`: there names are compared without case. */
+const FOLD_CASE = process.platform === 'win32' || process.platform === 'darwin';
+const matches = (id: string, globs: string[]) =>
+  FOLD_CASE
+    ? matchGlobs(
+        id.toLowerCase(),
+        globs.map((g) => g.toLowerCase()),
+      )
+    : matchGlobs(id, globs);
+
+/** The path with the symbolic links of its existing part resolved; the rest, if any, does not exist yet. */
+function realPath(path: string): string {
   try {
-    id = normalizePath(root, rel);
+    return realpathSync(path);
   } catch {
-    return { allowed: false, reason: `Ruta fuera del proyecto o inválida: ${path}` };
+    const parent = dirname(path);
+    return parent === path ? path : join(realPath(parent), basename(path));
   }
-  if (matchGlobs(id, protectedPaths)) {
-    return { allowed: false, reason: `${id} es una ruta protegida de Foker; requiere intervención humana.` };
+}
+
+const inside = (rel: string) => !isAbsolute(rel) && rel.split(/[\\/]/)[0] !== '..';
+
+/**
+ * The names a file has inside the project, as written and with its links resolved; none if it is outside. The host
+ * may have opened the project through a link, and a link in the project may lead to a protected file.
+ */
+function projectNames(root: string, cwd: string, path: string): string[] {
+  const full = resolve(cwd, path);
+  return [relative(root, full), relative(realPath(root), realPath(full))].filter(inside);
+}
+
+export function evaluatePath(root: string, path: string, protectedPaths: string[], cwd = root): Decision {
+  const names = projectNames(root, cwd, path);
+  if (!names.length) return { allowed: false, reason: `Ruta fuera del proyecto o inválida: ${path}` };
+  for (const name of names) {
+    let id: string;
+    try {
+      id = normalizePath(root, name);
+    } catch {
+      return { allowed: false, reason: `Ruta fuera del proyecto o inválida: ${path}` };
+    }
+    if (matches(id, protectedPaths))
+      return { allowed: false, reason: `${id} es una ruta protegida de Foker; requiere intervención humana.` };
   }
   return { allowed: true };
 }
@@ -56,7 +90,10 @@ export function evaluateCommand(command: string, protectedPaths: string[]): Deci
 
 /** Programas que vuelcan o copian contenido: leer con ellos un archivo de secretos lo expone al agente. */
 const READERS =
-  /^(cat|less|more|head|tail|bat|find|git|grep|egrep|fgrep|rg|ag|awk|sed|cut|sort|uniq|strings|xxd|od|hexdump|base64|nl|tac|source|\.|env|export|set|printenv|python3?|node|ruby|perl|cp|scp|rsync|curl|tar|zip|diff|cmp|code|vi|vim|nano|open|xargs|tr|jq|yq|wc)$/;
+  /^(cat|less|more|head|tail|bat|find|git|grep|egrep|fgrep|rg|ag|awk|sed|cut|sort|uniq|strings|xxd|od|hexdump|base64|nl|tac|source|\.|env|export|set|printenv|python3?|node|ruby|perl|cp|scp|rsync|curl|tar|zip|diff|cmp|code|vi|vim|nano|open|xargs|tr|jq|yq|wc|dd|paste|rev|fold|fmt|pr|column|expand|join|comm|split|gzip|zcat|bzip2|xz|openssl|php|deno|bun|mv|ln|install)$/;
+/** Words that run the command that follows them. With one of these in front, any reader in the segment counts. */
+const WRAPPERS =
+  /^(\{|!|if|then|elif|else|do|while|until|time|timeout|command|builtin|exec|nice|ionice|nohup|setsid|stdbuf|sudo|doas|env)$/;
 
 /**
  * Normalización léxica (sin E/S): un argumento casa si casa cualquiera de sus sufijos de ruta, de modo que
@@ -73,7 +110,7 @@ function secretPathIn(arg: string, secretGlobs: string[]): string | null {
     const candidate = parts.slice(i).join('/');
     // Plantillas versionadas (`.env.example`…) documentan variables sin valores: se leen libremente.
     if (/\.(example|sample|template)$/.test(candidate)) continue;
-    if (matchGlobs(candidate, secretGlobs)) return candidate;
+    if (matches(candidate, secretGlobs)) return candidate;
   }
   return null;
 }
@@ -85,16 +122,19 @@ function secretPathIn(arg: string, secretGlobs: string[]): string | null {
  * de ejecución.
  */
 export function evaluateSecretRead(_root: string, command: string, secretGlobs: string[]): Decision {
-  for (const segment of command.split(/&&|\|\||;|\||\n|\$\(|`/)) {
+  for (const segment of command.split(/&&|\|\||;|\||\n|\$\(|`|(?<![<>&])&(?![>&])/)) {
     const tokens = segment.match(/"[^"]*"|'[^']*'|[^\s<>()]+/g) ?? [];
     const words = tokens.map((t) => t.replace(/^['"]|['"]$/g, ''));
-    const program = words.find((w) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(w) && w !== 'sudo') ?? '';
-    const name = program.split('/').pop() ?? '';
+    const names = words.filter((w) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(w)).map((w) => w.split('/').pop() ?? '');
+    const SHELL = /^(sh|bash|zsh|dash|ksh|eval)$/;
+    const name = WRAPPERS.test(names[0] ?? '')
+      ? (names.find((n) => SHELL.test(n)) ?? names.find((n) => READERS.test(n)) ?? '')
+      : (names[0] ?? '');
     // Redirección de entrada (`< .env`) también lee.
     const redirected = /<\s*\S/.test(segment);
-    if (!READERS.test(name) && !redirected && !/^(sh|bash|zsh|dash|ksh|eval)$/.test(name)) continue;
+    if (!READERS.test(name) && !redirected && !SHELL.test(name)) continue;
     // `sh -c "…"`, `bash -c`, `eval "…"`: el texto interior es otro comando y se analiza igual.
-    if (/^(sh|bash|zsh|dash|ksh|eval)$/.test(name)) {
+    if (SHELL.test(name)) {
       for (const word of words.slice(1)) {
         const inner = evaluateSecretRead(_root, word, secretGlobs);
         if (!inner.allowed) return inner;
@@ -113,9 +153,9 @@ export function evaluateSecretRead(_root: string, command: string, secretGlobs: 
   return { allowed: true };
 }
 
-/** A path-reading tool of the host (not a shell command): same matching as the arguments of a command. */
-export function evaluateSecretPath(path: string, secretGlobs: string[]): Decision {
-  const hit = secretPathIn(path, secretGlobs);
+/** A path-reading tool of the host (not a shell command): the path as written and the file a link leads to. */
+export function evaluateSecretPath(path: string, secretGlobs: string[], cwd: string): Decision {
+  const hit = secretPathIn(path, secretGlobs) ?? secretPathIn(realPath(resolve(cwd, path)), secretGlobs);
   return hit
     ? {
         allowed: false,
@@ -135,11 +175,14 @@ interface ToolAction {
   reads: string[];
 }
 
-/** Files named by the headers of an `apply_patch` body. The body itself is content, never a shell command. */
+/**
+ * Files named by the headers of an `apply_patch` body. The body itself is content, never a shell command. Codex
+ * accepts headers with leading spaces.
+ */
 function patchPaths(patch: string): string[] {
-  return [...patch.matchAll(/^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+?)\s*$/gm)].map(
-    (m) => m[1] as string,
-  );
+  return [
+    ...patch.matchAll(/^[^\S\n]*\*\*\*[^\S\n]*(?:Add File|Update File|Delete File|Move to):[^\S\n]*(.+?)\s*$/gm),
+  ].map((m) => m[1] as string);
 }
 
 /** Path-like arguments of an Antigravity tool; the names of its keys vary by tool (TargetFile, AbsolutePath…). */
@@ -151,13 +194,17 @@ function pathArguments(args: Record<string, unknown>): string[] {
     .map((value) => value.replace(/^file:\/\/(?=\/)/, ''));
 }
 
-/** Antigravity also writes its own artifacts outside the workspace: only paths inside the project are judged. */
-function insideProject(root: string, path: string): boolean {
-  const rel = isAbsolute(path) ? relative(root, path) : path;
-  return !isAbsolute(rel) && rel.split(/[\\/]/)[0] !== '..';
+/** File filters of a search (`Includes`): a filter that names a secret file reads it. */
+function includeArguments(args: Record<string, unknown>): string[] {
+  return Object.entries(args)
+    .filter(([key]) => /^includes?$/i.test(key))
+    .flatMap(([, value]) => (Array.isArray(value) ? value : [value]))
+    .filter((value): value is string => typeof value === 'string' && !value.startsWith('!'))
+    .map((value) => value.replaceAll('*', ''))
+    .filter(Boolean);
 }
 
-export function toolAction(hook: string, root: string, input: HookInput): ToolAction {
+export function toolAction(hook: string, root: string, input: HookInput, cwd = root): ToolAction {
   if (hook === 'antigravity') {
     const { name = '', args = {} } = input.toolCall ?? {};
     const command = args['CommandLine'];
@@ -165,13 +212,16 @@ export function toolAction(hook: string, root: string, input: HookInput): ToolAc
       return { command: typeof command === 'string' ? command : undefined, writes: [], reads: [] };
     const paths = pathArguments(args);
     return /^(write|edit|replace|multi_replace)_/.test(name)
-      ? { writes: paths.filter((p) => insideProject(root, p)), reads: [] }
-      : { writes: [], reads: paths };
+      ? // Antigravity also writes its own artifacts outside the workspace: only the project is judged.
+        { writes: paths.filter((p) => projectNames(root, cwd, p).length > 0), reads: [] }
+      : { writes: [], reads: [...paths, ...includeArguments(args)] };
   }
   const { command, file_path: file, path } = input.tool_input ?? {};
   if (hook === 'codex') {
     if (input.tool_name === 'apply_patch') return { writes: patchPaths(command ?? ''), reads: [] };
-    return { command, writes: [], reads: path ? [path] : [] };
+    // Codex also applies a patch written as a shell command (`apply_patch <<EOF`).
+    const patched = /\bapply_?patch\b/.test(command ?? '') ? patchPaths(command ?? '') : [];
+    return { command, writes: patched, reads: path ? [path] : [] };
   }
   return { command, writes: file ? [file] : [], reads: [] };
 }
@@ -231,6 +281,8 @@ export const policyCheckCommand: Command = {
     const root = ctx.flags['cwd'] ? ctx.cwd : input.cwd ? findProjectRoot(input.cwd) : ctx.cwd;
     const loaded = await loadConfig(root);
     const { config } = loaded;
+    // The paths of a tool call are relative to the directory of the session; those of --path, to the project.
+    const base = hook && input.cwd ? resolve(root, input.cwd) : root;
     const protectedPaths = config.policy.protected_paths ?? [];
     const secretGlobs = loaded.policy.secret_globs;
 
@@ -250,11 +302,11 @@ export const policyCheckCommand: Command = {
     const flagged = (name: string) => (ctx.flags[name] as string | undefined) || undefined;
     const path = flagged('path');
     const action: ToolAction = hook
-      ? toolAction(hook, root, input)
+      ? toolAction(hook, root, input, base)
       : { command: flagged('command'), writes: path ? [path] : [], reads: [] };
     const checks = [
-      ...action.writes.map((p) => () => evaluatePath(root, p, protectedPaths)),
-      ...action.reads.map((p) => () => evaluateSecretPath(p, secretGlobs)),
+      ...action.writes.map((p) => () => evaluatePath(root, p, protectedPaths, base)),
+      ...action.reads.map((p) => () => evaluateSecretPath(p, secretGlobs, base)),
       ...(action.command
         ? [
             () => evaluateCommand(action.command as string, protectedPaths),

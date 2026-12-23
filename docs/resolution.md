@@ -212,16 +212,16 @@ NODE_ENV=development
 
 - Los hooks solo se cargan cuando la persona confía en la carpeta. Si el hook falla, no termina a tiempo o no
   devuelve JSON, Antigravity **permite** la llamada.
-- Una búsqueda (`grep_search`) sobre un directorio que contiene un archivo de secretos no se deniega: el hook ve
-  el directorio, no los archivos que se leerán.
+- Una búsqueda (`grep_search`) sobre un directorio que contiene un archivo de secretos solo se deniega si su filtro
+  (`Includes`) lo nombra: el hook ve el directorio, no los archivos que se leerán.
 
 #### Alcance del filtro
 
-El filtro de shell es heurístico (capa C1). Reconoce rutas literales, también dentro de `sh -c`/`bash -c`/
-`eval`, con `find` y `git show ref:ruta`; las plantillas `.env.example`, `.env.sample` y `.env.template`
+El filtro de shell es heurístico (capa C1), no un aislamiento. Reconoce rutas literales leídas con los programas
+habituales, también dentro de `sh -c`/`bash -c`/`eval`, tras `time`, `timeout` o `sudo`, con `find` y `git show ref:ruta`; las plantillas `.env.example`, `.env.sample` y `.env.template`
 se leen libremente. Es conservador con el destino: `cp .env.example .env`, `git add .env` o `git diff -- .env`
 se deniegan porque nombran `.env`; la persona los ejecuta fuera del agente. No reconoce rutas construidas en tiempo de ejecución (`cat $(printf .e)nv`,
-`${HOME}/.env`), comodines de shell (`cat .e*`) ni intérpretes que abren el archivo por su cuenta
+`${HOME}/.env`), comodines de shell (`cat .e*`), búsquedas recursivas (`grep -r . .`), programas que no conoce ni intérpretes que abren el archivo por su cuenta
 (`python3 script.py`). Donde no hay cobertura, los secretos deben quedar fuera del árbol de
 trabajo del agente o en un gestor de secretos.
 
