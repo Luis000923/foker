@@ -271,6 +271,21 @@ The previous run reported D at 40% with quality 98/120 = 81.7%, 22 tasks deferre
 - Constants of `planAdaptive` (multipliers, caps, thresholds) are hypotheses. A benchmark with real providers is pending and needs explicit authorization.
 - Savings from tasks that did not run are never counted as improvement.
 
+## Claim-time adaptive effects (SIMULATED scenario)
+
+Fixed local scenario with the real ledger, task ledger and router; token and price values are invented. Freed holds are headroom and a lower catalog price is a ceiling: neither is a saving.
+
+| Reservations (100,000 tokens each) | Count | Closed by `reclaim_reservations` |
+|---|---:|---:|
+| ended with complete usage | 4 | 4 |
+| ended without usage | 2 | 0 |
+| pending_reconciliation | 2 | 0 |
+| still running | 2 | 0 |
+
+Held tokens before -> after: 840,000 -> 520,000.
+`prefer_cheaper`: standard-model -> frontier-model (input + output, USD per Mtok: 20 -> 8).
+`redistribute_shares` and `avoid_delegations` are advice only and have no number here.
+
 ## Before (main a0979ac) vs after
 
 > SIMULATED, like the rest of this document. Same corpus, tasks, seed, traces, budget limits and acceptance criteria in both columns; only the library under test differs (main `a0979ac` against this tree). Both runs use this script, so the baseline also passes `remaining_work` and `qa_reserve_tokens`, which main ignores.

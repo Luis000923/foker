@@ -58,6 +58,31 @@ as zero, cache and reasoning categories were not distinguished, and costs were f
 
 - Projects without a budget behave as before (observe). The CLI gains `foker budget …` and
   `foker autofoker --budget N`. New error codes FKR-BUD-001..003.
-- A formal TLA+ pilot lives in `formal/budget/` (dev only). TLC was not run in this increment
-  (NOT_VERIFIED); conformance is checked by randomized and multi-process tests against the real ledger.
+- A formal TLA+ model lives in `formal/budget/` (dev only). CI checks it with a pinned TLC
+  (`.github/workflows/formal.yml`): `standard` on pull requests and `fast` on pushes to `main` that touch
+  the model, the runner, the ledger or its types, and `exhaustive` weekly. It is bounded model checking of
+  the model, not a proof of the code; conformance is also tested against the real ledger.
 - Limits: provider totals are as reported; Foker cannot stop a host from calling a model directly.
+
+## Amendment: adaptive effects that were advice only (issue #26 follow-up)
+
+Every effect is either applied by a Foker operation with numeric evidence, or stays advice with a reason.
+
+- **`reclaim_reservations` is applied** at claim and at `reconcile`. Proof of death is the task ledger
+  (terminal states have no way out, a missing record has no owner) plus complete, non-zero reported usage.
+  Zero usage counts as unknown, as at settle. It is a subset of `Settle(a, TRUE)` in `formal/budget`
+  (active to reconciled with known usage), so the TLA+ model is unchanged.
+- **`prefer_cheaper` is applied** at claim by the router's own eligibility rules. It is narrow: the router
+  already ranks by effective price once it has retry data.
+- **`avoid_delegations` stays advice.** Foker launches no agent: a claim returns a brief and the host
+  decides who runs it, which Foker cannot observe (`external_unobservable`). Returning fewer items from
+  `next` would only serialise the same delegations, and an `inline` mark is a request with nothing to
+  measure. Claiming it as applied would be a fake effect.
+- **`redistribute_shares` stays advice.** The only enforced phase share is the protected testing/review
+  floor. Unprotected phases have no sub-limit, so each can already use all the unprotected headroom of its
+  task: moving a share between them changes no admission decision (test `budget-adaptive-advice`). The only
+  binding phase limits are the protected ones, which must not shrink, and explicit limits a person set,
+  which only a person raises.
+- **`handoff` stays advice**: its content is indispensable and is never trimmed.
+
+Modes `off`, `observe`, `advisory` and `strict` are unchanged.
