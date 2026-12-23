@@ -32,6 +32,7 @@ describe('files named on the command line', () => {
     ['autofoker --tasks-file', (f) => ['autofoker', '--tasks-file', f, '--scope', 'src/**', '--json']],
     ['autofoker --answers', (f) => ['autofoker', '--plan', '--answers', f, '--json']],
     ['spec --answers', (f) => ['spec', '--answers', f, '--json']],
+    ['git-sanitizer test --path', (f) => ['git-sanitizer', 'test', '--path', f, '--json']],
     ['budget import', (f) => ['budget', 'import', f, '--json']],
   ];
   it.each(inputs)('%s refuses secret paths before it reads them', async (_, args) => {

@@ -68,6 +68,27 @@ describe('raíz del proyecto (FST-002 · B-01)', () => {
     expect(foker(root, ['autofoker', '--status']).stdout).toContain('From the subdirectory');
   });
 
+  it('autofoker --plan en una subcarpeta sin ejecución previa crea ahí el proyecto', async () => {
+    const parent = await mkdtemp(join(tmpdir(), 'foker cli plan '));
+    try {
+      const app = join(parent, 'apps/new');
+      await mkdir(app, { recursive: true });
+      await writeFile(join(parent, 'foker.config.yaml'), 'version: 1\n');
+      await writeFile(
+        join(app, 'answers.json'),
+        '{"schema_version":1,"name":"New","app_kind":"web","requirements":{"schema_version":1,"idea":"New app","product":{"type":"saas"}}}',
+      );
+      const plan = foker(app, ['autofoker', '--plan', '--answers', 'answers.json', '--json']);
+      expect(plan.code, plan.stdout).toBe(0);
+      expect(existsSync(join(app, '.foker/autofoker/state.json'))).toBe(true);
+      expect(existsSync(join(parent, '.foker'))).toBe(false);
+      // Later calls find that run, not the parent project.
+      expect(foker(app, ['autofoker', '--status']).code).toBe(0);
+    } finally {
+      await rm(parent, { recursive: true, force: true });
+    }
+  });
+
   it('el hook de política resuelve la raíz desde el cwd que informa el anfitrión', () => {
     const input = JSON.stringify({
       hook_event_name: 'PreToolUse',

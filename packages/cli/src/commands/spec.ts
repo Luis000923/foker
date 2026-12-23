@@ -20,12 +20,12 @@ import type { RequirementsAnswers } from '@foker/schemas';
 import { parse } from 'yaml';
 import { assertOpenedPathIsRegular, readHandleBounded } from '../fs-bounded.js';
 import { type Command, type Context, flag, type Message } from '../types.js';
-import { userFile } from '../user-file.js';
+import { type Place, userFile } from '../user-file.js';
 
 const MAX_ANSWERS_BYTES = 256 * 1024;
 
 /** Lee `--answers` (JSON o YAML). Es un dato no confiable: tamaño acotado, solo archivos regulares. */
-export async function readAnswersFile(ctx: Context, path: string): Promise<unknown> {
+export async function readAnswersFile(ctx: Place, path: string): Promise<unknown> {
   const absolute = await userFile(ctx, path);
   const handle = await open(
     absolute,

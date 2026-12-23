@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { type ParseArgsConfig, parseArgs } from 'node:util';
 import { FokerError } from '@foker/core';
 import { commands, globalFlags, groupHelp, help, isGroup, overview, suggest, topLevelNames } from './registry.js';
-import { findProjectRoot } from './root.js';
+import { findAutofokerRoot, findProjectRoot } from './root.js';
 import type { Message, Result } from './types.js';
 export interface IO {
   stdout(text: string): void;
@@ -159,7 +159,9 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv, io: IO): Prom
           ? resolve(String(flags['cwd']))
           : ROOTLESS.has(command.name)
             ? process.cwd()
-            : findProjectRoot(process.cwd()),
+            : command.name === 'autofoker'
+              ? findAutofokerRoot(process.cwd(), args, flags)
+              : findProjectRoot(process.cwd()),
         flags,
         args,
         nonInteractive: ci || Boolean(flags['non-interactive']) || !io.isTTY,

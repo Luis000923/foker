@@ -20,6 +20,8 @@ import { readAnswersFile } from '../src/commands/spec.js';
 import { assertOpenedPathIsRegular, classifyFailedOpen, readHandleBounded } from '../src/fs-bounded.js';
 import { type IO, main } from '../src/main.js';
 
+const at = (cwd: string) => ({ cwd, flags: { cwd } });
+
 let root: string;
 let dir: string;
 let config: string;
@@ -51,30 +53,30 @@ describe('readAnswersFile', () => {
   it.skipIf(process.platform === 'win32')('rejects a symbolic link with FKR-INP-001', async () => {
     await writeFile(join(root, 'real.yaml'), 'name: demo\n');
     await symlink(join(root, 'real.yaml'), join(root, 'link.yaml'));
-    await expect(readAnswersFile(root, 'link.yaml')).rejects.toMatchObject({ code: 'FKR-INP-001' });
+    await expect(readAnswersFile(at(root), 'link.yaml')).rejects.toMatchObject({ code: 'FKR-INP-001' });
   });
   it('parses a regular file', async () => {
     await writeFile(join(root, 'a.yaml'), 'name: demo\n');
-    expect(await readAnswersFile(root, 'a.yaml')).toEqual({ name: 'demo' });
+    expect(await readAnswersFile(at(root), 'a.yaml')).toEqual({ name: 'demo' });
   });
 
   it('keeps the error contract for missing, directory, oversize and malformed input', async () => {
-    await expect(readAnswersFile(root, 'missing.yaml')).rejects.toMatchObject({
+    await expect(readAnswersFile(at(root), 'missing.yaml')).rejects.toMatchObject({
       code: 'FKR-INP-001',
       message: expect.stringContaining('No se puede leer'),
     });
     await mkdir(join(root, 'dir'));
-    await expect(readAnswersFile(root, 'dir')).rejects.toMatchObject({
+    await expect(readAnswersFile(at(root), 'dir')).rejects.toMatchObject({
       code: 'FKR-INP-001',
       message: expect.stringContaining('no es un archivo regular'),
     });
     await writeFile(join(root, 'big.yaml'), `# ${'x'.repeat(1024 * 1024)}\n`);
-    await expect(readAnswersFile(root, 'big.yaml')).rejects.toMatchObject({
+    await expect(readAnswersFile(at(root), 'big.yaml')).rejects.toMatchObject({
       code: 'FKR-INP-001',
       message: expect.stringContaining('supera'),
     });
     await writeFile(join(root, 'bad.yaml'), 'a: [unclosed\n');
-    await expect(readAnswersFile(root, 'bad.yaml')).rejects.toMatchObject({ code: 'FKR-INP-001' });
+    await expect(readAnswersFile(at(root), 'bad.yaml')).rejects.toMatchObject({ code: 'FKR-INP-001' });
   });
 });
 
@@ -188,8 +190,8 @@ describe('size limits at the boundary', () => {
     const yaml = (size: number) => `name: demo\n#${'a'.repeat(size - 13)}\n`;
     await writeFile(join(root, 'exact.yaml'), yaml(max));
     await writeFile(join(root, 'over.yaml'), yaml(max + 1));
-    expect(await readAnswersFile(root, 'exact.yaml')).toEqual({ name: 'demo' });
-    await expect(readAnswersFile(root, 'over.yaml')).rejects.toMatchObject({
+    expect(await readAnswersFile(at(root), 'exact.yaml')).toEqual({ name: 'demo' });
+    await expect(readAnswersFile(at(root), 'over.yaml')).rejects.toMatchObject({
       code: 'FKR-INP-001',
       message: expect.stringContaining(`supera ${max} bytes`),
     });

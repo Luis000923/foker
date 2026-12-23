@@ -74,4 +74,5 @@ points to `foker autofoker --plan`; `--tasks` creates nothing for it.
 
 `--file` busca la ruta desde el directorio donde estás. Foker rechaza con `FKR-POL-001`, sin abrirlo, un archivo
 que coincida con `policy.secret_globs` (`.env`, `secrets/`…), también a través de un enlace. Lo mismo vale para
-`autofoker --tasks-file` y `--answers`, `spec --answers`, `budget import` y `--bundle @archivo`.
+`autofoker --tasks-file` y `--answers`, `spec --answers`, `budget import`, `git-sanitizer test --path` y
+`--bundle @archivo`.
