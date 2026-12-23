@@ -17,6 +17,7 @@ doctest = false
 [dependencies]
 foker-map.workspace = true
 foker-context.workspace = true
+foker-vision.workspace = true
 napi = { version = "3.14.0", default-features = false, features = ["napi8", "async"] }
 napi-derive = "3.6.10"
 

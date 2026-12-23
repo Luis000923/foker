@@ -46,6 +46,8 @@ export const PRECOMPILED_REFS = [
   'task',
   'task#/$defs/evidence',
   'task#/$defs/event',
+  'vision#/$defs/index',
+  'vision#/$defs/record',
 ].sort();
 
 /** @param {string} ref */

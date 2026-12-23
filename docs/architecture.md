@@ -17,6 +17,7 @@ graph LR
     ENG --> CORE["@foker/core → foker-napi"]
     CORE --> MAP[foker-map]
     CORE --> CTX[foker-context]
+    CORE --> VIS[foker-vision]
   end
   MC -- JSON-RPC stdio --> MCP
   HT -- edita --> FS[(Proyecto gestionado)]
@@ -35,6 +36,7 @@ una tarea está terminada.
 |---|---|---|
 | `crates/foker-map` | Rust | Descubrir archivos, parsear con tree-sitter, resolver imports (oxc_resolver), grafo, PageRank global, hash BLAKE3, persistencia atómica, normalización de rutas |
 | `crates/foker-context` | Rust | Context Packs deterministas: BM25, PageRank personalizado, selección, renderizado, estimación de tokens |
+| `crates/foker-vision` | Rust | Image analysis and comparison (ADR-060) |
 | `crates/foker-napi` | Rust | Bindings napi-rs; sin lógica de dominio |
 | `@foker/core` | TS | Carga del addon nativo y comprobación de versión exacta |
 | `@foker/schemas` | TS | JSON Schemas, tipos generados y validadores (fuente única) |
@@ -48,6 +50,7 @@ Grafo de dependencias permitido (REQ-REPO-001, verificado por `pnpm check:deps`)
 
 ```text
 Rust:   foker-map ──► foker-context ──► foker-napi
+        foker-vision ────────────────► foker-napi
 TS:     @foker/core (addon)
         @foker/schemas ◄── @foker/policy ◄── @foker/engine ◄── @foker/mcp ◄── foker (cli)
         @foker/core ◄── @foker/engine

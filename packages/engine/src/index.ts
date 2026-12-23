@@ -85,3 +85,4 @@ export * from './tasks/index.js';
 export async function isTrusted(root: string, commandsHash: string, trustBaseDir?: string): Promise<boolean> {
   return isTrustedAuthorized(root, commandsHash, trustBaseDir ? { trustBaseDir } : {});
 }
+export * from './vision/index.js';

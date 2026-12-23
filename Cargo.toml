@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/foker-map", "crates/foker-context", "crates/foker-napi"]
+members = ["crates/foker-map", "crates/foker-context", "crates/foker-vision", "crates/foker-napi"]
 
 [workspace.package]
 version = "0.1.6"
@@ -12,6 +12,7 @@ publish = false
 [workspace.dependencies]
 foker-map = { path = "crates/foker-map" }
 foker-context = { path = "crates/foker-context" }
+foker-vision = { path = "crates/foker-vision" }
 blake3 = "1.8.7"
 fd-lock = "4.0.4"
 globset = "0.4.20"

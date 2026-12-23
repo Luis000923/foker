@@ -42,6 +42,7 @@ const files = {
   'budget-usage-event': 'budget-usage-event.schema.json',
   'budget-bundle': 'budget-bundle.schema.json',
   'budget-report': 'budget-report.schema.json',
+  vision: 'vision.schema.json',
 };
 
 /** Nombres TypeScript de cada documento y de los $defs que chocarían con globales (File, Symbol, Event…). */
@@ -156,6 +157,20 @@ TYPE_NAMES['budget-state'] = {
 TYPE_NAMES['budget-usage-event'] = { '': 'BudgetUsageEventDocument' };
 TYPE_NAMES['budget-bundle'] = { '': 'BudgetBundleDocument' };
 TYPE_NAMES['budget-report'] = { '': 'BudgetReportDocument' };
+TYPE_NAMES['vision'] = {
+  '': 'VisionDocument',
+  region: 'VisionRegion',
+  swatch: 'VisionSwatch',
+  block: 'VisionBlock',
+  analysis: 'VisionAnalysis',
+  svg: 'VisionSvg',
+  ocr: 'VisionOcr',
+  note: 'VisionNote',
+  record: 'VisionRecord',
+  entry: 'VisionEntry',
+  category: 'VisionCategory',
+  index: 'VisionIndex',
+};
 
 const pascal = (/** @type {string} */ key) => key.replace(/(^|[-_])([a-z])/g, (_, __, c) => c.toUpperCase());
 
@@ -240,6 +255,8 @@ const root = {
     budgetUsageEvent: ref('budget-usage-event'),
     budgetBundle: ref('budget-bundle'),
     budgetReport: ref('budget-report'),
+    visionIndex: ref('vision', '#/$defs/index'),
+    visionRecord: ref('vision', '#/$defs/record'),
     attributionConfig: ref('foker-project', '#/$defs/attribution'),
     ...Object.fromEntries(
       mcp.tools.flatMap((/** @type {{name: string}} */ tool, /** @type {number} */ i) => [

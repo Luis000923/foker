@@ -179,7 +179,7 @@ padre es `TMPDIR`/`TMP`/`TEMP` o el temporal del sistema. Ningún modo borra fic
 
 Reglas del crate `foker-napi`:
 
-- Solo delega en `foker-map` y `foker-context` (REQ-NAPI-001); sus tests viven en esos crates y en `@foker/core`.
+- Solo delega en `foker-map`, `foker-context` y `foker-vision` (REQ-NAPI-001); sus tests viven en esos crates y en `@foker/core`.
 - Cada función exportada envuelve su cuerpo en `guard()`, que convierte un pánico en `FKR-INT-001`.
 - Las funciones `#[napi]` escriben `napi::Result<T, FokerCode>` de forma literal; la macro no expande alias.
 

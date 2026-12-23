@@ -444,6 +444,55 @@ Construye un Context Pack
 | --session | string | "" | Sesión: no reenvía archivos ya entregados y sin cambios |
 | --run | string | "" | Con --session: comparte entregas con otras sesiones del mismo run (solo si comparten contexto) |
 
+## foker vision scan
+
+Indexa las imágenes del proyecto (local, incremental, sin modificarlas)
+
+| Flag | Tipo | Default | Descripción |
+|---|---|---|---|
+| --no-ocr | boolean | false | No ejecutar OCR (tesseract local) |
+| --prune-notes | boolean | false | Borrar también las notas de imágenes que ya no existen (escaneo completo) |
+
+## foker vision show
+
+Describe una imagen en texto compacto (colores, bloques, texto, notas)
+
+| Flag | Tipo | Default | Descripción |
+|---|---|---|---|
+| --detail | string | "" | Nivel: brief, standard, full (por defecto standard) |
+| --region | string | "" | Analizar solo la región x,y,ancho,alto (píxeles) |
+| --for | string | "" | Adaptar a: design, frontend, qa, accessibility, brand |
+| --no-ocr | boolean | false | No ejecutar OCR (tesseract local) |
+
+## foker vision note
+
+Guarda lo que un agente vio en una imagen, para que otro lo reutilice sin volver a mirarla
+
+| Flag | Tipo | Default | Descripción |
+|---|---|---|---|
+| --kind | string | "" | Tipo: ui, diagram, brand, qa, a11y |
+| --text | string | "" | Observación (máximo 2000 caracteres; los secretos se redactan) |
+| --host | string | "" | Anfitrión que la escribe: claude-code, codex, gemini... |
+| --region | string | "" | Región descrita x,y,ancho,alto |
+
+## foker vision compare
+
+Compara una captura con su referencia (código 1 si supera el umbral)
+
+| Flag | Tipo | Default | Descripción |
+|---|---|---|---|
+| --threshold | string | "" | Fracción máxima de píxeles distintos, 0-1 (por defecto 0) |
+| --tolerance | string | "" | Diferencia por canal que se ignora, 0-255 (por defecto 16) |
+| --diff | string | "" | Escribir un PNG con las diferencias (archivo nuevo o bajo .foker/vision/) |
+
+## foker vision list
+
+Lista las imágenes indexadas
+
+| Flag | Tipo | Default | Descripción |
+|---|---|---|---|
+
+
 ## foker mcp
 
 Arranca MCP stdio

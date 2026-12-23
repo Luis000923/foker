@@ -3,6 +3,7 @@
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "customConditions": ["@foker/source"],
     "allowJs": true,
     "checkJs": true,

@@ -29,6 +29,7 @@ export const SCHEMA_NAMES = [
   'budget-usage-event',
   'budget-bundle',
   'budget-report',
+  'vision',
 ] as const;
 
 export type SchemaName = (typeof SCHEMA_NAMES)[number];
@@ -64,6 +65,7 @@ const FILES: Record<SchemaName, string> = {
   'budget-usage-event': 'budget-usage-event.schema.json',
   'budget-bundle': 'budget-bundle.schema.json',
   'budget-report': 'budget-report.schema.json',
+  vision: 'vision.schema.json',
 };
 
 /** Base de los `$id`: `https://foker.dev/schemas/<nombre>/v1.json`. */
