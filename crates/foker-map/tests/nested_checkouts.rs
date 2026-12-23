@@ -103,3 +103,15 @@ fn symlink_to_external_checkout_is_not_followed() {
     std::os::unix::fs::symlink(outside.path(), root.join("enlace")).unwrap();
     assert_eq!(ids(root), vec!["src/a.ts"]);
 }
+
+#[test]
+fn the_plugin_that_foker_generates_is_not_project_code() {
+    let dir = tempfile::tempdir().unwrap();
+    let plugins = dir.path().join(".opencode/plugins");
+    fs::create_dir_all(&plugins).unwrap();
+    fs::write(plugins.join("foker.js"), "export const a = 1;\n").unwrap();
+    fs::write(plugins.join("mine.js"), "export const b = 1;\n").unwrap();
+    let found = discover(dir.path(), &MapConfig::default()).unwrap();
+    let ids: Vec<_> = found.sources.iter().map(|c| c.id.as_str()).collect();
+    assert_eq!(ids, [".opencode/plugins/mine.js"]);
+}
