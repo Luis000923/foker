@@ -78,6 +78,8 @@ unavailable`; records made that way are completed on the next run that finds it.
 - `compare` is pixel based: anti-aliasing and font differences count. Use `--threshold` and `--tolerance`.
 - Secret redaction of OCR text is a safety net, not a guarantee.
 - Changes to `policy.secret_globs` do not delete records already stored; run `foker vision scan`.
+- A token of more than about 400 characters that an SVG splits over many `<text>` elements after other text may not be
+  recognised. Do not put real credentials in images.
 - Unchanged files are recognised by size, modification time and change time; otherwise the content is hashed.
 - A truncated JPEG is an error. Only the first frame of an animation is analysed and compared; a different
   number of frames fails `compare`.
