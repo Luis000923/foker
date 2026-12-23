@@ -5,12 +5,13 @@
  * Valores sintéticos: nunca aparecen en la salida.
  */
 import { spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { evaluateSecretRead } from '../src/commands/policy.js';
+import { evaluateSecretRead, toolAction } from '../src/commands/policy.js';
 
 const bin = fileURLToPath(new URL('../dist/bin.js', import.meta.url));
 const SECRET = ['sk', 'live', 'SYNTHETIC0000000000000000'].join('_');
@@ -123,5 +124,88 @@ describe('hook PreToolUse: lectura de secretos por Bash', () => {
     expect(r.code).toBe(0);
     expect(r.out).toContain('"permissionDecision":"deny"');
     expect(r.out).not.toContain(SECRET);
+  });
+});
+
+describe('hooks of the other hosts (issue #24)', () => {
+  const hook = (host: string, input: unknown) =>
+    foker(root, ['policy', 'check', '--hook', host], JSON.stringify({ cwd: root, ...(input as object) }));
+  const codex = (tool_name: string, tool_input: object) =>
+    hook('codex', { hook_event_name: 'PreToolUse', tool_name, tool_input });
+  const agy = (name: string, args: object) => hook('antigravity', { toolCall: { id: 't', name, args } });
+
+  it('Codex: denies secret reads, image reads and patches of protected paths; the rest is left to Codex', () => {
+    for (const [tool, input] of [
+      ['Bash', { command: 'cat .env' }],
+      ['Bash', { command: 'bash -c "head -1 apps/web/.env.local"' }],
+      ['view_image', { path: join(root, 'secrets/scan.png') }],
+      ['apply_patch', { command: '*** Begin Patch\n*** Update File: .codex/hooks.json\n@@\n-a\n+b\n*** End Patch' }],
+      ['apply_patch', { command: '*** Begin Patch\n*** Update File: a.ts\n*** Move to: .foker/x\n*** End Patch' }],
+    ] as const) {
+      const r = codex(tool, input);
+      expect(r.code).toBe(0);
+      const answer = JSON.parse(r.out).hookSpecificOutput;
+      expect(answer, JSON.stringify(input)).toMatchObject({
+        hookEventName: 'PreToolUse',
+        permissionDecision: 'deny',
+      });
+      expect(r.out).not.toContain(SECRET);
+    }
+    expect(codex('Bash', { command: 'cat .env.example && pnpm test' }).out).toBe('');
+    // The body of a patch is content: text that looks like a dangerous command is not one.
+    const doc = '*** Begin Patch\n*** Add File: docs/a.md\n+never run git push or cat .env > x\n*** End Patch';
+    expect(codex('apply_patch', { command: doc }).out).toBe('');
+  });
+
+  it('Antigravity: denies in its own format and never answers "allow"', () => {
+    for (const [name, args] of [
+      ['run_command', { CommandLine: 'cat .env', Cwd: root }],
+      ['view_file', { AbsolutePath: join(root, '.env') }],
+      ['view_file', { AbsolutePath: `file://${join(root, 'api/.env.local')}` }],
+      ['grep_search', { Query: 'KEY', SearchPath: join(root, 'secrets/a.txt') }],
+      ['write_to_file', { TargetFile: join(root, '.agents/hooks.json'), CodeContent: '{}' }],
+    ] as const) {
+      const r = agy(name, args);
+      expect(r.code).toBe(0);
+      expect(JSON.parse(r.out), JSON.stringify(args)).toMatchObject({ decision: 'deny' });
+      expect(r.out).not.toContain(SECRET);
+    }
+    for (const [name, args] of [
+      ['run_command', { CommandLine: 'pnpm test' }],
+      ['view_file', { AbsolutePath: join(root, 'src/a.ts') }],
+      ['write_to_file', { TargetFile: join(base, 'artifact.md'), CodeContent: 'cat .env' }],
+    ] as const)
+      expect(agy(name, args).out.trim(), JSON.stringify(args)).toBe('{}');
+  });
+
+  it('an unknown host is an error and a call without arguments is not judged', () => {
+    expect(hook('other', {}).code).not.toBe(0);
+    expect(agy('view_file', {}).out.trim()).toBe('{}');
+    expect(toolAction('codex', root, {})).toEqual({ command: undefined, writes: [], reads: [] });
+  });
+
+  it('sync writes the hooks, keeps those of the person and removes only its own', async () => {
+    const project = join(base, 'hosts');
+    await mkdir(join(project, '.codex'), { recursive: true });
+    const mine = { matcher: 'Bash', hooks: [{ type: 'command', command: './mine.sh' }] };
+    await writeFile(join(project, '.codex/hooks.json'), JSON.stringify({ hooks: { PreToolUse: [mine] } }));
+    spawnSync('git', ['init', '-q'], { cwd: project });
+    const init = ['init', '--skip-spec', '--skip-git-hooks', '--skip-attribution', '--targets', 'codex,antigravity'];
+    expect(foker(project, init).code).toBe(0);
+    const read = async (path: string) => JSON.parse(await readFile(join(project, path), 'utf8'));
+    const commands = JSON.stringify(await read('.codex/hooks.json'));
+    expect(commands).toContain('./mine.sh');
+    expect(commands).toContain('policy check --hook codex');
+    expect(JSON.stringify(await read('.agents/hooks.json'))).toContain('policy check --hook antigravity');
+    // A project permission profile would replace a stricter sandbox chosen by the person.
+    expect(await readFile(join(project, '.codex/config.toml'), 'utf8')).not.toMatch(
+      /default_permissions|\[permissions/,
+    );
+    const config = join(project, 'foker.config.yaml');
+    const text = await readFile(config, 'utf8');
+    await writeFile(config, text.replace(/^( *)- codex$/m, '$1- claude-code').replace(/^ *- antigravity\n/m, ''));
+    expect(foker(project, ['sync']).code).toBe(0);
+    expect(existsSync(join(project, '.agents/hooks.json'))).toBe(false);
+    expect(await read('.codex/hooks.json')).toEqual({ hooks: { PreToolUse: [mine] } });
   });
 });

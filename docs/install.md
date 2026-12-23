@@ -114,7 +114,9 @@ un error se convierte en una línea de contexto. El primer mensaje del usuario n
 En Codex, OpenCode, Antigravity y Devin no hay paso automático antes del primer mensaje: leen `AGENTS.md` y la
 configuración MCP generados. Codex documenta hooks de proyecto, pero solo se cargan en proyectos de confianza y
 cada hook requiere aprobación humana en `/hooks`; una prueba con `codex exec` en un proyecto sin confianza no
-inyectó el hook. No se implementa: no se inventan mecanismos de activación.
+inyectó el hook. No se implementa: no se inventan mecanismos de activación. El hook de política de Codex
+(`.codex/hooks.json`, [secretos](resolution.md#restricciones-en-los-anfitriones)) sí se genera y necesita esa
+aprobación.
 
 ## Confianza y autorización
 

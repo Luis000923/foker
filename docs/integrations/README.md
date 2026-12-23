@@ -115,14 +115,17 @@ restored in reverse order and created files and directories are removed.
 - **Codex**: CLI 0.159.3 comprobado sin red. Abre el proyecto como confiable para cargar
   `.codex/config.toml`. Los roles usan `description`/`config_file`, con `developer_instructions`
   y `sandbox_mode` en cada archivo. No se fija modelo ni se habilitan features automáticamente.
-  La invocación real de subagentes sigue pendiente; consulta el checklist.
+  Con Codex 0.178 y un modelo simulado, un subagente se invoca con su rol pero hereda los permisos de la
+  sesión: el `sandbox_mode` del rol no se aplicó. El hook `.codex/hooks.json` llama a `foker policy check --hook
+  codex`; hay que confiarlo en `/hooks`. La sesión con un modelo real sigue pendiente; consulta el checklist.
 - **Claude Code**: los hooks llaman a `npx --no-install foker policy check --hook claude-code`; con
   `PreToolUse` niega ediciones de rutas protegidas, rutas fuera del proyecto y comandos git
   destructivos; con `Stop` recuerda enviar las tareas `RUNNING` (una sola vez por parada).
 - **OpenCode**: lee también `.claude/skills/`; si se generan ambos anfitriones puede ver skills
   duplicadas (RIESGO R-10, pendiente de verificar). Un permiso escrito como acción (`"edit": "ask"`) se
   convierte en `{"*": "ask", …}` sin cambiar su efecto. Validado contra `https://opencode.ai/config.json`.
-- **Antigravity**: solo las capas C2–C4 protegen (R-11). La regla `foker.md` cabe en 24 KB.
+- **Antigravity**: `.agents/hooks.json` llama a `foker policy check --hook antigravity`, sin sesión real
+  verificada; la garantía son las capas C2–C4 (R-11). La regla `foker.md` cabe en 24 KB.
 
 Verificación manual por release: [verification.md](verification.md).
 

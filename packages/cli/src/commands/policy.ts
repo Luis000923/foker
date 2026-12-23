@@ -113,10 +113,90 @@ export function evaluateSecretRead(_root: string, command: string, secretGlobs: 
   return { allowed: true };
 }
 
+/** A path-reading tool of the host (not a shell command): same matching as the arguments of a command. */
+export function evaluateSecretPath(path: string, secretGlobs: string[]): Decision {
+  const hit = secretPathIn(path, secretGlobs);
+  return hit
+    ? {
+        allowed: false,
+        reason: `${hit} es un archivo de secretos (secret_globs). Usa «foker env describe» para conocer las variables sin sus valores.`,
+      }
+    : { allowed: true };
+}
+
+const HOOK_HOSTS = ['claude-code', 'codex', 'antigravity'];
+
+/** What a host tool call does, in host-neutral terms. */
+interface ToolAction {
+  command?: string | undefined;
+  /** Files the tool writes, checked against protected_paths. */
+  writes: string[];
+  /** Files the tool reads by itself, checked against secret_globs. */
+  reads: string[];
+}
+
+/** Files named by the headers of an `apply_patch` body. The body itself is content, never a shell command. */
+function patchPaths(patch: string): string[] {
+  return [...patch.matchAll(/^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+?)\s*$/gm)].map(
+    (m) => m[1] as string,
+  );
+}
+
+/** Path-like arguments of an Antigravity tool; the names of its keys vary by tool (TargetFile, AbsolutePath…). */
+function pathArguments(args: Record<string, unknown>): string[] {
+  return Object.entries(args)
+    .filter(([key]) => /(path|file|uri|directory)s?$/i.test(key))
+    .flatMap(([, value]) => (Array.isArray(value) ? value : [value]))
+    .filter((value): value is string => typeof value === 'string' && value !== '')
+    .map((value) => value.replace(/^file:\/\/(?=\/)/, ''));
+}
+
+/** Antigravity also writes its own artifacts outside the workspace: only paths inside the project are judged. */
+function insideProject(root: string, path: string): boolean {
+  const rel = isAbsolute(path) ? relative(root, path) : path;
+  return !isAbsolute(rel) && rel.split(/[\\/]/)[0] !== '..';
+}
+
+export function toolAction(hook: string, root: string, input: HookInput): ToolAction {
+  if (hook === 'antigravity') {
+    const { name = '', args = {} } = input.toolCall ?? {};
+    const command = args['CommandLine'];
+    if (name === 'run_command')
+      return { command: typeof command === 'string' ? command : undefined, writes: [], reads: [] };
+    const paths = pathArguments(args);
+    return /^(write|edit|replace|multi_replace)_/.test(name)
+      ? { writes: paths.filter((p) => insideProject(root, p)), reads: [] }
+      : { writes: [], reads: paths };
+  }
+  const { command, file_path: file, path } = input.tool_input ?? {};
+  if (hook === 'codex') {
+    if (input.tool_name === 'apply_patch') return { writes: patchPaths(command ?? ''), reads: [] };
+    return { command, writes: [], reads: path ? [path] : [] };
+  }
+  return { command, writes: file ? [file] : [], reads: [] };
+}
+
+/** Answer in the format of each host. Without an objection the host keeps its own permission flow. */
+function hookAnswer(hook: string, decision: Decision): string {
+  // Antigravity: `{}` has no decision; "allow" would skip the permission prompts of the person.
+  if (hook === 'antigravity')
+    return `${JSON.stringify(decision.allowed ? {} : { decision: 'deny', reason: decision.reason })}\n`;
+  if (decision.allowed) return '';
+  return `${JSON.stringify({
+    hookSpecificOutput: {
+      hookEventName: 'PreToolUse',
+      permissionDecision: 'deny',
+      permissionDecisionReason: decision.reason,
+    },
+  })}\n`;
+}
+
 interface HookInput {
   hook_event_name?: string;
   tool_name?: string;
-  tool_input?: { file_path?: string; command?: string };
+  tool_input?: { file_path?: string; command?: string; path?: string };
+  /** Antigravity. */
+  toolCall?: { name?: string; args?: Record<string, unknown> };
   cwd?: string;
   stop_hook_active?: boolean;
 }
@@ -126,14 +206,18 @@ export const policyCheckCommand: Command = {
   description: 'Evalúa una acción contra la política (lo usan los hooks generados por sync)',
   maxArgs: 0,
   flags: [
-    flag('hook', 'string', 'Formato del anfitrión que llama (claude-code); lee el JSON del hook por stdin'),
+    flag(
+      'hook',
+      'string',
+      'Formato del anfitrión que llama (claude-code, codex, antigravity); lee el JSON del hook por stdin',
+    ),
     flag('event', 'string', 'Evento del hook (stop)'),
     flag('path', 'string', 'Ruta a evaluar'),
     flag('command', 'string', 'Comando de shell a evaluar'),
   ],
   async run(ctx) {
     const hook = String(ctx.flags['hook'] ?? '');
-    if (hook && hook !== 'claude-code') throw new FokerError('FKR-INP-001', `Hook no soportado: ${hook}`);
+    if (hook && !HOOK_HOSTS.includes(hook)) throw new FokerError('FKR-INP-001', `Hook no soportado: ${hook}`);
     let input: HookInput = {};
     if (hook) {
       const text = ctx.stdin ? await ctx.stdin() : '';
@@ -163,25 +247,28 @@ export const policyCheckCommand: Command = {
       };
     }
 
-    const path = hook ? input.tool_input?.file_path : (ctx.flags['path'] as string | undefined) || undefined;
-    const command = hook ? input.tool_input?.command : (ctx.flags['command'] as string | undefined) || undefined;
+    const flagged = (name: string) => (ctx.flags[name] as string | undefined) || undefined;
+    const path = flagged('path');
+    const action: ToolAction = hook
+      ? toolAction(hook, root, input)
+      : { command: flagged('command'), writes: path ? [path] : [], reads: [] };
+    const checks = [
+      ...action.writes.map((p) => () => evaluatePath(root, p, protectedPaths)),
+      ...action.reads.map((p) => () => evaluateSecretPath(p, secretGlobs)),
+      ...(action.command
+        ? [
+            () => evaluateCommand(action.command as string, protectedPaths),
+            () => evaluateSecretRead(root, action.command as string, secretGlobs),
+          ]
+        : []),
+    ];
     let decision: Decision = { allowed: true };
-    if (path) decision = evaluatePath(root, path, protectedPaths);
-    if (decision.allowed && command) decision = evaluateCommand(command, protectedPaths);
-    if (decision.allowed && command) decision = evaluateSecretRead(root, command, secretGlobs);
-
-    if (hook) {
-      const human = decision.allowed
-        ? ''
-        : `${JSON.stringify({
-            hookSpecificOutput: {
-              hookEventName: 'PreToolUse',
-              permissionDecision: 'deny',
-              permissionDecisionReason: decision.reason,
-            },
-          })}\n`;
-      return { data: decision, warnings: [], human, exitCode: 0 };
+    for (const check of checks) {
+      decision = check();
+      if (!decision.allowed) break;
     }
+
+    if (hook) return { data: decision, warnings: [], human: hookAnswer(hook, decision), exitCode: 0 };
     return { data: decision, warnings: [], exitCode: decision.allowed ? 0 : 5 };
   },
 };

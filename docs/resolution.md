@@ -174,8 +174,48 @@ NODE_ENV=development
 |---|---|---|---|
 | Claude Code | `permissions.deny: Read(...)` | hook `PreToolUse` (`foker policy check`) deniega `cat`, `grep`, `source`, `cp`, `< archivo`… sobre `secret_globs` | Verificado con pruebas del hook real |
 | OpenCode | `permission.read.<glob>: deny` | sin filtro de comandos por ruta | Parcial |
-| Codex | `sandbox_mode` del rol (sin regla por ruta) | sin filtro | No cubierto |
-| Antigravity | sin regla por ruta | sin filtro | No cubierto |
+| Codex | hook `PreToolUse` en `.codex/hooks.json` (`view_image`; Codex lee el resto por shell) | el mismo hook, con el filtro de Claude Code | Verificado con Codex 0.178, sesión y subagentes, **solo si la persona confía en el hook** (`/hooks`) |
+| Antigravity | hook `PreToolUse` en `.agents/hooks.json` (`view_*`, `read_*`, `grep_search`) | el mismo hook (`run_command`) | Parcial: respuesta comprobada contra el contrato de `agy` 1.5.8, sin sesión real |
+
+#### Codex
+
+- Codex omite sin avisar un hook que nadie ha confiado: hasta que la persona lo revise en `/hooks` **no hay
+  protección**. Cada cambio del hook exige confiar de nuevo.
+- Los subagentes heredan los permisos de la sesión. En la prueba con Codex 0.178, ni el `sandbox_mode` ni un
+  perfil de permisos escritos en `.codex/agents/<rol>.toml` cambiaron los del subagente: un rol `read-only` pudo
+  escribir y leer `.env`. La garantía de esos roles está en las capas C2–C4, no en Codex.
+- Codex tiene un control más fuerte, que aplica el sistema operativo y no depende del texto del comando: un
+  perfil de permisos. Foker no lo genera porque un perfil de proyecto sustituye el `sandbox_mode` de la persona,
+  también cuando era más estricto (`read-only` pasaba a escritura en el proyecto). Quien trabaje con
+  `workspace-write` puede activarlo al principio de `.codex/config.toml`, antes de cualquier tabla:
+
+  ```toml
+  default_permissions = "project"
+
+  [permissions.project]
+  extends = ":workspace"
+
+  [permissions.project.filesystem]
+  glob_scan_max_depth = 8
+
+  [permissions.project.filesystem.":workspace_roots"]
+  "**/.env" = "deny"
+  "**/.env.local" = "deny"
+  "**/*.pem" = "deny"
+  "**/secrets/**" = "deny"
+  ```
+
+  Se comprueba sin modelo: `codex sandbox -- cat .env` debe fallar. Pasar `--sandbox` o `-c sandbox_mode=…` al
+  iniciar Codex desactiva el perfil. `"**/.env.*"` también bloquea `.env.example`.
+
+#### Antigravity
+
+- Los hooks solo se cargan cuando la persona confía en la carpeta. Si el hook falla, no termina a tiempo o no
+  devuelve JSON, Antigravity **permite** la llamada.
+- Una búsqueda (`grep_search`) sobre un directorio que contiene un archivo de secretos no se deniega: el hook ve
+  el directorio, no los archivos que se leerán.
+
+#### Alcance del filtro
 
 El filtro de shell es heurístico (capa C1). Reconoce rutas literales, también dentro de `sh -c`/`bash -c`/
 `eval`, con `find` y `git show ref:ruta`; las plantillas `.env.example`, `.env.sample` y `.env.template`

@@ -80,5 +80,6 @@ firmado vinculado al candidato (ADR-050). No se cambia el protocolo criptográfi
   coordinada (T13/T17). Quien necesite garantía fuerte usa `enforced`, donde el motor no aprueba.
 - (−) La seudonimización no aísla: un agente con permiso de lectura del sistema de archivos puede abrir
   `.env`. Hay que denegar esa lectura en el anfitrión. Claude Code queda cubierto por `permissions.deny` y
-  el hook; OpenCode solo en la herramienta de lectura; Codex y Antigravity no tienen regla por ruta.
+  el hook; OpenCode solo en la herramienta de lectura. Codex y Antigravity usan el mismo filtro mediante sus
+  hooks de proyecto, que dependen de que la persona los confíe (detalle y límites en `docs/resolution.md`).
 - (−) Verificado solo en Linux x64; Windows y macOS no se han ejecutado.

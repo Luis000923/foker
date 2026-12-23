@@ -1693,7 +1693,8 @@ export const MANIFEST: ManifestEntry[] = [
       {
         name: 'hook',
         type: 'string',
-        description: 'Formato del anfitrión que llama (claude-code); lee el JSON del hook por stdin',
+        description:
+          'Formato del anfitrión que llama (claude-code, codex, antigravity); lee el JSON del hook por stdin',
         default: '',
       },
       { name: 'event', type: 'string', description: 'Evento del hook (stop)', default: '' },
