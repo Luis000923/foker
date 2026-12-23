@@ -8,6 +8,7 @@ import { type Area, PERFORMANCE_SCHEMA, type PerformanceConfig, type Performance
 export * from './analyze.js';
 export * from './baseline.js';
 export * from './finding.js';
+export * from './fingerprint.js';
 export * from './fix.js';
 export * from './measure.js';
 export * from './thresholds.js';
@@ -17,6 +18,10 @@ export interface RunOptions extends MeasureOptions {
   areas?: readonly Area[];
   /** Execute the trusted `performance.measures`. Without it they count as unmeasured. */
   measure?: boolean;
+  /** A measure that did not measure fails the verdict by itself. */
+  requireMeasures?: boolean;
+  /** `false`: only thresholds a person configured (no implicit `max_errors: 0`). */
+  defaults?: boolean;
 }
 
 async function settings(root: string, configPath: string | undefined) {
@@ -43,10 +48,22 @@ export async function runPerformance(root: string, options: RunOptions = {}): Pr
     metrics: analysis.metrics,
     measures,
     thresholds: evaluateThresholds(performance.thresholds ?? {}, analysis.metrics, measures, {
-      frontend: analysis.areas.includes('frontend'),
+      areas: analysis.areas,
+      gaps: analysis.gaps,
+      requested: Boolean(options.requireMeasures),
+      ...(options.defaults === false ? { defaults: false } : {}),
     }),
     truncated: analysis.truncated,
   };
+}
+
+/** Metric names the configured thresholds can only get from measures. */
+export async function thresholdsNeedMeasures(root: string, configPath?: string): Promise<boolean> {
+  const { performance } = await settings(root, configPath);
+  const t = performance.thresholds ?? {};
+  return [t.min_scores, t.metrics, t.max_lcp_ms, t.max_cls, t.max_inp_ms, t.max_tbt_ms, t.max_fcp_ms].some(
+    (value) => value !== undefined,
+  );
 }
 
 export async function fixPerformance(
@@ -57,6 +74,7 @@ export async function fixPerformance(
   const { loaded, performance } = await settings(root, options.configPath);
   return applyFixes(root, report.findings, {
     secretGlobs: loaded.policy.secret_globs,
+    protectedPaths: loaded.policy.protected_paths,
     exclude: performance.exclude ?? [],
     ...(performance.lang ? { lang: performance.lang } : {}),
     ...(options.dryRun ? { dryRun: true } : {}),

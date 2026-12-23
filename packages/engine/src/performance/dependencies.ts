@@ -23,19 +23,36 @@ const LOCKS = /(^|\/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lock|np
 const ENTRY =
   /(^|\/)(index|main|app|server|cli|bin|page|layout|route|middleware|loading|error|not-found|template|default)\.[a-z]+$|\.(config|setup|test|spec|stories|d)\.[a-z]+$|(^|\/)(pages|app|routes|bin|scripts|tests?|__tests__|e2e|migrations|public|api)\//i;
 
+/**
+ * Names a text can refer to: every word, plus each segment and scoped prefix of a path or dotted token
+ * (`@scope/pkg/sub`, `./node_modules/.bin/vite`, `vite.config`). One pass over the text.
+ */
+export function references(text: string, into: Set<string> = new Set()): Set<string> {
+  for (const [token] of text.matchAll(/[\w@./-]+/g)) {
+    into.add(token);
+    if (!/[./@]/.test(token) || token.length > 300) continue;
+    const parts = token.split('/');
+    for (let i = 0; i < parts.length; i++) {
+      const part = parts[i] as string;
+      into.add(part);
+      if (part.startsWith('@') && parts[i + 1]) into.add(`${part}/${parts[i + 1]}`);
+      for (const piece of part.split('.')) into.add(piece);
+    }
+  }
+  return into;
+}
+
 const DEP_FIELDS = ['dependencies', 'devDependencies'] as const;
-const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 export async function analyzeDependencies(c: Collection): Promise<Finding[]> {
   const findings: Finding[] = [];
   const manifests = c.files.filter((f) => posix.basename(f.path) === 'package.json').slice(0, 100);
   if (!manifests.length) return findings;
-  const sources: { path: string; text: string }[] = [];
+  const sources: { path: string; names: Set<string> }[] = [];
   for (const file of c.files) {
-    if (!TEXT.test(file.path) || LOCKS.test(file.path)) continue;
+    if (!TEXT.test(file.path) || LOCKS.test(file.path) || posix.basename(file.path) === 'package.json') continue;
     const text = await c.read(file.path);
-    if (text === null) continue;
-    if (posix.basename(file.path) !== 'package.json') sources.push({ path: file.path, text });
+    if (text !== null) sources.push({ path: file.path, names: references(text) });
   }
   for (const manifest of manifests) {
     const text = await c.read(manifest.path);
@@ -45,24 +62,26 @@ export async function analyzeDependencies(c: Collection): Promise<Finding[]> {
       pkg = JSON.parse(text) as Record<string, unknown>;
       if (!pkg || typeof pkg !== 'object') continue;
     } catch {
+      c.unread.add(manifest.path);
       c.truncated.push(`${manifest.path}: not analysed (invalid JSON)`);
       continue;
     }
     const dir = posix.dirname(manifest.path);
-    const scope = sources.filter((s) => dir === '.' || s.path.startsWith(`${dir}/`));
     // Everything in the manifest except the declarations themselves: scripts, bin and tool configuration.
-    const own = JSON.stringify(
-      Object.fromEntries(Object.entries(pkg).filter(([key]) => !/ependencies$|^overrides$|^resolutions$/.test(key))),
+    const used = references(
+      JSON.stringify(
+        Object.fromEntries(Object.entries(pkg).filter(([key]) => !/ependencies$|^overrides$|^resolutions$/.test(key))),
+      ),
     );
+    for (const source of sources)
+      if (dir === '.' || source.path.startsWith(`${dir}/`)) for (const name of source.names) used.add(name);
     const declared = DEP_FIELDS.flatMap((field) =>
       Object.keys((pkg[field] as Record<string, unknown> | undefined) ?? {}),
     ).slice(0, 500);
     for (const name of declared) {
       if (IMPLICIT.test(name)) continue;
       // Imports, config strings, scripts and bin invocations all contain the package or its bin name.
-      const bare = name.replace(/^@[^/]+\//, '');
-      const reference = new RegExp(`(?<![\\w@-])(${escapeRegExp(name)}|${escapeRegExp(bare)})(?![\\w-])`);
-      if (reference.test(own) || scope.some((s) => reference.test(s.text))) continue;
+      if (used.has(name) || used.has(name.replace(/^@[^/]+\//, ''))) continue;
       findings.push(
         finding(RULES.unusedDependency, {
           path: manifest.path,
@@ -72,10 +91,10 @@ export async function analyzeDependencies(c: Collection): Promise<Finding[]> {
       );
     }
     for (const [purpose, names] of Object.entries(PURPOSES)) {
-      const used = names.filter((n) => declared.includes(n));
-      if (used.length > 1)
+      const same = names.filter((n) => declared.includes(n));
+      if (same.length > 1)
         findings.push(
-          finding(RULES.duplicatePurpose, { path: manifest.path, evidence: `${purpose}: ${used.join(', ')}` }),
+          finding(RULES.duplicatePurpose, { path: manifest.path, evidence: `${purpose}: ${same.join(', ')}` }),
         );
     }
   }
@@ -90,6 +109,7 @@ export async function unreferencedFiles(c: Collection, config: EngineConfig): Pr
     await engine.refresh({});
     map = JSON.parse(await engine.exportMapJson()) as typeof map;
   } catch {
+    c.unread.add('project map');
     c.truncated.push('unreferenced files not analysed (the Project Map is not available)');
     return [];
   }
@@ -98,7 +118,11 @@ export async function unreferencedFiles(c: Collection, config: EngineConfig): Pr
     (map.edges ?? []).filter((e) => /^(imports|imports_type|reexports)$/.test(e.kind)).map((e) => strip(e.to)),
   );
   const known = new Set(c.files.map((f) => f.path));
-  const mentions = (await Promise.all(c.files.filter((f) => TEXT.test(f.path)).map((f) => c.read(f.path)))).join('\n');
+  const mentions = new Set<string>();
+  for (const f of c.files.filter((x) => TEXT.test(x.path))) {
+    const text = await c.read(f.path);
+    if (text !== null) references(text, mentions);
+  }
   return (map.files ?? [])
     .filter(
       ({ id: path, kind }) =>
@@ -108,7 +132,7 @@ export async function unreferencedFiles(c: Collection, config: EngineConfig): Pr
         !imported.has(path) &&
         !ENTRY.test(path) &&
         // Referenced by name from HTML, scripts or configuration.
-        !mentions.includes(posix.basename(path)),
+        !mentions.has(posix.basename(path)),
     )
     .slice(0, 50)
     .map(({ id }) => finding(RULES.unreferencedFile, { path: id, evidence: 'no incoming import edge' }));

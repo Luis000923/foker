@@ -31,6 +31,9 @@ export interface Collection {
   root: string;
   files: FileEntry[];
   truncated: string[];
+  /** A file that exists but could not be analysed: the findings are partial. */
+  unread: Set<string>;
+  byPath: Map<string, FileEntry>;
   /** Bounded text of a collected file; `null` when too large, binary, unreadable or over the total budget. */
   read(path: string): Promise<string | null>;
 }
@@ -154,10 +157,13 @@ export async function collect(root: string, options: CollectOptions): Promise<Co
   }
   const cache = new Map<string, string | null>();
   let total = 0;
+  const unread = new Set<string>();
   return {
     root: real,
     files,
     truncated,
+    unread,
+    byPath: new Map(files.map((f) => [f.path, f])),
     async read(path) {
       const hit = cache.get(path);
       if (hit !== undefined) return hit;
@@ -167,8 +173,12 @@ export async function collect(root: string, options: CollectOptions): Promise<Co
         total += bytes.length;
         text = bytes.toString('utf8');
       } else if (total >= LIMITS.totalBytes) {
+        unread.add(path);
         if (!truncated.includes('total read budget reached')) truncated.push('total read budget reached');
-      } else if ((await regularFile(real, path)) !== null) truncated.push(`${path}: not read (too large or binary)`);
+      } else if ((await regularFile(real, path)) !== null) {
+        unread.add(path);
+        truncated.push(`${path}: not read (too large or binary)`);
+      }
       cache.set(path, text);
       return text;
     },
@@ -191,12 +201,19 @@ export async function buildOutput(root: string, options: CollectOptions): Promis
 /** Pixel size from the header of PNG, GIF, JPEG and WebP files. Unknown or malformed → `null`. */
 export function imageSize(head: Buffer): { width: number; height: number } | null {
   const ok = (width: number, height: number) => (width > 0 && height > 0 ? { width, height } : null);
-  if (head.length >= 24 && head.readUInt32BE(0) === 0x89504e47 && head.toString('latin1', 12, 16) === 'IHDR')
+  if (
+    head.length >= 24 &&
+    head.readUInt32BE(0) === 0x89504e47 &&
+    head.toString('latin1', 12, 16) === 'IHDR' &&
+    !head.includes('eXIf')
+  )
     return ok(head.readUInt32BE(16), head.readUInt32BE(20));
   if (head.length >= 10 && /^GIF8[79]a/.test(head.toString('latin1', 0, 6)))
     return ok(head.readUInt16LE(6), head.readUInt16LE(8));
   if (head.length >= 30 && head.toString('latin1', 0, 4) === 'RIFF' && head.toString('latin1', 8, 12) === 'WEBP') {
     const kind = head.toString('latin1', 12, 16);
+    // EXIF orientation could swap the axes: unknown.
+    if (kind === 'VP8X' && (head[20] as number) & 0x08) return null;
     if (kind === 'VP8X') return ok(head.readUIntLE(24, 3) + 1, head.readUIntLE(27, 3) + 1);
     if (kind === 'VP8 ') return ok(head.readUInt16LE(26) & 0x3fff, head.readUInt16LE(28) & 0x3fff);
     if (kind === 'VP8L') {

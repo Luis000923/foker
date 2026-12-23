@@ -2,7 +2,8 @@ import { posix } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { type Collection, imageSize, LIMITS, readBytes, readHead } from './files.js';
 import { finding, RULES } from './finding.js';
-import { lineAt, mask, stripMarkupComments, tags } from './scan.js';
+import { isNoise } from './noise.js';
+import { HTML_RAW, lineAt, markupTags, mask, scanTags, type Tag } from './scan.js';
 import type { Finding, Metrics } from './types.js';
 
 export const IMAGE = /\.(png|jpe?g|gif|webp|avif|bmp|tiff?)$/i;
@@ -19,7 +20,7 @@ export async function resolveImage(c: Collection, page: string, src: string) {
     ? [clean.slice(1), `public${clean}`, `static${clean}`]
     : [posix.join(posix.dirname(page), clean)];
   for (const path of options) {
-    const entry = c.files.find((f) => f.path === posix.normalize(path));
+    const entry = c.byPath.get(posix.normalize(path));
     if (!entry || !IMAGE.test(entry.path)) continue;
     const head = await readHead(c.root, entry.path, 256 * KB);
     const size = head ? imageSize(head) : null;
@@ -28,16 +29,42 @@ export async function resolveImage(c: Collection, page: string, src: string) {
   return null;
 }
 
-/** True when a stylesheet sizes images: width/height attributes could then distort them. */
-export async function stylesSizeImages(c: Collection): Promise<boolean> {
-  for (const file of c.files) {
-    if (!STYLE.test(file.path) && !MARKUP.test(file.path)) continue;
-    const text = await c.read(file.path);
-    if (!text) continue;
-    for (const m of text.matchAll(/(^|[\s,>+~}])img\b[^{};<>]{0,100}\{([^}]{0,600})\}/gi))
-      if (/\b(max-)?(width|height|inline-size)\s*:/i.test(m[2] ?? '')) return true;
+/** Declarations (and at-rules) that can change the box of an image, directly or through its container. */
+const SIZING =
+  /(^|[{;\s"'])(-[a-z]+-)?((min-|max-)?(width|height|inline-size|block-size)|aspect-ratio|display|flex[a-z-]*|grid[a-z-]*|columns?|all)\s*:|@import|\\/i;
+
+/** Content of every `<style>` element of a page. */
+function styleBlocks(text: string, all: Tag[]): string[] {
+  return all
+    .filter((t) => t.name.toLowerCase() === 'style' && !t.selfClosing)
+    .map((t) => {
+      const close = text.indexOf('</', t.end);
+      return text.slice(t.end, close < 0 ? text.length : close);
+    });
+}
+
+/**
+ * True only when nothing can size an image of this page, so adding the intrinsic `width` and `height` cannot
+ * change the layout: a complete static document, no script, and no inline, internal or linked style that sizes
+ * or lays out anything. Every doubt (template syntax, remote or unreadable stylesheet) answers false.
+ */
+export async function intrinsicSizeIsSafe(c: Collection, path: string, text: string): Promise<boolean> {
+  if (!/\.html?$/i.test(path) || !/<!doctype\s+html/i.test(text.slice(0, 2000))) return false;
+  if (/\{\{|\{%|<%|<\?/.test(text)) return false;
+  const { tags: all, broken } = scanTags(text, { raw: HTML_RAW });
+  if (broken || !all.some((t) => t.name.toLowerCase() === 'html')) return false;
+  if (all.some((t) => ['script', 'base', 'picture'].includes(t.name.toLowerCase()))) return false;
+  if (all.some((t) => SIZING.test(t.attrs.get('style') ?? ''))) return false;
+  if (styleBlocks(text, all).some((css) => SIZING.test(css))) return false;
+  for (const link of all.filter((t) => t.name.toLowerCase() === 'link')) {
+    if (!/stylesheet/i.test(link.attrs.get('rel') ?? '')) continue;
+    const href = (link.attrs.get('href') ?? '').split(/[?#]/)[0] as string;
+    if (!href || /^([a-z]+:|\/\/)/i.test(href)) return false;
+    const target = posix.normalize(href.startsWith('/') ? href.slice(1) : posix.join(posix.dirname(path), href));
+    const css = c.byPath.has(target) ? await c.read(target) : null;
+    if (css === null || SIZING.test(css)) return false;
   }
-  return false;
+  return true;
 }
 
 /** `@font-face` blocks without `font-display`; offsets point at the opening brace. */
@@ -46,16 +73,21 @@ export function fontFaceWithoutDisplay(css: string): number[] {
   const out: number[] = [];
   for (const m of masked.matchAll(/@font-face\s*\{/g)) {
     const open = m.index + m[0].length - 1;
-    const close = masked.indexOf('}', open);
-    if (close >= 0 && !/font-display\s*:/.test(masked.slice(open, close))) out.push(open);
+    const block = masked.slice(open, open + 5000);
+    const close = block.indexOf('}');
+    if (close >= 0 && !/font-display\s*:/.test(block.slice(0, close))) out.push(open);
   }
   return out;
 }
 
+const SERVED = /(^|\/)(public|static|www|wwwroot)\//;
+
 export async function analyzeFrontend(c: Collection): Promise<{ findings: Finding[]; images: Metrics['images'] }> {
   const findings: Finding[] = [];
   const images = { count: 0, total_bytes: 0, largest_bytes: 0 };
-  const sizesFromCss = await stylesSizeImages(c);
+  /** Images a real page or component shows: only those (or served folders) can be errors. */
+  const referenced = new Set<string>();
+  const heavy: Finding[] = [];
   const fonts: string[] = [];
   for (const file of c.files) {
     if (IMAGE.test(file.path)) {
@@ -63,14 +95,7 @@ export async function analyzeFrontend(c: Collection): Promise<{ findings: Findin
       images.total_bytes += file.size;
       images.largest_bytes = Math.max(images.largest_bytes, file.size);
       const evidence = `${Math.round(file.size / KB)} KB`;
-      if (file.size > 200 * KB)
-        findings.push(
-          finding(RULES.heavyImage, {
-            path: file.path,
-            evidence,
-            ...(file.size > 1024 * KB ? { severity: 'error' as const } : {}),
-          }),
-        );
+      if (file.size > 200 * KB) heavy.push(finding(RULES.heavyImage, { path: file.path, evidence }));
       if (file.size > 100 * KB && /\.(png|jpe?g|gif|bmp|tiff?)$/i.test(file.path))
         findings.push(finding(RULES.legacyImage, { path: file.path, evidence }));
     }
@@ -98,7 +123,6 @@ export async function analyzeFrontend(c: Collection): Promise<{ findings: Findin
             path: file.path,
             line: lineAt(text, at),
             evidence: '@font-face',
-            auto_fixable: /\.css$/i.test(file.path),
           }),
         );
     if (script)
@@ -109,40 +133,42 @@ export async function analyzeFrontend(c: Collection): Promise<{ findings: Findin
           finding(RULES.wholeLibrary, { path: file.path, line: lineAt(text, m.index), evidence: m[1] as string }),
         );
     if (!markup) continue;
-    const clean = stripMarkupComments(text);
-    const all = tags(clean);
-    const head = /\.(html?|astro)$/i.test(file.path) ? clean.search(/<\/head\s*>/i) : -1;
+    const all = markupTags(file.path, text);
+    const safe = await intrinsicSizeIsSafe(c, file.path, text);
+    const headEnd = /\.(html?|astro)$/i.test(file.path) ? text.search(/<\/head\s*>/i) : -1;
     for (const tag of all) {
-      const line = () => lineAt(clean, tag.index);
-      if (tag.name === 'img' && !tag.spread) {
-        const evidence = clean.slice(tag.index, tag.end);
+      const line = () => lineAt(text, tag.index);
+      if (tag.name.toLowerCase() === 'img') {
+        const src = tag.attrs.get('src');
+        const image = src ? await resolveImage(c, file.path, src) : null;
+        if (image && /\.(html?|jsx|tsx)$/i.test(file.path) && !isNoise(file.path)) referenced.add(image.path);
+        if (tag.spread) continue;
+        const evidence = text.slice(tag.index, tag.end);
         if (!tag.attrs.has('width') && !tag.attrs.has('height') && !tag.attrs.has('fill')) {
-          const src = tag.attrs.get('src');
-          const image = src ? await resolveImage(c, file.path, src) : null;
-          const fixable =
-            /\.html?$/i.test(file.path) &&
-            !sizesFromCss &&
-            !!image?.size &&
-            !['style', 'class', 'sizes', 'srcset'].some((a) => tag.attrs.has(a));
+          const fixable = safe && !!image?.size && !['style', 'sizes', 'srcset'].some((a) => tag.attrs.has(a));
           findings.push(finding(RULES.imageSize, { path: file.path, line: line(), evidence, auto_fixable: fixable }));
         }
         if (!tag.attrs.has('loading'))
           findings.push(finding(RULES.imageLoading, { path: file.path, line: line(), evidence }));
       }
       if (
-        tag.name === 'script' &&
-        head >= 0 &&
-        tag.index < head &&
+        tag.name.toLowerCase() === 'script' &&
+        headEnd >= 0 &&
+        tag.index < headEnd &&
         tag.attrs.has('src') &&
         !['async', 'defer'].some((a) => tag.attrs.has(a)) &&
         tag.attrs.get('type') !== 'module'
       )
         findings.push(
-          finding(RULES.blockingScript, { path: file.path, line: line(), evidence: clean.slice(tag.index, tag.end) }),
+          finding(RULES.blockingScript, { path: file.path, line: line(), evidence: text.slice(tag.index, tag.end) }),
         );
     }
   }
-  return { findings, images };
+  for (const f of heavy) {
+    const size = c.byPath.get(f.path)?.size ?? 0;
+    if (size > 1024 * KB && (SERVED.test(f.path) || referenced.has(f.path))) f.severity = 'error';
+  }
+  return { findings: [...heavy, ...findings], images };
 }
 
 /** Sizes of the built JavaScript and CSS, raw and gzip. */
@@ -150,6 +176,8 @@ export async function analyzeBundle(
   root: string,
   paths: string[],
   truncated: string[],
+  /** A large bundle is an error only when the project has a web page to serve it to. */
+  web = true,
 ): Promise<{ findings: Finding[]; bundle: Metrics['bundle'] }> {
   const findings: Finding[] = [];
   const bundle = { files: 0, raw_bytes: 0, gzip_bytes: 0, largest_gzip_bytes: 0 };
@@ -169,7 +197,7 @@ export async function analyzeBundle(
         finding(RULES.bundle, {
           path,
           evidence: `${Math.round(bytes.length / KB)} KB raw, ${Math.round(gzip / KB)} KB gzip`,
-          ...(gzip > 500 * KB ? { severity: 'error' as const } : {}),
+          ...(web && gzip > 500 * KB ? { severity: 'error' as const } : {}),
         }),
       );
   }

@@ -100,7 +100,7 @@ export const RULES = {
   awaitInLoop: r(
     'backend',
     1,
-    'warning',
+    'info',
     'low',
     'Sequential await in a loop over I/O',
     'Run independent calls concurrently with a bounded pool',

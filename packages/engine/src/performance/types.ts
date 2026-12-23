@@ -41,13 +41,16 @@ export interface MeasureResult {
   name: string;
   status: MeasureStatus;
   metrics: Record<string, number>;
+  /** Metric names this measure is configured to deliver. */
+  provides?: string[];
   note?: string;
 }
 
 export interface ThresholdFailure {
   threshold: string;
-  reason: 'exceeded' | 'below' | 'unmeasured';
-  limit: number;
+  /** `partial`: some of the data was skipped; `not_evaluated`: the area was not analysed. Neither is a pass. */
+  reason: 'exceeded' | 'below' | 'unmeasured' | 'partial' | 'not_evaluated';
+  limit: number | null;
   actual: number | null;
 }
 

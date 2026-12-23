@@ -12,8 +12,9 @@ import { compareReports, loadBaseline, saveBaseline } from '../src/performance/b
 import { imageSize } from '../src/performance/files.js';
 import { fixPerformance, runPerformance } from '../src/performance/index.js';
 import { parseLighthouse, parseMeasure } from '../src/performance/measure.js';
+import { handlerBodies, lineAt, scanTags } from '../src/performance/scan.js';
 import { evaluateThresholds } from '../src/performance/thresholds.js';
-import type { Metrics } from '../src/performance/types.js';
+import { AREAS, type Metrics } from '../src/performance/types.js';
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -263,7 +264,7 @@ const METRICS: Metrics = {
 
 describe('thresholds', () => {
   const run = (t: Parameters<typeof evaluateThresholds>[0], measures: Parameters<typeof evaluateThresholds>[2] = []) =>
-    evaluateThresholds(t, METRICS, measures, { frontend: true });
+    evaluateThresholds(t, METRICS, measures, { areas: AREAS });
 
   it('by default only error findings fail', () => {
     expect(run({}).pass).toBe(true);
@@ -462,56 +463,274 @@ describe('baseline and fixes', () => {
     expect(comparison.rows.filter((r) => r.before !== r.after)).toEqual([]);
   });
 
-  it('refuses a malformed baseline', async () => {
-    for (const bad of ['{', '{"schema":"other"}']) {
+  it('refuses a malformed baseline with a clear error (review 15)', async () => {
+    const shape = (part: string) => `{"schema":"foker.performance/1","areas":[],"measures":[],${part}}`;
+    for (const bad of [
+      '{',
+      'null',
+      '{"schema":"other"}',
+      shape('"findings":[null],"metrics":{"findings":{}}'),
+      shape('"findings":[],"metrics":{"findings":{}}'),
+      shape('"findings":[],"metrics":{"images":{"total_bytes":0},"bundle":{}}'),
+    ]) {
       const p = project({ '.foker/performance/baseline.json': bad });
-      await expect(loadBaseline(p.root)).rejects.toThrow(/baseline/);
+      await expect(loadBaseline(p.root)).rejects.toMatchObject({ code: 'FKR-INP-001' });
     }
   });
 
-  const FILES = {
-    'foker.config.yaml': 'version: 1\nperformance:\n  lang: es\n',
-    Dockerfile: 'FROM node:22-slim\n',
-    'a.css': '@font-face {\n  font-family: x;\n}\n',
-    'p.png': png(640, 480),
-    'index.html': '<html><body><img src="p.png" alt=""></body></html>\n',
+  const commit = (root: string) => {
+    git(root, 'init', '-q');
+    git(root, 'add', '-A');
+    git(root, 'commit', '-qm', 'base');
   };
+  const fix = async (root: string, options: { dryRun?: boolean } = {}) =>
+    (await fixPerformance(root, await runPerformance(root), options)).applied;
+  const read = (root: string, path: string) => readFileSync(join(root, path));
+  const PNG = png(640, 480);
+  const PAGE = '<!doctype html>\n<html><body><img src="p.png" alt=""></body></html>\n';
+  const LANG = 'version: 1\nperformance:\n  lang: es\n';
 
   it('applies only safe fixes, on a clean tree, and previews with dry-run', async () => {
-    const p = project(FILES);
-    await expect(fixPerformance(p.root, await runPerformance(p.root))).rejects.toThrow(/Git/);
+    const p = project({
+      'foker.config.yaml': LANG,
+      Dockerfile: 'FROM node:22-slim\n',
+      'p.png': PNG,
+      'index.html': PAGE,
+    });
+    await expect(fix(p.root)).rejects.toThrow(/Git/);
     git(p.root, 'init', '-q');
-    await expect(fixPerformance(p.root, await runPerformance(p.root))).rejects.toThrow(/clean/);
+    await expect(fix(p.root)).rejects.toThrow(/clean/);
     git(p.root, 'add', '-A');
     git(p.root, 'commit', '-qm', 'base');
-    const report = await runPerformance(p.root);
-    const preview = await fixPerformance(p.root, report, { dryRun: true });
-    expect(preview.applied.map((f) => f.id).sort()).toEqual([
-      'PERF-FE-003',
-      'PERF-FE-007',
-      'PERF-INF-003',
-      'PERF-SEO-003',
-    ]);
-    expect(existsSync(join(p.root, '.dockerignore'))).toBe(false);
-    await fixPerformance(p.root, report);
-    expect(readFileSync(join(p.root, 'index.html'), 'utf8')).toBe(
-      '<html lang="es"><body><img width="640" height="480" src="p.png" alt=""></body></html>\n',
+    expect((await fix(p.root, { dryRun: true })).map((f) => f.id).sort()).toEqual(['PERF-FE-003', 'PERF-SEO-003']);
+    expect(read(p.root, 'index.html').toString()).toBe(PAGE);
+    expect(existsSync(join(p.root, '.foker'))).toBe(false);
+    await fix(p.root);
+    expect(read(p.root, 'index.html').toString()).toBe(
+      '<!doctype html>\n<html lang="es"><body><img width="640" height="480" src="p.png" alt=""></body></html>\n',
     );
-    expect(readFileSync(join(p.root, 'a.css'), 'utf8')).toContain('@font-face {\n  font-display: swap;\n');
-    expect(existsSync(join(p.root, '.foker/performance/fixes.json'))).toBe(true);
-    const after = await runPerformance(p.root);
-    expect(after.findings.filter((f) => f.auto_fixable)).toEqual([]);
+    expect(existsSync(join(p.root, '.dockerignore'))).toBe(false);
   });
 
-  it('does not add dimensions when a stylesheet sizes images, nor lang without configuration', async () => {
+  it('never edits markup inside script, style, comment, template or attribute strings (review 1)', async () => {
+    const inert =
+      '<script>const t = "<html><img src=\'p.png\'>";</script><!-- <img src="p.png"> -->' +
+      '<template><img src="p.png"></template><div data-x="<img src=\'p.png\'>"></div>';
     const p = project({
-      'a.css': 'img { max-width: 100%; }',
-      'p.png': png(640, 480),
-      'index.html': '<html><img src="p.png" alt=""></html>',
+      'foker.config.yaml': LANG,
+      'p.png': PNG,
+      'index.html': `<!doctype html>\n<html lang="en"><body>${inert}</body></html>\n`,
     });
-    git(p.root, 'init', '-q');
-    git(p.root, 'add', '-A');
-    git(p.root, 'commit', '-qm', 'base');
-    expect((await fixPerformance(p.root, await runPerformance(p.root))).applied).toEqual([]);
+    commit(p.root);
+    expect(await fix(p.root)).toEqual([]);
   });
+
+  it('never edits ignored, excluded or modified files (review 2)', async () => {
+    const p = project({ 'p.png': PNG, 'index.html': PAGE });
+    commit(p.root);
+    p.write('.git/info/exclude', 'local.html\n');
+    p.write('local.html', PAGE);
+    expect((await fix(p.root)).map((f) => f.path)).toEqual(['index.html']);
+    expect(read(p.root, 'local.html').toString()).toBe(PAGE);
+  });
+
+  it('never rewrites a file that is not exact UTF-8 (review 3)', async () => {
+    const latin1 = Buffer.from(PAGE.replace('alt=""', 'alt="año"'), 'latin1');
+    const p = project({ 'p.png': PNG, 'index.html': latin1 });
+    commit(p.root);
+    expect(await fix(p.root)).toEqual([]);
+    expect(read(p.root, 'index.html').equals(latin1)).toBe(true);
+  });
+
+  it('never edits protected, vendored, generated or minified files (review 4)', async () => {
+    const p = project({
+      'foker.config.yaml': 'version: 1\npolicy:\n  protected_paths: ["locked.html"]\n',
+      'p.png': PNG,
+      'locked.html': PAGE,
+      'vendor/a.html': PAGE.replace('p.png', '../p.png'),
+      'gen.html': PAGE.replace('<html>', '<!-- @generated -->\n<html>'),
+      'min.html': `<!doctype html><html><body><img src="p.png">${'<b></b>'.repeat(400)}</body></html>`,
+    });
+    commit(p.root);
+    expect(await fix(p.root)).toEqual([]);
+  });
+
+  it('adds no dimensions while any style could size the image (review 5)', async () => {
+    for (const head of [
+      '<style>.hero{width:100%}</style>',
+      '<style>#x{display:flex}</style>',
+      '<link rel="stylesheet" href="a.css">',
+      '<link rel="stylesheet" href="https://cdn.test/a.css">',
+      '<link rel="stylesheet" href="gone.css">',
+      '<script src="app.js" defer></script>',
+      '<style>@import "a.css";</style>',
+    ]) {
+      const p = project({
+        'p.png': PNG,
+        'a.css': '.pic { max-width: 100% }',
+        'index.html': PAGE.replace('<body>', `<head>${head}</head><body>`),
+      });
+      commit(p.root);
+      expect(await fix(p.root), head).toEqual([]);
+    }
+    const inline = project({ 'p.png': PNG, 'index.html': PAGE.replace('<body>', '<body style="display:grid">') });
+    commit(inline.root);
+    expect(await fix(inline.root)).toEqual([]);
+    const plain = project({
+      'p.png': PNG,
+      'a.css': 'p { color: red }',
+      'index.html': PAGE.replace('<body>', '<head><link rel="stylesheet" href="a.css"></head><body>'),
+    });
+    commit(plain.root);
+    expect((await fix(plain.root)).map((f) => f.id)).toEqual(['PERF-FE-003']);
+  });
+
+  it('never edits CSS, so no font-display is ever duplicated (review 13)', async () => {
+    const css = '@font-face {\n  font-family: x;\n}\n';
+    const p = project({ 'a.css': css });
+    commit(p.root);
+    expect(await fix(p.root)).toEqual([]);
+    expect(read(p.root, 'a.css').toString()).toBe(css);
+  });
+});
+
+describe('partial data never passes a configured threshold (review 6, 16)', () => {
+  const config = (body: string) => ({ 'foker.config.yaml': `version: 1\nperformance:\n${body}` });
+  const reasons = async (root: string, options: Parameters<typeof runPerformance>[1] = {}) =>
+    (await runPerformance(root, options)).thresholds.failures.map((f) => [f.threshold, f.reason]);
+
+  it('a file too large to read', async () => {
+    const p = project({ ...config('  thresholds: { max_errors: 0 }\n'), 'big.html': 'x'.repeat(1024 * 1024 + 1) });
+    expect(await reasons(p.root)).toContainEqual(['max_errors', 'partial']);
+  });
+
+  it('an area that was not analysed is listed as not evaluated', async () => {
+    const p = project(config('  thresholds: { max_image_kb: 10, max_errors: 3 }\n'));
+    expect(await reasons(p.root, { areas: ['infrastructure'] })).toEqual([
+      ['max_errors', 'partial'],
+      ['max_image_kb', 'not_evaluated'],
+    ]);
+  });
+
+  it('counts errors beyond the cap of listed findings', async () => {
+    const p = project({ 'index.html': html(GOOD_HEAD, '<img src="a.png">\n'.repeat(1100)) });
+    const report = await runPerformance(p.root);
+    expect(report.findings).toHaveLength(1000);
+    expect(report.metrics.findings.error).toBe(1100);
+  });
+
+  it('one failed measure among several, and an untrusted requested measure', async () => {
+    const p = project({
+      ...config(
+        '  measures:\n    a: { run: [node, a.mjs], parser: json, metrics: { performance: s } }\n' +
+          '    b: { run: [node, b.mjs], parser: json, metrics: { performance: s } }\n' +
+          '  thresholds: { min_scores: { performance: 1 } }\n',
+      ),
+      'a.mjs': 'console.log(JSON.stringify({ s: 5 }))',
+      'b.mjs': 'process.exit(1)',
+    });
+    const trustBaseDir = temp('perf-trust-');
+    const untrusted = await runPerformance(p.root, { measure: true, requireMeasures: true, trustBaseDir });
+    expect(untrusted.thresholds.pass).toBe(false);
+    expect(untrusted.thresholds.failures.map((f) => f.threshold)).toContain('measure:a');
+    await approveLegacyTrust(p.root, { trustBaseDir });
+    expect(await reasons(p.root, { measure: true, trustBaseDir })).toContainEqual([
+      'min_scores.performance',
+      'partial',
+    ]);
+  });
+});
+
+describe('noise (review 8, 11, 12)', () => {
+  const run = async (files: Record<string, string | Buffer>) => (await analyze(project(files).root)).findings;
+  const errors = async (files: Record<string, string | Buffer>) =>
+    (await run(files)).filter((f) => f.severity === 'error').map((f) => `${f.id} ${f.path}`);
+
+  it('reports errors only for real HTML files and real JSX', async () => {
+    const img = '<img src="a.png">';
+    expect(
+      await errors({
+        'src/a.ts': `const x = '${img}';`,
+        'src/b.tsx': `const x = "${img}"; // ${img}\nexport const B = () => null;`,
+        'index.html': html(GOOD_HEAD, `<script>const s = '${img}';</script>`),
+        'tests/a.html': img,
+        'fixtures/a.html': img,
+        'bench/app/a.html': img,
+        'docs/a.html': img,
+        'vendor/a.html': img,
+        'dist2/a.min.html': img,
+        'gen/a.html': `<!-- DO NOT EDIT -->${img}`,
+        'src/C.vue': `<template>${img}</template>`,
+      }),
+    ).toEqual([]);
+    expect(await errors({ 'src/A.tsx': `export const A = () => ${img.replace('>', ' />')};` })).toEqual([
+      'PERF-A11Y-001 src/A.tsx',
+    ]);
+  });
+
+  it('flags independent I/O only in handlers, as a note', async () => {
+    const loop = 'for (const u of users) { await fetch(u); }';
+    const handler = (body: string) => `export async function h(req: R, res: S) { ${body} }`;
+    const found = async (text: string, path = 'src/routes/a.ts') =>
+      (await run({ [path]: text })).filter((f) => f.id === 'PERF-BE-001');
+    expect((await found(handler(loop)))[0]?.severity).toBe('info');
+    expect(await found(`export async function job() { ${loop} }`, 'src/jobs/a.ts')).toEqual([]);
+    expect(await found(handler('for (let attempt = 0; attempt < 3; attempt++) { await fetch(u); }'))).toEqual([]);
+    expect(await found(handler('let next = url; for (const p of pages) { next = await fetch(next); }'))).toEqual([]);
+  });
+
+  it('accepts factories and module-level reads', async () => {
+    const found = await run({
+      'src/routes/a.ts':
+        "const c = readFileSync('c');\nexport function makePool() {\n  return new Pool();\n}\n" +
+        'export function h(req: R, res: S) {\n  res.send(c);\n}\n',
+    });
+    expect(found.filter((f) => ['PERF-DB-004', 'PERF-BE-002'].includes(f.id))).toEqual([]);
+    expect(handlerBodies('function h(req, res) { x() }')).toHaveLength(1);
+  });
+
+  it('detects the N+1 shapes the review found missing', async () => {
+    const found = await run({
+      'src/a.ts':
+        'export const a = (users: U[]) => Promise.all(users.map((u) => prisma.post.findMany({ where: { u } })));\n' +
+        'export async function b(users: U[], db: D) {\n  for (const u of users) await db.post.create({ data: u });\n' +
+        "  for (const u of users) await pool.query('select 1', [u]);\n}\n",
+    });
+    expect(found.filter((f) => f.id === 'PERF-DB-002').map((f) => f.line)).toEqual([1, 3, 4]);
+  });
+
+  it('a heavy image nobody serves is not an error', async () => {
+    const image = png(10, 10, 1100 * 1024);
+    expect(await errors({ 'assets/logo.png': image, 'docs/a.html': '<img src="../assets/logo.png" alt="">' })).toEqual(
+      [],
+    );
+    expect(await errors({ 'public/a.png': image })).toEqual(['PERF-FE-001 public/a.png']);
+  });
+});
+
+describe('speed (review 9, 10)', () => {
+  it('is linear on inputs that made patterns quadratic', async () => {
+    const p = project({
+      'a.ts': `express.static(${'a'.repeat(400_000)}`,
+      'b.html': '<a x="'.repeat(40_000),
+      'c.sql': `CREATE TABLE t (${'(a '.repeat(60_000)}`,
+      'd.ts': `${"'".repeat(1)}${'\n"'.repeat(100_000)}`,
+    });
+    const start = Date.now();
+    await analyze(p.root);
+    expect(Date.now() - start).toBeLessThan(10_000);
+    expect(lineAt('a\nb\nc', 4)).toBe(3);
+    expect(scanTags('<a x="<b>"><c>').tags.map((t) => t.name)).toEqual(['a', 'c']);
+  }, 30_000);
+
+  it('handles 5000 files and 150 dependencies under 10 seconds', async () => {
+    const dependencies = Object.fromEntries(Array.from({ length: 150 }, (_, i) => [`dep-${i}`, '1']));
+    const p = project({ 'package.json': JSON.stringify({ dependencies }) });
+    const body = 'export const value = 1;\n'.repeat(40);
+    for (let i = 0; i < 5000; i++) p.write(`src/m${i}.ts`, body);
+    const start = Date.now();
+    const report = await analyzePerformance(p.root, { secretGlobs: [], areas: ['dependencies'] });
+    expect(report.findings.filter((f) => f.id === 'PERF-DEP-001')).toHaveLength(150);
+    expect(Date.now() - start).toBeLessThan(10_000);
+  }, 60_000);
 });

@@ -4,7 +4,6 @@
  */
 import { lstat, realpath } from 'node:fs/promises';
 import { isAbsolute, join, posix, relative } from 'node:path';
-import { FokerError } from '@foker/core';
 import { DEFAULT_POLICY, runCheck } from '@foker/policy';
 import { trustOptions, trustState } from '../authz/trust.js';
 import { loadConfig } from '../config.js';
@@ -96,6 +95,20 @@ const stamp = async (path: string) => {
   return info ? `${info.mtimeNs}:${info.size}:${info.ino}` : '';
 };
 
+const LIGHTHOUSE_METRICS = [
+  'performance',
+  'accessibility',
+  'seo',
+  'best_practices',
+  'lcp_ms',
+  'cls',
+  'inp_ms',
+  'tbt_ms',
+  'fcp_ms',
+];
+const provides = (measure: Pick<MeasureConfig, 'parser' | 'metrics'>) =>
+  measure.parser === 'lighthouse' ? LIGHTHOUSE_METRICS : Object.keys(measure.metrics ?? {});
+
 async function runOne(root: string, name: string, options: MeasureOptions): Promise<MeasureResult> {
   const fail = (status: MeasureResult['status'], note: string): MeasureResult => ({
     name,
@@ -165,9 +178,21 @@ export async function runMeasures(root: string, options: MeasureOptions = {}): P
   const out: MeasureResult[] = [];
   for (const name of Object.keys(loaded.config.validation.measures ?? {}).sort()) {
     try {
-      out.push(await runOne(root, name, options));
+      const result = await runOne(root, name, options);
+      const config = loaded.config.validation.measures?.[name] as MeasureConfig;
+      const delivered = provides(config);
+      // A configured JSON or regex metric that is missing makes the measure incomplete.
+      const complete =
+        result.status !== 'measured' ||
+        config.parser === 'lighthouse' ||
+        delivered.every((metric) => metric in result.metrics);
+      out.push({
+        ...result,
+        ...(complete ? {} : { status: 'invalid' as const, note: 'a configured metric is missing' }),
+        provides: delivered,
+      });
     } catch (error) {
-      if (!(error instanceof FokerError) && !(error instanceof Error)) throw error;
+      if (!(error instanceof Error)) throw error;
       out.push({ name, status: 'invalid', metrics: {}, note: error.message.slice(0, 200) });
     }
   }

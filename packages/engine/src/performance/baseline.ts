@@ -11,14 +11,32 @@ export async function saveBaseline(root: string, report: PerformanceReport): Pro
   await writeFileAtomic(root, BASELINE_PATH, `${JSON.stringify(report, null, 2)}\n`);
 }
 
+const record = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const numbers = (v: unknown, keys: string[]) => record(v) && keys.every((k) => typeof v[k] === 'number');
+const list = (v: unknown, item: (x: unknown) => boolean) => Array.isArray(v) && v.every(item);
+
+/** The file is editable by anyone with access to the project: every field a comparison reads is checked. */
+function isReport(data: unknown): data is PerformanceReport {
+  if (!record(data) || data['schema'] !== PERFORMANCE_SCHEMA || !record(data['metrics'])) return false;
+  const metrics = data['metrics'];
+  return (
+    list(data['areas'], (a) => typeof a === 'string') &&
+    list(
+      data['findings'],
+      (f) => record(f) && ['id', 'area', 'severity', 'path'].every((k) => typeof f[k] === 'string'),
+    ) &&
+    list(data['measures'], (m) => record(m) && typeof m['name'] === 'string' && record(m['metrics'])) &&
+    numbers(metrics['images'], ['total_bytes']) &&
+    (metrics['bundle'] === null || numbers(metrics['bundle'], ['raw_bytes', 'gzip_bytes']))
+  );
+}
+
 export async function loadBaseline(root: string): Promise<PerformanceReport | null> {
   const bytes = await readBytes(root, BASELINE_PATH, MAX_BASELINE);
   if (!bytes) return null;
   try {
-    const data = JSON.parse(bytes.toString('utf8')) as PerformanceReport;
-    if (data?.schema !== PERFORMANCE_SCHEMA || !Array.isArray(data.findings) || !data.metrics?.findings)
-      throw new Error('unexpected shape');
-    if (!Array.isArray(data.measures) || !Array.isArray(data.areas)) throw new Error('unexpected shape');
+    const data: unknown = JSON.parse(bytes.toString('utf8'));
+    if (!isReport(data)) throw new Error('unexpected shape');
     return data;
   } catch (error) {
     throw new FokerError(

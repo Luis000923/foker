@@ -3,7 +3,7 @@ import { posix } from 'node:path';
 import type { Collection } from './files.js';
 import { finding, RULES, type Rule } from './finding.js';
 import { MARKUP } from './frontend.js';
-import { inner, lineAt, stripMarkupComments, type Tag, tags } from './scan.js';
+import { inner, lineAt, markupTags, type Tag } from './scan.js';
 import type { Finding } from './types.js';
 
 const has = (tag: Tag, ...names: string[]) => tag.spread || names.some((n) => tag.attrs.has(n));
@@ -12,7 +12,8 @@ const meta = (all: Tag[], attr: string, value: string) =>
 
 /** Visible text, expressions and child components count as a name; bare markup does not. */
 function named(body: string): boolean {
-  if (/<[A-Z][\w.]*|\{|<slot\b|<img\b[^>]*\balt\s*=\s*(["'])(?!\1)|aria-label|<title\b/.test(body)) return true;
+  if (/<[A-Z][\w.]{0,60}|\{|<slot\b|<img\b[^<>]{0,500}?\balt\s*=\s*(["'])(?!\1)|aria-label|<title\b/.test(body))
+    return true;
   return body.replace(/<[^<>]*>/g, ' ').trim().length > 0;
 }
 
@@ -24,13 +25,16 @@ export async function analyzeMarkup(c: Collection): Promise<Finding[]> {
     if (!MARKUP.test(file.path)) continue;
     const raw = await c.read(file.path);
     if (raw === null) continue;
-    const text = stripMarkupComments(raw);
-    const all = tags(text);
+    const text = raw;
+    const all = markupTags(file.path, text);
+    /** `error` is reserved for real HTML files and JSX; other component languages are read less precisely. */
+    const real = /\.(html?|jsx|tsx)$/i.test(file.path);
     const add = (rule: Rule, tag?: Tag, evidence?: string) =>
       findings.push(
         finding(rule, {
           path: file.path,
           ...(tag ? { line: lineAt(text, tag.index) } : {}),
+          ...(!real && rule.severity === 'error' ? { severity: 'warning' as const } : {}),
           evidence: evidence ?? (tag ? text.slice(tag.index, tag.end) : posix.basename(file.path)),
         }),
       );
@@ -50,7 +54,16 @@ export async function analyzeMarkup(c: Collection): Promise<Finding[]> {
     );
     const wrappers = all
       .filter((t) => t.name === 'label' && !t.selfClosing)
-      .map((t) => [t.index, text.indexOf('</label', t.end)] as const);
+      .map((t) => {
+        const body = inner(text, t);
+        return [t.index, body === null ? t.end : t.end + body.length] as const;
+      });
+    let wrapper = 0;
+    const wrapped = (index: number) => {
+      while (wrapper < wrappers.length && (wrappers[wrapper] as readonly [number, number])[1] < index) wrapper++;
+      const [from, to] = wrappers[wrapper] ?? [index, index];
+      return index > from && index < to;
+    };
     let level = 0;
     for (const tag of all) {
       if (tag.name === 'img' && !has(tag, 'alt', 'aria-label', 'aria-hidden', 'role')) add(RULES.noAlt, tag);
@@ -59,7 +72,7 @@ export async function analyzeMarkup(c: Collection): Promise<Finding[]> {
         !has(tag, 'aria-label', 'aria-labelledby', 'title') &&
         !['hidden', 'submit', 'button', 'reset', 'image'].includes(tag.attrs.get('type') ?? '') &&
         !(tag.attrs.has('id') && (tag.attrs.get('id') === null || labelled.has(tag.attrs.get('id') as string))) &&
-        !wrappers.some(([from, to]) => tag.index > from && tag.index < to)
+        !wrapped(tag.index)
       )
         add(RULES.noLabel, tag);
       const heading = /^h([1-6])$/.exec(tag.name);

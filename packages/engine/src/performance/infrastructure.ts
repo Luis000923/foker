@@ -43,7 +43,7 @@ export async function analyzeInfrastructure(c: Collection): Promise<Finding[]> {
       const dir = posix.dirname(file.path);
       const ignore = dir === '.' ? '.dockerignore' : `${dir}/.dockerignore`;
       if (!paths.has(ignore) && !paths.has('.dockerignore') && !paths.has(`${file.path}.dockerignore`))
-        findings.push(finding(RULES.noDockerignore, { path: file.path, evidence: `no ${ignore}`, auto_fixable: true }));
+        findings.push(finding(RULES.noDockerignore, { path: file.path, evidence: `no ${ignore}` }));
       const builds = lines.some((l) => /^RUN\s/i.test(l.text) && /\b(build|compile|tsc)\b/.test(l.text));
       if (froms.length === 1 && builds)
         findings.push(finding(RULES.singleStage, { path: file.path, line: first.line, evidence: first.text }));
@@ -82,6 +82,7 @@ export async function analyzeInfrastructure(c: Collection): Promise<Finding[]> {
       try {
         document = parse(text, { maxAliasCount: 20 });
       } catch {
+        c.unread.add(file.path);
         c.truncated.push(`${file.path}: not analysed (invalid YAML)`);
         continue;
       }
