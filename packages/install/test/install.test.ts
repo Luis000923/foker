@@ -25,6 +25,7 @@ import {
   trustStatus,
   uninstall,
 } from '../src/index.js';
+import { OWN_VERSION } from '../src/provision.js';
 
 const dirs: string[] = [];
 function project(files: Record<string, string> = {}): string {
@@ -309,6 +310,44 @@ describe('provisioning commands and rollback', () => {
     expect(planProvision(root, {}, 'pnpm').args).toContain('--workspace-root');
     writeFileSync(join(root, 'package.json'), JSON.stringify({ peerDependencies: { '@foker/cli': '0.1.0' } }));
     expect(planProvision(root, {}, 'npm').kept).toContain('@foker/cli');
+  });
+  it('declares the literal override spec instead of requesting its own version (npm EOVERRIDE)', () => {
+    const tarball = 'file:/bundle/foker-install-0.1.5.tgz';
+    const plan = (overrides: unknown, pm = 'npm', extra: Record<string, unknown> = {}) =>
+      planProvision(project({ 'package.json': JSON.stringify({ name: 'x', overrides, ...extra }) }), {}, pm);
+    const both = plan({ '@foker/install': tarball, '@foker/cli': { '.': '^0.1.0', yaml: '2.9.1' } });
+    expect(both.add).toEqual(['@foker/install', '@foker/cli']);
+    expect(both.pinned).toEqual({ '@foker/install': tarball, '@foker/cli': '^0.1.0' });
+    expect(both.args.filter((a) => a.includes('@foker/'))).toEqual([]);
+    // Only the overridden package is pinned; the other one is requested as always.
+    const one = plan({ '@foker/install': tarball });
+    expect(one.args.filter((a) => a.includes('@foker/'))).toEqual([`@foker/cli@${OWN_VERSION}`]);
+    // References: to another direct dependency, to itself, and rules that do not change this package.
+    expect(plan({ '@foker/cli': '$tool' }, 'npm', { dependencies: { tool: '1.2.3' } }).pinned).toEqual({
+      '@foker/cli': '1.2.3',
+    });
+    expect(plan({ '@foker/cli': '$@foker/cli', '@foker/install': { yaml: '2.9.1' } }).pinned).toEqual({});
+    expect(plan({ '@foker/cli@0.0.1': '0.0.2', [`@foker/install@${OWN_VERSION}`]: tarball }).pinned).toEqual({
+      '@foker/install': tarball,
+    });
+    // Yarn and Bun apply their overrides to direct dependencies by themselves.
+    expect(plan({ '@foker/cli': tarball }, 'bun').pinned).toEqual({});
+    expect(plan(undefined, 'yarn', { resolutions: { '@foker/cli': tarball } }).pinned).toEqual({});
+  });
+  it('reads pnpm overrides from the workspace root, the older package.json field and invalid YAML', () => {
+    const root = project({
+      'pnpm-workspace.yaml': 'packages: ["packages/*"]\noverrides:\n  "@foker/install": "file:/b/i.tgz"\n',
+      'packages/a/package.json': '{"name":"a"}',
+    });
+    const member = planProvision(join(root, 'packages', 'a'), {}, 'pnpm');
+    expect(member.pinned).toEqual({ '@foker/install': 'file:/b/i.tgz' });
+    expect(member.args[0]).toBe('add');
+    const old = { name: 'x', pnpm: { overrides: { '@foker/install': 'file:/i', '@foker/cli': 'file:/c' } } };
+    const all = planProvision(project({ 'package.json': JSON.stringify(old) }), {}, 'pnpm');
+    expect(all.pinned).toEqual({ '@foker/install': 'file:/i', '@foker/cli': 'file:/c' });
+    expect(all.args).toEqual(['install', '--ignore-scripts', '--no-frozen-lockfile']);
+    const broken = project({ 'package.json': '{"name":"x"}', 'pnpm-workspace.yaml': 'overrides: [\n' });
+    expect(planProvision(broken, {}, 'pnpm').pinned).toEqual({});
   });
   it('workspace members use the lockfile of their root', () => {
     const root = project({ 'pnpm-lock.yaml': '', 'packages/a/package.json': '{"name":"a"}' });

@@ -279,7 +279,69 @@ try {
   out = local(ignore, ['--non-interactive', '--language', 'en', '--host', 'codex']);
   check('explicit setup after --ignore-scripts', out.status === 0, out.stderr);
 
-  // 11. Uninstall leaves only the developer's files.
+  // 11. Projects that already override the Foker packages (install-local.json pasted by hand) and no
+  // FOKER_INSTALL_SOURCE: npm refused the direct dependency with EOVERRIDE and pnpm looked for it in the registry.
+  const pinned = { ...bundle.overrides, '@foker/cli': `file:${bundle.foker}` };
+  /** @param {string} dir */
+  const direct = (dir) => json(join(dir, 'package.json')).devDependencies ?? {};
+  /** @param {string} cmd @param {string[]} args @param {string} cwd */
+  const pm = (cmd, args, cwd) =>
+    spawnSync(shell && cmd !== 'bun' ? `${cmd}.cmd` : cmd, args.map(q), {
+      cwd,
+      shell,
+      encoding: 'utf8',
+      env: { ...process.env, COREPACK_ENABLE_DOWNLOAD_PROMPT: '0' },
+    });
+  /** The package manager's own reinstall must accept the result. @type {Record<string, string[]>} */
+  const reinstall = {
+    npm: ['install', '--ignore-scripts', '--no-audit', '--no-fund'],
+    pnpm: ['install', '--ignore-scripts', '--frozen-lockfile'],
+    yarn: ['install', '--mode=skip-build'],
+    bun: ['install', '--ignore-scripts'],
+  };
+  for (const name of ['npm', 'pnpm', 'yarn', 'bun']) {
+    const version = pm(name, ['--version'], work);
+    if (version.status !== 0 || (name === 'yarn' && version.stdout.startsWith('1.'))) {
+      console.log(`skip existing overrides with ${name}: not available`);
+      continue;
+    }
+    const field = name === 'yarn' ? 'resolutions' : 'overrides';
+    const dir = project(`overrides ${name}`, {
+      name: `overrides-${name}`,
+      private: true,
+      ...(name === 'pnpm' ? {} : { [field]: pinned }),
+    });
+    if (name === 'pnpm')
+      writeFileSync(join(dir, 'pnpm-workspace.yaml'), `packages: []\noverrides: ${JSON.stringify(pinned)}\n`);
+    if (name === 'yarn') {
+      writeFileSync(join(dir, 'yarn.lock'), '');
+      writeFileSync(join(dir, '.yarnrc.yml'), 'nodeLinker: node-modules\n');
+    }
+    const original = json(join(dir, 'package.json'))[field];
+    out = run(dir, ['--non-interactive', '--language', 'en', '--host', 'codex', '--pm', name], {
+      FOKER_INSTALL_SOURCE: undefined,
+    });
+    check(`existing overrides (${name}): install`, out.status === 0, out.stderr + out.stdout);
+    check(
+      `existing overrides (${name}): kept as written and linked`,
+      JSON.stringify(json(join(dir, 'package.json'))[field]) === JSON.stringify(original) &&
+        Boolean(direct(dir)['@foker/install'] && direct(dir)['@foker/cli']) &&
+        existsSync(join(dir, 'node_modules', '@foker', 'cli', 'dist', 'bin.js')),
+      JSON.stringify(direct(dir)),
+    );
+    const again = pm(name, reinstall[name] ?? [], dir);
+    check(`existing overrides (${name}): reinstall accepted`, again.status === 0, again.stderr + again.stdout);
+  }
+  // The documented manual route: the CLI tarball installed with npm first, then the installer.
+  const manual = project('manual bundle', { name: 'manual', private: true, overrides: bundle.overrides });
+  const cliInstall = pm(npm.replace('.cmd', ''), ['install', '--no-audit', '--no-fund', bundle.foker], manual);
+  check('manual bundle: CLI installed', cliInstall.status === 0, cliInstall.stderr);
+  out = run(manual, ['--non-interactive', '--language', 'en', '--host', 'codex'], { FOKER_INSTALL_SOURCE: undefined });
+  check('manual bundle: installer added to an existing project', out.status === 0, out.stderr + out.stdout);
+  out = run(manual, ['--non-interactive']);
+  check('manual bundle: rerun changes nothing', /changes: none/.test(out.stdout), out.stdout + out.stderr);
+
+  // 12. Uninstall leaves only the developer's files.
   writeFileSync(join(custom, 'index.js'), 'app\n');
   out = local(custom, ['uninstall', '--purge']);
   check(
