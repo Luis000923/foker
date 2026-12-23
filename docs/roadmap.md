@@ -31,6 +31,12 @@ Diseño y decisiones: [ftie-7.md](fsde/ftie-7.md), [handoff.md](fsde/handoff.md)
 - Un A/B en un repositorio grande y con tareas de varios pasos. La única medición A/B, sobre un fixture
   pequeño, no demuestra ahorro de tokens ([benchmark.md](fsde/benchmark.md)).
 
+## Motores nuevos de 0.1.6
+
+- Medir `foker prompt` con modelos reales y mejorar la selección de skills en peticiones nuevas
+  ([prompt.md](prompt.md)).
+- Efectos de presupuesto que hoy son consejos: delegación, reparto y handoff ([budget/README.md](budget/README.md)).
+
 ## Plataformas
 
 - Publicar el binario de Windows ARM64: ya se compila y se prueba en CI ([development.md](development.md)).
@@ -40,4 +46,5 @@ Diseño y decisiones: [ftie-7.md](fsde/ftie-7.md), [handoff.md](fsde/handoff.md)
 
 - Verificar a mano la ejecución completa en Claude Code, Codex, OpenCode y Antigravity (FKR-070,
   [integrations/verification.md](integrations/verification.md)).
+- Comprobar Antigravity en una sesión real y decidir el soporte de Devin (issue #45).
 - No hay adaptador para Devin ([autofoker/README.md](autofoker/README.md)).

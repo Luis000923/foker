@@ -20,6 +20,29 @@ Candidata. Estado, evidencias y requisitos pendientes: [docs/versions/0.1.6.md](
   Code. El brief incluye `delegation` (qué modelo pasar en la llamada, o parar si se ejecutaría otro) y
   `autofoker claim --ref` entrega el brief por referencia. Benchmark determinista `scripts/bench-agents.ts`
   ([resultado](docs/benchmarks/anthropic-5-6-agents.md)); sin mediciones con modelos reales.
+- Issue #21 · Motor de prompts ([ADR-058](docs/adr/ADR-058-prompt-engine.md), [docs/prompt.md](docs/prompt.md)):
+  `foker prompt "<petición>"` convierte una petición en español o inglés en tareas, skills con su motivo, criterios
+  verificables y tres preguntas como máximo, sin llamar a ningún modelo. Un producto completo se deriva a
+  `foker autofoker --plan`; pregunta antes de destruir datos o cobrar, y avisa cuando no está seguro.
+  `autofoker --tasks` asigna skills y criterios con el mismo motor, e ignora con un aviso las skills desconocidas.
+  Límite: en un conjunto ciego de peticiones nuevas acierta el 75 % de las skills que propone y encuentra el 46 % de las
+  esperadas. No se ha medido con modelos reales.
+- Issue #22 · Performance Engine ([ADR-059](docs/adr/ADR-059-performance-engine.md),
+  [docs/performance.md](docs/performance.md)): `foker optimize` analiza siete áreas del producto, guarda una línea base y
+  la compara, aplica umbrales y ejecuta las medidas configuradas solo con confianza vigente. `--fix` solo añade
+  `<html lang>`. Autofoker suma `--optimize` y el paso `O01`, que falla por errores nuevos o umbrales
+  incumplidos; una medida parcial nunca aprueba.
+- Issue #25 · Vision Engine ([ADR-060](docs/adr/ADR-060-vision-engine.md), [docs/vision.md](docs/vision.md)):
+  `foker vision scan|show|note|compare|list` guarda el conocimiento de cada imagen como texto reutilizable, ligado a su
+  contenido. El análisis es local y el OCR, opcional. `compare` falla por tamaño, píxeles, opacidad o número de
+  fotogramas. El addon de linux-x64 crece 1,4 MB; los tokens que muestra son estimaciones.
+- Issues #43 y #47 · Inicio de sesión nativo en Codex (una persona debe aprobar el hook con `/hooks`), OpenCode (plugin)
+  y Antigravity, además de Claude Code. `foker mcp --root .` y los hooks encuentran el proyecto desde un subdirectorio.
+  Excepción: Claude Code abierto en un subdirectorio no carga los hooks de la raíz, así que allí no recibe el contexto ni
+  deniega leer secretos por shell. Comprobado con clientes reales y un modelo simulado
+  (`scripts/verify-host-sessions.mjs`), no con sesiones de una cuenta real.
+- Issue #44 · La configuración diferida de anfitriones se probó y se descartó: solo con `AGENTS.md`, ninguno tiene las
+  herramientas MCP en el primer mensaje. Sin anfitriones detectados se preparan todos, como antes.
 - Cambio de enrutado: pruebas, correcciones, componentes, QA y documentación técnica pasan de `economy` a `standard`;
   un refactor acotado, de `advanced` a `standard`. `foker-implementer` y `foker-reviewer` declaran `standard`. Con
   catálogo cambia el coste, también en Codex y OpenCode, donde esos dos roles dejan de
@@ -66,6 +89,9 @@ Candidata. Estado, evidencias y requisitos pendientes: [docs/versions/0.1.6.md](
   `APPLIED` solo con evidencia medida. Modelo TLA+ `BudgetFeasible.tla` de la política de claims (sin
   sobrerreservas, consumo conservado, idempotencia, reserva de QA, aplazar/reanudar, progreso con equidad
   débil) con controles negativos de la regla anterior y de una política sin reserva de QA.
+- Issue #26 · en `adaptive`, `autofoker claim` puede cambiar a un modelo autorizado más barato del mismo proveedor y
+  moneda, sin bajar el nivel que pide la tarea ni contradecir preferencias o límites. No se cuenta como ahorro.
+  Recuperar reservas, evitar delegaciones, repartir cuotas y hacer handoff siguen siendo consejos, con el comando exacto.
 - Issue #23 · Paquete `@foker/install` (sin publicar; [ADR-053](docs/adr/ADR-053-instalador-zero-config.md),
   [docs/install.md](docs/install.md)): `npx @foker/install` (o `pnpm dlx`, `yarn dlx`, `bunx`) añade
   `@foker/install` y `@foker/cli` como devDependencies exactas con el gestor del proyecto, sin scripts de ciclo
@@ -121,13 +147,20 @@ Candidata. Estado, evidencias y requisitos pendientes: [docs/versions/0.1.6.md](
 
 ### Seguridad
 
+- Los comandos que leen un archivo indicado por la persona o el agente (`prompt --file`, `autofoker --tasks-file` y
+  `--answers`, `spec --answers`, `budget import`, `git-sanitizer test --path`, `--bundle @archivo`) rechazan las rutas de `policy.secret_globs`
+  con `FKR-POL-001` antes de abrirlas, también a través de enlaces.
+- La evidencia de `foker optimize` redacta también contraseñas en atributos y URL.
 - Codex y Antigravity: `foker init` y `foker sync` generan un hook que deniega leer archivos de `secret_globs`
   (`.codex/hooks.json`, `.agents/hooks.json`), como ya hacía el de Claude Code. En Codex solo actúa cuando una persona
-  confía en el hook (`/hooks`), y Codex no avisa si falta esa confianza. El de Antigravity sigue su contrato documentado
-  y no se ha probado en una sesión real. Límites en [docs/resolution.md](docs/resolution.md).
+  confía en el hook (`/hooks`), y Codex no avisa si falta esa confianza. El de Antigravity se ha
+  comprobado con el cliente real y un modelo simulado, no en una sesión con cuenta. Límites en [docs/resolution.md](docs/resolution.md).
 - OpenCode: los subagentes que editan heredan las rutas protegidas y las denegaciones que la persona añada a
   `opencode.json`, y se les deniega `git push`. Antes sus propias reglas, que OpenCode aplica al final, las anulaban:
   podían cambiar `.foker/**` sin preguntar. Ejecuta `foker sync` para regenerarlos.
+- OpenCode: la política se aplica antes de leer, escribir y ejecutar, y su búsqueda no muestra archivos de secretos. Antes
+  permitía leer `secrets/x`.
+- La redacción de secretos tarda un tiempo lineal con cualquier texto. Antes, un texto preparado podía bloquearla.
 - `.codex/**` pasa a ser ruta protegida.
 - Windows: los shims `.cmd` y `.bat` se ejecutan siempre con el `cmd.exe` del directorio de Windows. Antes se usaba el
   programa indicado en `ComSpec` o un `cmd.exe` relativo, que Windows busca primero en el proyecto.
@@ -150,14 +183,19 @@ Candidata. Estado, evidencias y requisitos pendientes: [docs/versions/0.1.6.md](
 
 ### Corregido
 
+- En Windows y macOS, un bloqueo abandonado ya no parece ocupado porque otro proceso haya recibido el mismo pid: se
+  compara la hora en que nació cada proceso. Si no se puede saber, el bloqueo se respeta.
+- `foker autofoker` ejecutado en un subdirectorio usa la raíz del proyecto, como el resto de comandos; `--cwd` elige
+  otro directorio. Las rutas de archivos se buscan desde donde está la persona.
 - `@foker/install`: si el proyecto ya fija `@foker/cli` o `@foker/install` con `overrides` (npm) o con los de pnpm, la
   dependencia se declara con el mismo texto. Antes npm fallaba con `EOVERRIDE` y pnpm buscaba en el registro un paquete
   fijado a un archivo local.
 - `@foker/install`: con `pnpm dlx`, el instalador se confundía con la copia del proyecto y terminaba sin instalar las
   dependencias. Ahora solo cuenta la copia que está en `node_modules`.
-- Windows: un archivo de bloqueo o de sesión abierto un instante por otro programa (`EPERM`, `EACCES`, `EBUSY`) se
-  reintenta durante un tiempo limitado en lugar de abortar el checkpoint (issue #65). Comprobado con interferencia
-  inyectada; que esta sea la causa del fallo visto en CI es una hipótesis. Una sesión ilegible se informa como error en lugar de tratarse como inexistente.
+- Bloqueos entre procesos (issue #65): al recuperar el de un proceso terminado ya no se toca nunca el de uno vivo. Antes
+  podía desaparecer un instante, con un error al liberarlo o dos procesos dentro a la vez. En Windows, además, un archivo
+  de bloqueo o de sesión abierto un instante por otro programa (`EPERM`, `EACCES`, `EBUSY`) se reintenta durante un tiempo
+  limitado. Una sesión ilegible se informa como error en lugar de tratarse como inexistente.
 - La consulta de los directorios de Git usa un proceso en lugar de dos: la mediana de `repoInfo` baja de 7,4 a 6,0 ms en
   Linux.
 - Issue #26 · `adaptive` ya no aplaza trabajo solo por alcanzar el 90 %: el umbral es una señal de

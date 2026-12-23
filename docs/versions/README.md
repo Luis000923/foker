@@ -5,7 +5,7 @@ releases). El resumen por versión en formato Keep a Changelog está en [CHANGEL
 
 | Versión | Fecha | Estado | Objetivo |
 |---|---|---|---|
-| [0.1.6](0.1.6.md) | — | Candidata, sin publicar | Instalador, Token Budget, resolución de bloqueos y licencia AGPL |
+| [0.1.6](0.1.6.md) | — | Candidata, sin publicar | Instalador, Token Budget, resolución de bloqueos, motores de prompts, rendimiento y visión, y licencia AGPL |
 | [0.1.5](0.1.5.md) | 2026-12-14 | npm `latest` y `beta` | Cinco plataformas y estabilidad del CLI |
 | 0.1.4 | — | No existe | Se saltó: 0.1.5 reúne todo lo posterior a 0.1.3 |
 | [0.1.3](0.1.3.md) | 2026-12-09 (npm: 2026-12-10) | Pre-release, npm `beta` | Autofoker e integridad transaccional |
