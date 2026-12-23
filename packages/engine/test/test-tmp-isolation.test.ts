@@ -213,7 +213,7 @@ describe('test run temporary directory', () => {
   it("the runner's own directory is known by its path; another one with the same shape is a leak (#63)", () => {
     const parent = parentDir();
     const own = join(parent, 'Vqbp5bplXyAXeb-DLzl3W');
-    const run = quiet(parent, { runner: [own] });
+    const run = quiet(parent, { runner: [own.replaceAll('\\', '/')] });
     mkdirSync(join(own, 'ssr'), { recursive: true });
     mkdirSync(join(parent, 'Wqbp5bplXyAXeb-DLzl3W'));
     expect(run.teardown()).toEqual([join(parent, 'Wqbp5bplXyAXeb-DLzl3W')]);
