@@ -27,8 +27,12 @@ Issue #21: people without technical knowledge write short, ambiguous requests. F
 - Results are reproducible and testable, and cost no tokens to produce.
 - Understanding is lexical (patterns, not meaning): a request worded outside them gets no skill or the wrong
   one, and only Spanish and English are read. The host agent remains responsible for judgment.
-- A held-out set written by the author overestimated the first version
-  ([measurements](../benchmarks/prompt-engine.md)); the current one has no independent measurement.
+- The engine is a deterministic first pass and the host model decides: where a task has no skill, only weak
+  evidence or no action verb, the JSON and the brief say so.
+- Independent blind measurement of `be346a2` by a reviewer who did not write the engine: precision 0.97, recall
+  0.85 on categories known to the author; precision 0.86, recall 0.50 on 24 fully new requests
+  ([measurements](../benchmarks/prompt-engine.md)). Later changes have no independent measurement.
+- More patterns do not close that recall gap; the fallback to the host model answers it.
 - A new included skill needs a rule in the task profile; a new word is a data change. Floors are pinned by a
   test over a labelled corpus with a held-out third.
 

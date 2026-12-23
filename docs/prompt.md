@@ -50,7 +50,9 @@ points to `foker autofoker --plan`; `--tasks` creates nothing for it.
 
 ## Limits
 
-- It matches words and patterns, not meaning. Read the brief before handing it over.
+- It is a deterministic first pass over words and patterns; the host model decides. A task with
+  `skills_confident: false` or `kind_confident: false` tells the host to check.
+- On fully new requests an independent check of an earlier version found about half of the expected skills.
 - Figures measured on the author's own corpus are optimistic ([measurements](benchmarks/prompt-engine.md)).
 - Two things joined by "and" without a second verb ("a calendar page and a settings page") stay one task.
 - A brief is longer than the request. The expected saving is fewer correction rounds, which is not measured.
