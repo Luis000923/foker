@@ -453,6 +453,15 @@ describe('baseline and fixes', () => {
     expect(comparison.regressions).toContain('PERF-A11Y-004 index.html');
   });
 
+  it('compares a filtered run only over the areas it analysed', async () => {
+    const p = project({ 'index.html': html('', '<img src="a.png">'), Dockerfile: 'FROM node:22\n' });
+    const full = await runPerformance(p.root);
+    const comparison = compareReports(full, await runPerformance(p.root, { areas: ['infrastructure'] }));
+    expect(comparison.regressions).toEqual([]);
+    expect(comparison.resolved_findings).toEqual([]);
+    expect(comparison.rows.filter((r) => r.before !== r.after)).toEqual([]);
+  });
+
   it('refuses a malformed baseline', async () => {
     for (const bad of ['{', '{"schema":"other"}']) {
       const p = project({ '.foker/performance/baseline.json': bad });

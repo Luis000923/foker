@@ -45,13 +45,13 @@ export interface Comparison {
 
 const HIGHER_IS_BETTER = new Set(['performance', 'accessibility', 'seo', 'best_practices']);
 
-function values(report: PerformanceReport): Map<string, number> {
+/** Metrics of the areas both reports analysed: a filtered run is never compared with a full one. */
+function values(report: PerformanceReport, areas: ReadonlySet<string>): Map<string, number> {
   const out = new Map<string, number>();
   const m = report.metrics;
-  out.set('findings.error', m.findings.error);
-  out.set('findings.warning', m.findings.warning);
-  out.set('findings.info', m.findings.info);
-  if (report.areas.includes('frontend')) {
+  for (const severity of ['error', 'warning', 'info'] as const)
+    out.set(`findings.${severity}`, report.findings.filter((f) => areas.has(f.area) && f.severity === severity).length);
+  if (areas.has('frontend')) {
     out.set('images.total_bytes', m.images.total_bytes);
     if (m.bundle) {
       out.set('bundle.raw_bytes', m.bundle.raw_bytes);
@@ -64,8 +64,9 @@ function values(report: PerformanceReport): Map<string, number> {
 }
 
 export function compareReports(before: PerformanceReport, after: PerformanceReport): Comparison {
-  const a = values(before);
-  const b = values(after);
+  const areas = new Set<string>(before.areas.filter((area) => after.areas.includes(area)));
+  const a = values(before, areas);
+  const b = values(after, areas);
   const rows: Row[] = [...new Set([...a.keys(), ...b.keys()])].sort().map((metric) => {
     const from = a.get(metric) ?? null;
     const to = b.get(metric) ?? null;
