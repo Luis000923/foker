@@ -148,7 +148,7 @@ Candidata. Estado, evidencias y requisitos pendientes: [docs/versions/0.1.6.md](
 ### Seguridad
 
 - Los comandos que leen un archivo indicado por la persona o el agente (`prompt --file`, `autofoker --tasks-file` y
-  `--answers`, `spec --answers`, `budget import`, `--bundle @archivo`) rechazan las rutas de `policy.secret_globs`
+  `--answers`, `spec --answers`, `budget import`, `git-sanitizer test --path`, `--bundle @archivo`) rechazan las rutas de `policy.secret_globs`
   con `FKR-POL-001` antes de abrirlas, también a través de enlaces.
 - La evidencia de `foker optimize` redacta también contraseñas en atributos y URL.
 - Codex y Antigravity: `foker init` y `foker sync` generan un hook que deniega leer archivos de `secret_globs`
