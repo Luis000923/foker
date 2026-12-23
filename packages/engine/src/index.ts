@@ -12,6 +12,7 @@ export {
   describeEnv,
   type EnvEntry,
   findAgentMentions,
+  findJwtSpans,
   isBlocking as isDependencyBlocking,
   redactSecrets,
   renderSafeEnv,
