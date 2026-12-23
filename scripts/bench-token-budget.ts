@@ -1241,54 +1241,11 @@ function compareSection(basePath: string): string {
   ].join('\n');
 }
 /**
- * reclaim_reservations and prefer_cheaper act inside a claim, not in the replay above, so they get a fixed
- * scenario of their own with the real ledger, task ledger and router. SIMULATED like everything here. Skipped
- * with `--lib` builds that predate them.
+ * prefer_cheaper acts inside a claim, not in the replay above, so it gets a fixed scenario of its own with the
+ * real router. SIMULATED like everything here. Skipped with `--lib` builds that predate it.
  */
-async function effectsSection(): Promise<string> {
-  if (!lib.reclaimDeadHolds || !lib.cheaperModel) return '';
-  const { TaskStore } = await import(join(libRoot, 'packages/engine/dist/index.js'));
-  const root = mkdtempSync(join(tmpdir(), 'foker-bench-effects-'));
-  const ledger = new BudgetLedger(root);
-  const human = { human: true, actor: 'bench' };
-  await ledger.configure({ mode: 'adaptive' }, human);
-  await ledger.setLimit('project', { tokens: 1_000_000 }, human);
-  const tasks = new TaskStore(root, { maxActive: 50 });
-  // [count, reports usage, task ended, left pending_reconciliation]
-  const groups: [string, number, boolean, boolean, boolean][] = [
-    ['ended with complete usage', 4, true, true, false],
-    ['ended without usage', 2, false, true, false],
-    ['pending_reconciliation', 2, true, true, true],
-    ['still running', 2, true, false, false],
-  ];
-  const ops: [string, string][] = [];
-  for (const [label, count, usage, ended, pending] of groups)
-    for (let i = 0; i < count; i++) {
-      const name = `g${ops.length}`;
-      const task = await tasks.begin({
-        description: name,
-        scope: { paths: [`${name}/**`] },
-        profile: 'default',
-        max_attempts: 3,
-        client_token: name,
-      });
-      const operation_id = `claim-${task.task_id}`;
-      await ledger.reserve({ operation_id, agent: 'bench', task_id: task.task_id, tokens: 100_000 });
-      if (usage)
-        await ledger.record({
-          event_id: name,
-          agent: 'bench',
-          task_id: task.task_id,
-          operation_id,
-          // Pending: one category unknown, so the hold is uncertain.
-          usage: pending ? { input: 20_000 } : { input: 20_000, output: 0 },
-        });
-      if (pending) await ledger.settle(operation_id, { usage: 'unknown' });
-      if (ended) await tasks.cancel(task.task_id, 'cancel');
-      ops.push([label, operation_id]);
-    }
-  const freed = await lib.reclaimDeadHolds(root, ledger);
-  const released = new Set(freed.released);
+function effectsSection(): string {
+  if (!lib.cheaperModel) return '';
   const entry = (id: string, tier: string, price: number) => ({
     id,
     provider: 'bench',
@@ -1308,26 +1265,22 @@ async function effectsSection(): Promise<string> {
   };
   const chosen = lib.route(input);
   const cheaper = lib.cheaperModel(input, chosen);
+  const combined = (id: string | undefined) => {
+    const cost = config.models.find((m) => m.id === id)?.cost;
+    return cost ? cost.input_per_mtok + cost.output_per_mtok : 0;
+  };
   return [
     '',
     '## Claim-time adaptive effects (SIMULATED scenario)',
     '',
-    'Fixed local scenario with the real ledger, task ledger and router; token and price values are invented. Freed holds are headroom and a lower catalog price is a ceiling: neither is a saving.',
+    'Fixed local scenario with the real router; prices are invented. A lower catalog price is a ceiling, not a saving.',
     '',
-    '| Reservations (100,000 tokens each) | Count | Closed by `reclaim_reservations` |',
-    '|---|---:|---:|',
-    ...groups.map(
-      ([label, count]) =>
-        `| ${label} | ${count} | ${ops.filter(([l, op]) => l === label && released.has(op)).length} |`,
-    ),
-    '',
-    `Held tokens before -> after: ${n(freed.before)} -> ${n(freed.after)}.`,
-    `\`prefer_cheaper\`: ${chosen.model} -> ${cheaper?.id ?? 'unchanged'} (input + output, USD per Mtok: 20 -> ${cheaper ? 8 : 20}).`,
-    '`redistribute_shares` and `avoid_delegations` are advice only and have no number here.',
+    `\`prefer_cheaper\`: ${chosen.model} -> ${cheaper?.id ?? 'unchanged'} (input + output, USD per Mtok: ${combined(chosen.model)} -> ${combined(cheaper?.id ?? chosen.model)}).`,
+    '`reclaim_reservations`, `redistribute_shares` and `avoid_delegations` are advice only and have no number here.',
     '',
   ].join('\n');
 }
-const effects = await effectsSection();
+const effects = effectsSection();
 const mdFinal = `${md}${effects}${values.compare ? compareSection(values.compare) : ''}`;
 if (values.out) writeFileSync(resolve(values.out), mdFinal);
 if (values.json) writeFileSync(resolve(values.json), `${slim}\n`);

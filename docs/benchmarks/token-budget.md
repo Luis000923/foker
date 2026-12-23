@@ -273,18 +273,10 @@ The previous run reported D at 40% with quality 98/120 = 81.7%, 22 tasks deferre
 
 ## Claim-time adaptive effects (SIMULATED scenario)
 
-Fixed local scenario with the real ledger, task ledger and router; token and price values are invented. Freed holds are headroom and a lower catalog price is a ceiling: neither is a saving.
+Fixed local scenario with the real router; prices are invented. A lower catalog price is a ceiling, not a saving.
 
-| Reservations (100,000 tokens each) | Count | Closed by `reclaim_reservations` |
-|---|---:|---:|
-| ended with complete usage | 4 | 4 |
-| ended without usage | 2 | 0 |
-| pending_reconciliation | 2 | 0 |
-| still running | 2 | 0 |
-
-Held tokens before -> after: 840,000 -> 520,000.
 `prefer_cheaper`: standard-model -> frontier-model (input + output, USD per Mtok: 20 -> 8).
-`redistribute_shares` and `avoid_delegations` are advice only and have no number here.
+`reclaim_reservations`, `redistribute_shares` and `avoid_delegations` are advice only and have no number here.
 
 ## Before (main a0979ac) vs after
 

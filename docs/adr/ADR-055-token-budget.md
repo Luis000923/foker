@@ -68,10 +68,12 @@ as zero, cache and reasoning categories were not distinguished, and costs were f
 
 Every effect is either applied by a Foker operation with numeric evidence, or stays advice with a reason.
 
-- **`reclaim_reservations` is applied** at claim and at `reconcile`. Proof of death is the task ledger
-  (terminal states have no way out, a missing record has no owner) plus complete, non-zero reported usage.
-  Zero usage counts as unknown, as at settle. It is a subset of `Settle(a, TRUE)` in `formal/budget`
-  (active to reconciled with known usage), so the TLA+ model is unchanged.
+- **`reclaim_reservations` stays advice.** The only automatic release that is safe is the settlement that
+  already exists: `reconcile` closes the claim of a finished task with complete usage. Releasing anything
+  else is a guess: a cancelled, blocked or missing task record does not prove that its agent ended, and
+  complete events do not prove that usage is complete, so late usage could exceed the limit after the freed
+  tokens were spent again. The claim under pressure names the held tokens and the exact command instead
+  (`foker autofoker reconcile`, or `foker budget release <id>` for a person).
 - **`prefer_cheaper` is applied** at claim by the router's own eligibility rules. It is narrow: the router
   already ranks by effective price once it has retry data.
 - **`avoid_delegations` stays advice.** Foker launches no agent: a claim returns a brief and the host
