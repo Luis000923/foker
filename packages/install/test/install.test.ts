@@ -1,4 +1,5 @@
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import Module, { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -25,7 +26,7 @@ import {
   trustStatus,
   uninstall,
 } from '../src/index.js';
-import { OWN_VERSION } from '../src/provision.js';
+import { localBin, OWN_VERSION, runsFromProject } from '../src/provision.js';
 
 const dirs: string[] = [];
 function project(files: Record<string, string> = {}): string {
@@ -525,5 +526,37 @@ describe('trust preflight in the installer (FKR-POL-010)', () => {
     expect((await offerTrust({ root, env: env(root), tty, trustBaseDir: base, prompt: async () => 'y' })).message).toBe(
       '',
     );
+  });
+});
+
+describe('the copy of the project', () => {
+  const COPY = {
+    'node_modules/@foker/install/package.json': '{"name":"@foker/install","main":"dist/index.js"}',
+    'node_modules/@foker/install/dist/index.js': '',
+    'node_modules/@foker/install/dist/bin.js': '',
+  };
+  it('is not the one a launcher puts in NODE_PATH (pnpm dlx)', () => {
+    const cache = project(COPY);
+    const root = project({ 'packages/a/package.json': '{}' });
+    const before = process.env['NODE_PATH'];
+    const init = (Module as unknown as { _initPaths(): void })._initPaths;
+    process.env['NODE_PATH'] = join(cache, 'node_modules');
+    init();
+    try {
+      // Node finds the cached copy from the project: the premise of the defect.
+      expect(createRequire(join(root, 'package.json')).resolve('@foker/install')).toContain('dist');
+      expect(localBin(root)).toBeUndefined();
+      expect(runsFromProject(root)).toBe(false);
+    } finally {
+      if (before === undefined) delete process.env['NODE_PATH'];
+      else process.env['NODE_PATH'] = before;
+      init();
+    }
+  });
+  it('is found in the directory or in a parent (workspace)', () => {
+    const root = project({ ...COPY, 'packages/a/package.json': '{}' });
+    const bin = join(root, 'node_modules/@foker/install/dist/bin.js');
+    expect(localBin(root)).toBe(bin);
+    expect(localBin(join(root, 'packages/a'))).toBe(bin);
   });
 });

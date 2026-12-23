@@ -341,7 +341,18 @@ try {
   out = run(manual, ['--non-interactive']);
   check('manual bundle: rerun changes nothing', /changes: none/.test(out.stdout), out.stdout + out.stderr);
 
-  // 12. Uninstall leaves only the developer's files.
+  // 12. `pnpm dlx` starts the installer with NODE_PATH pointing at its cache: that copy is not the project's.
+  const dlx = project('dlx node path');
+  out = run(dlx, ['--non-interactive', '--language', 'en', '--host', 'codex'], {
+    NODE_PATH: join(runner, 'node_modules'),
+  });
+  check(
+    'NODE_PATH of the launcher: packages still installed in the project',
+    out.status === 0 && Boolean(direct(dlx)['@foker/install'] && direct(dlx)['@foker/cli']),
+    out.stderr + out.stdout,
+  );
+
+  // 13. Uninstall leaves only the developer's files.
   writeFileSync(join(custom, 'index.js'), 'app\n');
   out = local(custom, ['uninstall', '--purge']);
   check(

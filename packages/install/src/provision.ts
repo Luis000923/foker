@@ -345,12 +345,24 @@ export function packageName(dir: string): string {
   return slug.slice(start, end) || 'app';
 }
 
+/**
+ * The installer that the project itself has in node_modules, here or in a parent directory. Node's own resolution
+ * also looks in NODE_PATH, which the launchers of `pnpm dlx` point at their temporary cache: the copy that is running
+ * would pass for the project's and nothing would be installed. Plug'n'Play has no directories to look at.
+ */
 export function localBin(root: string): string | undefined {
-  try {
-    const entry = createRequire(join(root, 'package.json')).resolve('@foker/install');
-    const file = join(dirname(entry), 'bin.js');
-    return existsSync(file) ? file : undefined;
-  } catch {
-    return undefined;
+  if (process.versions['pnp']) {
+    try {
+      const entry = createRequire(join(root, 'package.json')).resolve('@foker/install');
+      const file = join(dirname(entry), 'bin.js');
+      return existsSync(file) ? file : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+  for (let dir = resolve(root); ; dir = dirname(dir)) {
+    const file = join(dir, 'node_modules', '@foker', 'install', 'dist', 'bin.js');
+    if (existsSync(file)) return file;
+    if (dirname(dir) === dir) return undefined;
   }
 }
