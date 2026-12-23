@@ -1,6 +1,6 @@
 schema_version: 1
 name: autofoker
-version: 1.2.0
+version: 1.3.0
 purpose: 'Orchestrates Autofoker from idea to MVP, or on an existing project, with specialized agents. Use with /autofoker and its modes --full, --plan, --design, --tasks, --resume, --audit, --fix, --status and --cost.'
 triggers:
   keywords: [autofoker, mvp, orquestar, tasks, resume]

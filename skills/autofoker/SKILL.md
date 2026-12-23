@@ -3,7 +3,7 @@ name: autofoker
 description: "Orchestrates Autofoker from idea to MVP, or on an existing project, with specialized agents. Use with /autofoker and its modes --full, --plan, --design, --tasks, --resume, --audit, --fix, --status and --cost."
 license: MIT
 metadata:
-  foker-skill-version: "1.2.0"
+  foker-skill-version: "1.3.0"
   foker-contract: "foker.skill.yaml"
   foker-category: "management"
 ---
@@ -18,6 +18,7 @@ Take the work to COMPLETED tasks in the Foker ledger. Nothing is done without th
    - Existing project, `--tasks`, `--resume`, or an interrupted run: [references/existing-project.md](references/existing-project.md).
 
    If you cannot open it, run `npx foker skill show autofoker references/<file>.md`.
+   For a vague or non-technical request, run `npx foker prompt "<request>"` first: it returns tasks, skills, criteria and the questions that block. Ask the person only those, then add the tasks with `--tasks`.
 2. Commit the plan before the first `claim`, and each COMPLETED task before the next: validation compares against the task's initial commit. Review `git status` first; never commit secrets.
 3. Loop until `next` returns no items:
    1. `npx foker autofoker next --json`. Run in parallel only items that it returned together.
