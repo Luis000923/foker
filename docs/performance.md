@@ -9,7 +9,7 @@ foker optimize --area seo,database  # only some areas
 foker optimize --baseline           # store .foker/performance/baseline.json
 foker optimize --compare            # before/after table (also the default once a baseline exists)
 foker optimize --measure            # also run performance.measures (needs "foker trust")
-foker optimize --fix [--dry-run]    # safe deterministic fixes on a clean work tree
+foker optimize --fix [--dry-run]    # two safe HTML fixes on a clean work tree; --dry-run writes nothing
 foker optimize --tasks              # findings grouped by area as Autofoker tasks
 foker autofoker --optimize          # existing project: analysis, baseline and tasks
 ```
@@ -53,7 +53,16 @@ performance:
       metrics: { rps: "rps: ([0-9.]+)" }
 ```
 
-A configured threshold without its measurement fails as `unmeasured`.
+A configured threshold is met only by complete data. Otherwise it fails as:
+
+- `unmeasured`: there is no value;
+- `partial`: a file it depends on was not read (too large, binary, invalid JSON or YAML), a measure that
+  provides the metric did not succeed, or `--area` left other areas out of `max_errors`/`max_warnings`;
+- `not_evaluated`: `--area` excluded the area of the threshold.
+
+Findings are counted before the 1000 listed. With `--measure`, any measure that did not measure makes the
+exit code nonzero. The implicit `max_errors: 0` does not require complete data: skipped files are listed in
+`truncated`.
 
 ### Trust
 
@@ -65,27 +74,58 @@ them counts as a pass. Projects without `performance.measures` keep the same com
 
 ## Safe fixes
 
-`--fix` only creates a missing `.dockerignore`, adds `font-display: swap` in `.css` files, adds `width` and
-`height` to `<img>` in static HTML from the image header (never when the element has `style`, `class`,
-`sizes` or `srcset`, nor when a stylesheet sizes images) and adds `<html lang>` when `performance.lang` is
-set. It needs a clean Git work tree, writes atomically and records the changes in
-`.foker/performance/fixes.json`. Dependencies and code are never removed or rewritten: they become tasks.
+`--fix` edits only `.html`/`.htm` files that are tracked by Git and unmodified, not protected
+(`policy.protected_paths`), not vendored, generated or minified, and that are exact UTF-8. It only touches
+real tags (nothing inside `script`, `style`, comments, `template` or attribute strings) and does two things:
+
+- adds `<html lang>` when it is missing and `performance.lang` is set;
+- adds `width` and `height` from the image header, only in a complete static document with no script and no
+  inline, internal or linked style that could size an image (a remote or unreadable stylesheet counts as one
+  that could). Otherwise the finding is only reported.
+
+CSS is never edited and no file is created. It needs a clean work tree, writes atomically and records the
+changes in `.foker/performance/fixes.json`. `--dry-run` writes nothing, also with `--baseline` or `--tasks`.
 
 ## Autofoker
 
-A planned run has the item `O01` before delivery. When its task is submitted, `reconcile` evaluates the
-thresholds (running the trusted measures). While they fail the item is not done: the findings are queued as
-tasks that `O01` waits for, or it stays blocked when a task cannot help (a missing measurement). Runs planned
-before this phase finish as before.
+A planned run has the item `O01` before delivery. Planning records the errors that already exist in
+`.foker/performance/gate.json`. When the task of `O01` is submitted, `reconcile` fails it only for:
+
+- errors that were not there when the run was planned;
+- thresholds written in `foker.config.yaml` (there is no implicit `max_errors: 0` here).
+
+While it fails, fix tasks are queued and `O01` waits for them, or it stays blocked when a task cannot help.
+Measures run only when a configured threshold needs them, and not again while the project, the configuration
+and the trust state are unchanged. To leave the gate (a false finding, a tool nobody can run), a person runs
+`foker autofoker cancel O01` in a terminal and confirms; an agent session is refused. The confirmation is the
+same declarative test as other human confirmations, not proof of identity. A finished run is not reopened.
+A run without a record (planned before the gate) is judged only by the configured thresholds.
+
+## What is reported as an error
+
+`error` is used for facts found in `.html`, `.htm`, `.jsx` and `.tsx` markup, for a served or referenced
+image above 1 MiB and for a bundle above 500 KiB gzip of a project with pages. Nothing is reported for tests,
+fixtures, mocks, benchmarks, documentation, generated, vendored or minified files.
+
+## Coverage of the request (issue #22)
+
+Partial, on purpose:
+
+- dependencies and dead code: detection only; nothing is removed, automatically or as a "safe removal";
+- SEO and accessibility: automatic correction is limited to `lang`; the rest are findings and tasks;
+- images, fonts, CSS and JavaScript are not transformed or minified;
+- CPU, RAM and load behaviour are only known through measures the project provides;
+- a real Lighthouse run is not part of this repository's tests.
 
 ## Limits
 
-- At most 5000 files, 1 MiB per source file, 64 MiB read in total, 500 bundle files of 8 MiB, 1000 findings.
-  Every cut is listed in `truncated`.
+- At most 5000 files, 1 MiB per source file, 64 MiB read in total, 500 bundle files of 8 MiB, 1000 findings
+  listed. Every cut is listed in `truncated`.
 - Links are not followed; secret files (`policy.secret_globs`), `.gitignore` entries and `map.exclude` are
-  skipped. Bundle size is measured on the build directories `dist`, `build`, `out`, `.next/static` and
-  `public/build`.
-- Scanning of JSX, TSX, Vue, Svelte and Astro is textual: dynamic attributes are accepted, not evaluated.
+  skipped. Files ignored only through `.git/info/exclude` are analysed but never edited. Bundle size is
+  measured on `dist`, `build`, `out`, `.next/static` and `public/build`.
+- Source scanning is textual, not a parser: dynamic attributes are accepted, not evaluated, and `.vue`,
+  `.svelte` and `.astro` never produce errors.
 - Contrast is checked by the design gate (`foker autofoker approve-design`), not here.
 
 A reproducible before/after example lives in [`bench/performance`](../bench/performance/README.md).

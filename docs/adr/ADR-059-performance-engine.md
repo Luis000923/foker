@@ -17,12 +17,14 @@ must be reproducible, and measuring usually means executing project commands.
    effective validation configuration (`validation.measures`) only when declared, so `commandsHash`,
    `config_digest` and the command binding cover them like checks, and projects without measures keep their
    hash and trust records. Each measure re-checks trust immediately before it runs.
-3. Thresholds are deterministic. Defaults fail only on findings of severity `error`; a configured limit
-   without measurement fails.
-4. `--fix` is limited to edits that cannot change behaviour. Everything else becomes a backlog task with
-   scope, skills and criteria, so it passes the ledger and its gates: that is the regression prevention.
-5. Planned Autofoker runs get the item `O01`, which `reconcile` marks done only while the thresholds pass.
-   `computePhase` treats `O01` as optional, so older runs are unaffected.
+3. Thresholds are deterministic. By default `foker optimize` fails only on findings of severity `error`. A
+   configured limit with missing or partial data fails.
+4. `--fix` is limited to edits that cannot change behaviour or layout, in tracked, unmodified HTML files.
+   Everything else becomes a backlog task with scope, skills and criteria, so it passes the ledger and gates.
+5. Planned Autofoker runs get the item `O01`. It compares against the errors recorded at planning, so existing
+   or misread code never blocks a run; only new errors and explicitly configured thresholds do. Cancelling
+   `O01` is the way out and requires the terminal confirmation of a person. `computePhase` treats `O01` as
+   optional, so older runs are unaffected.
 
 ## Alternatives
 

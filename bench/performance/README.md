@@ -5,4 +5,4 @@ applies the safe fixes and prints the report kept in [`report.txt`](report.txt).
 
 - Static only: finding counts and image bytes come from reading files. No load time, Lighthouse score or
   Core Web Vital is measured here (that needs `performance.measures` and a real tool).
-- The "after" column reflects only the four safe fixes. The remaining findings are work for tasks.
+- The "after" column reflects only the safe fixes. The remaining findings are work for tasks.

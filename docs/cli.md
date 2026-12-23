@@ -374,7 +374,7 @@ Analiza y optimiza el rendimiento del producto (ADR-059)
 | --compare | boolean | false | Exige línea base y muestra antes/después |
 | --measure | boolean | false | Ejecuta performance.measures (requiere foker trust) |
 | --fix | boolean | false | Aplica solo correcciones que no cambian el comportamiento (árbol limpio) |
-| --dry-run | boolean | false | Con --fix: previsualiza sin escribir |
+| --dry-run | boolean | false | Con --fix: previsualiza sin escribir nada |
 | --tasks | boolean | false | Añade los hallazgos como tareas de Autofoker |
 
 ## foker git-sanitizer
