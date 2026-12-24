@@ -18,6 +18,7 @@ import { describe, expect, it } from 'vitest';
 import {
   assertInsideSandbox,
   assertIsolated,
+  CLIENTS,
   createTripwire,
   findOnPath,
   isolatedEnv,
@@ -231,6 +232,62 @@ process.exit(0);
     const warn = run('warn');
     expect(warn.status, warn.stderr).toBe(0);
     expect(warn.stderr).toContain('warning');
+  });
+});
+
+describe('the clients of the person', () => {
+  it('are absent from the PATH of a run, and the programs next to them are not', () => {
+    const [mixed, plain, root] = [temp(), temp(), temp()];
+    const program = (dir: string, name: string) => {
+      const win = process.platform === 'win32';
+      writeFileSync(join(dir, win ? `${name}.cmd` : name), win ? `@echo ${name}\r\n` : `#!/bin/sh\necho ${name}\n`, {
+        mode: 0o755,
+      });
+    };
+    for (const name of [...CLIENTS, 'tool']) program(mixed, name);
+    program(plain, 'other');
+    const base = { ...process.env };
+    for (const name of Object.keys(base)) if (name.toUpperCase() === 'PATH') delete base[name];
+    const { env } = isolatedEnv({ root, base: { ...base, PATH: [mixed, plain, ''].join(delimiter) } });
+    const path = env['PATH'] ?? '';
+    for (const name of CLIENTS) expect(findOnPath(name, path), name).toBeUndefined();
+    expect(path.split(delimiter)).not.toContain(mixed);
+    expect(path.split(delimiter)).toContain(plain);
+    const tool = findOnPath('tool', path);
+    expect(tool).toBeDefined();
+    const run = spawnSync(`"${tool}"`, { shell: true, encoding: 'utf8' });
+    expect(run.stdout.trim(), run.stderr).toBe('tool');
+  });
+
+  it.skipIf(process.platform === 'win32')('leave a neighbour that needs the files next to it working', () => {
+    const [dir, root] = [temp(), temp()];
+    writeFileSync(join(dir, 'claude'), '#!/bin/sh\n', { mode: 0o755 });
+    writeFileSync(join(dir, 'real.txt'), 'neighbour');
+    writeFileSync(join(dir, "it's"), '#!/bin/sh\ncat "$(dirname "$0")/real.txt"; printf "[%s]" "$@"\n', {
+      mode: 0o755,
+    });
+    const { env } = isolatedEnv({ root, base: { ...process.env, PATH: [dir, process.env['PATH']].join(delimiter) } });
+    const run = spawnSync("it's", ['a b', '"c"'], { env, encoding: 'utf8' });
+    expect(run.stdout, run.stderr).toBe('neighbour[a b]["c"]');
+  });
+
+  it('are not started on a project that is, or holds, a home directory', () => {
+    const home = temp();
+    mkdirSync(join(home, 'project'));
+    for (const project of [home, join(home, '..')]) {
+      const script = join(repo, 'scripts', 'host-sandbox.mjs');
+      const run = spawnSync(process.execPath, [script, '--project', project, 'claude'], {
+        env: { ...process.env, HOME: home, USERPROFILE: home },
+        encoding: 'utf8',
+      });
+      expect(run.status).toBe(2);
+      expect(run.stderr).toContain('refused');
+    }
+  });
+
+  it('are absent in this very run', () => {
+    for (const name of CLIENTS) expect(findOnPath(name), name).toBeUndefined();
+    expect(findOnPath('node') ?? findOnPath('pnpm')).toBeDefined();
   });
 });
 
