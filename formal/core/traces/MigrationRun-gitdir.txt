@@ -1,0 +1,31 @@
+Defect: A workspace with a .git is taken as complete (fixed).
+Violates: StartedIsComplete (MigrationRun.tla). Only the variables that change are shown.
+Repeat: node scripts/verify-formal.mjs --profile fast --only MigrationRun:gitdir
+
+1. Init
+2. Start(p1)
+     runs = 1
+     pc = (p1 :> "lockO" @@ p2 :> "idle")
+     cmd = (p1 :> "start" @@ p2 :> "none")
+     mem = ( p1 :> [st |-> "planned", ws |-> FALSE, items |-> FALSE, dec |-> 0] @@ p2 :> [st |-> "none", ws |-> FALSE, items |-> FALSE, dec |-> 0] )
+3. LockO(p1)
+     pc = (p1 :> "check" @@ p2 :> "idle")
+     lockO = p1
+4. Check(p1)
+     pc = (p1 :> "starting" @@ p2 :> "idle")
+5. Starting(p1)
+     o = [st |-> "starting", ws |-> TRUE, items |-> FALSE, dec |-> 0]
+     pc = (p1 :> "tree" @@ p2 :> "idle")
+     mem = ( p1 :> [st |-> "starting", ws |-> TRUE, items |-> FALSE, dec |-> 0] @@ p2 :> [st |-> "none", ws |-> FALSE, items |-> FALSE, dec |-> 0] )
+6. MakeTree(p1)
+     tree = "partial"
+7. MakeTree(p1)
+     pc = (p1 :> "tasks" @@ p2 :> "idle")
+8. MakeTasks(p1)
+     tasks = 1
+     pc = (p1 :> "saveW" @@ p2 :> "idle")
+     mem = ( p1 :> [st |-> "starting", ws |-> TRUE, items |-> TRUE, dec |-> 0] @@ p2 :> [st |-> "none", ws |-> FALSE, items |-> FALSE, dec |-> 0] )
+9. SaveW(p1)
+     w = [st |-> "started", ws |-> TRUE, items |-> TRUE, dec |-> 0]
+     pc = (p1 :> "saveO" @@ p2 :> "idle")
+     mem = ( p1 :> [st |-> "started", ws |-> TRUE, items |-> TRUE, dec |-> 0] @@ p2 :> [st |-> "none", ws |-> FALSE, items |-> FALSE, dec |-> 0] )

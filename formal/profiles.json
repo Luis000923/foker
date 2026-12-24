@@ -1,0 +1,22 @@
+{
+  "fast": {
+    "about": "every pull request and local work: the small domain of every model, every invariant, all mutants and witnesses",
+    "check_timeout_s": 120
+  },
+  "standard": {
+    "about": "integrations into main: fast plus the medium domains and liveness",
+    "check_timeout_s": 900
+  },
+  "deep": {
+    "about": "weekly and on demand: the largest domains that complete for each model",
+    "check_timeout_s": 15000
+  },
+  "release": {
+    "about": "before publishing: standard plus the wide domains of the critical models",
+    "check_timeout_s": 1800
+  },
+  "extended": {
+    "about": "larger bounds that have not completed yet (hours); not part of any gate",
+    "check_timeout_s": 86400
+  }
+}

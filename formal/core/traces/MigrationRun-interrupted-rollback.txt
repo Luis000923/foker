@@ -1,0 +1,137 @@
+TLC2 Version 2026.12.16.022133 (rev: 7c00e6c)
+Running breadth-first search Model-Checking with fp 42 and seed -3080095921643523363 with 3 workers on 16 cores with 1333MB heap and 64MB offheap memory [pid: 2] (Linux 7.3.9-arch1-1 amd64, Arch Linux 27.0.1.1 64bit, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/luis/.cache/foker-wt/formal/formal/core/MigrationRun.tla
+Parsing file /tmp/tlc-16101206896870004590/TLC.tla (jar:file:/home/luis/.cache/foker-tools/tla/v1.8.0/tla2tools.jar!/tla2sany/StandardModules/TLC.tla)
+Parsing file /tmp/tlc-16101206896870004590/Naturals.tla (jar:file:/home/luis/.cache/foker-tools/tla/v1.8.0/tla2tools.jar!/tla2sany/StandardModules/Naturals.tla)
+Parsing file /tmp/tlc-16101206896870004590/Sequences.tla (jar:file:/home/luis/.cache/foker-tools/tla/v1.8.0/tla2tools.jar!/tla2sany/StandardModules/Sequences.tla)
+Parsing file /tmp/tlc-16101206896870004590/FiniteSets.tla (jar:file:/home/luis/.cache/foker-tools/tla/v1.8.0/tla2tools.jar!/tla2sany/StandardModules/FiniteSets.tla)
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module MigrationRun
+Linting of module MigrationRun
+Starting... (2026-12-24 11:26:59)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-12-24 11:26:59.
+Error: Invariant RollbackStays is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ exists = TRUE
+/\ workspace = "started"
+/\ original = "started"
+/\ rolled = FALSE
+/\ pc = "idle"
+
+State 2: <ReadRollback line 8, col 17 to line 9, col 93 of module MigrationRun>
+/\ exists = TRUE
+/\ workspace = "started"
+/\ original = "started"
+/\ rolled = FALSE
+/\ pc = "saveWorkspace"
+
+State 3: <SaveWorkspace line 10, col 18 to line 11, col 92 of module MigrationRun>
+/\ exists = TRUE
+/\ workspace = "rolled_back"
+/\ original = "started"
+/\ rolled = TRUE
+/\ pc = "saveOriginal"
+
+State 4: <Crash line 14, col 10 to line 14, col 100 of module MigrationRun>
+/\ exists = TRUE
+/\ workspace = "rolled_back"
+/\ original = "started"
+/\ rolled = TRUE
+/\ pc = "idle"
+
+State 5: <Retry line 15, col 10 to line 16, col 61 of module MigrationRun>
+/\ exists = TRUE
+/\ workspace = "rolled_back"
+/\ original = "started"
+/\ rolled = TRUE
+/\ pc = "done"
+
+State 6: <Delete line 17, col 11 to line 17, col 87 of module MigrationRun>
+/\ exists = FALSE
+/\ workspace = "rolled_back"
+/\ original = "started"
+/\ rolled = TRUE
+/\ pc = "done"
+
+State 7: <Restart line 18, col 12 to line 20, col 44 of module MigrationRun>
+/\ exists = TRUE
+/\ workspace = "started"
+/\ original = "started"
+/\ rolled = TRUE
+/\ pc = "idle"
+
+The coverage statistics at 2026-12-24 11:26:59 (see https://explain.tlapl.us/module-coverage-statistics for how to interpret the following statistics).
+<exists line 4, col 32 to line 4, col 37 of module MigrationRun>: 2
+<workspace line 4, col 21 to line 4, col 29 of module MigrationRun>: 2
+<original line 4, col 11 to line 4, col 18 of module MigrationRun>: 2
+<rolled line 4, col 44 to line 4, col 49 of module MigrationRun>: 2
+<pc line 4, col 40 to line 4, col 41 of module MigrationRun>: 4
+<Init line 6, col 1 to line 6, col 4 of module MigrationRun>: 3:3
+  line 6, col 9 to line 7, col 57 of module MigrationRun: 3
+<ReadRollback line 8, col 1 to line 8, col 12 of module MigrationRun>: 1:3
+  line 8, col 20 to line 8, col 30 of module MigrationRun: 27
+  |line 8, col 20 to line 8, col 21 of module MigrationRun: 24
+  line 8, col 35 to line 8, col 40 of module MigrationRun: 3
+  line 8, col 45 to line 8, col 65 of module MigrationRun: 9
+  |line 8, col 45 to line 8, col 53 of module MigrationRun: 6
+  line 9, col 20 to line 9, col 40 of module MigrationRun: 3
+  line 9, col 45 to line 9, col 93 of module MigrationRun: 3
+<SaveWorkspace line 10, col 1 to line 10, col 13 of module MigrationRun>: 2:4
+  line 10, col 21 to line 10, col 40 of module MigrationRun: 26
+  |line 10, col 21 to line 10, col 22 of module MigrationRun: 22
+  line 10, col 45 to line 10, col 70 of module MigrationRun: 4
+  line 11, col 21 to line 11, col 58 of module MigrationRun: 4
+  line 11, col 63 to line 11, col 92 of module MigrationRun: 4
+<SaveOriginal line 12, col 1 to line 12, col 12 of module MigrationRun>: 1:4
+  line 12, col 20 to line 12, col 38 of module MigrationRun: 24
+  |line 12, col 20 to line 12, col 21 of module MigrationRun: 20
+  line 12, col 43 to line 12, col 67 of module MigrationRun: 4
+  line 12, col 72 to line 12, col 83 of module MigrationRun: 4
+  line 13, col 20 to line 13, col 58 of module MigrationRun: 4
+<Crash line 14, col 1 to line 14, col 5 of module MigrationRun>: 1:4
+  line 14, col 13 to line 14, col 31 of module MigrationRun: 24
+  |line 14, col 13 to line 14, col 14 of module MigrationRun: 20
+  line 14, col 36 to line 14, col 47 of module MigrationRun: 4
+  line 14, col 52 to line 14, col 100 of module MigrationRun: 4
+<Retry line 15, col 1 to line 15, col 5 of module MigrationRun>: 1:3
+  line 15, col 13 to line 15, col 23 of module MigrationRun: 21
+  |line 15, col 13 to line 15, col 14 of module MigrationRun: 18
+  line 15, col 28 to line 15, col 33 of module MigrationRun: 3
+  line 15, col 38 to line 15, col 62 of module MigrationRun: 7
+  |line 15, col 38 to line 15, col 46 of module MigrationRun: 4
+  line 15, col 67 to line 15, col 78 of module MigrationRun: 3
+  line 16, col 13 to line 16, col 61 of module MigrationRun: 3
+<Delete line 17, col 1 to line 17, col 6 of module MigrationRun>: 5:8
+  line 17, col 14 to line 17, col 38 of module MigrationRun: 8
+  line 17, col 43 to line 17, col 87 of module MigrationRun: 8
+<Restart line 18, col 1 to line 18, col 7 of module MigrationRun>: 1:3
+  line 18, col 15 to line 18, col 21 of module MigrationRun: 16
+  |line 18, col 16 to line 18, col 21 of module MigrationRun: 14
+  line 18, col 26 to line 18, col 45 of module MigrationRun: 10
+  |line 18, col 26 to line 18, col 33 of module MigrationRun: 8
+  line 18, col 50 to line 18, col 60 of module MigrationRun: 9
+  |line 18, col 50 to line 18, col 51 of module MigrationRun: 7
+  line 19, col 15 to line 19, col 28 of module MigrationRun: 2
+  |line 19, col 25 to line 19, col 28 of module MigrationRun: 3
+  line 19, col 33 to line 19, col 54 of module MigrationRun: 2
+  line 19, col 59 to line 19, col 70 of module MigrationRun: 2
+  line 20, col 15 to line 20, col 44 of module MigrationRun: 2
+<Done line 21, col 1 to line 21, col 4 of module MigrationRun>: 0:3
+  line 21, col 12 to line 21, col 22 of module MigrationRun: 14
+  |line 21, col 12 to line 21, col 13 of module MigrationRun: 11
+  line 21, col 27 to line 21, col 40 of module MigrationRun: 3
+<RollbackStays line 24, col 1 to line 24, col 13 of module MigrationRun>
+  line 24, col 18 to line 24, col 65 of module MigrationRun: 13
+  |line 24, col 18 to line 24, col 23 of module MigrationRun: 13
+  |line 24, col 29 to line 24, col 64 of module MigrationRun: 9
+  ||line 24, col 29 to line 24, col 35 of module MigrationRun: 9
+  ||line 24, col 40 to line 24, col 64 of module MigrationRun: 5
+End of statistics.
+19 states generated, 13 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 7.
+Finished in 01s at (2026-12-24 11:26:59)

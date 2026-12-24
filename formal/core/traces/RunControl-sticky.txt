@@ -1,0 +1,55 @@
+Defect: A reservation left with another estimate refuses every later claim (fixed).
+Violates: QueueAnswers (RunControl.tla). Only the variables that change are shown.
+Repeat: node scripts/verify-formal.mjs --profile fast --only RunControl:sticky
+
+1. Init
+2. Estimate
+     est = 1
+3. Start(h1)
+     pc = (h1 :> "lock")
+     cmd = (h1 :> "claim")
+4. Lock(h1)
+     pc = (h1 :> "begin")
+     lock = h1
+5. Begin(h1)
+     pc = (h1 :> "reserve")
+     task = (0 :> "active" @@ 1 :> "none" @@ 2 :> "none" @@ 3 :> "none" @@ 4 :> "none")
+6. Reserve(h1)
+     pc = (h1 :> "save")
+     res = ( 0 :> [est |-> 1, st |-> "active"] @@ 1 :> [est |-> 0, st |-> "none"] @@ 2 :> [est |-> 0, st |-> "none"] @@ 3 :> [est |-> 0, st |-> "none"] @@ 4 :> [est |-> 0, st |-> "none"] )
+7. Crash(h1)
+     pc = (h1 :> "idle")
+     lock = "none"
+     cmd = (h1 :> "none")
+     crashes = 1
+8. Exhaust
+     room = FALSE
+     person = 1
+9. Estimate
+     est = 2
+10. Start(h1)
+     pc = (h1 :> "lock")
+     cmd = (h1 :> "claim")
+11. Lock(h1)
+     pc = (h1 :> "begin")
+     lock = h1
+12. Crash(h1)
+     pc = (h1 :> "idle")
+     lock = "none"
+     cmd = (h1 :> "none")
+     crashes = 2
+13. Start(h1)
+     pc = (h1 :> "lock")
+     cmd = (h1 :> "claim")
+14. Lock(h1)
+     pc = (h1 :> "begin")
+     lock = h1
+15. Begin(h1)
+     pc = (h1 :> "reserve")
+16. Reserve(h1)
+     pc = (h1 :> "unlock")
+17. Unlock(h1)
+     pc = (h1 :> "idle")
+     lock = "none"
+     cmd = (h1 :> "none")
+Back to state 13: <Start(h1) line 67, col 3 to line 72, col 73 of module RunControl>

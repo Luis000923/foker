@@ -11,9 +11,10 @@ operations against the real ledger.
 ## Run
 
 ```sh
-pnpm verify:formal:fast            # FAST: local development (target under 60 s)
-pnpm verify:formal                 # STANDARD: related pull requests (target under 10 min)
-pnpm verify:formal:full            # EXHAUSTIVE: schedule, manual, before releases
+pnpm verify:formal:fast            # FAST: every pull request, local development
+pnpm verify:formal                 # STANDARD: integrations into main
+pnpm verify:formal:deep            # DEEP: weekly, manual
+pnpm verify:formal:release         # RELEASE: before publishing
 pnpm verify:formal -- --profile extended   # larger bounds that have not finished yet (hours)
 pnpm verify:formal -- --fetch      # first time: download the pinned jar with curl, verify sha256, publish atomically
 pnpm verify:formal -- --only BudgetCore.cfg --json report.json
@@ -24,12 +25,11 @@ pnpm verify:formal -- --only BudgetCore.cfg --json report.json
 looked up in `TLA2TOOLS_JAR`, then `~/.cache/foker-tools/tla/v1.8.0/tla2tools.jar`. A jar with
 another checksum is refused (exit 4); missing tools exit 3 with instructions (`--optional`: exit 0
 and print `NOT_VERIFIED`). Limits: `FOKER_TLC_XMX` (heap, default 4g), `FOKER_TLC_TIMEOUT`
-(seconds per check, default 1800), `FOKER_TLC_WORKERS`. The JSON report records state counts,
+(seconds per check, default of the profile), `FOKER_TLC_WORKERS`. The JSON report records state counts,
 depth, time and the peak resident memory of each TLC process (Linux).
 
-CI (`.github/workflows/formal.yml`): pull requests that touch the models, the ledger or the runner
-run STANDARD; pushes to `main` on the same paths run FAST; a weekly schedule and manual dispatch run
-EXHAUSTIVE (or the profile chosen on dispatch).
+CI (`.github/workflows/formal.yml`) runs FAST on pull requests, STANDARD on pushes to `main`, DEEP every week and the
+chosen profile on manual dispatch. Limits and measures: [docs/formal/README.md](../../docs/formal/README.md).
 
 ## Models
 
@@ -44,7 +44,7 @@ The three modules have different domains: a result of one is not a result of ano
 
 ## Checks and profiles
 
-| Config | Spec | Expected | FAST | STANDARD | EXHAUSTIVE | Domain |
+| Config | Spec | Expected | FAST | STANDARD | DEEP | Domain |
 | --- | --- | --- | :-: | :-: | :-: | --- |
 | `BudgetFast.cfg` | Budget | no error | x | x | | 2 agents, 2 events, 1 session, limits up to 1 |
 | `BudgetUpgradeFast.cfg` | Budget | no error | x | x | | as above, with older compaction + migration |

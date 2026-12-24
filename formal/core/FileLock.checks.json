@@ -1,0 +1,214 @@
+{
+  "module": "FileLock.tla",
+  "source": ["packages/engine/src/tasks/storage.ts"],
+  "configs": [
+    {
+      "cfg": "FileLockFast.cfg",
+      "profiles": ["fast", "standard", "deep", "release"]
+    },
+    {
+      "cfg": "FileLockForeign.cfg",
+      "profiles": ["fast", "standard", "deep", "release"]
+    },
+    {
+      "cfg": "FileLockStandard.cfg",
+      "profiles": ["standard", "deep", "release"]
+    },
+    {
+      "cfg": "FileLockDeep.cfg",
+      "profiles": ["deep"],
+      "heavy": true
+    },
+    {
+      "cfg": "FileLockLive.cfg",
+      "profiles": ["standard", "deep", "release"]
+    },
+    {
+      "cfg": "FileLockLiveBoot.cfg",
+      "profiles": ["fast", "standard", "deep", "release"]
+    }
+  ],
+  "mutant_only_actions": ["Fill", "MoveAway", "PutBack"],
+  "mutants": [
+    {
+      "name": "ageonly",
+      "base": "FileLockFast.cfg",
+      "set": {
+        "Variant": "\"ageonly\""
+      },
+      "violates": "MutualExclusion",
+      "defect": "A lock is taken only because it is old."
+    },
+    {
+      "name": "noright",
+      "base": "FileLockFast.cfg",
+      "set": {
+        "Variant": "\"noright\""
+      },
+      "violates": "MutualExclusion",
+      "defect": "Two contenders remove the same abandoned lock without an exclusive right."
+    },
+    {
+      "name": "nocheck",
+      "base": "FileLockFast.cfg",
+      "set": {
+        "Variant": "\"nocheck\""
+      },
+      "violates": "HolderKeepsLock",
+      "defect": "The verdict is not repeated once the right is held."
+    },
+    {
+      "name": "moveaside",
+      "base": "FileLockFast.cfg",
+      "set": {
+        "Variant": "\"moveaside\""
+      },
+      "violates": "HolderKeepsLock",
+      "defect": "The lock is renamed aside and put back when it was alive."
+    },
+    {
+      "name": "blindrel",
+      "base": "FileLockFast.cfg",
+      "set": {
+        "Variant": "\"blindrel\""
+      },
+      "violates": "HolderKeepsLock",
+      "defect": "Release removes a lock without checking that it is its own."
+    },
+    {
+      "name": "pidonly",
+      "base": "FileLockLiveBoot.cfg",
+      "set": {
+        "Variant": "\"pidonly\""
+      },
+      "violates": "AbandonedRecovered",
+      "defect": "A reused pid keeps an abandoned lock forever."
+    },
+    {
+      "name": "noboot",
+      "base": "FileLockLiveBoot.cfg",
+      "set": {
+        "Variant": "\"noboot\""
+      },
+      "violates": "AbandonedRecovered",
+      "defect": "The boot of the machine is not compared."
+    },
+    {
+      "name": "norightrec",
+      "base": "FileLockLive.cfg",
+      "set": {
+        "Variant": "\"norightrec\""
+      },
+      "violates": "AbandonedRecovered",
+      "defect": "The right of a killed contender is never recovered."
+    },
+    {
+      "name": "anyhost",
+      "base": "FileLockForeign.cfg",
+      "set": {
+        "Variant": "\"anyhost\""
+      },
+      "violates": "ForeignKept",
+      "defect": "A lock of another machine is judged by the local pids."
+    },
+    {
+      "name": "noright-two",
+      "base": "FileLockFast.cfg",
+      "set": {
+        "Variant": "\"noright\""
+      },
+      "violates": "RightIsExclusive",
+      "defect": "A lock is removed without the exclusive right."
+    },
+    {
+      "name": "pidonly-live",
+      "base": "FileLockLive.cfg",
+      "set": {
+        "Variant": "\"pidonly\""
+      },
+      "violates": "ContenderFinishes",
+      "defect": "A reused pid keeps an abandoned lock, so the contender never gets it."
+    }
+  ],
+  "witnesses": [
+    {
+      "name": "WitnessReclaimed",
+      "base": "FileLockFast.cfg",
+      "shows": "An abandoned lock is reclaimed."
+    },
+    {
+      "name": "WitnessRightReclaimed",
+      "base": "FileLockFast.cfg",
+      "shows": "The right of a killed contender is reclaimed."
+    },
+    {
+      "name": "WitnessPidReused",
+      "base": "FileLockFast.cfg",
+      "shows": "The pid of a dead owner belongs to another process."
+    },
+    {
+      "name": "WitnessTwin",
+      "base": "FileLockLiveBoot.cfg",
+      "shows": "The pid and start time repeat after a reboot."
+    },
+    {
+      "name": "WitnessStaleView",
+      "base": "FileLockFast.cfg",
+      "shows": "A contender acts on a view that is no longer true."
+    }
+  ],
+  "trace": [
+    {
+      "property": "MutualExclusion",
+      "requirement": "At most one live process works under the lock.",
+      "code": [
+        "packages/engine/src/tasks/storage.ts#function lockVerdict",
+        "packages/engine/src/tasks/storage.ts#function reclaimRight"
+      ],
+      "tests": [
+        "packages/engine/test/lock-reclaim.test.ts#keeps contenders exclusive while owners end one after another",
+        "packages/engine/test/lock-reclaim.test.ts#never moves a live lock taken after the view was read"
+      ]
+    },
+    {
+      "property": "HolderKeepsLock",
+      "requirement": "Nobody removes or moves the lock of a live holder.",
+      "code": ["packages/engine/src/tasks/storage.ts#function reclaimRight"],
+      "tests": [
+        "packages/engine/test/lock-reclaim.test.ts#never moves a live lock taken after the view was read",
+        "packages/engine/test/ftie5.test.ts#un lock antiguo pero vivo no se rompe por antigüedad"
+      ]
+    },
+    {
+      "property": "RightIsExclusive",
+      "requirement": "Only one process at a time may remove one abandoned lock.",
+      "code": ["packages/engine/src/tasks/storage.ts#function reclaimRight"],
+      "tests": ["packages/engine/test/lock-reclaim.test.ts#recovers in a single attempt when the right was left behind"]
+    },
+    {
+      "property": "ForeignKept",
+      "requirement": "A lock written on another computer is never judged by its pid.",
+      "code": ["packages/engine/src/tasks/storage.ts#function lockVerdict"],
+      "tests": ["packages/engine/test/ftie5.test.ts#otro host o propietario desconocido: falla cerrado, nunca se rompe"]
+    },
+    {
+      "property": "AbandonedRecovered",
+      "requirement": "A lock whose owner ended (crash, restart, reused pid) is recovered.",
+      "code": [
+        "packages/engine/src/tasks/storage.ts#function lockVerdict",
+        "packages/engine/src/tasks/storage.ts#function pidReused"
+      ],
+      "tests": [
+        "packages/engine/test/ftie5.test.ts#PID reutilizado (mismo pid vivo, otra hora de inicio): huérfano",
+        "packages/engine/test/ftie5.test.ts#reinicio del sistema (boot_id distinto): huérfano aunque el pid exista",
+        "packages/engine/test/lock-reclaim.test.ts#recovers after several processes ended while removing it"
+      ]
+    },
+    {
+      "property": "ContenderFinishes",
+      "requirement": "A process that asks for the lock gets it or an answer.",
+      "code": ["packages/engine/src/tasks/storage.ts#function acquireLock"],
+      "tests": ["packages/engine/test/ftie7-linearization.test.ts#timeout acotado: registry.lock ajeno retenido"]
+    }
+  ]
+}

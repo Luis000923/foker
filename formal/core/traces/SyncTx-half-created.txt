@@ -1,0 +1,223 @@
+TLC2 Version 2026.12.16.022133 (rev: 7c00e6c)
+Running breadth-first search Model-Checking with fp 114 and seed -3576689599709468277 with 3 workers on 16 cores with 1333MB heap and 64MB offheap memory [pid: 2] (Linux 7.3.9-arch1-1 amd64, Arch Linux 27.0.1.1 64bit, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/luis/.cache/foker-wt/formal/formal/core/SyncTx.tla
+Parsing file /tmp/tlc-794192248413903726/Integers.tla (jar:file:/home/luis/.cache/foker-tools/tla/v1.8.0/tla2tools.jar!/tla2sany/StandardModules/Integers.tla)
+Parsing file /tmp/tlc-794192248413903726/FiniteSets.tla (jar:file:/home/luis/.cache/foker-tools/tla/v1.8.0/tla2tools.jar!/tla2sany/StandardModules/FiniteSets.tla)
+Parsing file /tmp/tlc-794192248413903726/Naturals.tla (jar:file:/home/luis/.cache/foker-tools/tla/v1.8.0/tla2tools.jar!/tla2sany/StandardModules/Naturals.tla)
+Parsing file /tmp/tlc-794192248413903726/Sequences.tla (jar:file:/home/luis/.cache/foker-tools/tla/v1.8.0/tla2tools.jar!/tla2sany/StandardModules/Sequences.tla)
+Semantic processing of module Naturals
+Semantic processing of module Integers
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module SyncTx
+Linting of module SyncTx
+Starting... (2026-12-24 11:27:11)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-12-24 11:27:11.
+Error: Invariant MutualExclusion is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ mutex = "none"
+/\ owner = "none"
+/\ lock = FALSE
+/\ aside = (p1 :> "none" @@ p2 :> "none")
+/\ alive = (p1 :> TRUE @@ p2 :> TRUE)
+/\ inspected = (p1 :> "none" @@ p2 :> "none")
+/\ old = FALSE
+/\ pc = (p1 :> "start" @@ p2 :> "start")
+
+State 2: <Mkdir(p2) line 16, col 13 to line 18, col 59 of module SyncTx>
+/\ mutex = "none"
+/\ owner = "none"
+/\ lock = TRUE
+/\ aside = (p1 :> "none" @@ p2 :> "none")
+/\ alive = (p1 :> TRUE @@ p2 :> TRUE)
+/\ inspected = (p1 :> "none" @@ p2 :> "none")
+/\ old = FALSE
+/\ pc = (p1 :> "start" @@ p2 :> "write")
+
+State 3: <Age line 22, col 8 to line 23, col 71 of module SyncTx>
+/\ mutex = "none"
+/\ owner = "none"
+/\ lock = TRUE
+/\ aside = (p1 :> "none" @@ p2 :> "none")
+/\ alive = (p1 :> TRUE @@ p2 :> TRUE)
+/\ inspected = (p1 :> "none" @@ p2 :> "none")
+/\ old = TRUE
+/\ pc = (p1 :> "start" @@ p2 :> "write")
+
+State 4: <TakeMutex(p1) line 24, col 17 to line 26, col 74 of module SyncTx>
+/\ mutex = p1
+/\ owner = "none"
+/\ lock = TRUE
+/\ aside = (p1 :> "none" @@ p2 :> "none")
+/\ alive = (p1 :> TRUE @@ p2 :> TRUE)
+/\ inspected = (p1 :> "none" @@ p2 :> "none")
+/\ old = TRUE
+/\ pc = (p1 :> "inspect" @@ p2 :> "write")
+
+State 5: <Inspect(p1) line 27, col 15 to line 31, col 68 of module SyncTx>
+/\ mutex = p1
+/\ owner = "none"
+/\ lock = TRUE
+/\ aside = (p1 :> "none" @@ p2 :> "none")
+/\ alive = (p1 :> TRUE @@ p2 :> TRUE)
+/\ inspected = (p1 :> "none" @@ p2 :> "none")
+/\ old = TRUE
+/\ pc = (p1 :> "move" @@ p2 :> "write")
+
+State 6: <Move(p1) line 32, col 12 to line 35, col 56 of module SyncTx>
+/\ mutex = p1
+/\ owner = "none"
+/\ lock = FALSE
+/\ aside = (p1 :> "none" @@ p2 :> "none")
+/\ alive = (p1 :> TRUE @@ p2 :> TRUE)
+/\ inspected = (p1 :> "none" @@ p2 :> "none")
+/\ old = TRUE
+/\ pc = (p1 :> "verify" @@ p2 :> "write")
+
+State 7: <Verify(p1) line 36, col 14 to line 39, col 64 of module SyncTx>
+/\ mutex = "none"
+/\ owner = "none"
+/\ lock = FALSE
+/\ aside = (p1 :> "none" @@ p2 :> "none")
+/\ alive = (p1 :> TRUE @@ p2 :> TRUE)
+/\ inspected = (p1 :> "none" @@ p2 :> "none")
+/\ old = TRUE
+/\ pc = (p1 :> "start" @@ p2 :> "write")
+
+State 8: <Mkdir(p1) line 16, col 13 to line 18, col 59 of module SyncTx>
+/\ mutex = "none"
+/\ owner = "none"
+/\ lock = TRUE
+/\ aside = (p1 :> "none" @@ p2 :> "none")
+/\ alive = (p1 :> TRUE @@ p2 :> TRUE)
+/\ inspected = (p1 :> "none" @@ p2 :> "none")
+/\ old = FALSE
+/\ pc = (p1 :> "write" @@ p2 :> "write")
+
+State 9: <WriteOwner(p2) line 19, col 18 to line 21, col 75 of module SyncTx>
+/\ mutex = "none"
+/\ owner = p2
+/\ lock = TRUE
+/\ aside = (p1 :> "none" @@ p2 :> "none")
+/\ alive = (p1 :> TRUE @@ p2 :> TRUE)
+/\ inspected = (p1 :> "none" @@ p2 :> "none")
+/\ old = FALSE
+/\ pc = (p1 :> "write" @@ p2 :> "critical")
+
+State 10: <WriteOwner(p1) line 19, col 18 to line 21, col 75 of module SyncTx>
+/\ mutex = "none"
+/\ owner = p1
+/\ lock = TRUE
+/\ aside = (p1 :> "none" @@ p2 :> "none")
+/\ alive = (p1 :> TRUE @@ p2 :> TRUE)
+/\ inspected = (p1 :> "none" @@ p2 :> "none")
+/\ old = FALSE
+/\ pc = (p1 :> "critical" @@ p2 :> "critical")
+
+The coverage statistics at 2026-12-24 11:27:11 (see https://explain.tlapl.us/module-coverage-statistics for how to interpret the following statistics).
+<mutex line 7, col 58 to line 7, col 62 of module SyncTx>: 3
+<owner line 7, col 17 to line 7, col 21 of module SyncTx>: 3
+<lock line 7, col 11 to line 7, col 14 of module SyncTx>: 2
+<aside line 7, col 51 to line 7, col 55 of module SyncTx>: 3
+<alive line 7, col 33 to line 7, col 37 of module SyncTx>: 4
+<inspected line 7, col 40 to line 7, col 48 of module SyncTx>: 3
+<old line 7, col 24 to line 7, col 26 of module SyncTx>: 2
+<pc line 7, col 29 to line 7, col 30 of module SyncTx>: 31
+<Init line 10, col 1 to line 10, col 4 of module SyncTx>: 5:5
+  line 10, col 12 to line 10, col 54 of module SyncTx: 5
+  line 11, col 17 to line 11, col 41 of module SyncTx: 5:10
+  |line 11, col 24 to line 11, col 28 of module SyncTx: 5
+  line 12, col 20 to line 12, col 41 of module SyncTx: 5:10
+  |line 12, col 37 to line 12, col 40 of module SyncTx: 10
+  |line 12, col 27 to line 12, col 31 of module SyncTx: 5
+  line 13, col 24 to line 13, col 45 of module SyncTx: 5:10
+  |line 13, col 41 to line 13, col 44 of module SyncTx: 10
+  |line 13, col 31 to line 13, col 35 of module SyncTx: 5
+  line 14, col 20 to line 14, col 41 of module SyncTx: 5:10
+  |line 14, col 37 to line 14, col 40 of module SyncTx: 10
+  |line 14, col 27 to line 14, col 31 of module SyncTx: 5
+  line 14, col 46 to line 14, col 57 of module SyncTx: 5
+<Mkdir line 16, col 1 to line 16, col 8 of module SyncTx>: 8:24
+  line 16, col 16 to line 16, col 30 of module SyncTx: 329
+  |line 16, col 16 to line 16, col 20 of module SyncTx: 305
+  line 16, col 35 to line 16, col 39 of module SyncTx: 68
+  |line 16, col 36 to line 16, col 39 of module SyncTx: 44
+  line 16, col 44 to line 16, col 55 of module SyncTx: 24
+  line 17, col 16 to line 17, col 62 of module SyncTx: 24
+  line 18, col 16 to line 18, col 59 of module SyncTx: 24
+<WriteOwner line 19, col 1 to line 19, col 13 of module SyncTx>: 18:36
+  line 19, col 21 to line 19, col 35 of module SyncTx: 330
+  |line 19, col 21 to line 19, col 25 of module SyncTx: 297
+  line 19, col 40 to line 19, col 43 of module SyncTx: 33
+  line 20, col 21 to line 20, col 30 of module SyncTx: 33
+  |line 20, col 30 to line 20, col 30 of module SyncTx: 36
+  line 15, col 13 to line 15, col 38 of module SyncTx: 33
+  |line 15, col 19 to line 15, col 38 of module SyncTx: 36
+  line 20, col 38 to line 20, col 38 of module SyncTx: 36
+  line 21, col 21 to line 21, col 75 of module SyncTx: 33
+<Age line 22, col 1 to line 22, col 3 of module SyncTx>: 10:52
+  line 22, col 11 to line 22, col 14 of module SyncTx: 52
+  line 22, col 19 to line 22, col 22 of module SyncTx: 164
+  |line 22, col 20 to line 22, col 22 of module SyncTx: 112
+  line 22, col 27 to line 22, col 37 of module SyncTx: 52
+  line 23, col 11 to line 23, col 71 of module SyncTx: 52
+<TakeMutex line 24, col 1 to line 24, col 12 of module SyncTx>: 10:20
+  line 24, col 20 to line 24, col 34 of module SyncTx: 306
+  |line 24, col 20 to line 24, col 24 of module SyncTx: 286
+  line 24, col 39 to line 24, col 42 of module SyncTx: 20
+  line 24, col 47 to line 24, col 58 of module SyncTx: 40
+  |line 24, col 47 to line 24, col 51 of module SyncTx: 20
+  |line 24, col 55 to line 24, col 58 of module SyncTx: 20
+  line 25, col 20 to line 25, col 49 of module SyncTx: 20
+  line 26, col 20 to line 26, col 74 of module SyncTx: 20
+<Inspect line 27, col 1 to line 27, col 10 of module SyncTx>: 8:16
+  line 27, col 18 to line 27, col 34 of module SyncTx: 296
+  |line 27, col 18 to line 27, col 22 of module SyncTx: 282
+  line 27, col 39 to line 27, col 47 of module SyncTx: 34
+  |line 27, col 39 to line 27, col 43 of module SyncTx: 20
+  |line 27, col 47 to line 27, col 47 of module SyncTx: 20
+  line 27, col 52 to line 27, col 55 of module SyncTx: 14
+  line 28, col 19 to line 28, col 21 of module SyncTx: 12
+  line 28, col 27 to line 28, col 38 of module SyncTx: 24
+  |line 28, col 27 to line 28, col 31 of module SyncTx: 20
+  |line 28, col 35 to line 28, col 38 of module SyncTx: 20
+  line 28, col 43 to line 28, col 55 of module SyncTx: 13
+  |line 28, col 44 to line 28, col 55 of module SyncTx: 9
+  line 29, col 18 to line 29, col 61 of module SyncTx: 16
+  line 30, col 18 to line 30, col 30 of module SyncTx: 16
+  line 31, col 18 to line 31, col 68 of module SyncTx: 16
+<Move line 32, col 1 to line 32, col 7 of module SyncTx>: 10:18
+  line 32, col 15 to line 32, col 28 of module SyncTx: 296
+  |line 32, col 15 to line 32, col 19 of module SyncTx: 278
+  line 32, col 33 to line 32, col 36 of module SyncTx: 18
+  line 33, col 15 to line 33, col 50 of module SyncTx: 18
+  line 34, col 15 to line 34, col 63 of module SyncTx: 18
+  line 35, col 15 to line 35, col 56 of module SyncTx: 18
+<Verify line 36, col 1 to line 36, col 9 of module SyncTx>: 9:14
+  line 36, col 17 to line 36, col 32 of module SyncTx: 288
+  |line 36, col 17 to line 36, col 21 of module SyncTx: 274
+  line 36, col 37 to line 36, col 59 of module SyncTx: 32
+  |line 36, col 37 to line 36, col 44 of module SyncTx: 18
+  |line 36, col 48 to line 36, col 59 of module SyncTx: 18
+  line 37, col 17 to line 37, col 51 of module SyncTx: 14
+  line 38, col 17 to line 38, col 47 of module SyncTx: 14
+  line 39, col 17 to line 39, col 64 of module SyncTx: 14
+<Crash line 40, col 1 to line 40, col 8 of module SyncTx>: 76:150
+  line 40, col 16 to line 40, col 23 of module SyncTx: 150
+  |line 40, col 16 to line 40, col 20 of module SyncTx: 270
+  |line 40, col 22 to line 40, col 22 of module SyncTx: 270
+  line 40, col 28 to line 40, col 63 of module SyncTx: 150
+  line 41, col 16 to line 41, col 31 of module SyncTx: 150
+  line 42, col 16 to line 42, col 70 of module SyncTx: 150
+<MutualExclusion line 45, col 1 to line 45, col 15 of module SyncTx>
+  line 45, col 20 to line 45, col 71 of module SyncTx: 150
+  |line 45, col 20 to line 45, col 66 of module SyncTx: 150
+  ||line 45, col 32 to line 45, col 65 of module SyncTx: 150
+  |||line 45, col 47 to line 45, col 64 of module SyncTx: 300
+  |||line 45, col 39 to line 45, col 43 of module SyncTx: 150
+End of statistics.
+270 states generated, 150 distinct states found, 16 states left on queue.
+The depth of the complete state graph search is 10.
+Finished in 01s at (2026-12-24 11:27:12)

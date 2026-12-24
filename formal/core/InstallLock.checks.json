@@ -1,0 +1,106 @@
+{
+  "module": "InstallLock.tla",
+  "source": ["packages/install/src/state.ts"],
+  "configs": [
+    {
+      "cfg": "InstallLockFast.cfg",
+      "profiles": ["fast", "standard", "deep", "release"]
+    },
+    {
+      "cfg": "InstallLockStandard.cfg",
+      "profiles": ["standard", "deep", "release"]
+    },
+    {
+      "cfg": "InstallLockLive.cfg",
+      "profiles": ["fast", "standard", "deep", "release"]
+    }
+  ],
+  "mutants": [
+    {
+      "name": "steal",
+      "base": "InstallLockFast.cfg",
+      "set": {
+        "Variant": "\"steal\""
+      },
+      "violates": "MutualExclusion",
+      "defect": "Treat a live owner as free."
+    },
+    {
+      "name": "overwrite",
+      "base": "InstallLockFast.cfg",
+      "set": {
+        "Variant": "\"overwrite\""
+      },
+      "violates": "MutualExclusion",
+      "defect": "Replace an existing generation instead of linking exclusively."
+    },
+    {
+      "name": "norelist",
+      "base": "InstallLockFast.cfg",
+      "set": {
+        "Variant": "\"norelist\""
+      },
+      "violates": "MutualExclusion",
+      "defect": "Skip the second listing after publishing."
+    },
+    {
+      "name": "pidonly",
+      "base": "InstallLockLive.cfg",
+      "set": {
+        "Variant": "\"pidonly\""
+      },
+      "violates": "AbandonedRecovered",
+      "defect": "Treat a reused PID as the original live owner."
+    },
+    {
+      "name": "steal-order",
+      "base": "InstallLockFast.cfg",
+      "set": {
+        "Variant": "\"steal\""
+      },
+      "violates": "HolderIsHighest",
+      "defect": "The lock is taken from a live owner."
+    }
+  ],
+  "witnesses": [
+    {
+      "name": "WitnessRecreated",
+      "base": "InstallLockFast.cfg",
+      "shows": "Release recreates a deleted generation below a newer one."
+    },
+    {
+      "name": "WitnessTakeover",
+      "base": "InstallLockFast.cfg",
+      "shows": "A contender publishes after an abandoned generation."
+    },
+    {
+      "name": "WitnessPidReused",
+      "base": "InstallLockFast.cfg",
+      "shows": "An unrelated process reuses the PID of a recorded owner."
+    }
+  ],
+  "trace": [
+    {
+      "property": "MutualExclusion",
+      "requirement": "At most one live installer holds the lock.",
+      "code": ["packages/install/src/state.ts#export async function acquireLock"],
+      "tests": ["packages/install/test/install.test.ts#serializes concurrent runs and takes over a stale lock"]
+    },
+    {
+      "property": "HolderIsHighest",
+      "requirement": "The holder always has the newest generation, so nobody can pass it.",
+      "code": ["packages/install/src/state.ts#export async function acquireLock"],
+      "tests": ["packages/install/test/install.test.ts#serializes concurrent runs and takes over a stale lock"]
+    },
+    {
+      "property": "AbandonedRecovered",
+      "requirement": "The lock of an installer that ended is passed over, also when its pid was reused.",
+      "code": [
+        "packages/install/src/state.ts#async function free",
+        "packages/engine/src/tasks/storage.ts#function processEnded"
+      ],
+      "tests": ["packages/install/test/install.test.ts#an abandoned installer lock whose pid was reused is recovered"]
+    }
+  ],
+  "mutant_only_actions": []
+}

@@ -1,0 +1,73 @@
+{
+  "module": "LockOrder.tla",
+  "source": [
+    "packages/engine/src/tasks/index.ts",
+    "packages/engine/src/tasks/gates.ts",
+    "packages/engine/src/authz/registry.ts",
+    "packages/autofoker/src/workflow.ts",
+    "packages/autofoker/src/migrate.ts"
+  ],
+  "configs": [
+    {
+      "cfg": "LockOrderFast.cfg",
+      "profiles": ["fast", "standard", "deep", "release"]
+    },
+    {
+      "cfg": "LockOrderDeep.cfg",
+      "profiles": ["deep", "release"],
+      "heavy": true
+    },
+    {
+      "cfg": "LockOrderLive.cfg",
+      "profiles": ["fast", "standard", "deep", "release"]
+    }
+  ],
+  "mutant_only_actions": [],
+  "mutants": [
+    {
+      "name": "inverted",
+      "base": "LockOrderFast.cfg",
+      "set": {
+        "Variant": "\"inverted\""
+      },
+      "violates": "NoCircularWait",
+      "defect": "A command takes the registry while it holds a task."
+    },
+    {
+      "name": "inverted-live",
+      "base": "LockOrderLive.cfg",
+      "set": {
+        "Variant": "\"inverted\""
+      },
+      "violates": "CommandsEnd",
+      "defect": "The same, seen as commands that never end."
+    }
+  ],
+  "witnesses": [
+    {
+      "name": "WitnessThreeHeld",
+      "base": "LockOrderFast.cfg",
+      "shows": "Two commands hold nested locks at the same time."
+    }
+  ],
+  "trace": [
+    {
+      "property": "NoCircularWait",
+      "requirement": "No set of commands waits for each other.",
+      "code": [
+        "packages/engine/src/tasks/storage.ts#function withLock",
+        "packages/engine/src/authz/registry.ts#registry.lock"
+      ],
+      "tests": [
+        "packages/engine/test/ftie7-linearization.test.ts#orden global: registry.lock pedido con un lock de tarea tomado falla al instante",
+        "packages/engine/test/ftie7-linearization.test.ts#reentrada: registry.lock dentro de registry.lock falla al instante"
+      ]
+    },
+    {
+      "property": "CommandsEnd",
+      "requirement": "Every command that takes several locks ends.",
+      "code": ["packages/engine/src/tasks/storage.ts#function withLock"],
+      "tests": ["packages/engine/test/ftie7-linearization.test.ts#timeout acotado: registry.lock ajeno retenido"]
+    }
+  ]
+}

@@ -1,0 +1,251 @@
+{
+  "module": "MigrationRun.tla",
+  "source": [
+    "packages/autofoker/src/migration/run.ts"
+  ],
+  "configs": [
+    {
+      "cfg": "MigrationRunFast.cfg",
+      "profiles": [
+        "fast",
+        "standard",
+        "deep",
+        "release"
+      ]
+    },
+    {
+      "cfg": "MigrationRunStandard.cfg",
+      "profiles": [
+        "standard",
+        "deep",
+        "release"
+      ]
+    },
+    {
+      "cfg": "MigrationRunDeep.cfg",
+      "profiles": [
+        "deep",
+        "release"
+      ],
+      "heavy": true
+    },
+    {
+      "cfg": "MigrationRunLive.cfg",
+      "profiles": [
+        "fast",
+        "standard",
+        "deep",
+        "release"
+      ]
+    }
+  ],
+  "mutant_only_actions": [
+    "RbW",
+    "RbO1"
+  ],
+  "mutants": [
+    {
+      "name": "staleread",
+      "base": "MigrationRunFast.cfg",
+      "set": {
+        "Variant": "\"staleread\""
+      },
+      "violates": "DecisionsKept",
+      "defect": "Rollback writes the copy it read before the lock (fixed)."
+    },
+    {
+      "name": "onecopy",
+      "base": "MigrationRunFast.cfg",
+      "set": {
+        "Variant": "\"onecopy\""
+      },
+      "violates": "RollbackIsFinal",
+      "defect": "A cut rollback is taken as finished (fixed)."
+    },
+    {
+      "name": "gitdir",
+      "base": "MigrationRunFast.cfg",
+      "set": {
+        "Variant": "\"gitdir\""
+      },
+      "violates": "StartedIsComplete",
+      "defect": "A workspace with a .git is taken as complete (fixed)."
+    },
+    {
+      "name": "losttasks",
+      "base": "MigrationRunFast.cfg",
+      "set": {
+        "Variant": "\"losttasks\""
+      },
+      "violates": "StartedIsComplete",
+      "defect": "The tasks of a cut start are not linked (fixed)."
+    },
+    {
+      "name": "staleitems",
+      "base": "MigrationRunFast.cfg",
+      "set": {
+        "Variant": "\"staleitems\""
+      },
+      "violates": "StartedIsComplete",
+      "defect": "A workspace created again keeps the links to deleted tasks (fixed)."
+    },
+    {
+      "name": "wronghome",
+      "base": "MigrationRunFast.cfg",
+      "set": {
+        "Variant": "\"wronghome\""
+      },
+      "violates": "DecisionsKept",
+      "defect": "A decision that waited for a start is saved in the original and not in the workspace (fixed)."
+    },
+    {
+      "name": "duptasks",
+      "base": "MigrationRunFast.cfg",
+      "set": {
+        "Variant": "\"duptasks\""
+      },
+      "violates": "StartedIsComplete",
+      "defect": "A repeated start creates the tasks again."
+    },
+    {
+      "name": "inplace",
+      "base": "MigrationRunFast.cfg",
+      "set": {
+        "Variant": "\"inplace\""
+      },
+      "violates": "OriginalUntouched",
+      "defect": "The workspace is the original folder."
+    },
+    {
+      "name": "staleread-ws",
+      "base": "MigrationRunFast.cfg",
+      "set": {
+        "Variant": "\"staleread\""
+      },
+      "violates": "WorkspaceKnown",
+      "defect": "A rollback writes the copy that it read before the lock and forgets the workspace."
+    },
+    {
+      "name": "reopen",
+      "base": "MigrationRunFast.cfg",
+      "set": {
+        "Variant": "\"reopen\""
+      },
+      "violates": "NeverReopened",
+      "defect": "A start does not look at whether the migration was rolled back."
+    },
+    {
+      "name": "leaklock",
+      "base": "MigrationRunLive.cfg",
+      "set": {
+        "Variant": "\"leaklock\"",
+        "MaxRuns": "3"
+      },
+      "violates": "CommandsEnd",
+      "defect": "A refused decision keeps the lock of the migrations."
+    }
+  ],
+  "witnesses": [
+    {
+      "name": "WitnessResumed",
+      "base": "MigrationRunFast.cfg",
+      "shows": "A cut start is resumed."
+    },
+    {
+      "name": "WitnessLostRestart",
+      "base": "MigrationRunFast.cfg",
+      "shows": "A deleted workspace is created again."
+    },
+    {
+      "name": "WitnessHalfRollback",
+      "base": "MigrationRunFast.cfg",
+      "shows": "A rollback is cut between the two copies."
+    },
+    {
+      "name": "WitnessDecidedInW",
+      "base": "MigrationRunFast.cfg",
+      "shows": "A decision is saved in the workspace."
+    },
+    {
+      "name": "WitnessRolledBackStarted",
+      "base": "MigrationRunFast.cfg",
+      "shows": "A started migration is rolled back."
+    }
+  ],
+  "trace": [
+    {
+      "property": "OriginalUntouched",
+      "requirement": "No command changes the files of the original project.",
+      "code": [
+        "packages/autofoker/src/migration/run.ts#export async function startMigration"
+      ],
+      "tests": [
+        "packages/autofoker/test/migration.test.ts#works in another folder and never changes the original"
+      ]
+    },
+    {
+      "property": "StartedIsComplete",
+      "requirement": "A started migration has a whole workspace and one task per increment.",
+      "code": [
+        "packages/autofoker/src/migration/run.ts#export async function startMigration"
+      ],
+      "tests": [
+        "packages/autofoker/test/migration-formal.test.ts#a half-made worktree is set aside and made again",
+        "packages/autofoker/test/migration-formal.test.ts#the tasks that a cut start had created are linked",
+        "packages/autofoker/test/migration-formal.test.ts#a workspace created again gets its own tasks",
+        "packages/autofoker/test/migration-formal.test.ts#a copy whose first commit was cut"
+      ]
+    },
+    {
+      "property": "RollbackIsFinal",
+      "requirement": "A rollback seen once is seen for ever, from both folders.",
+      "code": [
+        "packages/autofoker/src/migration/run.ts#export async function rollbackMigration",
+        "packages/autofoker/src/migration/run.ts#export async function findMigration"
+      ],
+      "tests": [
+        "packages/autofoker/test/migration-formal.test.ts#a rollback that was cut between the two copies",
+        "packages/autofoker/test/migration-formal.test.ts#a rollback written only in the original"
+      ]
+    },
+    {
+      "property": "DecisionsKept",
+      "requirement": "A confirmed decision of a person is not lost.",
+      "code": [
+        "packages/autofoker/src/migration/run.ts#export async function decide"
+      ],
+      "tests": [
+        "packages/autofoker/test/migration-formal.test.ts#a rollback keeps what another command saved",
+        "packages/autofoker/test/migration-formal.test.ts#a decision that waited for a start is saved"
+      ]
+    },
+    {
+      "property": "WorkspaceKnown",
+      "requirement": "The original always knows the workspace before it exists.",
+      "code": [
+        "packages/autofoker/src/migration/run.ts#export async function startMigration"
+      ],
+      "tests": [
+        "packages/autofoker/test/migration-formal.test.ts#a half-made worktree is set aside and made again"
+      ]
+    },
+    {
+      "property": "NeverReopened",
+      "requirement": "A migration that was rolled back never starts again.",
+      "code": [
+        "packages/autofoker/src/migration/run.ts#export async function startMigration"
+      ],
+      "tests": [
+        "packages/autofoker/test/migration-formal.test.ts#a rollback that was cut between the two copies"
+      ]
+    },
+    {
+      "property": "CommandsEnd",
+      "requirement": "Every migration command ends.",
+      "code": [
+        "packages/autofoker/src/migration/run.ts#withLock"
+      ],
+      "tests": []
+    }
+  ]
+}

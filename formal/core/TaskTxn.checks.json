@@ -1,0 +1,312 @@
+{
+  "module": "TaskTxn.tla",
+  "source": [
+    "packages/engine/src/tasks/journal.ts",
+    "packages/engine/src/tasks/index.ts",
+    "packages/engine/src/authz/replay.ts",
+    "packages/engine/src/tasks/recover.ts",
+    "packages/engine/src/integrity/approval.ts"
+  ],
+  "configs": [
+    {
+      "cfg": "TaskTxnFast.cfg",
+      "profiles": ["fast", "standard", "deep", "release"]
+    },
+    {
+      "cfg": "TaskTxnStandard.cfg",
+      "profiles": ["standard", "deep", "release"]
+    },
+    {
+      "cfg": "TaskTxnDeep.cfg",
+      "profiles": ["deep", "release"],
+      "heavy": true
+    },
+    {
+      "cfg": "TaskTxnLive.cfg",
+      "profiles": ["fast", "standard", "deep", "release"]
+    }
+  ],
+  "mutant_only_actions": [],
+  "mutants": [
+    {
+      "name": "blindabort",
+      "base": "TaskTxnFast.cfg",
+      "set": {
+        "Variant": "\"blindabort\""
+      },
+      "violates": "MarkerTruthful",
+      "defect": "A failed operation is recorded as aborted although its event was written (fixed)."
+    },
+    {
+      "name": "nomarker",
+      "base": "TaskTxnFast.cfg",
+      "set": {
+        "Variant": "\"nomarker\"",
+        "MaxEvents": "4",
+        "MaxFaults": "0"
+      },
+      "violates": "SingleUse",
+      "defect": "The challenge is not spent before the transition."
+    },
+    {
+      "name": "noversion",
+      "base": "TaskTxnFast.cfg",
+      "set": {
+        "Variant": "\"noversion\"",
+        "MaxEvents": "4",
+        "MaxEdits": "2",
+        "MaxFaults": "0"
+      },
+      "violates": "OnlyWhatWasSigned",
+      "defect": "The signed version of the ledger is not compared."
+    },
+    {
+      "name": "nocontent",
+      "base": "TaskTxnFast.cfg",
+      "set": {
+        "Variant": "\"nocontent\""
+      },
+      "violates": "ApprovedIsCurrent",
+      "defect": "The content is not compared with the signed one."
+    },
+    {
+      "name": "norevoke",
+      "base": "TaskTxnFast.cfg",
+      "set": {
+        "Variant": "\"norevoke\""
+      },
+      "violates": "OnlyWhatWasSigned",
+      "defect": "The identity is checked only before waiting for the lock."
+    },
+    {
+      "name": "expired",
+      "base": "TaskTxnFast.cfg",
+      "set": {
+        "Variant": "\"expired\""
+      },
+      "violates": "NoExpiredStart",
+      "defect": "The expiry is not checked."
+    },
+    {
+      "name": "norecover",
+      "base": "TaskTxnFast.cfg",
+      "set": {
+        "Variant": "\"norecover\""
+      },
+      "violates": "DecidesOnAgreement",
+      "defect": "The next command does not recover the journal."
+    },
+    {
+      "name": "forward",
+      "base": "TaskTxnFast.cfg",
+      "set": {
+        "Variant": "\"forward\""
+      },
+      "violates": "OnlyWhatWasSigned",
+      "defect": "Recovery always completes the intent, also after the identity was revoked."
+    },
+    {
+      "name": "keeptorn",
+      "base": "TaskTxnFast.cfg",
+      "set": {
+        "Variant": "\"keeptorn\""
+      },
+      "violates": "NoSilentDamage",
+      "defect": "Recovery leaves a half-written event."
+    },
+    {
+      "name": "recordfirst",
+      "base": "TaskTxnFast.cfg",
+      "set": {
+        "Variant": "\"recordfirst\""
+      },
+      "violates": "LedgerFirst",
+      "defect": "The record is written before the event."
+    },
+    {
+      "name": "latemarker",
+      "base": "TaskTxnFast.cfg",
+      "set": {
+        "Variant": "\"latemarker\""
+      },
+      "violates": "SpentBeforeEffect",
+      "defect": "The marker is written after the transition."
+    },
+    {
+      "name": "nolock",
+      "base": "TaskTxnFast.cfg",
+      "set": {
+        "Variant": "\"nolock\""
+      },
+      "violates": "LegalHistory",
+      "defect": "Commands do not take the lock of the task."
+    },
+    {
+      "name": "overcut",
+      "base": "TaskTxnFast.cfg",
+      "set": {
+        "Variant": "\"overcut\""
+      },
+      "violates": "LedgerAppendOnly",
+      "defect": "Undoing a torn intent also cuts a committed event."
+    },
+    {
+      "name": "stucktorn",
+      "base": "TaskTxnLive.cfg",
+      "set": {
+        "Variant": "\"stucktorn\""
+      },
+      "violates": "JournalSettles",
+      "defect": "A torn intent stops every later command."
+    },
+    {
+      "name": "openmarker",
+      "base": "TaskTxnLive.cfg",
+      "set": {
+        "Variant": "\"openmarker\""
+      },
+      "violates": "MarkerSettles",
+      "defect": "Recovery never closes the marker of a cut approval."
+    }
+  ],
+  "witnesses": [
+    {
+      "name": "WitnessRollForward",
+      "base": "TaskTxnFast.cfg",
+      "shows": "Recovery finishes a transition."
+    },
+    {
+      "name": "WitnessRollBack",
+      "base": "TaskTxnFast.cfg",
+      "shows": "Recovery undoes a transition."
+    },
+    {
+      "name": "WitnessTornTail",
+      "base": "TaskTxnFast.cfg",
+      "shows": "The last event is cut in half."
+    },
+    {
+      "name": "WitnessTornIntent",
+      "base": "TaskTxnFast.cfg",
+      "shows": "The intent is cut in half."
+    },
+    {
+      "name": "WitnessApproved",
+      "base": "TaskTxnFast.cfg",
+      "shows": "A signed approval completes the task."
+    },
+    {
+      "name": "WitnessRefusedReplay",
+      "base": "TaskTxnFast.cfg",
+      "shows": "A spent approval is presented again."
+    },
+    {
+      "name": "WitnessReopened",
+      "base": "TaskTxnFast.cfg",
+      "shows": "A changed candidate goes back to work."
+    },
+    {
+      "name": "WitnessFailedAfterCommit",
+      "base": "TaskTxnFast.cfg",
+      "shows": "A write fails after the event was written."
+    }
+  ],
+  "trace": [
+    {
+      "property": "LegalHistory",
+      "requirement": "The ledger only holds transitions that the state machine allows.",
+      "code": ["packages/engine/src/tasks/index.ts#transition"],
+      "tests": ["packages/engine/test/ftie6-pbt.test.ts#cumplen I1–I4, I9"]
+    },
+    {
+      "property": "DecidesOnAgreement",
+      "requirement": "No command decides over a transaction that is half done.",
+      "code": ["packages/engine/src/tasks/journal.ts#export async function recoverTaskJournal"],
+      "tests": ["packages/engine/test/ftie5.test.ts#la recuperación converge y es idempotente"]
+    },
+    {
+      "property": "LedgerFirst",
+      "requirement": "The record never claims something that the ledger does not hold.",
+      "code": ["packages/engine/src/tasks/journal.ts#export async function recoverTaskJournal"],
+      "tests": ["packages/engine/test/ftie5.test.ts#la recuperación converge y es idempotente"]
+    },
+    {
+      "property": "NoSilentDamage",
+      "requirement": "A torn line is repaired only when its intent is known; otherwise it fails closed.",
+      "code": ["packages/engine/src/tasks/journal.ts#export async function recoverTaskJournal"],
+      "tests": [
+        "packages/engine/test/ftie5.test.ts#línea final incompleta del evento de la intención",
+        "packages/engine/test/ftie5.test.ts#registro incompleto sin intención: falla cerrado"
+      ]
+    },
+    {
+      "property": "SingleUse",
+      "requirement": "A signed authorization has at most one effect.",
+      "code": ["packages/engine/src/authz/replay.ts#consume"],
+      "tests": [
+        "packages/engine/test/ftie5.test.ts#dos procesos consumen el mismo nonce: un solo consumo",
+        "packages/engine/test/ftie7-linearization.test.ts#consumo concurrente del mismo nonce",
+        "packages/engine/test/ftie6-pbt.test.ts#secuencias concurrentes cumplen I6"
+      ]
+    },
+    {
+      "property": "OnlyWhatWasSigned",
+      "requirement": "A stale, revoked or foreign authorization has no effect.",
+      "code": ["packages/engine/src/integrity/approval.ts#export async function checkCandidateIntegrity"],
+      "tests": [
+        "packages/engine/test/authz.test.ts#revocación: una identidad revocada ya no autoriza",
+        "packages/engine/test/ftie7-linearization.test.ts#revocación confirmada antes del consumo"
+      ]
+    },
+    {
+      "property": "SpentBeforeEffect",
+      "requirement": "The authorization is spent before the change it allows.",
+      "code": ["packages/engine/src/authz/replay.ts#consume"],
+      "tests": [
+        "packages/engine/test/authz.test.ts#si la transición falla tras consumir, la autorización queda gastada"
+      ]
+    },
+    {
+      "property": "MarkerTruthful",
+      "requirement": "The marker of a spent authorization never contradicts the ledger.",
+      "code": [
+        "packages/engine/src/authz/replay.ts#consume",
+        "packages/engine/src/tasks/index.ts#appliedAuthorization"
+      ],
+      "tests": [
+        "packages/engine/test/ftie7-linearization.test.ts#never says aborted when the ledger has the event",
+        "packages/engine/test/ftie7-linearization.test.ts#records what the probe finds"
+      ]
+    },
+    {
+      "property": "LedgerAppendOnly",
+      "requirement": "Committed events are never rewritten or removed.",
+      "code": ["packages/engine/src/tasks/journal.ts#export async function recoverTaskJournal"],
+      "tests": ["packages/engine/test/ftie6-pbt.test.ts#cumplen I1–I4, I9"]
+    },
+    {
+      "property": "NoExpiredStart",
+      "requirement": "An expired authorization does not start a change.",
+      "code": ["packages/engine/src/integrity/approval.ts#export async function checkCandidateIntegrity"],
+      "tests": ["packages/engine/test/authz.test.ts#caducidad, replay y carrera de consumo"]
+    },
+    {
+      "property": "ApprovedIsCurrent",
+      "requirement": "Only the content that was validated is approved.",
+      "code": ["packages/engine/src/integrity/approval.ts#export async function checkCandidateIntegrity"],
+      "tests": ["packages/engine/test/authz.test.ts#caducidad, replay y carrera de consumo"]
+    },
+    {
+      "property": "JournalSettles",
+      "requirement": "An interrupted transaction is completed or undone.",
+      "code": ["packages/engine/src/tasks/recover.ts#export async function recoverRepository"],
+      "tests": ["packages/engine/test/ftie5.test.ts#la recuperación converge y es idempotente"]
+    },
+    {
+      "property": "MarkerSettles",
+      "requirement": "A marker left open is closed by recovery.",
+      "code": ["packages/engine/src/tasks/recover.ts#export async function recoverRepository"],
+      "tests": ["packages/engine/test/ftie7-linearization.test.ts#registry.lock huérfano se recupera; recover converge"]
+    }
+  ]
+}
