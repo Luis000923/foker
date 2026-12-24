@@ -29,10 +29,14 @@ pattern!(
     ELEMENT,
     r#"(?i)(<[\w.:-]*(?:passw(?:or)?d|passphrase|secret|token|api[._-]?key|access[._-]?key|private[._-]?key|pwd)[\w.:-]*(?:\s[^<>]{0,400})?>\s*(?:<!\[CDATA\[\s*)?)([^<\r\n]+?)(\s*(?:\]\]>\s*)?</)"#
 );
-// `<add key="DbPassword" value="…" />`, `<property name="password" value="…"/>`.
+// `<add key="DbPassword" value="…" />`, `<property name="password" value="…"/>`, in either order.
 pattern!(
     KEYED,
-    r#"(?i)(\b(?:key|name)\s*=\s*["'][\w.:-]*(?:passw(?:or)?d|passphrase|secret|token|api[._-]?key|access[._-]?key|private[._-]?key|pwd)[\w.:-]*["']\s+value\s*=\s*["'])([^"'<>\r\n]+)(["'])"#
+    r#"(?i)(\b(?:key|name)\s*=\s*["'][\w.:-]*(?:passw(?:or)?d|passphrase|secret|token|api[._-]?key|access[._-]?key|private[._-]?key|pwd)[\w.:-]*["'][^<>]{0,200}?\svalue\s*=\s*["'])([^"'<>\r\n]+)(["'])"#
+);
+pattern!(
+    VALUED,
+    r#"(?i)(\bvalue\s*=\s*["'])([^"'<>\r\n]+)(["'][^<>]{0,200}?\s(?:key|name)\s*=\s*["'][\w.:-]*(?:passw(?:or)?d|passphrase|secret|token|api[._-]?key|access[._-]?key|private[._-]?key|pwd)[\w.:-]*["'])"#
 );
 // Words of validation rules, types and form fields, which are not credentials.
 pattern!(
@@ -48,6 +52,14 @@ fn is_credential(value: &str) -> bool {
         || value.contains('|') && value.contains(':')
         || value.starts_with("required")
         || value.starts_with(['$', '{', '<', '%', '#', '.', '/', '['])
+        || HARMLESS.is_match(value))
+}
+
+/// The name of the element already says what it holds, so a phrase with spaces is one too.
+fn is_literal(value: &str) -> bool {
+    let value = value.trim();
+    !(value.is_empty()
+        || value.starts_with(['$', '{', '<', '%', '#', '['])
         || HARMLESS.is_match(value))
 }
 
@@ -70,13 +82,13 @@ pub fn hide<'t>(id: &str, text: &'t str) -> Cow<'t, str> {
         }
     }
     let element = |c: &regex::Captures<'_>| {
-        if is_credential(&c[2]) {
+        if is_literal(&c[2]) {
             format!("{}{HIDDEN}{}", &c[1], &c[3])
         } else {
             c[0].to_owned()
         }
     };
-    for pattern in [&ELEMENT, &KEYED] {
+    for pattern in [&ELEMENT, &KEYED, &VALUED] {
         if let Cow::Owned(next) = pattern.replace_all(&out, element) {
             out = Cow::Owned(next);
         }
@@ -113,6 +125,9 @@ mod tests {
             "<server.password\n  a='b'>\n  k3y-value</server.password>",
             "<password><![CDATA[k3y-value]]></password>",
             "<add key=\"DbPassword\" value=\"k3y-value\" />",
+            "<add value='k3y-value' lockItem='true' key='DbPassword' />",
+            "<add key='DbPassword' lockItem='true' value='k3y-value staple' />",
+            "<password>horse k3y-value staple</password>",
         ] {
             let shown = hide("a.php", text);
             assert!(!shown.contains("k3y-value"), "{shown}");
