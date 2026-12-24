@@ -7,13 +7,14 @@ import { createHash } from 'node:crypto';
 import {
   cpSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
-  statSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { createServer } from 'node:http';
@@ -56,11 +57,11 @@ const cli = (cwd: string, args: string[], env: Record<string, string> = {}): Pro
 const contents = (root: string): Record<string, string> => {
   const found: Record<string, string> = {};
   const walk = (dir: string) => {
-    for (const name of readdirSync(dir)) {
-      const path = join(dir, name);
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
       const local = relative(root, path).split('\\').join('/');
       if (/^(\.foker|\.git|foker)$/.test(local)) continue;
-      if (statSync(path).isDirectory()) walk(path);
+      if (entry.isDirectory()) walk(path);
       else found[local] = createHash('sha256').update(readFileSync(path)).digest('hex');
     }
   };
@@ -118,12 +119,16 @@ const again = (root: string) => {
   // The state names its folders, so the copy has to name its own.
   for (const place of ['app', 'app-mig-0001']) {
     const file = join(dir, place, '.foker/autofoker/migrations/MIG-0001/state.json');
-    if (existsSync(file)) {
-      const state = JSON.parse(readFileSync(file, 'utf8'));
-      state.source.root = join(dir, 'app');
-      if (state.workspace) state.workspace.path = join(dir, 'app-mig-0001');
-      writeFileSync(file, JSON.stringify(state));
+    let text: string;
+    try {
+      text = readFileSync(file, 'utf8');
+    } catch {
+      continue;
     }
+    const state = JSON.parse(text);
+    state.source.root = join(dir, 'app');
+    if (state.workspace) state.workspace.path = join(dir, 'app-mig-0001');
+    writeFileSync(file, JSON.stringify(state));
   }
   expect(old).not.toBe(dir);
   return { root: join(dir, 'app'), work: join(dir, 'app-mig-0001') };
@@ -239,6 +244,23 @@ describe('recovering the workspace', () => {
     expect(contents(p.work)).toEqual(developed);
     expect(contents(p.root)).toEqual(p.before);
   }, 120_000);
+
+  it.skipIf(process.platform === 'win32')(
+    'leaves a link that took the place of a file, and does not read through it',
+    async () => {
+      const p = await started(true);
+      const outside = join(base(), 'outside');
+      writeFileSync(outside, FILES['index.php'] ?? '');
+      rmSync(join(p.work, 'index.php'));
+      symlinkSync(outside, join(p.work, 'index.php'));
+      const back = JSON.parse((await cli(p.work, ['migrate', '--restore', 'CP-001', '--json'])).out).data;
+      // Its target has the content of the checkpoint, and still it is not the file of the checkpoint.
+      expect(back?.complete && lstatSync(join(p.work, 'index.php')).isSymbolicLink()).not.toBe(true);
+      expect(readFileSync(outside, 'utf8')).toBe(FILES['index.php']);
+      expect(contents(p.root)).toEqual(p.before);
+    },
+    120_000,
+  );
 
   it('refuses a checkpoint whose list or content is damaged, and changes nothing', async () => {
     const p = await started();

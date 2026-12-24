@@ -198,9 +198,9 @@ function findTechnology(
 
 /** Constructs that need at least a version of PHP. */
 const PHP_SINCE: readonly [string, RegExp][] = [
-  ['8.1', /^\s*(final\s+)?enum\s+\w+|\breadonly\s+(?:\??[\w\\]+\s+)?\$/m],
+  ['8.1', /^[ \t]*(final\s+)?enum\s+\w+|\breadonly\s+(?:\??[\w\\]+\s+)?\$/m],
   ['8.0', /\?->|=\s*match\s*\(|#\[\w+/],
-  ['7.4', /\bfn\s*\([^)]*\)\s*=>|^\s*(?:public|protected|private)\s+\??[\w\\]+\s+\$\w+/m],
+  ['7.4', /\bfn\s*\([^)]*\)\s*=>|^[ \t]*(?:public|protected|private)\s+\??[\w\\]+\s+\$\w+/m],
   ['7.0', /declare\s*\(\s*strict_types|\?\?|\)\s*:\s*\??\w+\s*\{/],
 ];
 

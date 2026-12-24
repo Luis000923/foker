@@ -116,6 +116,21 @@ describe('what the code says that a migration can lose', () => {
     expect(m.inventory.needs?.filter((n) => n.kind === 'package').map((n) => n.name)).toEqual(['dayjs']);
   });
 
+  it('reads a file made to be slow in a time that grows with its size', async () => {
+    const gap = ' '.repeat(100_000);
+    const start = Date.now();
+    await plan(
+      {
+        'package.json': '{"name":"x","dependencies":{"express":"5"}}',
+        'a.js': `import${gap}x\nif (a * ${gap}b) {}\n`,
+        'b.php': `<?php include${gap}x; if ($a % ${gap}b) {}\n`,
+        'c.py': `${'\n'.repeat(100_000)}x = 1\n`,
+      },
+      'Express a FastAPI',
+    );
+    expect(Date.now() - start).toBeLessThan(15_000);
+  }, 60_000);
+
   it('never writes a secret of the code in the plan', async () => {
     const key = ['AKIA', 'QW7RT2YP', 'LK5HG3FD'].join('');
     const m = await plan({ 'a.php': `<?php if ($role === 'admin' && $key === '${key}') { exit('no'); }` });

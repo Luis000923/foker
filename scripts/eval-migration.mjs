@@ -27,6 +27,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const cases = join(root, 'bench', 'migrations', 'evaluation');
+// nosemgrep: ts-dynamic-import -- a fixed file of this repository; an address, so that the types do not need a build.
 const { compareWith, parseScenarios, recordBaseline } = await import(
   new URL('../packages/autofoker/dist/index.js', import.meta.url).href
 );

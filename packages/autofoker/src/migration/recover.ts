@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { constants, existsSync } from 'node:fs';
-import { chmod, copyFile, lstat, mkdir, open, readdir, readFile, rename, rm, rmdir, stat } from 'node:fs/promises';
+import { chmod, copyFile, lstat, mkdir, open, readdir, rename, rm, rmdir, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { atomicJson, FokerError } from '@foker/engine';
 import { StateStore } from '../store.js';
@@ -69,13 +69,25 @@ const store = (id: string) => `${dirOf(id)}/checkpoints`;
 const blob = (home: string, id: string, hash: string) => join(home, store(id), 'content', hash.slice(0, 2), hash);
 const journalPath = (id: string) => `${store(id)}/restore.json`;
 
+/** Hash of what is at `path` now, read from the same file that was checked. It never follows a link or waits on a pipe. */
 async function hashFile(path: string): Promise<string | null> {
   try {
-    const info = await lstat(path);
-    return info.isFile() ? sha(await readFile(path)) : 'not a file';
+    // Windows has neither flag: there the link is asked for after opening it.
+    const flags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
+    const handle = await open(path, flags);
+    try {
+      if (!(await handle.stat()).isFile() || (await lstat(path)).isSymbolicLink()) return 'not a file';
+      return sha(await handle.readFile());
+    } finally {
+      await handle.close();
+    }
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT' || (error as NodeJS.ErrnoException).code === 'ENOTDIR')
-      return null;
+    const code = (error as NodeJS.ErrnoException).code ?? '';
+    if (code === 'ENOENT' || code === 'ENOTDIR') {
+      // A link to nothing is still something that is there.
+      return (await lstat(path).catch(() => undefined)) ? 'not a file' : null;
+    }
+    if (code === 'ELOOP' || code === 'EISDIR' || code === 'ENXIO') return 'not a file';
     throw error;
   }
 }

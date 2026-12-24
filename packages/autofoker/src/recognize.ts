@@ -167,7 +167,7 @@ function mentions(text: string, name: string): boolean {
   return new RegExp(`(?:^|[\\s"'\\[,.])${escaped}(?=[\\s"'=<>~!\\[,;).]|$)`, 'im').test(text);
 }
 
-const stripComments = (text: string): string => text.replace(/^\s*#.*$/gm, '');
+const stripComments = (text: string): string => text.replace(/^[ \t]*#.*$/gm, '');
 
 const isSensitive = (path: string): boolean => SENSITIVE.test(basename(path));
 const isManifest = (name: string): boolean =>

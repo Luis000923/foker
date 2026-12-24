@@ -135,7 +135,7 @@ export async function readManifests(
       } else if (name === 'pyproject.toml' || name === 'Pipfile') {
         if (name === 'pyproject.toml' && /^\[tool\.poetry/m.test(content)) manager('poetry');
         for (const match of content.matchAll(
-          /^\s*["']([A-Za-z][\w.-]*)(?:\[[^\]]*\])?\s*([=<>~!][^"';]*)?[^"']*["']\s*,?/gm,
+          /^[ \t]*["']([A-Za-z][\w.-]*)(?:\[[^\]]*\])?\s*([=<>~!][^"';]*)?[^"']*["']\s*,?/gm,
         ))
           dep('pip', (match[1] ?? '').toLowerCase(), match[2]);
         for (const list of content.matchAll(/=\s*\[([^\]]*)\]/g))
@@ -186,11 +186,11 @@ export async function readManifests(
         if (/Sdk="Microsoft\.NET\.Sdk\.Web"/.test(content)) out.sdks.push({ id: 'aspnet', file: path });
         version('csharp', /<TargetFramework(?:s|Version)?>([^<]+)/.exec(content)?.[1], `${path}:TargetFramework`);
       } else if (name === 'Gemfile') {
-        for (const match of content.matchAll(/^\s*gem\s+['"]([\w-]+)['"](?:\s*,\s*['"]([^'"]+))?/gm))
+        for (const match of content.matchAll(/^[ \t]*gem\s+['"]([\w-]+)['"](?:\s*,\s*['"]([^'"]+))?/gm))
           dep('gem', match[1] ?? '', match[2]);
-        version('ruby', /^\s*ruby\s+['"]([^'"]+)/m.exec(content)?.[1], `${path}:ruby`);
+        version('ruby', /^[ \t]*ruby\s+['"]([^'"]+)/m.exec(content)?.[1], `${path}:ruby`);
       } else if (name === 'go.mod') {
-        for (const match of content.matchAll(/^\s*(?:require\s+)?([\w.-]+\.[\w.-]+\/[\w./-]+)\s+(v[\w.+-]+)/gm))
+        for (const match of content.matchAll(/^[ \t]*(?:require\s+)?([\w.-]+\.[\w.-]+\/[\w./-]+)\s+(v[\w.+-]+)/gm))
           dep('go', match[1] ?? '', match[2]);
         version('go', /^go\s+([\d.]+)/m.exec(content)?.[1], `${path}:go`);
       } else if (name === 'Cargo.toml') {

@@ -74,7 +74,8 @@ const OUTCOME =
   /\b(exit|die|throw|raise|abort|return|redirect|http_response_code|header|status|sendStatus|error\w*|errores?|mensaje|message|continue|flash)\b/i;
 const COMPARISON =
   /(?:[<>]=?|[!=]==?)\s*-?(?:\d|['"])|\b(?:empty|isset|preg_match|filter_var|in_array|strlen|is_numeric|len|match|test|includes|checkdate|ctype_\w+)\s*\(|\b(?:in|not in)\s*[[(]/i;
-const ARITHMETIC = /[*/%]\s*\(?\s*-?\d|\d\s*\)?\s*[*/%]|\b(?:round|floor|ceil|number_format|toFixed|ROUND)\s*\(/;
+const ARITHMETIC =
+  /[*/%]\s{0,20}(?:\(\s{0,20})?-?\d|\d\s{0,20}(?:\)\s{0,20})?[*/%]|\b(?:round|floor|ceil|number_format|toFixed|ROUND)\s*\(/;
 const MONEY =
   /total|preci|price|amount|import|descuent|discount|iva|tax|impuest|saldo|balance|cuot|fee|cost|rate|tasa|punt|score|qty|cantidad/i;
 
@@ -193,10 +194,10 @@ const PARAMETERS: readonly RegExp[] = [
 const RELATIONS: readonly [Link['kind'], RegExp][] = [
   [
     'include',
-    /\b(?:include|require)(?:_once)?\s*\(?\s*(?:__DIR__\s*\.\s*|dirname\s*\(\s*__FILE__\s*\)\s*\.\s*)?['"]([^'"\n]{1,300})['"]/g,
+    /\b(?:include|require)(?:_once)?\s{0,20}(?:\(\s{0,20})?(?:__DIR__\s*\.\s*|dirname\s*\(\s*__FILE__\s*\)\s*\.\s*)?['"]([^'"\n]{1,300})['"]/g,
   ],
   ['include', /\b(?:from|import|require\s*\(|import\s*\()\s*['"](\.{1,2}\/[^'"\n]{1,300})['"]/g],
-  ['include', /^\s*from\s+(\.{0,2}[A-Za-z_][\w.]{0,200})\s+import\b/gm],
+  ['include', /^[ \t]{0,200}from[ \t]{1,20}(\.{0,2}[A-Za-z_][\w.]{0,200})\s+import\b/gm],
   ['script', /<script\b[^>]{0,500}?\bsrc\s*=\s*["']([^"'?#]{1,300})/gi],
   ['form', /<form\b[^>]{0,500}?\baction\s*=\s*["']([^"'?#]{1,300})/gi],
 ];
@@ -310,7 +311,7 @@ export function discover(
       }
     if (manifests.npm && (language?.id === 'javascript' || language?.id === 'typescript'))
       for (const match of text.matchAll(
-        /(?:\bfrom\s*|\brequire\s*\(\s*|\bimport\s*\(?\s*)['"]((?:@[\w.-]{1,100}\/)?[\w.-]{1,100})(?:\/[^'"\n]{0,200})?['"]/g,
+        /(?:\bfrom\s{0,20}|\brequire\s{0,20}\(\s{0,20}|\bimport\s{0,20}(?:\(\s{0,20})?)['"]((?:@[\w.-]{1,100}\/)?[\w.-]{1,100})(?:\/[^'"\n]{0,200})?['"]/g,
       )) {
         const name = match[1] ?? '';
         if (!name.startsWith('.') && !NODE.has(name) && !manifests.npm.has(name))
