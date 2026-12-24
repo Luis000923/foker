@@ -55,8 +55,7 @@ const COMPILED = Object.entries(LEXICON).map(([name, entry]) => ({
   terms: [
     ...split(entry.sure ?? '').map((term) => ({ term, points: SURE })),
     ...split(entry.some ?? '').map((term) => ({ term, points: SOME })),
-  ]
-    .map(({ term, points }) => ({ points, pattern: new RegExp(expand(term).map(source).join('|')) })),
+  ].map(({ term, points }) => ({ points, pattern: new RegExp(expand(term).map(source).join('|')) })),
 }));
 
 /** Long words of the vocabulary: a request word one typo away from one of them is read as that word. */
@@ -78,9 +77,10 @@ function oneTypo(a: string, b: string): boolean {
   if (Math.abs(a.length - b.length) > 1) return false;
   let i = 0;
   while (i < a.length && a[i] === b[i]) i++;
-  if (a.length !== b.length)
-    return a.length > b.length ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1);
-  return a.slice(i + 1) === b.slice(i + 1) || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2));
+  if (a.length !== b.length) return a.length > b.length ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1);
+  return (
+    a.slice(i + 1) === b.slice(i + 1) || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2))
+  );
 }
 
 function repaired(word: string): string {
@@ -108,7 +108,11 @@ interface Signal {
   building?: boolean;
 }
 
-const s = (skill: string, points: number, building = false): Signal => ({ skill, points, ...(building ? { building } : {}) });
+const s = (skill: string, points: number, building = false): Signal => ({
+  skill,
+  points,
+  ...(building ? { building } : {}),
+});
 
 /** Facets of the task as evidence. */
 const FACET_SIGNALS: Partial<Record<Facet, readonly Signal[]>> = {
@@ -162,6 +166,13 @@ const SECURITY_WORK = ['secure-coding', 'vulnerability-remediation', 'secrets-ma
 /** New wording for something on screen, quoted. */
 const RELABEL = /\b(change|replace|rename|cambia\w*|reemplaza\w*)\b[^"«“]*["«“][^"»”]+["»”] (to|por|with|a)\b/;
 
+/**
+ * A description of what happens, with no order in it: it opens with its subject or says what does not work.
+ * People who describe instead of asking are nearly always reporting a problem.
+ */
+const STATEMENT =
+  /^ (the|my|our|some|people|users|customers|clients|everyone|nobody|when|if|sometimes|i click|el|la|los|las|mi|mis|algunos|algunas|a veces|cuando|al|nadie|la gente) | (not|never|cant|cannot|doesnt|dont|wont|nunca|nothing|nada) /;
+
 /** Skills that answer a question: asking which database to use, or what could go wrong, is work. */
 const ADVISES = ['architecture-design', 'threat-modeling'];
 /** What can be removed with some skill's help. */
@@ -200,7 +211,10 @@ function collect(text: string, profile: TaskProfile, report: boolean): Map<strin
     if (!hits.length) continue;
     hits.sort((a, b) => b.points - a.points);
     // Several terms add up, with a ceiling: a long request must not win by repetition.
-    const total = Math.min(SURE + 3 * SOME, hits.reduce((sum, h) => sum + h.points, 0));
+    const total = Math.min(
+      SURE + 3 * SOME,
+      hits.reduce((sum, h) => sum + h.points, 0),
+    );
     const [first] = hits;
     if (first) give(name, total, `"${first.word.split(' ').slice(0, 3).join(' ')}"`);
   }
@@ -224,8 +238,7 @@ function collect(text: string, profile: TaskProfile, report: boolean): Map<strin
     if (facets.has('external')) {
       give('secure-coding', 6, 'external sign-in');
       give('secrets-management', 5, 'external sign-in');
-    } else if (SECURITY_WORK.some((name) => (out.get(name)?.best ?? 0) >= SURE))
-      give('secure-coding', 3, 'sign-in');
+    } else if (SECURITY_WORK.some((name) => (out.get(name)?.best ?? 0) >= SURE)) give('secure-coding', 3, 'sign-in');
     else if (!report) for (const name of SIGN_IN) give(name, 5, 'sign-in');
   }
   return out;
@@ -262,10 +275,15 @@ export function includedEvidence(text: string, profile: TaskProfile): (Evidence 
   if (chosen.some((e) => e.best >= SURE))
     chosen = chosen.filter((e) => e.best >= CONFIDENT || (e.name === 'debugging' && kind === 'fix'));
   // What is done outweighs what it is done to.
-  const lead = chosen.filter((e) => ACTIVITIES.has(e.name) && e.score >= top - 1);
+  // A task that is about documenting, testing or restructuring stays one, however often it names its subject.
+  const decided = ['docs', 'test', 'refactor'].includes(kind);
+  const lead = chosen.filter((e) => ACTIVITIES.has(e.name) && (decided || e.score >= top - 1));
   if (lead.length)
     chosen = chosen.filter(
-      (e) => ACTIVITIES.has(e.name) || e.score > (lead[0]?.score ?? 0) || (e.name === 'debugging' && kind === 'fix'),
+      (e) =>
+        ACTIVITIES.has(e.name) ||
+        (!decided && e.score > (lead[0]?.score ?? 0)) ||
+        (e.name === 'debugging' && kind === 'fix'),
     );
   chosen.sort((a, b) => b.score - a.score);
   const gone = new Set<string>();
@@ -289,5 +307,8 @@ export function includedEvidence(text: string, profile: TaskProfile): (Evidence 
       }
     }
   }
+  // Nothing recognised in a description: most likely something is failing. Marked weak for the host to check.
+  if (!chosen.length && profile.statement && folded.split(' ').length > 6 && STATEMENT.test(folded))
+    return [{ name: 'debugging', score: THRESHOLD, best: THRESHOLD, reason: 'described behaviour', weak: true }];
   return chosen.sort((a, b) => b.score - a.score).map((e) => (e.best < CONFIDENT ? { ...e, weak: true } : e));
 }

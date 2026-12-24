@@ -30,6 +30,8 @@ export interface TaskProfile {
   action: PromptAction;
   facets: Facets;
   trivial: boolean;
+  /** No action verb was written. */
+  statement?: boolean;
 }
 
 /** Words of skill descriptions that carry no subject. */
