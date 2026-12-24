@@ -66,6 +66,9 @@ with `foker/design-tokens.json`.
 The category (screenshot, design-reference, diagram, icon, photo, graphic) is a heuristic over path and
 shape, and the output says which rule matched.
 
+With the project language set to `es` (`foker language`), the human output and the error messages of
+`foker vision` are in Spanish. Keys of `--json`, categories and commands stay as they are.
+
 ## OCR
 
 Used only when `tesseract` is installed with its language data. Without it the output says `text:

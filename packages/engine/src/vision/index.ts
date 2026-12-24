@@ -7,6 +7,7 @@ import { writeFileAtomic } from '../requirements/index.js';
 import { classify } from './classify.js';
 import { discoverImages } from './discover.js';
 import { type FileStat, IMAGE_EXTENSIONS, inspectPath, projectId, readImage } from './files.js';
+import { type VisionLanguage, visionError, visionMessage } from './messages.js';
 import { findTesseract, noOcr, runOcr } from './ocr.js';
 import {
   collectRecords,
@@ -37,6 +38,8 @@ const MAX_NOTES = 20;
 const MAX_NOTE_CHARS = 2000;
 
 export interface VisionOptions {
+  /** Language of the error messages listed in a scan report. */
+  language?: VisionLanguage;
   /** Extra redaction applied to text before it is stored, on top of the shared secret catalog. */
   redact?: Redactor;
   /** `false` never runs OCR. */
@@ -222,7 +225,7 @@ export async function scanImages(
       processed.push(await processImage(context, id, known, async (hash) => hashes.has(hash)));
     } catch (error) {
       if (!(error instanceof FokerError)) throw error;
-      failed.push({ path: id, message: error.message });
+      failed.push({ path: id, message: visionMessage(error, options.language) });
     }
   }
   const removed = await withVisionLock(root, async () => {
@@ -287,7 +290,11 @@ async function ensure(context: Session, input: string): Promise<{ entry: VisionE
     const entry = index.entries.find((e) => e.path === processed.entry.path);
     const record = entry && (await readRecord(context.root, entry.hash));
     if (!entry || !record)
-      throw new FokerError('FKR-INT-001', `${processed.entry.path}: the visual record could not be stored`);
+      throw visionError(
+        'FKR-INT-001',
+        `${processed.entry.path}: the visual record could not be stored`,
+        `${processed.entry.path}: no se pudo guardar el registro visual`,
+      );
     return { entry, record };
   });
 }
@@ -337,7 +344,12 @@ export async function showImage(
     note,
   };
   if (options.region) {
-    if (record.kind === 'svg') throw new FokerError('FKR-INP-001', '--region applies to raster images');
+    if (record.kind === 'svg')
+      throw visionError(
+        'FKR-INP-001',
+        '--region applies to raster images',
+        '--region solo sirve para imágenes rasterizadas',
+      );
     const { bytes } = await readImage(root, entry.path, context.secretGlobs);
     view.region = (await analyzeImage(bytes, { region: options.region, blocks: 32 })) as VisionAnalysis;
   }
@@ -358,12 +370,22 @@ export async function addNote(
   note: NoteInput,
   options: VisionOptions = {},
 ): Promise<{ path: string; hash: string; note: VisionNote; notes: number }> {
-  if (!NOTE_KINDS.includes(note.kind)) throw new FokerError('FKR-INP-001', `kind: one of ${NOTE_KINDS.join(', ')}`);
+  if (!NOTE_KINDS.includes(note.kind))
+    throw visionError('FKR-INP-001', `kind: one of ${NOTE_KINDS.join(', ')}`, `kind: uno de ${NOTE_KINDS.join(', ')}`);
   if (!/^[a-z0-9][a-z0-9._-]{0,39}$/.test(note.host))
-    throw new FokerError('FKR-INP-001', 'host: lower-case name of at most 40 characters');
+    throw visionError(
+      'FKR-INP-001',
+      'host: lower-case name of at most 40 characters',
+      'host: nombre en minúsculas de 40 caracteres como máximo',
+    );
   const clean = cleanText(note.text, MAX_NOTE_CHARS, options.redact);
-  if (!clean.text) throw new FokerError('FKR-INP-001', 'The note text is empty');
-  if (clean.truncated) throw new FokerError('FKR-INP-001', `The note exceeds ${MAX_NOTE_CHARS} characters`);
+  if (!clean.text) throw visionError('FKR-INP-001', 'The note text is empty', 'El texto de la nota está vacío');
+  if (clean.truncated)
+    throw visionError(
+      'FKR-INP-001',
+      `The note exceeds ${MAX_NOTE_CHARS} characters`,
+      `La nota supera los ${MAX_NOTE_CHARS} caracteres`,
+    );
   const context = await session(root, { ...options, ocr: false });
   const { entry } = await ensure(context, input);
   const stored: VisionNote = {
@@ -378,7 +400,12 @@ export async function addNote(
   };
   const count = await withVisionLock(root, async () => {
     const record = await readRecord(root, entry.hash);
-    if (!record) throw new FokerError('FKR-INT-001', `${entry.path}: missing visual record`);
+    if (!record)
+      throw visionError(
+        'FKR-INT-001',
+        `${entry.path}: missing visual record`,
+        `${entry.path}: falta el registro visual`,
+      );
     // One note per kind, host and region: a newer observation replaces the older one.
     const key = (n: VisionNote) => `${n.kind}\n${n.host}\n${JSON.stringify(n.region ?? null)}`;
     const notes = [...record.notes.filter((n) => key(n) !== key(stored)), stored].slice(-MAX_NOTES);
@@ -414,13 +441,15 @@ export interface ComparisonReport extends Omit<ImageComparison, 'diffPng'> {
 /** Where the diff image may be written: a new PNG, or anything under `.foker/vision/`. */
 async function diffTarget(context: Session, output: string, inputs: string[]): Promise<string> {
   const id = projectId(context.root, output);
-  const bad = (why: string) => new FokerError('FKR-POL-001', `${id}: ${why}`);
-  if (!/\.png$/i.test(id)) throw new FokerError('FKR-INP-001', '--diff must be a .png file');
-  if (inputs.includes(id)) throw bad('the compared images are never modified');
+  const bad = (en: string, es: string) => visionError('FKR-POL-001', `${id}: ${en}`, `${id}: ${es}`);
+  if (!/\.png$/i.test(id))
+    throw visionError('FKR-INP-001', '--diff must be a .png file', '--diff debe ser un archivo .png');
+  if (inputs.includes(id))
+    throw bad('the compared images are never modified', 'las imágenes comparadas nunca se modifican');
   const own = id.startsWith(`${VISION_DIR}/`);
-  if (!own && matchGlobs(id, context.protectedPaths)) throw bad('protected path');
+  if (!own && matchGlobs(id, context.protectedPaths)) throw bad('protected path', 'ruta protegida');
   const { stat } = await inspectPath(context.root, id, context.secretGlobs);
-  if (stat && !own) throw bad('already exists; choose a new file name');
+  if (stat && !own) throw bad('already exists; choose a new file name', 'ya existe; elige un nombre nuevo');
   return id;
 }
 
@@ -435,7 +464,11 @@ export async function compareImageFiles(
   const a = await readImage(root, reference, context.secretGlobs);
   const b = await readImage(root, actual, context.secretGlobs);
   if ([a, b].some((f) => /\.svg$/i.test(f.id)))
-    throw new FokerError('FKR-INP-001', 'compare needs raster images: export the SVG to PNG first');
+    throw visionError(
+      'FKR-INP-001',
+      'compare needs raster images: export the SVG to PNG first',
+      'compare necesita imágenes rasterizadas: exporta antes el SVG a PNG',
+    );
   const target = options.diff ? await diffTarget(context, options.diff, [a.id, b.id]) : undefined;
   const { diffPng, ...result } = await compareImages(a.bytes, b.bytes, {
     ...(options.tolerance !== undefined ? { tolerance: options.tolerance } : {}),
@@ -452,3 +485,4 @@ export async function compareImageFiles(
     ...(target ? { diffPath: target } : {}),
   };
 }
+export { type VisionLanguage, visionMessage } from './messages.js';

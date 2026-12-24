@@ -18,6 +18,7 @@ import {
 import { type HostId, hostBinaries, MANIFEST_PATH } from '@foker/integrations';
 import { externalPath, hostSpawn } from '../host-spawn.js';
 import { type Command, flag } from '../types.js';
+import { renderProtection, secretProtection } from './secret-protection.js';
 import { runSync } from './sync.js';
 import { applyUiLanguage } from './ui-language.js';
 
@@ -457,7 +458,26 @@ export async function runDoctor(
       });
     }
   }
-  return { checks, fixed, proposed };
+  const language = await applyUiLanguage(root);
+  const protection = await secretProtection(
+    root,
+    env,
+    loaded ? { targets: loaded.config.integrations.targets ?? [], policy: loaded.policy } : undefined,
+    { language, trustBaseDir: options.trustBaseDir },
+  );
+  const open = [...protection.hosts.flatMap((h) => h.mechanisms), ...protection.mechanisms].filter(
+    (m) => m.state !== 'active',
+  ).length;
+  add({
+    id: 'secret-protection',
+    status: open ? 'warn' : 'ok',
+    message:
+      language === 'en'
+        ? `${open} secret mechanism(s) not confirmed active (heuristic filter, not isolation)`
+        : `${open} mecanismo(s) de secretos sin confirmar como activos (filtro heurístico, no aislamiento)`,
+    ...(open ? { hint: language === 'en' ? 'See the detail below' : 'Ver el detalle abajo' } : {}),
+  });
+  return { checks, fixed, proposed, secret_protection: protection, language };
 }
 
 export const doctorCommand: Command = {
@@ -466,7 +486,7 @@ export const doctorCommand: Command = {
   maxArgs: 0,
   flags: [flag('fix', 'boolean', 'Aplica solo correcciones seguras (crear .foker/, añadirlo a .gitignore)')],
   async run(ctx) {
-    const { checks, fixed, proposed } = await runDoctor(ctx.cwd, ctx.env, {
+    const { checks, fixed, proposed, secret_protection, language } = await runDoctor(ctx.cwd, ctx.env, {
       fix: Boolean(ctx.flags['fix']),
       dryRun: Boolean(ctx.flags['dry-run']),
       ...(ctx.flags['config'] ? { configPath: String(ctx.flags['config']) } : {}),
@@ -475,9 +495,17 @@ export const doctorCommand: Command = {
     const icon = { ok: '✓', warn: '!', fail: '✗' } as const;
     const human = `${checks
       .map((c) => `${icon[c.status]} ${c.id}: ${c.message}${c.hint ? ` — ${c.hint}` : ''}`)
-      .join('\n')}\n${ctx.flags['dry-run'] && proposed.length ? `Se modificarían: ${proposed.join(', ')}\n` : ''}`;
+      .join(
+        '\n',
+      )}\n${ctx.flags['dry-run'] && proposed.length ? `Se modificarían: ${proposed.join(', ')}\n` : ''}\n${renderProtection(secret_protection, language)}`;
     return {
-      data: { checks, fixed, proposed, trust_status: checks.find((c) => c.id === 'trust')?.trust_status ?? null },
+      data: {
+        checks,
+        fixed,
+        proposed,
+        secret_protection,
+        trust_status: checks.find((c) => c.id === 'trust')?.trust_status ?? null,
+      },
       warnings: [],
       human,
       exitCode: checks.some((c) => c.status === 'fail') ? 1 : 0,

@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { translateBusy } from '../../engine/src/vision/store.js';
 import { page } from '../../engine/test/vision-images.js';
 import { type IO, main } from '../src/main.js';
 
@@ -94,5 +95,29 @@ describe('foker vision', () => {
       const result = await foker(argv);
       expect(result.out.errors?.[0]?.code, argv.join(' ')).toBe('FKR-INP-001');
     }
+  });
+});
+
+describe('foker vision in Spanish', () => {
+  it('translates the busy index error', () => {
+    expect(translateBusy(new Error('Vision index busy (pid 1)'))).toMatchObject({
+      es: 'Índice visual ocupado (pid 1)',
+    });
+  });
+
+  it('writes labels and errors in the project language', async () => {
+    await writeFile(join(root, 'foker.config.yaml'), 'version: 1\nintegrations:\n  language: es\n');
+    await foker(['vision', 'scan']);
+    const show = await foker(['vision', 'show', 'design/home.png', '--for', 'qa'], false);
+    for (const label of ['colores: ', 'nota: ninguna', 'fondo: ', 'bloques (', 'validar: ', 'estimado'])
+      expect(show.raw).toContain(label);
+    expect(show.raw).toContain('la ruta indica design-reference');
+    const diff = await foker(['vision', 'compare', 'design/home.png', 'design/next.png'], false);
+    expect(diff.raw).toContain('tamaño: ');
+    expect(diff.raw).toContain('cambiado: ');
+    const missing = await foker(['vision', 'show', 'missing.png']);
+    expect(missing.out.errors[0].message).toContain('no existe el archivo');
+    const bad = await foker(['vision', 'show', 'design/home.png', '--region', '1,2,3']);
+    expect(bad.out.errors[0].message).toContain('ancho,alto');
   });
 });

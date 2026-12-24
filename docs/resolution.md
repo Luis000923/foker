@@ -216,7 +216,7 @@ NODE_ENV=development
   comandos que añadas a `opencode.json` se convierte en pregunta dentro de esos roles.
 - El plugin se ejecuta antes de `shell`, `read`, `grep`, `edit`, `write` y `patch` (≈85 ms por llamada, medido en
   Linux x64). Las llamadas hechas desde `execute` (modo código) a otras herramientas no pasan por el filtro.
-- Si la comprobación no puede ejecutarse (CLI ausente, configuración no válida, más de 30 s), la llamada **pasa**,
+- Si la comprobación no puede ejecutarse (CLI ausente, más de 30 s), la llamada **pasa**,
   igual que en los demás anfitriones; las reglas de `opencode.json` siguen vigentes.
 - En los patrones de OpenCode `*` también cruza `/`, así que `*.pem` o `*/.env` cubren cualquier profundidad.
   Las plantillas `.env.example` y `.env.<nombre>.example` (también `sample` y `template`) se leen a cualquier
@@ -249,6 +249,48 @@ Antigravity es la vía habitual de búsqueda: las versiones probadas no ofrecen 
 versión las ofrece solo las cubre `permissions.deny: Read(...)`, sin verificar), programas que no conoce ni intérpretes que abren el archivo por su cuenta
 (`python3 script.py`). Donde no hay cobertura, los secretos deben quedar fuera del árbol de
 trabajo del agente o en un gestor de secretos.
+
+## Diagnóstico en `foker doctor`
+
+`foker doctor` añade la sección **Protección de secretos** (`data.secret_protection` con `--json`). Los mecanismos
+son un filtro heurístico de lo que el agente pide ejecutar o leer; no son aislamiento. Para cada anfitrión
+configurado o detectado en el proyecto, y para la política, los permisos y la redacción, da un estado, el motivo y
+el comando o paso que lo corrige:
+
+| Estado (`--json`) | Significado |
+|---|---|
+| `active` | Lo que Foker puede leer está completo y el anfitrión no exige un paso que Foker no vea |
+| `inactive` | No actúa: no instalado, desactivado (`disableAllHooks`), sin binario o `node`, sin anfitrión |
+| `incomplete` | Instalado en parte o modificado: `foker.config.yaml` no válido (solo se aplican los valores por defecto), archivo del anfitrión que no es JSON válido, comando, matcher, reglas (también las que anulan una denegación), versión de `@foker/cli`, política o permisos |
+| `unknown` | No se puede saber con los archivos del proyecto y de Foker |
+
+- Un hook de Claude Code, Codex o Antigravity bien instalado queda en `unknown`: su confianza o aprobación vive en
+  el anfitrión. El plugin de OpenCode puede quedar `active` porque OpenCode lo carga sin aprobación.
+- Las reglas de lectura denegada completas quedan en `unknown`: la configuración de usuario o gestionada, que no
+  se lee, puede anularlas. Un enlace o una entrada ilegible en los permisos también da `unknown`.
+- Solo se leen archivos del proyecto y de Foker (`trust.json` y `approval-grants.json`: permisos). La
+  configuración global de cada anfitrión no se lee; un enlace que sale del proyecto tampoco.
+- `npx` y `foker` se buscan en el `PATH` de `doctor`, que puede no ser el del anfitrión.
+- No se comprueban `opencode.jsonc`, la configuración de Codex que pueda desactivar hooks ni si el anfitrión se
+  abre en un subdirectorio (Claude Code no carga entonces los hooks de la raíz).
+- Los permisos de `.foker/` y de los archivos de autorización se comprueban en POSIX; en Windows, `unknown`.
+- El código de salida no cambia: la sección solo añade el aviso `secret-protection`.
+
+## Configuraciones anidadas
+
+`foker policy check` aplica el `foker.config.yaml` del proyecto y además los de cada directorio entre la sesión y la
+raíz de Git: una llamada se deniega si cualquiera la deniega. Un archivo en un subdirectorio solo puede endurecer
+la política.
+
+- Primero decide el archivo del proyecto de la llamada (el más cercano a la sesión, o el de `--cwd`), que juzga
+  todo, también lo que queda fuera de él. Los demás solo pueden añadir denegaciones sobre rutas de su carpeta.
+- En las herramientas de lectura, escritura y búsqueda, las rutas de cada archivo son relativas a su raíz.
+- En los comandos de shell no hay raíz: los patrones de cada archivo, también los de un superior, se aplican por
+  sufijo de la ruta escrita, no relativos a su raíz.
+- Un repositorio Git anidado o un submódulo detiene la búsqueda hacia arriba.
+- Sin Git solo cuentan el proyecto y los anidados bajo él: un archivo suelto en `HOME` o más arriba no se aplica.
+- Un archivo no válido cuenta como los valores por defecto cuando lo llama un hook; sin `--hook`, un único archivo
+  no válido es un error. Los demás comandos siguen usando solo el más cercano.
 
 ## Plataformas verificadas
 
