@@ -523,7 +523,9 @@ async function copyMissing(from: string, to: string, path: string): Promise<void
       // It is compared with the part, because the original may have changed since then.
       const [whole, half] = [await readFile(part), await readFile(target)];
       if (half.length < whole.length && whole.subarray(0, half.length).equals(half)) {
-        throw bad(`${target} quedó a medio copiar: bórralo y repite --start`);
+        throw bad(
+          `${target} parece a medio copiar: solo tiene el comienzo del original. Bórralo para copiarlo de nuevo o, si lo quieres así, borra ${part}. Después repite --start`,
+        );
       }
     }
     return await rm(part, { force: true });

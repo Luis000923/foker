@@ -187,7 +187,7 @@ in [its document](../budget/formal-verification.md#counterexamples).
   start had ended: it moves the folder aside with all its files, never deletes it, and prints where it is. The commits
   that a person makes in the workspace are not modelled. The copy never writes in a file that already exists. Without
   hard links it writes the new file in its place, so an edit of it in the same instant can mix with it; if that copy is
-  cut, the next start names the file and a person deletes it.
+  cut, the next start names the file, and a person deletes it or says that it stays.
 - **Human pauses.** `HumanStopHolds` is about Foker's commands. The command line refuses `unpause` from an agent, but the
   exported function `unpauseItem()` does not know its caller, and an agent with a shell can edit the files of the project.
 - **Not modelled:** the contents of checks, cryptography (a signature is valid or not), the checkpoint retention, the

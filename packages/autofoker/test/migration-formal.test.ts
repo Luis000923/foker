@@ -248,7 +248,7 @@ describe('migration (formal/core/MigrationRun.tla)', () => {
       m.stage = 'starting';
     });
     rmSync(join(work, f.file));
-    await expect(f.start()).rejects.toThrow(/CLAUDE\.md quedó a medio copiar/);
+    await expect(f.start()).rejects.toThrow(/CLAUDE\.md parece a medio copiar/);
     rmSync(join(work, 'CLAUDE.md'));
     await f.start();
     expect(readFileSync(join(work, 'index.php'), 'utf8')).toBe(FILES['index.php']);
@@ -289,13 +289,21 @@ describe('migration (formal/core/MigrationRun.tla)', () => {
       rmSync(db);
       writeFileSync(db, half, { mode: 0o444 });
       writeFileSync(part, whole);
-      await expect(again()).rejects.toThrow(/lib.db\.php quedó a medio copiar/);
+      await expect(again()).rejects.toThrow(/lib.db\.php parece a medio copiar/);
       expect(readFileSync(db, 'utf8')).toBe(half);
       rmSync(db);
       await f.start();
       expect(readFileSync(db, 'utf8')).toBe(FILES['lib/db.php']);
       expect(left()).toEqual([]);
     }
+    // The other way out of the message: without the part, the file stays as it is.
+    writeFileSync(db, '<?p');
+    writeFileSync(part, FILES['lib/db.php']);
+    await expect(again()).rejects.toThrow(part);
+    rmSync(part);
+    await f.start();
+    expect(readFileSync(db, 'utf8')).toBe('<?p');
+
     // A whole copy, or what a person wrote, stays.
     for (const text of [FILES['lib/db.php'], 'of a person']) {
       writeFileSync(db, text);
