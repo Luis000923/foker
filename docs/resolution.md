@@ -282,8 +282,9 @@ el comando o paso que lo corrige:
 raíz de Git: una llamada se deniega si cualquiera la deniega. Un archivo en un subdirectorio solo puede endurecer
 la política.
 
-- En las herramientas de lectura, escritura y búsqueda, las rutas de cada archivo son relativas a su raíz, y uno
-  anidado solo juzga rutas de su carpeta. Solo el más externo que contiene el proyecto deniega lo que queda fuera.
+- Primero decide el archivo del proyecto de la llamada (el más cercano a la sesión, o el de `--cwd`), que juzga
+  todo, también lo que queda fuera de él. Los demás solo pueden añadir denegaciones sobre rutas de su carpeta.
+- En las herramientas de lectura, escritura y búsqueda, las rutas de cada archivo son relativas a su raíz.
 - En los comandos de shell no hay raíz: los patrones de cada archivo, también los de un superior, se aplican por
   sufijo de la ruta escrita, no relativos a su raíz.
 - Un repositorio Git anidado o un submódulo detiene la búsqueda hacia arriba.

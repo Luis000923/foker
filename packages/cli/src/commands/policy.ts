@@ -336,8 +336,8 @@ interface HookInput {
 interface PolicyScope {
   /** The paths of this policy are relative to this directory. */
   root: string;
-  /** The outermost scope around the project: the one that refuses paths outside it. */
-  outer: boolean;
+  /** The scope of the project of the call: it judges everything, also what lies outside it. */
+  primary: boolean;
   protectedPaths: string[];
   secretGlobs: string[];
 }
@@ -365,8 +365,6 @@ export async function policyScopes(root: string, base: string, hook = false): Pr
   const project = resolve(root);
   const roots = [...new Set([project, ...configRoots(base, project), ...configRoots(project, project)])];
   const alone = roots.every((dir) => dir === project || !existsSync(join(dir, PROJECT_MARKER)));
-  // Only the outermost scope around the project refuses what lies outside it.
-  const [outer] = roots.filter((dir) => inside(relative(dir, project))).sort((a, b) => a.length - b.length);
   return Promise.all(
     roots.map(async (dir) => {
       let policy: { protected_paths: string[]; secret_globs: string[] };
@@ -378,7 +376,7 @@ export async function policyScopes(root: string, base: string, hook = false): Pr
       }
       return {
         root: dir,
-        outer: dir === outer,
+        primary: dir === project,
         protectedPaths: policy.protected_paths,
         secretGlobs: policy.secret_globs,
       };
@@ -386,15 +384,18 @@ export async function policyScopes(root: string, base: string, hook = false): Pr
   );
 }
 
-/** The decision on one tool call: the first objection of any scope. A nested scope judges only paths inside it. */
+/**
+ * The decision on one tool call, in two steps. First the scope of the project, which comes first in `scopes`, judges
+ * the whole call, paths outside it included. Every other scope can then only add a denial, on paths inside it.
+ */
 export async function decide(
   scopes: PolicyScope[],
   base: string,
   action: (root: string) => ToolAction,
 ): Promise<Decision> {
-  for (const { root, outer, protectedPaths, secretGlobs } of scopes) {
+  for (const { root, primary, protectedPaths, secretGlobs } of scopes) {
     const call = action(root);
-    const within = (path: string) => outer || projectNames(root, base, path).length > 0;
+    const within = (path: string) => primary || projectNames(root, base, path).length > 0;
     let search = call.search;
     if (search && !within(search.path)) {
       // A search from above also walks this scope; one elsewhere does not.

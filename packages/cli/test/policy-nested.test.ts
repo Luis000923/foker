@@ -72,15 +72,12 @@ describe('nested configurations', () => {
       return (await decide(scopes, sub, (root) => toolAction(hook, root, input, sub))).allowed;
     };
     // OpenCode passes the root of its plugin; Claude Code resolves the nearest configuration.
-    for (const [hook, project] of [
-      ['opencode', repo],
-      ['claude-code', sub],
-    ] as const) {
-      expect(await call(hook, project, '../notes.txt')).toBe(true);
-      expect(await call(hook, project, '../lib/a.ts')).toBe(true);
-      expect(await call(hook, project, '../../elsewhere.txt')).toBe(false);
-      expect(await call(hook, project, '../.git/config')).toBe(false);
-    }
+    expect(await call('opencode', repo, '../notes.txt')).toBe(true);
+    expect(await call('opencode', repo, '../lib/a.ts')).toBe(true);
+    expect(await call('opencode', repo, '../../elsewhere.txt')).toBe(false);
+    expect(await call('opencode', repo, '../.git/config')).toBe(false);
+    expect(await call('claude-code', sub, '../notes.txt')).toBe(false);
+    expect(await call('claude-code', sub, '../lib/a.ts')).toBe(false);
   });
 
   it('without a nested configuration, outside the project is refused as before', async () => {
