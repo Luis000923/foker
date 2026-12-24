@@ -1,0 +1,11 @@
+{
+  "destination": { "backend": "laravel" },
+  "start": ["php", "-d", "display_errors=0", "-S", "127.0.0.1:{port}"],
+  "env": { "LOANS_DB": "{data}/loans.sqlite" },
+  "needs": { "original": ["php:pdo_sqlite"], "migrated": ["php:pdo_sqlite", "composer"] },
+  "defects": [
+    { "name": "deposit without rounding", "file": "tool.php", "from": "(int) (ceil($tool['deposit_cents'] * 1.5 / 10) * 10)", "to": "(int) ($tool['deposit_cents'] * 1.5)" },
+    { "name": "retired tools are shown", "file": "tool.php", "from": "WHERE id = ? AND retired = 0", "to": "WHERE id = ?" },
+    { "name": "one day too many", "file": "tool.php", "from": "$days > 14", "to": "$days > 15" }
+  ]
+}

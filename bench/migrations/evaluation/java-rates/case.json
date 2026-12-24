@@ -1,0 +1,11 @@
+{
+  "destination": { "backend": "aspnet", "language": "csharp" },
+  "start": ["java", "Rates.java"],
+  "env": { "PORT": "{port}" },
+  "needs": { "original": ["java"], "migrated": ["dotnet"] },
+  "defects": [
+    { "name": "another rounding", "file": "Rates.java", "from": "RoundingMode.HALF_EVEN", "to": "RoundingMode.HALF_UP" },
+    { "name": "the surcharge starts at 20 kg", "file": "Rates.java", "from": "compareTo(new BigDecimal(\"20\")) > 0", "to": "compareTo(new BigDecimal(\"20\")) >= 0" },
+    { "name": "no lowest insurance", "file": "Rates.java", "from": ".max(BigDecimal.ONE)", "to": "" }
+  ]
+}

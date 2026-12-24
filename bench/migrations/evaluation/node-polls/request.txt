@@ -1,0 +1,1 @@
+Quiero pasar este servicio a NestJS con TypeScript. Las aplicaciones que lo usan no pueden notar el cambio.
