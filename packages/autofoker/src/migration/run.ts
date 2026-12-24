@@ -396,12 +396,12 @@ export async function startMigration(
     if (versioned) {
       uncommitted = (await gitDirtyFiles(root)).filter((p) => !own(p) && !p.startsWith('.foker'));
       if (!existsSync(join(target, '.git'))) {
-        if (lost) await gitText(root, ['worktree', 'prune']);
         const exists = await gitOptional(root, ['rev-parse', '--verify', '-q', `refs/heads/${branch}`]);
         const from = exists
           ? [target, branch as string]
           : ['-b', branch as string, target, migration.source.commit as string];
-        await gitText(root, [...NO_HOOKS, 'worktree', 'add', '--quiet', ...from]);
+        // `--force` replaces the record of the folder that is gone; pruning would also drop other worktrees.
+        await gitText(root, [...NO_HOOKS, 'worktree', 'add', '--quiet', ...(lost ? ['--force'] : []), ...from]);
       }
     } else {
       for (const path of Object.keys(migration.source.files)) await copyMissing(root, target, path);

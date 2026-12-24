@@ -324,6 +324,20 @@ describe('a migration from the plan to the rollback', () => {
     await expect(startMigration(root, undefined)).rejects.toThrow(/se revirtió/);
   }, 60_000);
 
+  it('recreates a lost worktree without touching the others', async () => {
+    const root = project(PHP, true);
+    const other = join(root, '..', 'other');
+    execFileSync('git', ['worktree', 'add', '--quiet', '-b', 'other', other], { cwd: root, stdio: 'pipe' });
+    rmSync(other, { recursive: true });
+    await createPlan(root, request());
+    const work = (await startMigration(root, undefined)).migration.workspace?.path ?? '';
+    rmSync(work, { recursive: true });
+    await startMigration(root, undefined);
+    expect(existsSync(join(work, 'lib/db.php'))).toBe(true);
+    // Its folder is missing, perhaps on a disk that is not connected: the record stays.
+    expect(execFileSync('git', ['worktree', 'list'], { cwd: root, encoding: 'utf8' })).toContain('[other]');
+  }, 60_000);
+
   it('copies a project without Git, and leaves out what can hold secrets', async () => {
     const root = project({ ...PHP, '.env': 'KEY=synthetic' });
     await createPlan(root, request());
