@@ -96,3 +96,21 @@ describe('foker vision', () => {
     }
   });
 });
+
+describe('foker vision in Spanish', () => {
+  it('writes labels and errors in the project language', async () => {
+    await writeFile(join(root, 'foker.config.yaml'), 'version: 1\nintegrations:\n  language: es\n');
+    await foker(['vision', 'scan']);
+    const show = await foker(['vision', 'show', 'design/home.png', '--for', 'qa'], false);
+    for (const label of ['colores: ', 'nota: ninguna', 'fondo: ', 'bloques (', 'validar: ', 'estimado'])
+      expect(show.raw).toContain(label);
+    expect(show.raw).toContain('la ruta indica design-reference');
+    const diff = await foker(['vision', 'compare', 'design/home.png', 'design/next.png'], false);
+    expect(diff.raw).toContain('tamaño: ');
+    expect(diff.raw).toContain('cambiado: ');
+    const missing = await foker(['vision', 'show', 'missing.png']);
+    expect(missing.out.errors[0].message).toContain('no existe el archivo');
+    const bad = await foker(['vision', 'show', 'design/home.png', '--region', '1,2,3']);
+    expect(bad.out.errors[0].message).toContain('ancho,alto');
+  });
+});

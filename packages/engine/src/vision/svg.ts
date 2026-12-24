@@ -2,8 +2,8 @@
  * Bounded SVG summary. A linear scanner, not an XML parser: no DTD processing, no custom entities, no external
  * references are resolved and nothing is executed.
  */
-import { FokerError } from '@foker/core';
 import type { VisionSvg } from '@foker/schemas';
+import { visionError } from './messages.js';
 import { bounded, cleanText, normalize, type Redactor, redactText } from './text.js';
 
 const MAX_TAGS = 100_000;
@@ -241,7 +241,12 @@ export function summarizeSvg(source: string, redact?: Redactor): VisionSvg {
     if (lower === 'svg') root ??= attributes;
   }
   endText();
-  if (!root) throw new FokerError('FKR-INP-001', 'Not an SVG document: no <svg> element');
+  if (!root)
+    throw visionError(
+      'FKR-INP-001',
+      'Not an SVG document: no <svg> element',
+      'No es un documento SVG: falta el elemento <svg>',
+    );
 
   const clean = redactElements(texts, redact);
   const dimension = (value: string | undefined, max: number) =>
