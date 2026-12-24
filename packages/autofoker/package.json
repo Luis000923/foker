@@ -34,7 +34,8 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "model"
   ],
   "engines": {
     "node": ">=22.14.0"

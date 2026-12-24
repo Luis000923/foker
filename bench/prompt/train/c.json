@@ -1,0 +1,1848 @@
+[
+ {
+  "t": "Varias voluntarias mayores nos han dicho que no consiguen leer el texto gris claro de la página de turnos. ¿Sería posible que se viera con más claridad?",
+  "need": [
+   "accessibility"
+  ],
+  "allow": [
+   "frontend-development",
+   "design-system"
+  ]
+ },
+ {
+  "t": "One of our students uses only a keyboard and gets stuck inside the quiz popup with no way out, so please sort that first. Afterwards, would it be possible to have a time-slot picker showing free gaps that we can reuse on several pages?",
+  "need": [
+   "accessibility",
+   "react-component"
+  ],
+  "allow": [
+   "frontend-development",
+   "debugging"
+  ]
+ },
+ {
+  "t": "Nos ha escrito una persona ciega: su lector de pantalla anuncia «botón, botón, botón» en la barra de herramientas. Nos gustaría que cada uno dijera para qué sirve.",
+  "need": [
+   "accessibility"
+  ],
+  "allow": [
+   "frontend-development",
+   "react-component"
+  ]
+ },
+ {
+  "t": "Hola, el formulario de inscripción marca los errores solo en rojo y un alumno daltónico no los distingue. ¿Podéis añadir algo más que el color?",
+  "need": [
+   "accessibility",
+   "secure-form"
+  ],
+  "allow": [
+   "frontend-development"
+  ]
+ },
+ {
+  "t": "Families in rural areas tell us the lesson pages take forever to load because of the pictures. While you are there, I'd love people to be able to enlarge the text to 200% without words overlapping.",
+  "need": [
+   "accessibility",
+   "performance-optimization"
+  ],
+  "allow": [
+   "responsive-design",
+   "frontend-development"
+  ]
+ },
+ {
+  "t": "En la reunión de accesibilidad quedamos en que todos los vídeos deben poder manejarse sin ratón y tener el foco visible. ¿Te encargas?",
+  "need": [
+   "accessibility"
+  ],
+  "allow": [
+   "frontend-development",
+   "react-component"
+  ]
+ },
+ {
+  "t": "Our partner organisation wants to pull the list of upcoming workshops into their own site automatically. Could you work out what we should expose to them and how they would ask for it?",
+  "need": [
+   "api-design"
+  ],
+  "allow": [
+   "backend-development",
+   "technical-writing",
+   "secrets-management"
+  ]
+ },
+ {
+  "t": "Necesitamos que la aplicación móvil pueda pedir solo las citas de un voluntario concreto, con paginación. ¿Cómo debería ser esa llamada? Déjala hecha, por favor.",
+  "need": [
+   "api-design",
+   "backend-development"
+  ],
+  "allow": [
+   "database-design"
+  ]
+ },
+ {
+  "t": "The finance team asked whether the export endpoint could also return the currency and accept a date range. Would that be doable?",
+  "need": [
+   "api-design",
+   "backend-development"
+  ],
+  "allow": [
+   "write-tests",
+   "technical-writing"
+  ]
+ },
+ {
+  "t": "Antes de que el equipo de la app empiece, nos gustaría acordar qué datos devolverá el servidor cuando un alumno consulte sus notas y qué errores puede dar, y dejarlo documentado con un par de ejemplos.",
+  "need": [
+   "api-design",
+   "technical-writing"
+  ],
+  "allow": [
+   "backend-development"
+  ]
+ },
+ {
+  "t": "Vamos a permitir que un servicio externo sincronice horarios y lea datos de beneficiarios. Proponed cómo sería esa conexión y, antes de construirla, pensad qué podría hacer alguien que quisiera abusar de ella.",
+  "need": [
+   "api-design",
+   "threat-modeling"
+  ],
+  "allow": [
+   "technical-writing",
+   "architecture-design",
+   "secure-coding"
+  ]
+ },
+ {
+  "t": "The booking service currently replies with status 200 even when the room is taken. Could we change what it answers so partners can tell the difference?",
+  "need": [
+   "api-design",
+   "backend-development"
+  ],
+  "allow": [
+   "write-tests"
+  ]
+ },
+ {
+  "t": "Ahora mismo tenemos la web, la app de voluntarios y un Excel que no se hablan entre sí. Nos gustaría que propusieras cómo organizarlo todo para que haya una sola fuente de datos.",
+  "need": [
+   "architecture-design"
+  ],
+  "allow": [
+   "database-design",
+   "api-design",
+   "requirements-analysis"
+  ]
+ },
+ {
+  "t": "We expect to go from three schools to sixty next year. Would you help us decide whether to keep one application or split notifications and reporting into separate services?",
+  "need": [
+   "architecture-design"
+  ],
+  "allow": [
+   "performance-optimization",
+   "project-planning"
+  ]
+ },
+ {
+  "t": "Queremos que la plataforma funcione en aulas sin internet. Antes de tocar nada, ¿podéis concretar qué significa exactamente eso para el profesorado y qué estructura técnica recomendáis?",
+  "need": [
+   "architecture-design",
+   "requirements-analysis"
+  ],
+  "allow": [
+   "database-design"
+  ]
+ },
+ {
+  "t": "Each new team keeps inventing its own way of reaching the database, and newcomers cannot even install the project. Could you set clear boundaries between the modules and write a step-by-step setup guide?",
+  "need": [
+   "architecture-design",
+   "technical-writing"
+  ],
+  "allow": [
+   "code-refactoring"
+  ]
+ },
+ {
+  "t": "Me preguntan en dirección si conviene seguir con nuestro servidor propio o pasar a funciones en la nube para los envíos y los informes. ¿Puedes decidirlo con argumentos y dejarlo por escrito?",
+  "need": [
+   "architecture-design",
+   "technical-writing"
+  ],
+  "allow": []
+ },
+ {
+  "t": "We are adding a chat feature, offline mode and payments at once. I would feel safer if someone first decided how these pieces fit together.",
+  "need": [
+   "architecture-design"
+  ],
+  "allow": [
+   "threat-modeling",
+   "project-planning",
+   "api-design"
+  ]
+ },
+ {
+  "t": "Mañana entregamos a la fundación el módulo donde cada asociación ve solo sus beneficiarios. ¿Puedes comprobar que ninguna pueda acceder a los de otra?",
+  "need": [
+   "asvs-l2-review"
+  ],
+  "allow": [
+   "secure-coding",
+   "code-review",
+   "threat-modeling"
+  ]
+ },
+ {
+  "t": "Before we ship the new sign-in with one-time codes, could someone go through it against the OWASP checklist and tell us what is missing?",
+  "need": [
+   "asvs-l2-review"
+  ],
+  "allow": [
+   "secure-coding",
+   "code-review"
+  ]
+ },
+ {
+  "t": "El proveedor de pagos nos envía notificaciones y las damos por buenas sin más. Revisa antes del lanzamiento que no se puedan falsificar.",
+  "need": [
+   "asvs-l2-review"
+  ],
+  "allow": [
+   "secure-coding",
+   "backend-development"
+  ]
+ },
+ {
+  "t": "Teachers will be able to upload spreadsheets from anyone. Please verify, before release, that a malicious file cannot do any harm.",
+  "need": [
+   "asvs-l2-review"
+  ],
+  "allow": [
+   "secure-coding",
+   "threat-modeling"
+  ]
+ },
+ {
+  "t": "Nos auditan en dos semanas. ¿Podrías revisar el inicio de sesión, la recuperación de contraseña y las sesiones según ASVS nivel 2?",
+  "need": [
+   "asvs-l2-review"
+  ],
+  "allow": [
+   "code-review",
+   "secure-coding"
+  ]
+ },
+ {
+  "t": "Support sometimes impersonates users to help them. Could you review whether that access is properly checked and logged before it goes live?",
+  "need": [
+   "asvs-l2-review"
+  ],
+  "allow": [
+   "threat-modeling",
+   "secure-coding",
+   "code-review"
+  ]
+ },
+ {
+  "t": "Tenemos una idea: una app para que los vecinos se presten herramientas. No sabemos nada de programación; ¿podrías llevarla desde la idea hasta un producto que funcione?",
+  "need": [
+   "autofoker"
+  ],
+  "allow": [
+   "requirements-analysis",
+   "architecture-design",
+   "project-planning"
+  ]
+ },
+ {
+  "t": "Could you run Autofoker on the attached brief for our reading club app and take it all the way to something we can try?",
+  "need": [
+   "autofoker"
+  ],
+  "allow": []
+ },
+ {
+  "t": "Me gustaría que construyeras entera, de principio a fin, una pequeña herramienta para gestionar el banco de alimentos, lista para usar el mes que viene.",
+  "need": [
+   "autofoker"
+  ],
+  "allow": [
+   "requirements-analysis",
+   "architecture-design",
+   "project-planning"
+  ]
+ },
+ {
+  "t": "I have only a paragraph describing a mentoring matchmaker. Please take it from idea to a working product and make the sensible decisions yourself.",
+  "need": [
+   "autofoker"
+  ],
+  "allow": [
+   "requirements-analysis"
+  ]
+ },
+ {
+  "t": "Por favor, lanza autofoker con nuestra propuesta de agenda para tutorías y avísame cuando haya algo que enseñar.",
+  "need": [
+   "autofoker"
+  ],
+  "allow": []
+ },
+ {
+  "t": "We'd like a complete new app for tracking library loans, built end to end so that the librarian can start using it in September.",
+  "need": [
+   "autofoker"
+  ],
+  "allow": [
+   "architecture-design",
+   "requirements-analysis",
+   "project-planning"
+  ]
+ },
+ {
+  "t": "Nos gustaría un formulario de contacto que no permita abusos ni nos llene de basura y que, al enviarlo, mande un correo de confirmación a la familia y otro a la coordinadora.",
+  "need": [
+   "backend-development",
+   "secure-form"
+  ],
+  "allow": [
+   "secrets-management",
+   "secure-coding",
+   "frontend-development"
+  ]
+ },
+ {
+  "t": "Every Monday morning I compile attendance by hand. Would it be possible for the server to build that summary and email it to me at eight?",
+  "need": [
+   "backend-development"
+  ],
+  "allow": [
+   "database-design",
+   "secrets-management"
+  ]
+ },
+ {
+  "t": "Queremos cobrar la cuota anual de socios con tarjeta y que quede marcada como pagada sola cuando el banco lo confirme.",
+  "need": [
+   "backend-development",
+   "secrets-management"
+  ],
+  "allow": [
+   "database-design",
+   "secure-coding",
+   "api-design"
+  ]
+ },
+ {
+  "t": "Support needs a way to merge two accounts that belong to the same person, keeping all their bookings. Could you write that logic?",
+  "need": [
+   "backend-development",
+   "database-design"
+  ],
+  "allow": [
+   "write-tests",
+   "secure-coding"
+  ]
+ },
+ {
+  "t": "El proceso nocturno que importa las matrículas debería saltarse las filas repetidas en vez de duplicarlas. Y ya que estáis, al borrar un curso no deberían quedar inscripciones colgando en los datos.",
+  "need": [
+   "backend-development",
+   "database-design"
+  ],
+  "allow": [
+   "debugging",
+   "regression-testing"
+  ]
+ },
+ {
+  "t": "La parte que calcula las cuotas reducidas no tiene pruebas y además está copiada en cuatro sitios. ¿Podéis cubrirla primero y luego juntarla en uno solo, sin cambiar ningún importe?",
+  "need": [
+   "code-refactoring",
+   "write-tests"
+  ],
+  "allow": [
+   "regression-testing"
+  ]
+ },
+ {
+  "t": "El archivo de la agenda se ha vuelto enorme y nadie se atreve a tocarlo. Nos gustaría dividirlo en partes más claras, sin que cambie nada de lo que ve el usuario.",
+  "need": [
+   "code-refactoring"
+  ],
+  "allow": [
+   "write-tests"
+  ]
+ },
+ {
+  "t": "We renamed \"volunteers\" to \"members\" across the organisation. Could the code use the new word too, keeping behaviour exactly as it is?",
+  "need": [
+   "code-refactoring"
+  ],
+  "allow": [
+   "database-design",
+   "ts-strict-change"
+  ]
+ },
+ {
+  "t": "Nos gustaría limpiar el módulo de notificaciones y quitar lo que ya no se usa. Y antes de incorporar ese paquete de mapas que propuso Marta, comprobad su licencia y quién lo publica.",
+  "need": [
+   "code-refactoring",
+   "dependency-audit"
+  ],
+  "allow": [
+   "write-tests"
+  ]
+ },
+ {
+  "t": "I know it works, but the intern wrote the certificate generator in one giant function. Please tidy it up so others can follow it.",
+  "need": [
+   "code-refactoring"
+  ],
+  "allow": [
+   "write-tests"
+  ]
+ },
+ {
+  "t": "Hay tres componentes de tarjeta casi idénticos. Unificadlos en uno cuando podáis, por favor.",
+  "need": [
+   "code-refactoring",
+   "react-component"
+  ],
+  "allow": [
+   "design-system",
+   "write-tests"
+  ]
+ },
+ {
+  "t": "A contractor opened a pull request with the new calendar sync and nobody here can judge it. Could you look it over before we pay the invoice?",
+  "need": [
+   "code-review"
+  ],
+  "allow": [
+   "secure-coding"
+  ]
+ },
+ {
+  "t": "Mi compañera ha subido su cambio del carrito de donaciones. ¿Puedes revisarlo y decirme si hay algo que debería corregir antes de aceptarlo?",
+  "need": [
+   "code-review"
+  ],
+  "allow": [
+   "secure-coding"
+  ]
+ },
+ {
+  "t": "Tom is new and has finished his attendance changes. Would you mind giving his branch kind but thorough feedback, and then drafting a pull request description that our non-technical reviewers can follow?",
+  "need": [
+   "code-review",
+   "git-workflow"
+  ],
+  "allow": [
+   "technical-writing"
+  ]
+ },
+ {
+  "t": "Hemos recibido una contribución externa para exportar datos de alumnos. Revisadla con especial cuidado en la seguridad, por favor.",
+  "need": [
+   "code-review"
+  ],
+  "allow": [
+   "secure-coding",
+   "asvs-l2-review",
+   "threat-modeling"
+  ]
+ },
+ {
+  "t": "Tenemos dos pull requests abiertos que tocan las matrículas. ¿Podríais revisar ambos y decirme cuál conviene aceptar primero?",
+  "need": [
+   "code-review"
+  ],
+  "allow": [
+   "git-workflow",
+   "project-planning"
+  ]
+ },
+ {
+  "t": "Nos gustaría guardar, para cada alumno, las alergias y un contacto de emergencia. ¿Puedes añadirlo donde corresponda?",
+  "need": [
+   "database-design"
+  ],
+  "allow": [
+   "secure-coding",
+   "backend-development",
+   "secure-form"
+  ]
+ },
+ {
+  "t": "We keep ending up with two records for the same donor because nothing in the data prevents it, and the sign-up form also accepts \"abc\" as a phone number. Could you tighten both?",
+  "need": [
+   "database-design",
+   "secure-form"
+  ],
+  "allow": [
+   "backend-development",
+   "regression-testing",
+   "secure-coding",
+   "frontend-development"
+  ]
+ },
+ {
+  "t": "The old \"address\" column mixes street, town and postcode in one string. Please split it and move the existing data across safely.",
+  "need": [
+   "database-design"
+  ],
+  "allow": [
+   "write-tests"
+  ]
+ },
+ {
+  "t": "Buscar socios por apellido tarda medio minuto. ¿Sería posible añadir un índice, o lo que haga falta, para que responda al momento?",
+  "need": [
+   "database-design",
+   "performance-optimization"
+  ],
+  "allow": []
+ },
+ {
+  "t": "La aplicación se cierra sola cuando una maestra adjunta una foto desde su tableta. No sabemos por qué; ¿podéis mirarlo?",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "frontend-development",
+   "backend-development"
+  ]
+ },
+ {
+  "t": "Desde el martes algunos padres reciben el recordatorio tres veces. Averiguad qué pasa y, de paso, añadid una prueba que nos avise si vuelve a ocurrir lo de reservar dos veces la misma plaza.",
+  "need": [
+   "debugging",
+   "regression-testing",
+   "write-tests"
+  ],
+  "allow": [
+   "backend-development",
+   "integration-testing"
+  ]
+ },
+ {
+  "t": "Desde la última actualización el buscador no devuelve nada si el nombre lleva tilde. ¿Qué está pasando?",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "database-design",
+   "regression-testing"
+  ]
+ },
+ {
+  "t": "El informe mensual sale en blanco cuando febrero entra en el periodo. Averigua la causa, corrígela y asegúrate de que no vuelva a ocurrir.",
+  "need": [
+   "debugging",
+   "regression-testing"
+  ],
+  "allow": [
+   "backend-development",
+   "write-tests"
+  ]
+ },
+ {
+  "t": "Two things before tonight's update: could you list every third-party package whose licence might trouble a charity, and write the changelog with a simple rollback procedure?",
+  "need": [
+   "dependency-audit",
+   "release-management"
+  ],
+  "allow": [
+   "technical-writing"
+  ]
+ },
+ {
+  "t": "Nos han recomendado una librería para generar los certificados en PDF. ¿Es de fiar y está mantenida? Si lo es, añadidla.",
+  "need": [
+   "dependency-audit"
+  ],
+  "allow": [
+   "backend-development"
+  ]
+ },
+ {
+  "t": "Queremos actualizar React a la última versión mayor sin llevarnos sustos. ¿Puedes encargarte?",
+  "need": [
+   "dependency-audit"
+  ],
+  "allow": [
+   "write-tests",
+   "frontend-development"
+  ]
+ },
+ {
+  "t": "En los portátiles del colegio la instalación se hace eterna. ¿Podéis mirar si de verdad seguimos necesitando todos los paquetes que usamos?",
+  "need": [
+   "dependency-audit",
+   "performance-optimization"
+  ],
+  "allow": []
+ },
+ {
+  "t": "Un aviso automático dice que una dependencia tiene un fallo crítico conocido. ¿Lo podéis resolver esta semana?",
+  "need": [
+   "vulnerability-remediation",
+   "dependency-audit"
+  ],
+  "allow": [
+   "write-tests"
+  ]
+ },
+ {
+  "t": "Our buttons come in five shades of blue, so I'd like one agreed set of colours and spacing. With that in hand, could you show me a redesign of the student record where urgent things appear first?",
+  "need": [
+   "design-system",
+   "ui-design"
+  ],
+  "allow": [
+   "frontend-development",
+   "code-refactoring",
+   "ux-research",
+   "accessibility"
+  ]
+ },
+ {
+  "t": "Vamos a estrenar identidad visual. Nos gustaría que colores y tipografías se cambiaran en un solo sitio y se aplicaran a todas las pantallas.",
+  "need": [
+   "design-system"
+  ],
+  "allow": [
+   "frontend-development"
+  ]
+ },
+ {
+  "t": "As the only designer here, I'd like the base components (inputs, buttons, alerts) defined once so developers stop improvising them.",
+  "need": [
+   "design-system"
+  ],
+  "allow": [
+   "react-component",
+   "frontend-development"
+  ]
+ },
+ {
+  "t": "¿Podríais definir los tokens de espaciado y tamaños de letra a partir de mi guía de Figma?",
+  "need": [
+   "design-system"
+  ],
+  "allow": [
+   "frontend-development"
+  ]
+ },
+ {
+  "t": "We want a dark theme built on shared colour variables across every screen. Also, on the big projector in the hall the dashboard sits in a tiny column; can it use the space?",
+  "need": [
+   "design-system",
+   "responsive-design"
+  ],
+  "allow": [
+   "accessibility",
+   "frontend-development"
+  ]
+ },
+ {
+  "t": "Cada pantalla usa su propia escala de grises y márgenes. Proponed una escala común y aplicadla.",
+  "need": [
+   "design-system"
+  ],
+  "allow": [
+   "code-refactoring",
+   "ui-design"
+  ]
+ },
+ {
+  "t": "/foker dev status, please; I just want to know where things stand before the board meeting.",
+  "need": [
+   "dev-commands"
+  ],
+  "allow": []
+ },
+ {
+  "t": "¿Puedes ejecutar /foker y decirme en qué fase quedó el proyecto de la biblioteca? Aparte, queremos un sistema de puntos por asistencia y cada cual imagina una cosa distinta; ayudadnos a definir las reglas.",
+  "need": [
+   "dev-commands",
+   "requirements-analysis"
+  ],
+  "allow": [
+   "foker-workflow",
+   "ux-research",
+   "database-design"
+  ]
+ },
+ {
+  "t": "I was told to type \"foker dev\" to get the next step. Could you run it for me and explain the output in plain words?",
+  "need": [
+   "dev-commands"
+  ],
+  "allow": []
+ },
+ {
+  "t": "Por favor, lanzad foker dev doctor, que el portátil nuevo de la oficina no termina de arrancar el proyecto.",
+  "need": [
+   "dev-commands"
+  ],
+  "allow": [
+   "debugging"
+  ]
+ },
+ {
+  "t": "Could you use /foker review on yesterday's work before I show it to the director?",
+  "need": [
+   "dev-commands",
+   "code-review"
+  ],
+  "allow": []
+ },
+ {
+  "t": "Cuando puedas, ejecuta /foker plan para la campaña de matrícula y enséñame el resultado.",
+  "need": [
+   "dev-commands",
+   "project-planning"
+  ],
+  "allow": []
+ },
+ {
+  "t": "We need proof that a parent can register, choose an activity, pay and receive the receipt, checked automatically every night.",
+  "need": [
+   "e2e-testing"
+  ],
+  "allow": [
+   "integration-testing",
+   "write-tests"
+  ]
+ },
+ {
+  "t": "Cada vez que publicamos alguien prueba a mano cómo apuntarse a un turno. ¿Se puede automatizar en el navegador, y además escribir pruebas para la función que reparte las familias en grupos?",
+  "need": [
+   "e2e-testing",
+   "write-tests"
+  ],
+  "allow": [
+   "regression-testing"
+  ]
+ },
+ {
+  "t": "Could you write an automated test that signs a teacher in, creates a class and confirms a student can see it?",
+  "need": [
+   "e2e-testing"
+  ],
+  "allow": [
+   "write-tests"
+  ]
+ },
+ {
+  "t": "Nos gustaría una prueba de principio a fin de la donación mensual, desde la portada hasta el correo de gracias.",
+  "need": [
+   "e2e-testing"
+  ],
+  "allow": [
+   "write-tests",
+   "integration-testing"
+  ]
+ },
+ {
+  "t": "Support keeps finding that password reset breaks between the email and the new-password screen. Please cover that whole journey with a test.",
+  "need": [
+   "e2e-testing",
+   "regression-testing"
+  ],
+  "allow": [
+   "write-tests"
+  ]
+ },
+ {
+  "t": "Antes de la campaña de Navidad quiero que haya pruebas automáticas del proceso completo de compra de entradas solidarias.",
+  "need": [
+   "e2e-testing"
+  ],
+  "allow": [
+   "write-tests"
+  ]
+ },
+ {
+  "t": "Crea una tarea de Foker para corregir las faltas de ortografía de los correos automáticos, limitada a esa carpeta, y envíala cuando pase las comprobaciones.",
+  "need": [
+   "foker-workflow"
+  ],
+  "allow": [
+   "backend-development"
+  ]
+ },
+ {
+  "t": "The Foker task I started yesterday says the submit was blocked by a gate. Could you help me get it through?",
+  "need": [
+   "foker-workflow"
+  ],
+  "allow": [
+   "debugging"
+  ]
+ },
+ {
+  "t": "Please resume the open Foker task about the volunteer rota and submit it once everything is green.",
+  "need": [
+   "foker-workflow"
+  ],
+  "allow": []
+ },
+ {
+  "t": "Nos pide la coordinadora que todo cambio pase por una tarea de Foker con su alcance. Abre una para el aviso de cookies y hazlo.",
+  "need": [
+   "foker-workflow",
+   "frontend-development"
+  ],
+  "allow": []
+ },
+ {
+  "t": "Before editing anything, open a Foker task scoped to the docs folder; then update the onboarding instructions.",
+  "need": [
+   "foker-workflow",
+   "technical-writing"
+  ],
+  "allow": []
+ },
+ {
+  "t": "Would it be possible to check why the Foker gates keep rejecting my change to the footer?",
+  "need": [
+   "foker-workflow",
+   "debugging"
+  ],
+  "allow": []
+ },
+ {
+  "t": "We'd like a new page where families can see the term calendar filtered by age group. Please keep in mind that on small phones our current menu already covers half the text, which needs fixing too.",
+  "need": [
+   "frontend-development",
+   "responsive-design"
+  ],
+  "allow": [
+   "ui-design",
+   "react-component",
+   "debugging"
+  ]
+ },
+ {
+  "t": "¿Podríais hacer que, al marcar «no asistiré», la lista se actualice al momento sin recargar la página?",
+  "need": [
+   "frontend-development"
+  ],
+  "allow": [
+   "react-component",
+   "backend-development"
+  ]
+ },
+ {
+  "t": "Visitors lose what they typed if they press back halfway through the sign-up steps. Could the browser remember it?",
+  "need": [
+   "frontend-development"
+  ],
+  "allow": [
+   "secure-form",
+   "debugging"
+  ]
+ },
+ {
+  "t": "Tengo preparado el cambio pero no sé hacer el commit ni describirlo. Ayudadme con eso y, antes de publicar la versión nueva, confirmad que no falta nada esencial.",
+  "need": [
+   "git-workflow",
+   "release-management"
+  ],
+  "allow": [
+   "code-review",
+   "asvs-l2-review"
+  ]
+ },
+ {
+  "t": "Two of us edited the same files and now Git refuses to merge. Could you rebase my branch and keep both sets of changes?",
+  "need": [
+   "git-workflow"
+  ],
+  "allow": [
+   "debugging"
+  ]
+ },
+ {
+  "t": "Nos gustaría limpiar el historial antes de hacer público el repositorio: hay veinte commits llamados «cosas».",
+  "need": [
+   "git-workflow"
+  ],
+  "allow": []
+ },
+ {
+  "t": "¿Puedes preparar la rama para la versión de otoño y explicarme qué convención de nombres conviene seguir?",
+  "need": [
+   "git-workflow"
+  ],
+  "allow": [
+   "release-management"
+  ]
+ },
+ {
+  "t": "Somebody pushed a file with our mail password last week. It needs to disappear from the history and the password must be replaced.",
+  "need": [
+   "secrets-management",
+   "git-workflow"
+  ],
+  "allow": [
+   "vulnerability-remediation"
+  ]
+ },
+ {
+  "t": "Queremos asegurarnos de que, al guardar una inscripción, el servidor y la base de datos de verdad queden coordinados. ¿Puedes escribir pruebas que usen ambos sin simulaciones?",
+  "need": [
+   "integration-testing",
+   "write-tests"
+  ],
+  "allow": [
+   "database-design"
+  ]
+ },
+ {
+  "t": "Our unit tests pass but the login still fails in production. Please add tests that run the API against a real database and the real auth layer.",
+  "need": [
+   "integration-testing"
+  ],
+  "allow": [
+   "write-tests",
+   "debugging"
+  ]
+ },
+ {
+  "t": "Me gustaría comprobar automáticamente que cada rol solo recibe del servidor lo que le corresponde, levantando la base de datos de pruebas.",
+  "need": [
+   "integration-testing"
+  ],
+  "allow": [
+   "asvs-l2-review",
+   "secure-coding",
+   "write-tests"
+  ]
+ },
+ {
+  "t": "Nos gustaría tener pruebas que envíen peticiones reales a la API de reservas y comprueben lo que queda guardado.",
+  "need": [
+   "integration-testing"
+  ],
+  "allow": [
+   "write-tests",
+   "database-design"
+  ]
+ },
+ {
+  "t": "Añadid pruebas de integración para el envío de recordatorios, con la cola y la base de datos reales.",
+  "need": [
+   "integration-testing"
+  ],
+  "allow": [
+   "write-tests",
+   "backend-development"
+  ]
+ },
+ {
+  "t": "The payment module and the invoice module were built by different people. Please test them together, not each on its own.",
+  "need": [
+   "integration-testing"
+  ],
+  "allow": [
+   "write-tests",
+   "backend-development"
+  ]
+ },
+ {
+  "t": "En nuestra web hecha con Next.js, la página /actividades tarda en mostrar los cambios que hacemos. ¿Podéis hacer que se actualice cada hora?",
+  "need": [
+   "next-route"
+  ],
+  "allow": [
+   "performance-optimization",
+   "frontend-development"
+  ]
+ },
+ {
+  "t": "Could you add a route handler in our Next.js site that receives the newsletter sign-ups?",
+  "need": [
+   "next-route",
+   "backend-development"
+  ],
+  "allow": [
+   "api-design",
+   "secure-coding",
+   "secure-form"
+  ]
+ },
+ {
+  "t": "Necesitamos una página nueva en Next, /transparencia, con las cuentas anuales en una tabla.",
+  "need": [
+   "next-route"
+  ],
+  "allow": [
+   "frontend-development",
+   "ui-design"
+  ]
+ },
+ {
+  "t": "The /donate page of our Next.js app shows a 404 after the move to the app router. Would you fix it?",
+  "need": [
+   "next-route",
+   "debugging"
+  ],
+  "allow": [
+   "regression-testing"
+  ]
+ },
+ {
+  "t": "Please protect the /admin pages in Next so only staff can open them.",
+  "need": [
+   "next-route",
+   "secure-coding"
+  ],
+  "allow": [
+   "asvs-l2-review"
+  ]
+ },
+ {
+  "t": "En la app de Next, ¿puedes crear el endpoint app/api/certificados que devuelva el PDF del alumno conectado?",
+  "need": [
+   "next-route",
+   "backend-development"
+  ],
+  "allow": [
+   "secure-coding",
+   "api-design"
+  ]
+ },
+ {
+  "t": "The home screen takes eleven seconds on the old tablets we lend out, and many families abandon enrolment halfway. Could you speed it up and suggest how we find out why they give up?",
+  "need": [
+   "performance-optimization",
+   "ux-research"
+  ],
+  "allow": [
+   "frontend-development",
+   "debugging",
+   "requirements-analysis"
+  ]
+ },
+ {
+  "t": "El listado de socios va a tirones desde que superamos los cinco mil. Nos gustaría que fuera fluido.",
+  "need": [
+   "performance-optimization"
+  ],
+  "allow": [
+   "database-design",
+   "frontend-development"
+  ]
+ },
+ {
+  "t": "Our hosting bill doubled and the server seems to be busy all night doing something heavy. Can it be made cheaper to run?",
+  "need": [
+   "performance-optimization"
+  ],
+  "allow": [
+   "debugging",
+   "backend-development"
+  ]
+ },
+ {
+  "t": "Nos gustaría tener una hoja de ruta para el próximo trimestre que la junta pueda entender.",
+  "need": [
+   "project-planning"
+  ],
+  "allow": [
+   "technical-writing"
+  ]
+ },
+ {
+  "t": "How long would it realistically take to add online enrolment, and what should happen first?",
+  "need": [
+   "project-planning"
+  ],
+  "allow": [
+   "task-decomposition",
+   "requirements-analysis"
+  ]
+ },
+ {
+  "t": "Please plan the migration away from our old system in stages, so classes are never left without access.",
+  "need": [
+   "project-planning"
+  ],
+  "allow": [
+   "architecture-design",
+   "task-decomposition",
+   "database-design"
+  ]
+ },
+ {
+  "t": "Antes de comprometernos con la fundación, necesito plazos e hitos para la nueva intranet, repartidos en tareas que pueda asignar.",
+  "need": [
+   "project-planning",
+   "task-decomposition"
+  ],
+  "allow": []
+ },
+ {
+  "t": "I'd like the rating stars in the course card to be its own piece that we can reuse, with half stars.",
+  "need": [
+   "react-component"
+  ],
+  "allow": [
+   "frontend-development",
+   "accessibility",
+   "design-system"
+  ]
+ },
+ {
+  "t": "Cuando un alumno vuelve a abrir una lección, el componente de la barra de progreso salta hacia atrás. ¿Lo corregís, por favor?",
+  "need": [
+   "react-component",
+   "debugging"
+  ],
+  "allow": [
+   "regression-testing",
+   "frontend-development"
+  ]
+ },
+ {
+  "t": "Me encantaría que la tarjeta de voluntario mostrase una insignia tras un año con nosotros y que el listado tuviera un buscador y ordenación, porque ahora hay que bajar muchísimo.",
+  "need": [
+   "react-component",
+   "frontend-development"
+  ],
+  "allow": [
+   "ui-design",
+   "ux-research",
+   "performance-optimization"
+  ]
+ },
+ {
+  "t": "Could you give our modal dialog an optional footer with two buttons?",
+  "need": [
+   "react-component"
+  ],
+  "allow": [
+   "frontend-development",
+   "accessibility",
+   "design-system"
+  ]
+ },
+ {
+  "t": "The timezone bug in reminders has come back twice. This time, please make sure a test would catch it.",
+  "need": [
+   "regression-testing",
+   "write-tests"
+  ],
+  "allow": [
+   "debugging"
+  ]
+ },
+ {
+  "t": "Arreglad el fallo que borra la foto al editar el perfil y dejad una prueba que lo impida en adelante.",
+  "need": [
+   "regression-testing",
+   "debugging"
+  ],
+  "allow": [
+   "write-tests",
+   "frontend-development"
+  ]
+ },
+ {
+  "t": "After you fix the crash on empty class lists, please add a check so it never sneaks back in.",
+  "need": [
+   "regression-testing",
+   "debugging"
+  ],
+  "allow": [
+   "write-tests"
+  ]
+ },
+ {
+  "t": "El viernes entregamos la versión 2 al ayuntamiento. Preparad las comprobaciones previas y la lista de cambios, y una guía de una página para que el profesorado entienda el cuaderno de notas.",
+  "need": [
+   "release-management",
+   "technical-writing"
+  ],
+  "allow": [
+   "ux-research"
+  ]
+ },
+ {
+  "t": "Nos gustaría saber qué pasos seguir el día del lanzamiento y qué hacer si algo sale mal.",
+  "need": [
+   "release-management"
+  ],
+  "allow": [
+   "technical-writing",
+   "project-planning"
+  ]
+ },
+ {
+  "t": "We are handing the system over to the school's own technician next week. Please prepare the delivery: runbook, final checks and version notes.",
+  "need": [
+   "release-management",
+   "technical-writing"
+  ],
+  "allow": []
+ },
+ {
+  "t": "¿Podéis etiquetar esta versión, redactar las novedades para el equipo y comprobar que está lista para publicarse?",
+  "need": [
+   "release-management"
+  ],
+  "allow": [
+   "git-workflow",
+   "technical-writing"
+  ]
+ },
+ {
+  "t": "La directora quiere «algo para que las familias estén más conectadas» y ni siquiera sabemos si prefieren SMS u otra cosa. ¿Cómo lo investigamos y lo convertimos en requisitos concretos?",
+  "need": [
+   "requirements-analysis",
+   "ux-research"
+  ],
+  "allow": [
+   "project-planning"
+  ]
+ },
+ {
+  "t": "Here are my notes from three meetings with teachers. Could you turn them into user stories with clear acceptance criteria?",
+  "need": [
+   "requirements-analysis"
+  ],
+  "allow": [
+   "task-decomposition"
+  ]
+ },
+ {
+  "t": "Antes de presupuestar, necesito una lista clara de lo que debe hacer la herramienta de inventario y lo que queda fuera.",
+  "need": [
+   "requirements-analysis"
+  ],
+  "allow": [
+   "project-planning"
+  ]
+ },
+ {
+  "t": "Volunteers say scheduling is \"a mess\". Please work out what we really need the system to do and write it down as requirements.",
+  "need": [
+   "requirements-analysis"
+  ],
+  "allow": [
+   "ux-research",
+   "technical-writing"
+  ]
+ },
+ {
+  "t": "En el móvil, la tabla de horarios se sale de la pantalla y hay que arrastrar de lado. ¿Se puede arreglar?",
+  "need": [
+   "responsive-design"
+  ],
+  "allow": [
+   "frontend-development",
+   "ui-design"
+  ]
+ },
+ {
+  "t": "Las monitoras usan tabletas en horizontal; nos gustaría que el pase de lista aprovechara todo el ancho.",
+  "need": [
+   "responsive-design"
+  ],
+  "allow": [
+   "frontend-development",
+   "ui-design"
+  ]
+ },
+ {
+  "t": "Could the certificate preview adapt to narrow screens instead of shrinking into something unreadable?",
+  "need": [
+   "responsive-design"
+  ],
+  "allow": [
+   "frontend-development",
+   "accessibility"
+  ]
+ },
+ {
+  "t": "Casi todas las familias entran desde el teléfono. Adaptad la página de inscripción para que se rellene cómodamente ahí.",
+  "need": [
+   "responsive-design"
+  ],
+  "allow": [
+   "secure-form",
+   "frontend-development",
+   "accessibility"
+  ]
+ },
+ {
+  "t": "La clave del servicio de mensajería está escrita dentro del código. ¿Dónde debería estar? Cambiadlo, por favor.",
+  "need": [
+   "secrets-management"
+  ],
+  "allow": [
+   "secure-coding",
+   "backend-development"
+  ]
+ },
+ {
+  "t": "A volunteer who left still has the administrator password for our mail service. Could you rotate it and store it properly?",
+  "need": [
+   "secrets-management"
+  ],
+  "allow": []
+ },
+ {
+  "t": "Hemos contratado un servicio de mapas que nos da una clave. Configuradla sin que acabe en el repositorio.",
+  "need": [
+   "secrets-management"
+  ],
+  "allow": [
+   "backend-development",
+   "frontend-development"
+  ]
+ },
+ {
+  "t": "I think I pasted our payment token into a public support forum, and the penetration test report also lists a stored XSS in the noticeboard. Could you deal with both today?",
+  "need": [
+   "secrets-management",
+   "vulnerability-remediation"
+  ],
+  "allow": [
+   "secure-coding",
+   "regression-testing",
+   "frontend-development"
+  ]
+ },
+ {
+  "t": "Caseworkers want to attach documents to a child's file. Before building it, please think through how someone could misuse the feature, and then make sure nobody can open files they should not.",
+  "need": [
+   "secure-coding",
+   "backend-development",
+   "threat-modeling"
+  ],
+  "allow": [
+   "asvs-l2-review",
+   "database-design"
+  ]
+ },
+ {
+  "t": "Las familias podrán escribir comentarios que verán otras familias. Aseguraos de que no puedan colar código malicioso.",
+  "need": [
+   "secure-coding"
+  ],
+  "allow": [
+   "frontend-development",
+   "secure-form",
+   "asvs-l2-review"
+  ]
+ },
+ {
+  "t": "Los informes de fin de curso tardan tanto que la gente cierra la pestaña. Aceleradlos, por favor, y haced que el enlace de descarga caduque y solo sirva a quien lo pidió.",
+  "need": [
+   "secure-coding",
+   "performance-optimization"
+  ],
+  "allow": [
+   "backend-development",
+   "threat-modeling",
+   "asvs-l2-review",
+   "database-design"
+  ]
+ },
+ {
+  "t": "Nos preocupa que alguien pruebe contraseñas sin límite en la entrada de socios. Poned un freno.",
+  "need": [
+   "secure-coding"
+  ],
+  "allow": [
+   "backend-development",
+   "vulnerability-remediation"
+  ]
+ },
+ {
+  "t": "Los colegios nos envían una hoja de cálculo que importamos tal cual. Querríamos que la importación rechazara cualquier cosa rara en lugar de fiarse.",
+  "need": [
+   "secure-coding",
+   "backend-development"
+  ],
+  "allow": [
+   "write-tests",
+   "asvs-l2-review"
+  ]
+ },
+ {
+  "t": "Please add a field for the guardian's ID number to the enrolment form and make sure it is checked properly.",
+  "need": [
+   "secure-form"
+  ],
+  "allow": [
+   "database-design",
+   "secure-coding",
+   "frontend-development"
+  ]
+ },
+ {
+  "t": "Las trabajadoras sociales necesitan un formulario nuevo para registrar visitas, con campos obligatorios y mensajes claros cuando falte algo.",
+  "need": [
+   "secure-form"
+  ],
+  "allow": [
+   "frontend-development",
+   "database-design",
+   "secure-coding"
+  ]
+ },
+ {
+  "t": "El formulario de donación permite enviarse dos veces si se pulsa rápido. ¿Lo corregís?",
+  "need": [
+   "secure-form",
+   "debugging"
+  ],
+  "allow": [
+   "regression-testing",
+   "secure-coding"
+  ]
+ },
+ {
+  "t": "We want to rebuild registration over the summer with three volunteers. Funding ends in June, so could you set out phases and rough effort, then split the work into pieces each person can pick up?",
+  "need": [
+   "task-decomposition",
+   "project-planning"
+  ],
+  "allow": [
+   "architecture-design",
+   "requirements-analysis"
+  ]
+ },
+ {
+  "t": "La mejora de los informes es demasiado grande para una sola persona. Divididla en encargos pequeños e independientes.",
+  "need": [
+   "task-decomposition"
+  ],
+  "allow": [
+   "project-planning"
+  ]
+ },
+ {
+  "t": "Could you turn the accessibility overhaul into a checklist of tickets, each one doable in an afternoon?",
+  "need": [
+   "task-decomposition"
+  ],
+  "allow": [
+   "project-planning",
+   "accessibility"
+  ]
+ },
+ {
+  "t": "Me piden repartir la migración de datos entre cuatro personas. ¿Qué trozos saldrían y cuáles dependen de otros?",
+  "need": [
+   "task-decomposition"
+  ],
+  "allow": [
+   "project-planning",
+   "database-design"
+  ]
+ },
+ {
+  "t": "I'd appreciate it if this huge \"new parent portal\" item were split into tasks our students could handle one at a time.",
+  "need": [
+   "task-decomposition"
+  ],
+  "allow": [
+   "project-planning"
+  ]
+ },
+ {
+  "t": "Quisiéramos dejar por escrito por qué elegimos esta base de datos, para quien venga después.",
+  "need": [
+   "technical-writing"
+  ],
+  "allow": [
+   "architecture-design"
+  ]
+ },
+ {
+  "t": "We are about to collect health details from children. Could you think through how someone might misuse this system before we design it?",
+  "need": [
+   "threat-modeling"
+  ],
+  "allow": [
+   "secure-coding",
+   "architecture-design",
+   "requirements-analysis"
+  ]
+ },
+ {
+  "t": "Imagine a resentful former volunteer: what could they do with the new self-service check-in, and how would we stop it?",
+  "need": [
+   "threat-modeling"
+  ],
+  "allow": [
+   "secure-coding",
+   "asvs-l2-review"
+  ]
+ },
+ {
+  "t": "Antes de permitir mensajes privados entre adultos y menores, analizad los riesgos de abuso del diseño propuesto.",
+  "need": [
+   "threat-modeling"
+  ],
+  "allow": [
+   "requirements-analysis",
+   "secure-coding"
+  ]
+ },
+ {
+  "t": "Our QR codes will open doors at the shelter. Please map the ways they could be copied or forged while the idea is still on paper.",
+  "need": [
+   "threat-modeling"
+  ],
+  "allow": [
+   "secure-coding",
+   "architecture-design"
+  ]
+ },
+ {
+  "t": "Al compilar aparecen cuarenta errores de tipos desde que activamos el modo estricto. ¿Podéis dejarlo limpio sin usar «any»?",
+  "need": [
+   "ts-strict-change"
+  ],
+  "allow": [
+   "code-refactoring",
+   "debugging"
+  ]
+ },
+ {
+  "t": "The developer who left told us \"the types for bookings are wrong\", and editors now underline half the file in red. Could you correct them?",
+  "need": [
+   "ts-strict-change"
+  ],
+  "allow": [
+   "debugging"
+  ]
+ },
+ {
+  "t": "Nos gustaría que el contrato en types/member.ts admitiera miembros sin correo, y que el compilador nos avise donde haga falta revisarlo.",
+  "need": [
+   "ts-strict-change"
+  ],
+  "allow": [
+   "code-refactoring",
+   "database-design"
+  ]
+ },
+ {
+  "t": "Could you make the status field a proper union type so that typos fail at build time?",
+  "need": [
+   "ts-strict-change"
+  ],
+  "allow": [
+   "code-refactoring"
+  ]
+ },
+ {
+  "t": "El build falla en la exportación porque un texto puede llegar como undefined. Corregidlo, por favor.",
+  "need": [
+   "ts-strict-change"
+  ],
+  "allow": [
+   "debugging"
+  ]
+ },
+ {
+  "t": "Please type the responses from the weather service properly; at the moment everything is any.",
+  "need": [
+   "ts-strict-change"
+  ],
+  "allow": [
+   "api-design",
+   "code-refactoring"
+  ]
+ },
+ {
+  "t": "Los usuarios dicen que la pantalla de inicio es fea y confusa. Antes de programar nada, ¿podéis proponer un par de bocetos?",
+  "need": [
+   "ui-design"
+  ],
+  "allow": [
+   "ux-research"
+  ]
+ },
+ {
+  "t": "I have to show the board a mock-up of the new donor dashboard next month. Could you sketch it, and also plan a short usability session on shift sign-up with five older volunteers?",
+  "need": [
+   "ui-design",
+   "ux-research"
+  ],
+  "allow": [
+   "accessibility"
+  ]
+ },
+ {
+  "t": "The event page feels crowded and amateurish. Would you redesign its layout and then build it?",
+  "need": [
+   "ui-design",
+   "frontend-development"
+  ],
+  "allow": [
+   "responsive-design",
+   "design-system"
+  ]
+ },
+ {
+  "t": "Antes de construir el panel de soporte, dibujad cómo se organizarían las tres columnas.",
+  "need": [
+   "ui-design"
+  ],
+  "allow": [
+   "requirements-analysis"
+  ]
+ },
+ {
+  "t": "Could we see two visual options for the empty state of the message inbox?",
+  "need": [
+   "ui-design"
+  ],
+  "allow": [
+   "react-component"
+  ]
+ },
+ {
+  "t": "Before redesigning anything, I'd like to learn what teachers actually struggle with. Could you prepare interview questions and a way to analyse the answers?",
+  "need": [
+   "ux-research"
+  ],
+  "allow": [
+   "requirements-analysis"
+  ]
+ },
+ {
+  "t": "Tenemos doscientas respuestas de una encuesta a voluntarios. Ayudadnos a extraer qué les frustra de la app.",
+  "need": [
+   "ux-research"
+  ],
+  "allow": [
+   "requirements-analysis"
+  ]
+ },
+ {
+  "t": "Support tickets suggest people cannot find the receipt download. Please study why before we move any buttons.",
+  "need": [
+   "ux-research"
+  ],
+  "allow": [
+   "ui-design"
+  ]
+ },
+ {
+  "t": "Un investigador nos avisa de que cambiando un número en la dirección se ven facturas ajenas. Hay que corregirlo hoy mismo.",
+  "need": [
+   "vulnerability-remediation"
+  ],
+  "allow": [
+   "secure-coding",
+   "regression-testing",
+   "debugging",
+   "asvs-l2-review"
+  ]
+ },
+ {
+  "t": "Nos ha llegado un informe de inyección SQL en el buscador de socios. ¿Podéis solucionarlo y añadir una prueba?",
+  "need": [
+   "vulnerability-remediation",
+   "write-tests"
+  ],
+  "allow": [
+   "secure-coding",
+   "regression-testing",
+   "database-design"
+  ]
+ },
+ {
+  "t": "A CVE was published for the image library we use on uploads. Please patch us and confirm we are no longer exposed.",
+  "need": [
+   "vulnerability-remediation",
+   "dependency-audit"
+  ],
+  "allow": [
+   "write-tests"
+  ]
+ },
+ {
+  "t": "El informe de seguridad dice que las cookies de sesión pueden robarse. Aplicad la corrección recomendada.",
+  "need": [
+   "vulnerability-remediation"
+  ],
+  "allow": [
+   "secure-coding",
+   "backend-development"
+  ]
+ },
+ {
+  "t": "El cálculo de asistencia casi no está cubierto. ¿Podríais añadir pruebas, sobre todo para los casos incómodos como las medias jornadas?",
+  "need": [
+   "write-tests"
+  ],
+  "allow": []
+ },
+ {
+  "t": "Thank you so much, that fixed it and the whole office is delighted!",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "Muchas gracias por la paciencia de ayer; hoy seguimos.",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "Hola, buenos días. ¿Qué tal va todo?",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "Could you explain to me, in everyday words, what an API actually is? I nod in meetings but I have no idea.",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "¿Qué diferencia hay entre una base de datos y una hoja de cálculo? Es solo curiosidad.",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "We're choosing laptops for the classroom. Which would you buy with a limited budget?",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "Necesito el texto de una campaña para redes sociales que anime a donar antes de fin de año.",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "Is it legal for us to keep photos of pupils on a shared drive? We'd like your opinion before asking the lawyer.",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "La impresora de la sala de profesores no saca papel desde esta mañana, ¿alguna idea?",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "I've heard people argue about React versus Vue. Which one do you personally prefer, and why?",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "¿Podrías escribirme un correo para pedir a la junta un día de vacaciones más para el equipo?",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "In my talk to the parents I mention \"two-factor authentication\". Is it fair to say it is like a second lock on a door?",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "Ayer en la conferencia hablaron mucho de microservicios. ¿Es una moda o tiene sentido en general?",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "Just so you know, I'll be on leave next week, so there's no rush on anything.",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "¿Cuánto suele cobrar un desarrollador autónomo por hora en España?",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "Could you help me work out how to declare the grant in our annual tax return?",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "Perfecto, lo veo mañana con calma. Buen fin de semana.",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "My nephew wants to learn programming. Where would you suggest he starts?",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "¿Qué significa exactamente que algo sea de código abierto?",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "Please draft a warm speech for our volunteers' appreciation dinner.",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "No hace falta que cambies nada; solo quería saber si a ti también te parece bonito el nombre «Faro» para la asociación.",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "What does \"cache\" mean? The technician said it and I was too embarrassed to ask.",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "El wifi del centro cívico va fatal cuando hay mucha gente. ¿Qué router recomendáis?",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "You were very helpful today. I mean it.",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "¿Es verdad que las contraseñas largas son mejores que las complicadas? Lo pregunto por mis cuentas personales.",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "I'm preparing a lesson on the history of the internet. Who invented the web, roughly when, and why?",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "Quería contaros que la demo para el ayuntamiento salió de maravilla.",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "En el campamento de verano siempre discutimos por los turnos de cocina. ¿Se te ocurre una forma justa de repartirlos?",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "¿Me recomiendas algún libro sobre gestión de equipos de voluntariado?",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "Do you think artificial intelligence will replace teachers? Just curious what you'd say.",
+  "need": [],
+  "allow": []
+ }
+]

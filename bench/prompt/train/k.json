@@ -1,0 +1,2439 @@
+[
+ {
+  "t": "El carrito se vacía solo al pagar",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "frontend-development",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Las notificaciones push dejaron de llegar ayer",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Nadie puede iniciar sesión desde esta mañana",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "secure-coding",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "En el móvil el menú tapa todo el contenido",
+  "need": [
+   "debugging",
+   "responsive-design"
+  ],
+  "allow": [
+   "frontend-development",
+   "ui-design",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "El botón de guardar no hace nada",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "frontend-development",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Los saldos aparecen en negativo sin motivo",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "database-design",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "La factura sale con el IVA duplicado",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "El cron de respaldos lleva tres días sin correr",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "La página de reservas queda en blanco",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "frontend-development",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Se perdieron los pedidos del fin de semana",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "database-design",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "El webhook de pagos devuelve error 500",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "La app tarda un minuto en abrir desde hoy",
+  "need": [
+   "debugging",
+   "performance-optimization"
+  ],
+  "allow": [
+   "backend-development",
+   "database-design",
+   "frontend-development",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "El buscador ya no encuentra nada con tildes",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "database-design",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Al exportar a PDF salen puros cuadritos",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "frontend-development",
+   "backend-development",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Desde que actualizamos, el correo no sale",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "dependency-audit",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "El lector de pantalla se salta el total",
+  "need": [
+   "debugging",
+   "accessibility"
+  ],
+  "allow": [
+   "frontend-development",
+   "ui-design",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Los horarios aparecen corridos una hora",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "La foto de perfil nunca termina de subir",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "frontend-development",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "El inventario descuenta dos veces cada venta",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "database-design",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "El calendario muestra febrero con treinta días",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "frontend-development",
+   "react-component",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Los cupones vencidos se siguen aplicando",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "El mapa de repartidores no se mueve",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "frontend-development",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Ayer el chat dejó de recibir mensajes",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "El build falla tras instalar la librería nueva",
+  "need": [
+   "debugging",
+   "dependency-audit"
+  ],
+  "allow": [
+   "backend-development",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "TypeScript marca error en pagos.ts y no entiendo",
+  "need": [
+   "debugging",
+   "ts-strict-change"
+  ],
+  "allow": [
+   "frontend-development",
+   "backend-development",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "El lector de tarjetas responde «token inválido»",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "secrets-management",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Los filtros se borran al cambiar de pestaña",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "frontend-development",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Se envía el mismo recordatorio cinco veces",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "La sincronización con el ERP quedó a medias",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "database-design",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "El total del ticket no coincide",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "frontend-development",
+   "backend-development",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "El servidor se queda sin memoria cada noche",
+  "need": [
+   "debugging",
+   "performance-optimization"
+  ],
+  "allow": [
+   "backend-development",
+   "database-design",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "En Safari el video del curso no reproduce",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "frontend-development",
+   "ui-design",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "El código QR del boleto sale ilegible",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Dos usuarios quedaron con el mismo turno",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "database-design",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "En tablet la tabla de notas aparece cortada",
+  "need": [
+   "debugging",
+   "responsive-design"
+  ],
+  "allow": [
+   "frontend-development",
+   "ui-design",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "El formulario de alta se envía vacío",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "frontend-development",
+   "secure-form",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "La firma electrónica rechaza documentos válidos",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Google Maps dice que la clave expiró",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "secrets-management",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "El informe semanal llegó sin datos",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "La sesión se cierra cada dos minutos",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "frontend-development",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Los puntos de fidelidad desaparecieron de varias cuentas",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "database-design",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "La prueba de checkout falla solo en CI",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "integration-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "El audio de la videollamada se corta",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "frontend-development",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Otra vez el sorteo repite ganadores",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "La impresión de etiquetas sale en otro tamaño",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "frontend-development",
+   "backend-development",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Signup emails never reach Outlook users",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "frontend-development",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Dark mode toggle stopped working after yesterday",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "frontend-development",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Refunds are stuck in pending since Tuesday",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Clicking checkout just reloads the same page",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "frontend-development",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Leaderboard shows the same player three times",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "database-design",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Uploads over 2MB silently disappear",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "frontend-development",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "The API returns 502 every few minutes",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Sidebar overlaps the text on iPhone",
+  "need": [
+   "debugging",
+   "responsive-design"
+  ],
+  "allow": [
+   "frontend-development",
+   "ui-design",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Step counts reset to zero at midnight",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "database-design",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Dashboard has been crawling since the release",
+  "need": [
+   "debugging",
+   "performance-optimization"
+  ],
+  "allow": [
+   "backend-development",
+   "database-design",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Password reset link says expired immediately",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Autocomplete dropdown closes before I can pick",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "frontend-development",
+   "react-component",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Invoices show yesterday's exchange rate",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Live scores froze during the second half",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "frontend-development",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Docker image won't build since the Node bump",
+  "need": [
+   "debugging",
+   "dependency-audit"
+  ],
+  "allow": [
+   "backend-development",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Keyboard focus vanishes inside the settings modal",
+  "need": [
+   "debugging",
+   "accessibility"
+  ],
+  "allow": [
+   "frontend-development",
+   "ui-design",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Some patients lost their appointment history",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "database-design",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Nightly export produced an empty file",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Back button sends users to a blank screen",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "frontend-development",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Tips aren't being added to driver payouts",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Stripe calls started failing with 401",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "secrets-management",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "tsc suddenly reports 40 errors in api.ts",
+  "need": [
+   "debugging",
+   "ts-strict-change"
+  ],
+  "allow": [
+   "backend-development",
+   "frontend-development",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Subscription renewed twice for some members",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Video thumbnails come out completely black",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "frontend-development",
+   "backend-development",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Search returns deleted listings again",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "database-design",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "The thermostat schedule ignores weekends",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Cart badge count is always wrong",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "frontend-development",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Game lags badly after ten minutes",
+  "need": [
+   "debugging",
+   "performance-optimization"
+  ],
+  "allow": [
+   "backend-development",
+   "frontend-development",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Geofence alerts stopped firing on Android",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Migration crashed halfway on the staging database",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "database-design",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "The contact form swallows messages",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "frontend-development",
+   "secure-form",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Two seats got sold to different people",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Charts render upside down in the PDF",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "frontend-development",
+   "backend-development",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Voice notes arrive without any sound",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Tests pass locally but explode on the server",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "integration-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Admins suddenly can't access their own panel",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "secure-coding",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Currency conversion rounds everything to whole euros",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Infinite scroll loads the first page forever",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "frontend-development",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Duplicate SKUs keep showing up in stock",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "database-design",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Calendar sync drops all-day events",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Fonts load as Times New Roman sometimes",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "frontend-development",
+   "ui-design",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Push reminders arrive at 3 a.m.",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Report generation times out for big clients",
+  "need": [
+   "debugging",
+   "performance-optimization"
+  ],
+  "allow": [
+   "backend-development",
+   "database-design",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Barcode scanner stopped reading new labels",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "frontend-development",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Loyalty discount applies to nobody anymore",
+  "need": [
+   "debugging"
+  ],
+  "allow": [
+   "backend-development",
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "No permitan reservar mesas en fechas pasadas",
+  "need": [
+   "backend-development"
+  ],
+  "allow": [
+   "secure-coding",
+   "database-design",
+   "frontend-development",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Bloqueen la cuenta tras cinco intentos fallidos",
+  "need": [
+   "secure-coding"
+  ],
+  "allow": [
+   "backend-development",
+   "asvs-l2-review",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Que nadie pueda votar dos veces",
+  "need": [
+   "backend-development"
+  ],
+  "allow": [
+   "database-design",
+   "secure-coding",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Limiten a cien peticiones por minuto cada cliente",
+  "need": [
+   "backend-development"
+  ],
+  "allow": [
+   "secure-coding",
+   "api-design",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Avisen al gerente cuando el stock baje de diez",
+  "need": [
+   "backend-development"
+  ],
+  "allow": [
+   "database-design",
+   "frontend-development",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "No dejen que un cajero vea otras sucursales",
+  "need": [
+   "secure-coding"
+  ],
+  "allow": [
+   "backend-development",
+   "database-design",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Dejen de enviar correos a usuarios dados de baja",
+  "need": [
+   "backend-development"
+  ],
+  "allow": [
+   "database-design",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Nunca escriban las claves en los registros",
+  "need": [
+   "secure-coding",
+   "secrets-management"
+  ],
+  "allow": [
+   "backend-development",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Impidan pagar si el carrito está vacío",
+  "need": [
+   "backend-development",
+   "frontend-development"
+  ],
+  "allow": [
+   "secure-coding",
+   "secure-form",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Avisen por SMS cuando falle un cobro",
+  "need": [
+   "backend-development"
+  ],
+  "allow": [
+   "database-design",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Restrinjan las subidas a imágenes de cinco megas",
+  "need": [
+   "backend-development"
+  ],
+  "allow": [
+   "secure-coding",
+   "frontend-development",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Que no se puedan borrar clientes con facturas",
+  "need": [
+   "database-design"
+  ],
+  "allow": [
+   "backend-development",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Dejen de guardar el historial de ubicaciones",
+  "need": [
+   "backend-development"
+  ],
+  "allow": [
+   "database-design",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "No muestren precios a visitantes sin sesión",
+  "need": [
+   "frontend-development"
+  ],
+  "allow": [
+   "ui-design",
+   "react-component",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Cierren las inscripciones cuando se llene el cupo",
+  "need": [
+   "backend-development"
+  ],
+  "allow": [
+   "database-design",
+   "frontend-development",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Que el bot nunca responda fuera de horario",
+  "need": [
+   "backend-development"
+  ],
+  "allow": [
+   "secure-coding",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Oculten el número de tarjeta salvo los últimos cuatro",
+  "need": [
+   "secure-coding"
+  ],
+  "allow": [
+   "backend-development",
+   "frontend-development",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "No acepten pedidos de menos de diez euros",
+  "need": [
+   "backend-development"
+  ],
+  "allow": [
+   "database-design",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Prohíban cancelar clases con menos de una hora",
+  "need": [
+   "backend-development",
+   "frontend-development"
+  ],
+  "allow": [
+   "database-design",
+   "secure-coding",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Rechacen contraseñas de menos de doce caracteres",
+  "need": [
+   "secure-coding"
+  ],
+  "allow": [
+   "backend-development",
+   "secure-form",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Alerten si un sensor no reporta en una hora",
+  "need": [
+   "backend-development"
+  ],
+  "allow": [
+   "database-design",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Que un alumno no vea notas ajenas nunca",
+  "need": [
+   "backend-development"
+  ],
+  "allow": [
+   "secure-coding",
+   "database-design",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Deshabiliten el botón mientras se procesa el envío",
+  "need": [
+   "frontend-development"
+  ],
+  "allow": [
+   "react-component",
+   "ui-design",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Dejen de cobrar recargo a jubilados",
+  "need": [
+   "backend-development"
+  ],
+  "allow": [
+   "database-design",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Avisen antes de que caduque la suscripción",
+  "need": [
+   "backend-development",
+   "frontend-development"
+  ],
+  "allow": [
+   "database-design",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Bloqueen peticiones desde países sin servicio",
+  "need": [
+   "secure-coding"
+  ],
+  "allow": [
+   "backend-development",
+   "api-design",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "No permitan dos cuentas con el mismo correo",
+  "need": [
+   "backend-development"
+  ],
+  "allow": [
+   "database-design",
+   "secure-form",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Que la pantalla no se apague durante la receta",
+  "need": [
+   "frontend-development"
+  ],
+  "allow": [
+   "ui-design",
+   "react-component",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Corten la descarga masiva de fichas de contacto",
+  "need": [
+   "backend-development"
+  ],
+  "allow": [
+   "secure-coding",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Notifiquen al médico si la presión supera el límite",
+  "need": [
+   "backend-development"
+  ],
+  "allow": [
+   "database-design",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Impidan que se suban archivos .env al repositorio",
+  "need": [
+   "secrets-management",
+   "git-workflow"
+  ],
+  "allow": [
+   "secure-coding",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "No dejen enviar el formulario sin aceptar condiciones",
+  "need": [
+   "frontend-development",
+   "secure-form"
+  ],
+  "allow": [
+   "backend-development",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Frenen las pujas cuando termine la subasta",
+  "need": [
+   "backend-development"
+  ],
+  "allow": [
+   "database-design",
+   "frontend-development",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Limiten las transferencias a mil euros diarios",
+  "need": [
+   "backend-development"
+  ],
+  "allow": [
+   "secure-coding",
+   "database-design",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Que los errores no muestren la traza al usuario",
+  "need": [
+   "secure-coding"
+  ],
+  "allow": [
+   "backend-development",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Dejen de asignar turnos a choferes de vacaciones",
+  "need": [
+   "backend-development"
+  ],
+  "allow": [
+   "database-design",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Avisen en el chat cuando caiga el servidor",
+  "need": [
+   "backend-development"
+  ],
+  "allow": [
+   "frontend-development",
+   "api-design",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "No permitan enlaces en los comentarios nuevos",
+  "need": [
+   "secure-coding"
+  ],
+  "allow": [
+   "backend-development",
+   "secure-form",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Pidan confirmación antes de borrar un proyecto",
+  "need": [
+   "frontend-development"
+  ],
+  "allow": [
+   "ui-design",
+   "react-component",
+   "backend-development",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Que ningún cupón se use más de una vez",
+  "need": [
+   "backend-development"
+  ],
+  "allow": [
+   "database-design",
+   "secure-coding",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Stop bots from creating fake accounts",
+  "need": [
+   "secure-coding"
+  ],
+  "allow": [
+   "backend-development",
+   "asvs-l2-review",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Never book two dogs into one kennel",
+  "need": [
+   "backend-development"
+  ],
+  "allow": [
+   "database-design",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Cap file uploads at ten megabytes per user",
+  "need": [
+   "backend-development"
+  ],
+  "allow": [
+   "secure-coding",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Stop emailing people who never confirmed",
+  "need": [
+   "backend-development"
+  ],
+  "allow": [
+   "database-design",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Warn drivers when their licence is about to expire",
+  "need": [
+   "backend-development"
+  ],
+  "allow": [
+   "frontend-development",
+   "database-design",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Block direct access to the invoices folder",
+  "need": [
+   "secure-coding"
+  ],
+  "allow": [
+   "backend-development",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Don't let players trade during a match",
+  "need": [
+   "backend-development"
+  ],
+  "allow": [
+   "secure-coding",
+   "database-design",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Prevent checkout when the item is out of stock",
+  "need": [
+   "backend-development",
+   "frontend-development"
+  ],
+  "allow": [
+   "database-design",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Never log full card numbers or tokens",
+  "need": [
+   "secure-coding",
+   "secrets-management"
+  ],
+  "allow": [
+   "backend-development",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Alert the owner if the fridge stays open",
+  "need": [
+   "backend-development"
+  ],
+  "allow": [
+   "database-design",
+   "frontend-development",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Throttle the search endpoint for anonymous users",
+  "need": [
+   "backend-development"
+  ],
+  "allow": [
+   "secure-coding",
+   "api-design",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Don't allow negative quantities in the warehouse table",
+  "need": [
+   "database-design"
+  ],
+  "allow": [
+   "backend-development",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Stop charging cancelled subscribers",
+  "need": [
+   "backend-development"
+  ],
+  "allow": [
+   "database-design",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Require approval before anyone publishes a listing",
+  "need": [
+   "backend-development"
+  ],
+  "allow": [
+   "secure-coding",
+   "frontend-development",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Lock edits once the exam has been submitted",
+  "need": [
+   "backend-development"
+  ],
+  "allow": [
+   "secure-coding",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Stop videos from autoplaying with sound",
+  "need": [
+   "frontend-development"
+  ],
+  "allow": [
+   "ui-design",
+   "react-component",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Never schedule surgeries on public holidays",
+  "need": [
+   "backend-development"
+  ],
+  "allow": [
+   "database-design",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Don't let guests see other guests' bookings",
+  "need": [
+   "secure-coding"
+  ],
+  "allow": [
+   "backend-development",
+   "asvs-l2-review",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Notify parents when a child misses class",
+  "need": [
+   "backend-development"
+  ],
+  "allow": [
+   "database-design",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Stop accepting orders after the kitchen closes",
+  "need": [
+   "backend-development"
+  ],
+  "allow": [
+   "secure-coding",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Don't let the form submit without a phone number",
+  "need": [
+   "frontend-development",
+   "secure-form"
+  ],
+  "allow": [
+   "backend-development",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Expire idle sessions after fifteen minutes",
+  "need": [
+   "secure-coding"
+  ],
+  "allow": [
+   "backend-development",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Keep deleted accounts from logging back in",
+  "need": [
+   "backend-development"
+  ],
+  "allow": [
+   "database-design",
+   "secure-coding",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Tell me if any payment fails twice",
+  "need": [
+   "backend-development"
+  ],
+  "allow": [
+   "database-design",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Forbid staff from editing their own salary",
+  "need": [
+   "secure-coding"
+  ],
+  "allow": [
+   "backend-development",
+   "database-design",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Stop the alarm from ringing on weekends",
+  "need": [
+   "backend-development"
+  ],
+  "allow": [
+   "frontend-development",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Block commits that contain API keys",
+  "need": [
+   "secrets-management",
+   "git-workflow"
+  ],
+  "allow": [
+   "secure-coding",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Don't send more than one reminder daily",
+  "need": [
+   "backend-development"
+  ],
+  "allow": [
+   "database-design",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Restrict refunds above 500 to managers",
+  "need": [
+   "backend-development"
+  ],
+  "allow": [
+   "database-design",
+   "secure-coding",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Hide the buy button for sold-out shows",
+  "need": [
+   "frontend-development"
+  ],
+  "allow": [
+   "ui-design",
+   "react-component",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Prevent landlords from listing the same flat twice",
+  "need": [
+   "backend-development"
+  ],
+  "allow": [
+   "database-design",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Reject usernames containing slurs",
+  "need": [
+   "secure-coding"
+  ],
+  "allow": [
+   "backend-development",
+   "secure-form",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Warn us when disk usage passes eighty percent",
+  "need": [
+   "backend-development"
+  ],
+  "allow": [
+   "database-design",
+   "frontend-development",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Disallow password reuse for admins",
+  "need": [
+   "backend-development"
+  ],
+  "allow": [
+   "secure-coding",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Never expose internal IDs in public links",
+  "need": [
+   "secure-coding"
+  ],
+  "allow": [
+   "backend-development",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Stop archiving chats that are still open",
+  "need": [
+   "backend-development"
+  ],
+  "allow": [
+   "database-design",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Ask for confirmation before wiping the workout history",
+  "need": [
+   "frontend-development"
+  ],
+  "allow": [
+   "ui-design",
+   "backend-development",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Limit free users to three projects",
+  "need": [
+   "backend-development"
+  ],
+  "allow": [
+   "secure-coding",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Ignore duplicate webhook deliveries from the courier",
+  "need": [
+   "backend-development"
+  ],
+  "allow": [
+   "api-design",
+   "database-design",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Make audit records impossible to delete",
+  "need": [
+   "database-design",
+   "secure-coding"
+  ],
+  "allow": [
+   "backend-development",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Documenten cómo instalar la app localmente",
+  "need": [
+   "technical-writing"
+  ],
+  "allow": [
+   "api-design",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Escriban pruebas para el cálculo de propinas",
+  "need": [
+   "write-tests"
+  ],
+  "allow": [
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Renombren «usr» a «usuario» en todo el código",
+  "need": [
+   "code-refactoring"
+  ],
+  "allow": [
+   "write-tests",
+   "ts-strict-change",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Revisen el cambio de Ana antes de juntarlo",
+  "need": [
+   "code-review"
+  ],
+  "allow": [
+   "secure-coding",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Actualicen la librería de gráficos a la última",
+  "need": [
+   "dependency-audit"
+  ],
+  "allow": [
+   "vulnerability-remediation",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Diseñen la pantalla de bienvenida",
+  "need": [
+   "ui-design"
+  ],
+  "allow": [
+   "ux-research",
+   "frontend-development",
+   "design-system",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Añadan un índice a la tabla de pedidos",
+  "need": [
+   "database-design"
+  ],
+  "allow": [
+   "backend-development",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Cambien «Enviar» por «Mandar» en ese botón",
+  "need": [],
+  "allow": [
+   "frontend-development",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Corrijan la errata del pie de página",
+  "need": [],
+  "allow": [
+   "frontend-development",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Pongan el año 2027 en el copyright",
+  "need": [],
+  "allow": [
+   "frontend-development",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Prioricen lo pendiente para enero",
+  "need": [
+   "project-planning"
+  ],
+  "allow": [
+   "task-decomposition",
+   "requirements-analysis",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Preparen el mensaje del commit",
+  "need": [
+   "git-workflow"
+  ],
+  "allow": [
+   "release-management",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Aligeren las imágenes del catálogo",
+  "need": [
+   "performance-optimization"
+  ],
+  "allow": [
+   "frontend-development",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Unifiquen los colores de los botones",
+  "need": [
+   "design-system"
+  ],
+  "allow": [
+   "ui-design",
+   "frontend-development",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Entrevisten a tres usuarios del turno noche",
+  "need": [
+   "ux-research"
+  ],
+  "allow": [
+   "requirements-analysis",
+   "ui-design",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Automaticen en el navegador el recorrido de compra",
+  "need": [
+   "e2e-testing"
+  ],
+  "allow": [
+   "write-tests",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Partan la épica de reservas en tareas",
+  "need": [
+   "task-decomposition"
+  ],
+  "allow": [
+   "project-planning",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Roten la contraseña de la base de datos",
+  "need": [
+   "secrets-management"
+  ],
+  "allow": [
+   "secure-coding",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Analicen cómo podrían abusar de los cupones",
+  "need": [
+   "threat-modeling"
+  ],
+  "allow": [
+   "secure-coding",
+   "asvs-l2-review",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Aclaren qué significa «socio activo»",
+  "need": [
+   "requirements-analysis"
+  ],
+  "allow": [
+   "ux-research",
+   "project-planning",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Write a README for the sensor firmware tools",
+  "need": [
+   "technical-writing"
+  ],
+  "allow": [
+   "api-design",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Add unit tests for the date parser",
+  "need": [
+   "write-tests"
+  ],
+  "allow": [
+   "regression-testing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Extract the duplicated validation into one helper",
+  "need": [
+   "code-refactoring"
+  ],
+  "allow": [
+   "write-tests",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Take a look at Sam's pull request",
+  "need": [
+   "code-review"
+  ],
+  "allow": [
+   "secure-coding",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Bump React to the latest major version",
+  "need": [
+   "dependency-audit"
+  ],
+  "allow": [
+   "vulnerability-remediation",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Mock up a friendlier empty state",
+  "need": [
+   "ui-design"
+  ],
+  "allow": [
+   "ux-research",
+   "frontend-development",
+   "design-system",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Draft the changelog for version 2.0",
+  "need": [
+   "release-management"
+  ],
+  "allow": [
+   "technical-writing",
+   "git-workflow",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Change the header text to Welcome back",
+  "need": [],
+  "allow": [
+   "frontend-development",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Fix the typo in the onboarding email subject",
+  "need": [],
+  "allow": [
+   "frontend-development",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Swap the phone number on the contact page",
+  "need": [],
+  "allow": [
+   "frontend-development",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Decide between REST and GraphQL for us",
+  "need": [
+   "architecture-design"
+  ],
+  "allow": [
+   "project-planning",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Define the endpoint for listing trail conditions",
+  "need": [
+   "api-design"
+  ],
+  "allow": [
+   "backend-development",
+   "technical-writing",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Build a star rating component",
+  "need": [
+   "react-component"
+  ],
+  "allow": [
+   "frontend-development",
+   "ui-design",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Add alt text to the gallery images",
+  "need": [
+   "accessibility"
+  ],
+  "allow": [
+   "frontend-development",
+   "ui-design",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Make the pricing table work on phones",
+  "need": [
+   "responsive-design"
+  ],
+  "allow": [
+   "frontend-development",
+   "ui-design",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Type the config object properly",
+  "need": [
+   "ts-strict-change"
+  ],
+  "allow": [
+   "code-refactoring",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Test the booking service against a real database",
+  "need": [
+   "integration-testing"
+  ],
+  "allow": [
+   "write-tests",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Add an about page in Next.js",
+  "need": [
+   "next-route"
+  ],
+  "allow": [
+   "frontend-development",
+   "react-component",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Run an OWASP review of the login flow",
+  "need": [
+   "asvs-l2-review"
+  ],
+  "allow": [
+   "code-review",
+   "secure-coding",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "Add a birthday field to registration",
+  "need": [
+   "secure-form"
+  ],
+  "allow": [
+   "frontend-development",
+   "secure-coding",
+   "accessibility",
+   "foker-workflow"
+  ]
+ },
+ {
+  "t": "¿Cuánto cobra un programador junior en Lima?",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "Gracias, con eso me queda claro",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "¿Tengo que declarar lo que gano como freelance?",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "¿Qué significa exactamente la nube?",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "Buen finde a todos, nos vemos",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "¿Vale la pena estudiar Rust hoy?",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "¿Cuánto cuesta contratar un diseñador por horas?",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "¿Quién inventó el correo electrónico?",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "Estoy agotado, necesito vacaciones ya",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "¿El IVA aplica a ventas al extranjero?",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "¿Qué portátil me recomiendas para estudiar?",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "Jajaja qué buen meme del servidor",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "¿Se paga bien el soporte técnico remoto?",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "Feliz Navidad, equipo, que descansen",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "¿Diferencia entre autónomo y sociedad limitada?",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "What do DevOps engineers earn in Berlin?",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "Thanks a lot, you're a lifesaver",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "Can I deduct my home office on taxes?",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "Is a computer science degree still worth it?",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "What does latency actually mean?",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "Merry Christmas, see you next year",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "How much should I charge per hour?",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "Who created the first web browser?",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "My coffee machine just died, pray for me",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "Is sales tax due on digital downloads?",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "Which keyboard is quietest for an office?",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "Are recruiters still hiring Java developers?",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "Do you ever get tired of answering?",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "What's a fair freelance rate for translators?",
+  "need": [],
+  "allow": []
+ },
+ {
+  "t": "Lunch at one, anyone in?",
+  "need": [],
+  "allow": []
+ }
+]
