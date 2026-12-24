@@ -369,6 +369,29 @@ describe('a migration from the plan to the rollback', () => {
     expect(existsSync(join(root, '.git'))).toBe(false);
   }, 60_000);
 
+  it('leaves out of a worktree the sensitive files that somebody committed, without a commit deleting them', async () => {
+    const secrets = { '.env': 'KEY=synthetic', 'app/.env.production': 'KEY=synthetic' };
+    const root = project({ ...PHP, ...secrets }, true);
+    await createPlan(root, request());
+    const { migration } = await startMigration(root, undefined);
+    const work = migration.workspace?.path ?? '';
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: work, encoding: 'utf8' });
+    expect(migration.workspace?.kind).toBe('worktree');
+    expect(migration.workspace?.not_copied).toEqual(Object.keys(secrets));
+    for (const path of Object.keys(secrets)) {
+      expect(existsSync(join(work, path)), path).toBe(false);
+      expect(readFileSync(join(root, path), 'utf8')).toBe('KEY=synthetic');
+    }
+    expect(git('status', '--porcelain')).not.toMatch(/\.env/);
+    git('add', '-A');
+    git('-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-qm', 'work', '--allow-empty');
+    expect(git('ls-tree', '-r', '--name-only', 'HEAD')).toContain('app/.env.production');
+    // A test value that a person writes there stays, and starting again does not remove it.
+    writeFileSync(join(work, '.env'), 'KEY=test');
+    await startMigration(root, undefined);
+    expect(readFileSync(join(work, '.env'), 'utf8')).toBe('KEY=test');
+  }, 60_000);
+
   it('finishes a start that was interrupted, and recovers when the folder is gone', async () => {
     const root = project(PHP);
     const m = await createPlan(root, request());

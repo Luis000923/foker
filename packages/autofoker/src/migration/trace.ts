@@ -1,7 +1,3 @@
-import { createHash } from 'node:crypto';
-import { existsSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { FokerError } from '@foker/engine';
 import { parse } from 'yaml';
 import { readInside } from '../store.js';
@@ -135,20 +131,4 @@ export async function traceMigration(cwd: string, id?: string): Promise<Trace> {
       !unclaimed.length &&
       !m.inventory.unassigned.length,
   };
-}
-
-/** Hash of the files of the original now against those of the plan, read one by one: the proof that it did not move. */
-export async function originalIntact(cwd: string, id?: string): Promise<{ intact: boolean; changed: string[] }> {
-  const { migration: m } = await findMigration(cwd, id);
-  const changed: string[] = [];
-  for (const [path, hash] of Object.entries(m.source.files)) {
-    const full = join(m.source.root, path);
-    const same =
-      existsSync(full) &&
-      createHash('sha256')
-        .update(await readFile(full))
-        .digest('hex') === hash;
-    if (!same) changed.push(path);
-  }
-  return { intact: changed.length === 0, changed };
 }

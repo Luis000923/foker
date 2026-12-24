@@ -499,6 +499,8 @@ export async function startMigration(
         const force = cut ? ['--force', '--force'] : lost ? ['--force'] : [];
         await gitText(root, [...NO_HOOKS, 'worktree', 'add', '--quiet', ...force, ...from]);
       }
+      migration.workspace.not_copied = [...new Set([...secrets, ...(await leaveOutSecrets(target))])].sort();
+      await save(root, migration, options.clock);
     } else {
       for (const path of Object.keys(migration.source.files)) await copyMissing(root, target, path);
     }
@@ -561,6 +563,26 @@ async function checkedOut(target: string): Promise<boolean> {
   if (await new StateStore(target).exists()) return true;
   const changed = await gitOptional(target, ['diff', '--name-only', 'HEAD']).catch(() => null);
   return changed !== null && changed.trim() === '';
+}
+
+/**
+ * Git checks out a sensitive file that somebody committed. It leaves the workspace, and the mark of Git keeps that from
+ * looking like a deletion, so no commit of the migration removes it. A file that differs from the commit is somebody's.
+ */
+async function leaveOutSecrets(target: string): Promise<string[]> {
+  const { secrets } = await scanTree(target);
+  const removed: string[] = [];
+  for (const secret of secrets) {
+    const listed = await gitText(target, ['--literal-pathspecs', 'ls-files', '-z', '--', secret]);
+    for (const path of listed.split('\0').filter(Boolean)) {
+      if ((await gitOptional(target, ['--literal-pathspecs', 'diff', '--quiet', 'HEAD', '--', path])) === null)
+        continue;
+      await gitText(target, ['update-index', '--skip-worktree', '--', path]);
+      await rm(join(target, path), { force: true });
+      removed.push(path);
+    }
+  }
+  return removed;
 }
 
 async function copyMissing(from: string, to: string, path: string): Promise<void> {
