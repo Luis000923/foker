@@ -375,6 +375,8 @@ describe('migration (formal/core/MigrationRun.tla)', () => {
         expect(existsSync(part)).toBe(true);
         rmSync(db);
         rmSync(part);
+        await f.start();
+        rmSync(db);
       }
       symlinkSync(other, part);
       await again();
