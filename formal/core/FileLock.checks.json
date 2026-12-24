@@ -26,6 +26,11 @@
     {
       "cfg": "FileLockLiveBoot.cfg",
       "profiles": ["fast", "standard", "deep", "release"]
+    },
+    {
+      "cfg": "FileLockWide.cfg",
+      "profiles": ["extended"],
+      "heavy": true
     }
   ],
   "mutant_only_actions": ["Fill", "MoveAway", "PutBack"],
