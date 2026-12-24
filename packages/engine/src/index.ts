@@ -50,6 +50,14 @@ export * from './compressor/index.js';
 export { loadConfig, resolveConfig } from './config.js';
 export { gatherContextInputs } from './context.js';
 export {
+  checkState,
+  type LanguageCoverage,
+  languageCoverage,
+  summarizeCoverage,
+  VALIDATION_STATES,
+  type ValidationState,
+} from './coverage.js';
+export {
   checkDependenciesInRepo,
   type DependencyRequirements,
   dependencyGateFindings,
@@ -85,6 +93,7 @@ export {
   SYNTAX_CHECKERS,
   type SyntaxChecker,
   type SyntaxReport,
+  sourceFiles,
   summarizeSyntax,
 } from './syntax.js';
 export * from './tasks/index.js';
