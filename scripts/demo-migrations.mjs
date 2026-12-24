@@ -633,7 +633,7 @@ async function mysqlPostgresql() {
         '-r',
         join(work, 'requirements.txt'),
         'pymysql==1.1.2',
-        'cryptography==46.0.3',
+        'cryptography==51.0.1',
       ]);
       for (let i = 0; ; i++) {
         try {
