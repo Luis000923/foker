@@ -255,6 +255,8 @@ pub fn file_body(
 /// Índice reutilizado por todos los niveles y candidatos de una construcción.
 pub struct RenderIndex<'a> {
     symbols: BTreeMap<&'a str, Vec<&'a foker_map::model::MapSymbol>>,
+    /// Every symbol of the map, sorted by id.
+    all: &'a [foker_map::model::MapSymbol],
 }
 impl<'a> RenderIndex<'a> {
     /// Indexa elegibilidad y exports resueltos sin recorrer el mapa por candidato.
@@ -299,7 +301,23 @@ impl<'a> RenderIndex<'a> {
             }
             entries.sort_by(|a, b| a.id.cmp(&b.id));
         }
-        Self { symbols }
+        Self {
+            symbols,
+            all: &state.map.symbols,
+        }
+    }
+    /// Symbols that the signature levels show for a file, sorted by id.
+    pub(crate) fn exported(&self, id: &str) -> &[&'a foker_map::model::MapSymbol] {
+        self.symbols.get(id).map_or(&[], Vec::as_slice)
+    }
+    /// Every symbol declared in a file, exported or not, sorted by id.
+    pub(crate) fn declared(&self, id: &str) -> Vec<&'a foker_map::model::MapSymbol> {
+        let prefix = format!("{id}#");
+        let start = self.all.partition_point(|s| s.id < prefix);
+        self.all[start..]
+            .iter()
+            .take_while(|s| s.id.starts_with(&prefix))
+            .collect()
     }
 }
 impl RenderIndex<'_> {

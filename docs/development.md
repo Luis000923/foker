@@ -176,6 +176,8 @@ Las pruebas automatizadas y los scripts de humo no deben leer ni cambiar tu conf
   - El entorno se construye desde una lista permitida: `HOME`, `USERPROFILE`, `APPDATA`, `LOCALAPPDATA`,
     `XDG_*`, `GNUPGHOME`, npm, pnpm, yarn, bun y git apuntan a un directorio temporal. No pasan tokens,
     `*_API_KEY`, `npm_config_*`, `DBUS_SESSION_BUS_ADDRESS`, `SSH_AUTH_SOCK` ni proxies con contraseña.
+  - Los clientes de tus cuentas (`claude`, `codex`, `opencode`, `agy`, `gemini`, `devin`…) desaparecen del `PATH`: la
+    ejecución los ve como no instalados, igual que en CI, y no puede arrancarlos por su nombre.
   - Antes de empezar se comprueba que un proceso hijo ve el `HOME` nuevo. Si no, no se ejecuta nada.
   - Única caché compartida: `COREPACK_HOME` (los gestores que corepack ya descargó), para no bajarlos en cada
     ejecución.
@@ -201,11 +203,24 @@ Las pruebas automatizadas y los scripts de humo no deben leer ni cambiar tu conf
   - El repositorio y los programas necesarios se montan en solo lectura. El resto del sistema de archivos,
     fuera de esos directorios, sigue legible.
 
+**Para ejecutar un cliente real a mano** (también si eres un agente) usa siempre la caja, incluso para preguntarle la
+versión o su configuración:
+
+```sh
+node scripts/host-sandbox.mjs opencode debug config
+node scripts/host-sandbox.mjs --project /ruta/al/proyecto claude mcp list
+```
+
+Sin ella, `opencode debug config` deja un servicio vivo y `agy models` abre tu llavero, aunque cambies `HOME`. Las dos
+cosas ocurrieron en diciembre de 2026 con órdenes sueltas, fuera de las pruebas. La caja no tiene red, cuenta ni bus de
+sesión, monta el proyecto en solo lectura y mata al final lo que el cliente haya arrancado. Sin bubblewrap se niega.
+
 Lo que **no** se garantiza:
 
 - Redirigir `HOME` o usar el espacio de nombres de los temporales no es un sandbox de seguridad. Un programa
   puede encontrar tu directorio real con `getpwuid` y abrir lo que tu usuario pueda abrir, y tiene red.
-- `PATH` no se filtra: los programas instalados se pueden ejecutar.
+- Un programa que arranque un cliente por su ruta completa lo consigue. De los demás programas instalados no se quita
+  ninguno.
 - `fkr070-prepare check` lee tu configuración de Foker (`foker doctor`) para saber si concediste la confianza.
 - Los scripts `bench-*` y las demás sondas no usan este módulo.
 

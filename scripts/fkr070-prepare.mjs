@@ -197,12 +197,15 @@ function phase0(/** @type {string} */ target, /** @type {NodeJS.ProcessEnv} */ r
     }
     check(`hook ${host} allows: cat src/price.js`, !denies(host, 'cat src/price.js'));
   }
-  const installed = ['claude', 'codex'].filter((name) => findOnPath(name));
+  // This process does not see the clients (isolation.mjs hides them); the sandbox gets their real location.
+  const onPath = (/** @type {string} */ name) => findOnPath(name, realEnv['PATH']);
+  const installed = ['claude', 'codex'].filter(onPath);
   const sandboxed = runInSandbox({
     args: [fileURLToPath(import.meta.url), 'clients', project, ...installed],
-    binaries: installed.map((name) => /** @type {string} */ (findOnPath(name))),
+    binaries: installed.map((name) => /** @type {string} */ (onPath(name))),
     readonly: [fileURLToPath(new URL('../', import.meta.url))],
     writable: [[project, project]],
+    env: { PATH: realEnv['PATH'] ?? '' },
   });
   if (!sandboxed) note('claude and codex skipped: they are only started inside bubblewrap (Linux), never unprotected');
   else if (sandboxed.status !== 0) failures++;
