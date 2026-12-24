@@ -70,8 +70,8 @@ points to `foker autofoker --plan`; `--tasks` creates nothing for it.
 
 - It is a deterministic first pass over words and patterns; the host model decides. A task with
   `skills_confident: false` or `kind_confident: false` tells the host to check.
-- On wording they were not tuned on, earlier versions found half of the expected skills or less. The current
-  one has no independent measurement yet; treat its choice as a suggestion.
+- On 60 requests nobody had tuned it on, the selection found under half of the expected skills (precision 0.66,
+  recall 0.44, F1 0.53; before the change 0.54, 0.24, 0.33); treat its choice as a suggestion.
 - Figures measured on the author's own corpus are optimistic ([measurements](benchmarks/prompt-engine.md)).
 - Two things joined by "and" without a second verb ("a calendar page and a settings page") stay one task.
 - A brief is longer than the request. The expected saving is fewer correction rounds, which is not measured.

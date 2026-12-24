@@ -1,4 +1,4 @@
-import type { PromptAction } from './intent.js';
+import { actionOf, type PromptAction } from './intent.js';
 import { fold } from './text.js';
 
 /**
@@ -59,7 +59,46 @@ export type Facet = keyof typeof PATTERNS;
 
 /** A statement that something is wrong, written as a report rather than as an order. */
 const COMPLAINT =
-  /\b(broken|\w+(error|exception)(?=:)|crash\w*|fails?|failing|wrong|complain\w*|(does ?n[o']?t|do not|don'?t|won'?t|can ?not|can'?t) \w+|not working|empties|overlap\w*|no (funciona\w*|sube|carga|abre|guarda|suma|muestra|puede\w*|se (ve|ven|puede))|falla\w*|rot[oa]s?|esta\w* mal|sale un error|se (cierra|cae|cuelga|sale|vacia|ven? (feo|mal)\w*)|gives? (an? )?(empty|error|wrong)|is visible|expuest\w+|bugs?|takes? (\w+ ){0,2}(seconds?|minutes?|hours?|ages)|takes forever|tarda\w*|demora\w*|se (congela|traba)\w*|(is|are|feels?|va|esta|anda)( \w+)? (slow|lent[oa])|too (small|big)|cut off|se ve\w*( \w+)? (cortad\w+|borros\w+)|blurry|is outdated|sale\w* mal|no (me|le|nos|les) llega\w*|no (llega\w*|aparece\w*|actualiza\w*|responde\w*)|ya no \w+|dej[oa] de \w+|stopped \w+ing|never (arriv\w+|shows?|loads?))\b/;
+  /\b(broken|\w+(error|exception)(?=:)|crash\w*|fails?|failing|wrong|complain\w*|(does ?n[o']?t|do not|don'?t|won'?t|can ?not|can'?t) \w+|not working|empties|overlap\w*|no (funciona\w*|sube|carga|abre|guarda|suma|muestra|puede\w*|se (ve|ven|puede))|falla\w*|rot[oa]s?|esta\w* mal|sale un error|se (cierra|cae|cuelga|sale|vacia|ven? (feo|mal)\w*)|gives? (an? )?(empty|error|wrong)|is visible|expuest\w+|bugs?|takes? (\w+ ){0,2}(seconds?|minutes?|hours?|ages)|takes forever|tarda\w*|demora\w*|se (congela|traba)\w*|(is|are|feels?|va|esta|anda)( \w+)? (slow|lent[oa])|too (small|big)|cut off|se ve\w*( \w+)? (cortad\w+|borros\w+)|blurry|is outdated)\b/;
+
+/** Wider ways of telling that something is wrong ("it stopped working", "no llega el correo"). */
+const REPORT =
+  /\b(sale\w* mal|no (me|le|nos|les) llega\w*|no (llega\w*|aparece\w*|actualiza\w*|responde\w*)|no longer \w+|ya no \w+|dej[oa] de \w+|stopped \w+ing|never (arriv\w+|shows?|loads?))\b/;
+
+const POLITE =
+  /^((please|por favor|hola|hello|hey|can you|could you|puedes|podrias|we need to|i need to|i want to|you need to|quiero|necesito|hay que|tenemos que)[,\s]+)+/;
+/** Order verbs that the task parser does not list. */
+const ORDERS =
+  /^(ensure|block|disable|revoke|suspend|charge|refund|cancel|lock|restrict|deny|give|let|allow|warn|remind|email|invite|flag|mark|hide|bloquea\w*|impide|asegura\w*|desactiva\w*|suspende|cobra\w*|reembolsa\w*|devuelve|cancela\w*|avisa\w*|recuerda|marca|oculta|permite|manda\w*)$/;
+/** After the first word these show that it was the subject of a description, not a verb. */
+const DESCRIBED =
+  /^(is|are|was|does|doesnt|do|did|has|have|keeps|shows|gives|fails?|crash\w*|stopped|no|not|wont|cannot|cant|button|page|screen|form|link|field|menu|box|icon|option|bar|tab|boton|pagina|pantalla)$/;
+/** Where an order ends and what is said about the situation begins. */
+const CLAUSE = /[,.;:!?]|\b(because|porque|but|pero|since|why|por que)\b/;
+
+/** A request to do something other than a repair. */
+export function isOrder(text: string): boolean {
+  const folded = fold(text).trim().replace(POLITE, '');
+  const [first = '', second = ''] = folded.split(/\s+/);
+  const action = actionOf(first);
+  if (action === 'fix' || DESCRIBED.test(second)) return false;
+  // "make it stop crashing" asks for a repair.
+  if (/^(make(?! sure)|haz que)\b.*\b(stop \w+ing|dejen? de)\b/.test(folded)) return false;
+  return action !== null || ORDERS.test(first);
+}
+
+/**
+ * Whether the text tells that something is wrong. In an order, a failure named in the order itself belongs to
+ * its object ("block the users who stopped paying"); only what is added in another clause is a report.
+ */
+function complains(folded: string): boolean {
+  if (!isOrder(folded)) return COMPLAINT.test(folded) || REPORT.test(folded);
+  const rest = folded.replace(POLITE, '');
+  const end = CLAUSE.exec(rest);
+  if (!end) return false;
+  const later = rest.slice(end.index);
+  return COMPLAINT.test(later) || REPORT.test(later);
+}
 
 export interface Facets {
   has: (facet: Facet) => boolean;
@@ -71,12 +110,12 @@ export function facetsOf(text: string, action: PromptAction): Facets {
   const found = new Set<Facet>((Object.keys(PATTERNS) as Facet[]).filter((name) => PATTERNS[name].test(folded)));
   // Slowness, phone layout and access problems told without an order are reports too.
   const complaint =
-    COMPLAINT.test(folded) || (action === 'fix' && (found.has('slow') || found.has('phone') || found.has('a11y')));
+    complains(folded) || (action === 'fix' && (found.has('slow') || found.has('phone') || found.has('a11y')));
   return { has: (facet) => found.has(facet), complaint };
 }
 
 export function isComplaint(text: string): boolean {
-  return COMPLAINT.test(fold(text));
+  return complains(fold(text));
 }
 
 const PRODUCT =

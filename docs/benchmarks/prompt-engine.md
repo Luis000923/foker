@@ -25,6 +25,10 @@ by hand reach far better figures on requests their author has seen. More vocabul
 rounds. The skills are a suggestion: the agent that reads the brief still has the whole catalogue
 (`foker skill list`). Set 5 is published now, so the next measurement needs a new one.
 
+The reserved figure belongs to the version before the safety fixes (an order that mentions a failure, and
+secure-coding for any request about money); the final version gives 0.63 / 0.43 / 0.51 on set 5, now development
+data and not tuned on.
+
 `node scripts/bench-prompt.ts --set FILE` measures a set in the format of `bench/prompt/blind-4.json`.
 
 ### Control requests
@@ -52,13 +56,13 @@ A reviewer who did not write the engine wrote 60 requests (`bench/prompt/blind-4
 
 The word lists had reached 0.95/0.99 on the groups they were tuned on and 0.84/0.48 on unseen groups of the
 author's own requests: they did not generalise. The set was then published and used as development data for the
-current version, which reports 0.91/0.93 on it. That figure says nothing about new requests.
+current version, which reports 0.89/0.93 on it. That figure says nothing about new requests.
 
 ### Other development data
 
 | Set | Precision / recall with the current version |
 |---|---|
-| `dev-groups.json`, groups tuned on in the previous iteration (103) | 0.96 / 0.97 |
+| `dev-groups.json`, groups tuned on in the previous iteration (103) | 0.95 / 0.97 |
 | `dev-groups.json`, its check groups (63) | 0.84 / 0.54 |
 | blind sets 1, 2 and 3 | 0.88 / 0.77, 0.92 / 1.00, 0.94 / 0.85 |
 

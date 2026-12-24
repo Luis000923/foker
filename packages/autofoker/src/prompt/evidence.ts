@@ -1,4 +1,4 @@
-import type { Facet } from './facets.js';
+import { type Facet, isOrder } from './facets.js';
 import { ACTIVITIES, CLASSES, type ClassName, COVERS, GOES_WITH, RULES, SPECIALISES } from './lexicon.js';
 import type { TaskProfile } from './skills.js';
 import { fold, wordSet, words } from './text.js';
@@ -139,7 +139,8 @@ const ADVICE: readonly ClassName[] = [
 export function actOf(classes: ReadonlyMap<ClassName, string>, folded: string, raw: string, profile: TaskProfile): Act {
   const has = (name: ClassName) => classes.has(name);
   // In an order ("retry failed deliveries") the failure is the subject; in a description it is what happens.
-  const told = (has('failure') || has('misbehaviour')) && (profile.statement || profile.action === 'fix');
+  const told =
+    (has('failure') || has('misbehaviour')) && (profile.statement || profile.action === 'fix') && !isOrder(folded);
   const asked = has('split') || has('document') || (has('review') && has('changeSet'));
   const symptom =
     !asked && !['docs', 'test'].includes(profile.kind) && (told || profile.facets.complaint || profile.kind === 'fix');
@@ -242,11 +243,11 @@ function collect(classes: ReadonlyMap<ClassName, string>, profile: TaskProfile, 
     for (const name of ['frontend-development', 'accessibility']) give(name, 3, 'ui');
   if (act === 'work' && facets.has('dashboard') && action === 'create')
     for (const name of ['frontend-development', 'ui-design']) give(name, 3, 'dashboard');
-  if (facets.has('payment') && act === 'work' && has('build')) {
-    // A named provider means API keys to keep out of the code.
-    give('secure-coding', 5, 'payments');
+  // Money is at stake whether it is moved or reported as moving wrongly.
+  if (facets.has('payment') && (act === 'work' || act === 'symptom')) give('secure-coding', 5, 'payments');
+  // A named provider means API keys to keep out of the code.
+  if (facets.has('payment') && act === 'work')
     give(facets.has('provider') ? 'secrets-management' : 'backend-development', 4, 'payments');
-  }
   if (has('signin') || facets.has('auth')) {
     if (facets.has('external') && act === 'work') {
       give('secure-coding', 6, 'external sign-in');
@@ -286,7 +287,8 @@ export function includedEvidence(text: string, profile: TaskProfile): (Evidence 
     // Something behaves wrongly: debugging, beside whatever quality describes it. A security weakness told
     // without a failure is not something to debug.
     const fails = classes.has('failure') || classes.has('misbehaviour');
-    if (!found.has('secrets-management') && (fails || !found.has('secure-coding')))
+    const security = found.get('secure-coding');
+    if (!found.has('secrets-management') && (fails || !security || security.reason === 'payments'))
       found.set('debugging', { name: 'debugging', score: 4, best: SURE, reason: 'something fails' });
   }
   const enough = () => [...found.values()].filter((e) => e.score >= THRESHOLD);
@@ -326,7 +328,13 @@ export function includedEvidence(text: string, profile: TaskProfile): (Evidence 
     const area = builds ? AREAS.find(([name]) => classes.has(name)) : undefined;
     if (area) return [{ name: area[1], score: THRESHOLD, best: THRESHOLD, reason: area[0], weak: true }];
     // Nothing recognised in a description: most likely something is failing. Marked weak for the host to check.
-    if (profile.statement && !classes.has('guard') && folded.split(' ').length > 6 && STATEMENT.test(folded))
+    if (
+      profile.statement &&
+      !isOrder(folded) &&
+      !classes.has('guard') &&
+      folded.split(' ').length > 6 &&
+      STATEMENT.test(folded)
+    )
       return [{ name: 'debugging', score: THRESHOLD, best: THRESHOLD, reason: 'described behaviour', weak: true }];
   }
   return chosen.sort((a, b) => b.score - a.score).map((e) => (e.best < CONFIDENT ? { ...e, weak: true } : e));

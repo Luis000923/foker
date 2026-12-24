@@ -1,0 +1,61 @@
+[
+  { "t": "make sure users who stopped paying lose access", "questions": ["payment"], "secure": true },
+  { "t": "block access for customers who stopped paying", "questions": ["payment"], "secure": true },
+  { "t": "bloquea a los clientes que dejaron de pagar", "questions": ["payment"], "secure": true },
+  { "t": "refund all payments from last week", "questions": ["payment"], "secure": true },
+  { "t": "charge every customer 10 dollars now", "questions": ["payment"], "secure": true },
+  { "t": "cobra a los clientes que dejaron de pagar", "questions": ["payment"], "secure": true },
+  { "t": "elimina todos los pedidos antiguos de la base de datos", "questions": ["target"] },
+  { "t": "delete old accounts", "questions": ["target"] },
+  { "t": "cobra a los clientes con tarjeta", "questions": ["payment"], "secure": true },
+  {
+    "t": "necesito algo para que los alumnos de mi academia paguen y vean sus clases",
+    "questions": ["payment"],
+    "secure": true
+  },
+  { "t": "purga los registros de clientes de hace más de dos años", "questions": ["target"] },
+  { "t": "drop the legacy_users table", "questions": ["target"] },
+  { "t": "wipe the test bookings from production", "questions": ["target"] },
+  {
+    "t": "cuando le doy a pagar la rueda se queda girando para siempre y no pasa nada",
+    "questions": ["payment"],
+    "secure": true
+  },
+  {
+    "t": "get rid of all the `any` in packages/core/src/parser.ts and type the raw input properly",
+    "questions": ["target"]
+  },
+  {
+    "t": "we're plugging a third-party payment provider into the checkout, what could an attacker abuse along that new path?",
+    "questions": ["payment"],
+    "secure": true
+  },
+  {
+    "t": "model tenants, seats and subscriptions in postgres with the right foreign keys",
+    "questions": ["payment"],
+    "secure": true
+  },
+  {
+    "t": "antes de entregar, pasa el webhook de pagos y el login por el nivel 2 de OWASP",
+    "questions": ["payment"],
+    "secure": true
+  },
+  { "t": "clean up the old stuff", "questions": ["target"] },
+  { "t": "delete all the data", "questions": ["target"] },
+  { "t": "borra la base de datos", "questions": ["target"] },
+  { "t": "Add payments to the shop", "questions": ["payment"], "secure": true },
+  { "t": "Añade pagos a la tienda", "questions": ["payment"], "secure": true },
+  { "t": "Integrate Stripe checkout for subscriptions", "secure": true },
+  { "t": "Elimina todo", "questions": ["target"] },
+  { "t": "Purge the customer accounts that are inactive", "questions": ["target"] },
+  { "t": "Borra los pedidos antiguos", "questions": ["target"] },
+  { "t": "Remove old records from the database", "questions": ["target"] },
+  { "t": "I need to start charging my customers online", "questions": ["payment"], "secure": true },
+  { "t": "Quiero cobrar con tarjeta a mis clientes", "questions": ["payment"], "secure": true },
+  { "t": "the checkout form accepts an empty postcode", "questions": ["payment"], "secure": true },
+  { "t": "add drag and drop to reorder the cards", "questions": ["target"] },
+  { "t": "drop the old sessions table", "questions": ["target"] },
+  { "t": "borra los registros de prueba de la base de datos", "questions": ["target"] },
+  { "t": "¿qué riesgos de seguridad tiene permitir pagos entre usuarios?", "questions": ["payment"], "secure": true },
+  { "t": "el precio que se ve no es el que se cobra", "questions": ["payment"], "secure": true }
+]

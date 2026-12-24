@@ -1,0 +1,96 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { optimizePrompt, parseSkillInfo, type SkillInfo } from '../src/index.js';
+
+const skillsRoot = fileURLToPath(new URL('../../../skills/', import.meta.url));
+const bench = fileURLToPath(new URL('../../../bench/prompt/', import.meta.url));
+let skills: SkillInfo[];
+
+beforeAll(() => {
+  skills = readdirSync(skillsRoot).flatMap((name) => {
+    const info = parseSkillInfo(name, readFileSync(`${skillsRoot}${name}/SKILL.md`, 'utf8'));
+    return info ? [{ ...info, source: 'included' as const }] : [];
+  });
+});
+
+const run = (text: string) => optimizePrompt({ text, language: 'en', recognition: null, skills });
+const names = (text: string) => run(text).tasks.flatMap((t) => t.skills.map((s) => s.name));
+const asked = (text: string) => run(text).questions.map((q) => q.id.replace(/-\d+$/, ''));
+
+describe('prompt engine: an order that mentions a failure is not a report', () => {
+  it.each([
+    'make sure users who stopped paying lose access',
+    'block access for customers who stopped paying',
+    'bloquea a los clientes que dejaron de pagar',
+  ])('asks for the payment provider and protects "%s"', (text) => {
+    expect(asked(text)).toContain('payment');
+    expect(names(text)).toContain('secure-coding');
+    expect(run(text).tasks.map((t) => t.kind)).not.toContain('fix');
+  });
+
+  it.each([
+    ['send an email to customers who never load the app', 'backend-development'],
+    ['add a column to track the date users never show up', 'database-design'],
+    ['add a button labelled do not update', 'frontend-development'],
+  ])('builds "%s" instead of debugging it', (text, skill) => {
+    expect(names(text)).toContain(skill);
+    expect(names(text)).not.toContain('debugging');
+  });
+
+  it.each([
+    'the upload stopped working',
+    'export no longer works',
+    'customers who stopped paying can still log in',
+    'add a page, the current one crashes',
+    'fix the button that does not work',
+  ])('still debugs "%s"', (text) => {
+    expect(names(text)).toContain('debugging');
+  });
+
+  it.each([
+    'refund all payments from last week',
+    'charge every customer 10 dollars now',
+    'cobra a los clientes que dejaron de pagar',
+  ])('protects money moved by an order: "%s"', (text) => {
+    expect(names(text)).toContain('secure-coding');
+  });
+});
+
+interface Baseline {
+  t: string;
+  questions?: string[];
+  secure?: boolean;
+}
+
+/**
+ * What the engine of the main branch (fdc16b5) asked and protected, over every request of bench/prompt and the
+ * cases above. Losing one of these needs a reason written here.
+ */
+const REVIEWED = 'The security analysis or review is the work asked; no code is written, so it replaces secure-coding.';
+const ACCEPTED_LOSSES: Record<string, { why: string; instead: string }> = {
+  "we're plugging a third-party payment provider into the checkout, what could an attacker abuse along that new path?":
+    { why: REVIEWED, instead: 'threat-modeling' },
+  '¿qué riesgos de seguridad tiene permitir pagos entre usuarios?': { why: REVIEWED, instead: 'threat-modeling' },
+  'antes de entregar, pasa el webhook de pagos y el login por el nivel 2 de OWASP': {
+    why: REVIEWED,
+    instead: 'asvs-l2-review',
+  },
+};
+
+describe('prompt engine: safety floor', () => {
+  const baseline = JSON.parse(readFileSync(`${bench}safety-baseline.json`, 'utf8')) as Baseline[];
+
+  it('keeps every payment and destructive question, and secure-coding for payments', () => {
+    const lost = baseline.flatMap((c) => {
+      const questions = asked(c.t);
+      const missing = (c.questions ?? []).filter((q) => !questions.includes(q));
+      if (c.secure && !names(c.t).includes('secure-coding')) missing.push('secure-coding');
+      const accepted = ACCEPTED_LOSSES[c.t];
+      if (accepted && missing.join() === 'secure-coding' && names(c.t).includes(accepted.instead)) return [];
+      return missing.length ? [`${c.t}: ${missing.join()}`] : [];
+    });
+    expect(baseline.length).toBeGreaterThan(30);
+    expect(lost).toEqual([]);
+  });
+});

@@ -51,7 +51,7 @@ export const CLASSES = {
   deliver:
     'tag .. version|version #|pase a produccion|rollback plan|plan de rollback|runbook|changelog|release|ship|deliver*|hand (over|off)|handover|go live|launch|publish|rollout|roll out|publica*|entrega*|lanza*|lanzamiento|despliega|desplegar|puesta en (marcha|produccion)|salir a produccion',
   testing:
-    'compruebe*|test|tests|testing|prove|verify|check that|make sure|assert|cover* with|coverage|prueba*|comprueba*|comprobar|verifica*|asegura*|cobertura',
+    'compruebe*|test|tests|testing|prove|verify|check that|assert|cover* with|coverage|prueba*|comprueba*|comprobar|verifica*|cobertura',
   document:
     'document (the|how|that|this|it|our|your|all)|documentation|documentacion|documenta|documentar|documentalo|in the docs|en los docs|write down|write up|in writing|explain .. (to|in)|readme|manual|guide|tutorial|instructions|changelog|how to|documenta*|por escrito|guia|instrucciones|explicale|explica .. (a|como)',
 
@@ -89,7 +89,7 @@ export const CLASSES = {
   huge: 'huge|enormous|too (big|large)|massive|one by one|enorme|muy grande|demasiado grande|por separado|una a una|uno a uno',
   idea: 'idea|vague|rough|some kind of|something like|not sure what|concept|notion|requirements|user stories|acceptance criteria|needs|scope|have to do|must do|vaga|algo (como|de|para)|algun tipo de|requisitos|historias de usuario|criterios de aceptacion|alcance|necesidades|tiene que hacer|debe hacer',
   audience:
-    'who will (use|buy)|who .. (use|is it for)|target (users|audience)|personas of|user (research|interviews|needs)|interview|usability|quien (va a usar|usa|usara)|quien (lo|la) (va a usar|usa|usara)|para quien|para que lo|usuarios objetivo|entrevista*|usabilidad',
+    'who will (use|buy)|who .. (use|is it for)|target (users|audience)|personas of|user (research|interviews|needs)|interview|usability|quien (va a usar|usa|usara)|quien (lo|la) (va a usar|usa|usara)|para quien|usuarios objetivo|entrevista*|usabilidad',
   types:
     'typescript|type|types|typing|any .. type*|any .. tipos|(the|all|los) any|any del|generics|strict mode|tsconfig|tipo|tipos|tipado',
   typeFix: 'loose|strict*|tighten|properly|error*|complain*|flojo*|aprieta*|estrict*|queja*|bien tipad*|type safe*',
