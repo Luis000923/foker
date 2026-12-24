@@ -231,6 +231,18 @@ const canonical = (value: unknown): unknown =>
         )
       : value;
 
+/** Name of the public site, as the canonical address of the page writes it. */
+function publicOrigin(pieces: readonly Piece[]): string | undefined {
+  for (const piece of pieces)
+    if ('tag' in piece && piece.tag.name === 'link' && piece.tag.attributes.get('rel')?.toLowerCase() === 'canonical')
+      try {
+        return new URL(piece.tag.attributes.get('href') ?? '').origin;
+      } catch {
+        return undefined;
+      }
+  return undefined;
+}
+
 /** One visitor of one application: its own cookies and the last page it saw. */
 class Visitor {
   private readonly cookies = new Map<string, string>();
@@ -242,13 +254,15 @@ class Visitor {
   ) {}
 
   /** A path of this application as an address of the new one, to compare both. */
-  private local(value: string, from: string): string {
+  private local(value: string, from: string, site?: string): string {
     let url: URL;
     try {
       url = new URL(value, new URL(from, this.base));
     } catch {
       return value;
     }
+    // The public name of this same site: the declared rules move the path, and the name has to stay.
+    if (site && url.origin === site) return `${site}${this.address(`${url.pathname}${url.search}`)}`;
     // Another host: compared as written. Applications write their own address with the name of the public site.
     if (url.origin !== this.base.origin && !/^(localhost|127\.|\[::1\])/.test(url.hostname)) return url.href;
     return this.address(`${url.pathname}${url.search}`);
@@ -325,6 +339,7 @@ class Visitor {
 
   private seo(pieces: readonly Piece[], path: string): string {
     const out: Record<string, string> = {};
+    const site = publicOrigin(pieces);
     for (const piece of pieces) {
       if (!('tag' in piece) || piece.tag.closing) continue;
       const { name: element, attributes } = piece.tag;
@@ -334,7 +349,7 @@ class Visitor {
           out[name] = squash(attributes.get('content') ?? '');
       } else if (element === 'link') {
         const rel = (attributes.get('rel') ?? '').toLowerCase();
-        const href = () => this.local(attributes.get('href') ?? '', path);
+        const href = () => this.local(attributes.get('href') ?? '', path, site);
         if (rel === 'canonical') out['canonical'] = href();
         const language = attributes.get('hreflang');
         if (rel === 'alternate' && language) out[`alternate:${language}`] = href();
@@ -345,7 +360,7 @@ class Visitor {
       .filter((e) => e.tag.attributes.get('type')?.toLowerCase() === 'application/ld+json')
       .map((e) => {
         try {
-          return this.localData(JSON.parse(e.inside.map((x) => ('text' in x ? x.text : '')).join('')), path);
+          return this.localData(JSON.parse(e.inside.map((x) => ('text' in x ? x.text : '')).join('')), path, site);
         } catch {
           return 'invalid JSON';
         }
@@ -354,10 +369,11 @@ class Visitor {
   }
 
   /** Addresses inside structured data, compared as those of any link. */
-  private localData(value: unknown, path: string): unknown {
-    if (typeof value === 'string') return /^https?:\/\//.test(value) ? this.local(value, path) : value;
-    if (Array.isArray(value)) return value.map((v) => this.localData(v, path));
-    if (isRecord(value)) return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, this.localData(v, path)]));
+  private localData(value: unknown, path: string, site?: string): unknown {
+    if (typeof value === 'string') return /^https?:\/\//.test(value) ? this.local(value, path, site) : value;
+    if (Array.isArray(value)) return value.map((v) => this.localData(v, path, site));
+    if (isRecord(value))
+      return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, this.localData(v, path, site)]));
     return value;
   }
 }

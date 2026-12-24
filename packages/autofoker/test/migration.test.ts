@@ -492,6 +492,34 @@ describe('a migration from the plan to the rollback', () => {
     expect(crashed({ status: 404, text: 'No page' } as Observed)).toBe(false);
   }, 60_000);
 
+  it('follows the declared addresses in the canonical one, and only in the name of the site', async () => {
+    const root = project(PHP);
+    const m = await createPlan(root, request());
+    const work = (await startMigration(root, undefined)).migration.workspace?.path ?? '';
+    const serve = async (canonical: string) => {
+      const server = createServer((_req, res) => {
+        res
+          .writeHead(200, { 'content-type': 'text/html' })
+          .end(`<title>B</title><link rel="canonical" href="${canonical}"><p>Book</p>`);
+      });
+      servers.push(server);
+      await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+      return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    };
+    writeFileSync(
+      join(work, scenariosPath(m.id)),
+      `schema_version: 1\nmigration: ${m.id}\npaths: [{ from: "/book.php?id={id}", to: "/books/{id}" }]\nscenarios:\n  - id: book\n    steps: [{ path: "/book.php?id=7", compare: [seo] }]\n`,
+    );
+    const sourceUrl = await serve('https://site.example.test/book.php?id=7');
+    const verdict = async (canonical: string) =>
+      (await verifyMigration(work, undefined, { sourceUrl, targetUrl: await serve(canonical) })).verification
+        ?.scenarios[0]?.verdict;
+    expect(await verdict('https://site.example.test/books/7')).toBe('VERIFIED');
+    expect(await verdict('https://site.example.test/books/8')).toBe('FAILED');
+    expect(await verdict('https://other.example.test/books/7')).toBe('FAILED');
+    expect(await verdict('https://site.example.test/book.php?id=7')).toBe('FAILED');
+  }, 60_000);
+
   it('only a person drops a component or settles what was left to a person', async () => {
     const root = project(PHP);
     const m = await createPlan(root, request());
