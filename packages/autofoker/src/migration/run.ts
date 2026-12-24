@@ -447,7 +447,9 @@ export async function startMigration(
         await gitText(root, [...NO_HOOKS, 'worktree', 'add', '--quiet', ...force, ...from]);
       }
     } else {
-      for (const path of Object.keys(migration.source.files)) await copyMissing(root, target, path);
+      // One that is gone passed the check of changes above, so it is a file such as .gitignore: it is not needed.
+      for (const path of Object.keys(migration.source.files))
+        if (existsSync(join(root, path))) await copyMissing(root, target, path);
     }
     for (const path of (await scanTree(root)).files)
       if (path === 'foker.config.yaml' || path.startsWith('foker/')) await copyMissing(root, target, path);

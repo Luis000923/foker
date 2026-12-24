@@ -52,11 +52,11 @@ afterEach(() => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 const FILES = { 'index.php': '<?php echo "hello";', 'lib/db.php': '<?php // db' };
-async function planned(git = false) {
+async function planned(git = false, extra: Record<string, string> = {}) {
   const base = realpathSync(mkdtempSync(join(tmpdir(), 'migration-formal-')));
   dirs.push(base);
   const root = join(base, 'app');
-  for (const [path, text] of Object.entries(FILES)) {
+  for (const [path, text] of Object.entries({ ...FILES, ...extra })) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), text);
   }
@@ -234,6 +234,14 @@ describe('migration (formal/core/MigrationRun.tla)', () => {
     expect(readFileSync(join(work, 'index.php'), 'utf8')).toBe(FILES['index.php']);
     expect(readFileSync(join(work, 'index.php.foker-part'), 'utf8')).toBe('of a person');
     expect(readdirSync(join(work, '.foker')).filter((n) => n.startsWith('part-'))).toEqual([]);
+  }, 60_000);
+
+  it('a start goes on when a file that Foker does not watch was deleted after the plan', async () => {
+    const f = await planned(false, { 'CLAUDE.md': '# notes' });
+    rmSync(join(f.root, 'CLAUDE.md'));
+    const work = await f.start();
+    expect(existsSync(join(work, 'CLAUDE.md'))).toBe(false);
+    expect(readFileSync(join(work, 'index.php'), 'utf8')).toBe(FILES['index.php']);
   }, 60_000);
 
   it('without hard links, a copy keeps a file that appears meanwhile and reports one that was cut', async () => {
