@@ -1,164 +1,234 @@
 /**
- * Data of the skill selection (ADR-058): the vocabulary of each included skill and the relations between
- * skills. Extending what the engine understands is a change here and nowhere else.
+ * Data of the skill selection (ADR-058). A request is decomposed into what kind of speech it is, what is asked
+ * to be done (action), to what (object) and with which qualities. Each class is general es/en vocabulary; the
+ * rules say which skill a combination of classes calls for. Extending the engine is a change here.
  *
- * A term is a list of words matched on the folded request. `*` ends a stem, `..` allows up to three words in
- * between, and a plain word also matches its plural. `sure` terms decide on their own; `some` terms need
- * company. Terms are general vocabulary of a domain, never a phrase taken from one evaluation request.
+ * A term is a list of words matched on the folded request. `*` ends a stem, `#` is a number, `..` allows up to
+ * three words in between, `(a|b)` is either, and a plain word also matches its plural.
  */
-export interface Entry {
-  sure?: string;
-  some?: string;
+export const CLASSES = {
+  // Speech: things that are said without asking for work.
+  courtesy:
+    'thank*|thx|cheers|great job|well done|nice work|looks (good|great|fine)|have a (nice|good|great)|good (morning|night|afternoon)|hello|hi there|bye|see you|that is all|thats all|nothing else|no worries|gracias|muchas gracias|perfecto|genial|buenisimo|excelente|estupendo|hola|buenos dias|buenas (tardes|noches)|hasta (luego|manana)|de acuerdo|vale|listo|nada mas|asi (se queda|esta bien)|ok|okay',
+  // Words on screen or in a file: changing them needs no method.
+  content:
+    'says #|dice #|word|wording|text|title|heading|subtitle|label|caption|phrase|sentence|slogan|tagline|greeting|copyright|year|date|hour|opening hours|schedule shown|season|price shown|address|phone number|email address|name of the|link text|menu (entry|item)|button text|typo|spelling|accent|comma|period|full stop|exclamation|capital letter|palabra|texto|titulo|subtitulo|etiqueta|frase|eslogan|lema|saludo|ano|fecha|hora|horario|temporada|direccion|numero de telefono|telefono de contacto|nombre del|nombre de la|enlace|tilde|coma|punto final|signo|mayuscula|errata|ortografia',
+  edit: 'change|update|replace|rename|swap|edit|correct|bump|put|set|remove|delete|drop|cambia*|actualiza*|reemplaza*|sustitu*|renombra*|corrige|pon|poner|quita*|borra*|elimina*|edita*',
+  outdated:
+    'still says|still shows|is old|is outdated|has changed|is now|todavia (dice|pone)|sigue (diciendo|poniendo)|ha cambiado|ahora es|esta (viejo|vieja|antiguo|antigua)|donde (dice|pone)|instead of|en vez de|en lugar de',
+
+  // Symptoms: how people say that something behaves wrongly.
+  failure:
+    'bug|error|exception|crash*|fail*|broken|breaks|not working|stack trace|traceback|segfault|deadlock|wrong|incorrect*|unexpected|impossible value|corrupt*|garbled|blank|empty screen|white screen|timeout|timed out|fallo|falla*|roto|rota|estropead*|mal|erroneo|inesperad*|no funciona*|se cae|se rompe|revienta|en blanco',
+  misbehaviour:
+    'twice|two times|double|duplicate (entry|charge|message|record)|dos veces|doble|vanish*|disappear*|lost|goes missing|missing|freez*|frozen|hang*|stuck|spinning|loop*|never (ends|finishes|arrives|loads|shows)|keeps (spinning|loading|restarting|crashing|failing|asking|showing)|restarts? (by itself|on its own|alone|randomly)|randomly|sometimes|suddenly|intermittent*|flaky|stays the same|does not change|still (appear*|show*|listed|there|unpaid|pending)|off by|adds up wrong|desaparec*|se pierde*|se borra* sol*|se queda*|colgad*|congela*|bloquead*|atascad*|dando vueltas|girando|cargando (siempre|sin parar)|se reinicia*|solo sin|a veces|de repente|al azar|sigue*n? (igual|apareciendo|figurando|saliendo|pendiente)|nunca (llega|carga|termina|aparece)|suma mal|calcula mal|no (llega*|aparece*|guarda*|actualiza*|cambia*|responde*|abre*|carga*|deja*|imprime*|envia*|sale*)|(does not|doesnt|do not|dont|will not|wont|cannot|cant) (arrive|show|save|update|change|respond|open|load|print|send|work|let)',
+
+  // Actions.
+  build:
+    'integrat*|integra|integrar|connect|conecta*|add|create|build|implement|make|develop|set up|want|need|would like|let|allow|enable|offer|provide|support|anade|anadir|agrega*|crea|crear|implementa*|desarrolla*|monta*|haz|hacer|quiero|queremos|necesito|necesitamos|permite|permitir|ofrece*',
+  keepVerb:
+    'guarde|guarden|save|store|keep|record|log|note down|register|track|remember|archive|persist*|annotat*|guarda*|almacena*|registra*|anota*|anotad*|apunta*|conserva*|archiva*|llevar (un )?(control|registro|cuenta)',
+  automate:
+    'send|notify|warn|alert|remind|refund|reimburse|credit back|give .. back|charge|bill|calculate|compute|generate|schedule|assign|offer .. to|retry|sync*|import|export|cancel .. automatically|automatically|automat*|by itself|on its own|every (night|day|week|month|hour)|envia*|manda*|notifica*|avisa*|recuerda*|devuelv*|devolver|reembols*|cobra*|facturar|facturen|calcula*|genera*|asigna*|reintent*|sincroniz*|importa*|exporta*|se calcule|sol[oa]$|automatica*|cada (noche|dia|semana|mes|hora)',
+  prevent:
+    'avoid|prevent|must not|should not|cannot both|not at the same time|no overlap*|overlap*|double book*|conflict*|evita*|impide*|que no (se )?(pueda*|solape*|pisen|repita*)|no (deberia*|puedan?) .. a la vez|a la vez|solapa*',
+  review:
+    'review|look over|have a look|take a look|go through|check what|second opinion|feedback on|revisa*|revision|echa* un (ojo|vistazo)|mira lo que|repasa*',
+  write: 'write|draft|compose|give me|suggest|prepare|redacta*|escrib*|prepara*|dame|sugiere*|propon*',
+  split:
+    'partem*|partel*|split|chop|break .. (down|into|up)|carve|slice|divide*|divid*|parte|partir|parteme|partelo|trocea*|reparte*|repartir|desglosa*|descompon*|decompose',
+  extract:
+    'extract|pull .. out|pull out|move .. (out|into)|factor out|isolate|consolidate|merge .. (copies|versions)|unify|single (place|source)|deduplicat*|extrae*|saca*|separa*|junta*|unifica*|centraliza*|un solo (sitio|lugar)',
+  tidy: 'refactor*|clean up|cleanup|tidy|simplify|reorgani[sz]*|restructure|decouple|rename (the )?(class|function|method|variable|module|file)|limpia*|simplifica*|reorganiza*|ordena el codigo|desacopla*|renombra* (la )?(clase|funcion|variable|modulo|archivo)',
+  adopt:
+    'upgrade|update .. to|bump|migrate .. to|install|pick|choose|add|adopt|try|use|introduce|bring in|actualiza*|sube|pasa .. a|instala*|elige|anade|mete*|meter|incorpora*|usar',
+  analyse:
+    'what could|what might|what can|analy[sz]e|assess|evaluate|model|identify|map out|que (podria*|puede*|pasaria)|analiza*|evalua*|identifica*|valora*',
+  decide:
+    'decide (whether|if)|decidir|monolith or|monolito o|or microservices|o microservicios|should (we|i|it|they|the)|which .. (better|fits|option|approach)|decide|choose between|compare|trade off|deberia*|conviene|decide|elegir entre|cual .. (mejor|encaja)|compara*',
+  define:
+    'pin down|figure out|work out|clarify|define|refine|flesh out|understand|discover|find out|concreta*|aclara*|definir|define|averigua*|descubr*|entender|aterriza*',
+  deliver:
+    'tag .. version|version #|pase a produccion|rollback plan|plan de rollback|runbook|changelog|release|ship|deliver*|hand (over|off)|handover|go live|launch|publish|rollout|roll out|publica*|entrega*|lanza*|lanzamiento|despliega|desplegar|puesta en (marcha|produccion)|salir a produccion',
+  testing:
+    'compruebe*|test|tests|testing|prove|verify|check that|make sure|assert|cover* with|coverage|prueba*|comprueba*|comprobar|verifica*|asegura*|cobertura',
+  document:
+    'document (the|how|that|this|it|our|your|all)|documentation|documentacion|documenta|documentar|documentalo|in the docs|en los docs|write down|write up|in writing|explain .. (to|in)|readme|manual|guide|tutorial|instructions|changelog|how to|documenta*|por escrito|guia|instrucciones|explicale|explica .. (a|como)',
+
+  // Objects.
+  screen:
+    'page|screen|view|panel|dashboard|menu|sidebar|header|footer|banner|button|dialog|modal|popup|list|table|grid|card|gallery|calendar|map|chart|graph|timeline|website|web|app|form factor|pagina|pantalla|vista|cabecera|pie de pagina|boton|dialogo|ventana|lista|listado|tabla|tarjeta|galeria|calendario|mapa|grafica|portada|sitio',
+  component: 'react|component|hook|jsx|tsx|props|componente',
+  nextRoute: 'next js|nextjs|app router|route handler|server component|server action',
+  form: 'form|formulario|survey|questionnaire|sign up sheet|cuestionario|encuesta|inscripcion online|checkbox|input field|zod',
+  record:
+    'database|schema|column|field|record|history|log|list of past|past (orders|bookings|visits|entries|deliveries)|previous|saved|wishlist|inventory|base de datos|esquema|columna|campo|registro|historial|anteriores|guardad*|inventario|foreign key|migration|migracion|data model|modelo de datos|sql|query|consulta|index|indice',
+  storeEngine:
+    'many to many|one to many|relationship between|muchos a muchos|uno a muchos|relacion entre|soft delete|borrado logico|registros|drop .. table|borra* .. tabla|(old|sessions|orders) table|new table|tabla nueva|nueva tabla|database|schema|base de datos|esquema|sql|migration|migracion|foreign key|column|columna|data model|modelo de datos',
+  service:
+    'server|backend|service|job|worker|queue|cron|webhook|middleware|business logic|integration|broker|servidor|servicio|tarea programada|cola|logica de negocio|integracion',
+  consumer:
+    'api|endpoint|rest|graphql|sdk|public interface|other (programs|apps|systems|companies)|third (party|parties)|partner*|external (program|app|system)|accounting (program|software)|mobile app|otros (programas|sistemas)|otras (aplicaciones|apps)|terceros|socios externos|programa de contabilidad|app movil|proveedores externos',
+  pull: 'pull|read|query|fetch|consume|access|connect to|consultar|leer|obtener|acceder|conectarse',
+  library:
+    'library|libraries|package|dependency|dependencies|framework|sdk|plugin|orm|node version|version of|major version|latest version|new version of|licen[sc]e|libreria*|paquete|dependencia|version (nueva|mayor|ultima)|ultima (version|major)|nueva version (del|de la)',
+  libraryName: 'reliable|trustworthy|maintained|de fiar|fiable|mantenid*|license|licencia',
+  secret:
+    'api key|secret|credential|password .. (code|repository|repo|committed|file)|(committed|pushed|leaked|hardcoded) .. (password|key|token|file)|private key|access token|env file|dotenv|environment variable|clave|secreto|credencial*|contrasena .. (codigo|repositorio|archivo)|(subi*|filtr*) .. (contrasena|clave|token)|variables de entorno',
+  signin:
+    'log in|login|sign in|signin|sign up|signup|registration|account creation|inicio de sesion|iniciar sesion|registro de usuarios|autenticacion|authentication',
+  money:
+    'payment|pay|checkout|deposit|refund|invoice|billing|subscription|credit|pago|pagar|cobro|fianza|reembolso|factura|suscripcion|saldo',
+  changeSet:
+    'pull request|merge request|pr|diff|branch|commit|changes|what .. (pushed|wrote|changed|did)|before .. (merge|main|master)|rama|cambios|lo que .. (subio|hizo|escribio|cambio)|antes de (mergear|fusionar|que entre)',
+  commitText:
+    'commit message|message for .. commit|(title|description) .. (pull request|merge request|pr)|(pull request|pr) (title|description)|branch name|mensaje (de|del) commit|texto del commit|(titulo|descripcion) .. (pull request|pr)|nombre de (la )?rama',
+  gitChore: 'rebase|squash|merge conflict|conflictos? de merge|cherry pick',
+  bigWork: 'feature|module|epic|project|system|work|functionality|funcionalidad|modulo|epica|proyecto|trabajo',
+  pieces: 'pieces|parts|chunks|tasks|subtasks|steps|increments|trozos|partes|piezas|tareas|pasos|entregas',
+  huge: 'huge|enormous|too (big|large)|massive|one by one|enorme|muy grande|demasiado grande|por separado|una a una|uno a uno',
+  idea: 'idea|vague|rough|some kind of|something like|not sure what|concept|notion|requirements|user stories|acceptance criteria|needs|scope|have to do|must do|vaga|algo (como|de|para)|algun tipo de|requisitos|historias de usuario|criterios de aceptacion|alcance|necesidades|tiene que hacer|debe hacer',
+  audience:
+    'who will (use|buy)|who .. (use|is it for)|target (users|audience)|personas of|user (research|interviews|needs)|interview|usability|quien (va a usar|usa|usara)|quien (lo|la) (va a usar|usa|usara)|para quien|para que lo|usuarios objetivo|entrevista*|usabilidad',
+  types:
+    'typescript|type|types|typing|any .. type*|any .. tipos|(the|all|los) any|any del|generics|strict mode|tsconfig|tipo|tipos|tipado',
+  typeFix: 'loose|strict*|tighten|properly|error*|complain*|flojo*|aprieta*|estrict*|queja*|bien tipad*|type safe*',
+  code: 'module|function|class|method|file|logic|rules|calculation|algorithm|controller|helper|code|codebase|copies|modulo|funcion|clase|metodo|archivo|logica|reglas|calculo|algoritmo|codigo|copias',
+  arch: 'architecture|structure|stack|monolith|microservice|broker|directly|straight into|approach|provider|framework|database|boundaries|arquitectura|estructura|monolito|microservicio|directamente|enfoque|proveedor|limites',
+  order:
+    'first|priority|priorit*|order of|roadmap|milestone|phase|timeline|calendar of|sprint|backlog|deadline|until|primero|prioridad|prioriza*|hoja de ruta|hito|fase|cronograma|plazo|hasta',
+  threats:
+    'risk*|riesgo*|threat|attack*|abuse*|attacker|ill intentioned|malicious|go wrong|misuse|amenaza|atac*|abusar|abuso|mal intencionad*|malintencionad*|salir mal|uso indebido|stride',
+  securityWord: 'security|secure|vulnerab*|seguridad|segur[oa]s?|insegur*',
+  finding:
+    'fkr sec|scanner (flagged|found|reported)|escaner|reported (xss|csrf)|(patch|parchea*|corrige) .. (xss|csrf|cve|injection|inyeccion)|vulnerab*|cve|pentest*|security (hole|finding|flaw|advisory|patch)|agujero|hallazgo de seguridad|fallo de seguridad|parche de seguridad|ghsa',
+  audit:
+    'asvs|owasp|security (review|audit)|(audit|review) .. security|(auditoria|revision) de seguridad|(audita*|revisa*) .. seguridad',
+
+  // Qualities.
+  slow: 'slow*|sluggish|lag|laggy|takes (forever|ages|too long)|takes .. (seconds|minutes|hours)|too long|forever|performance|latency|p9[59]|bottleneck|throughput|memory|cpu|heavy|seq(uential)? scan|millions? of (rows|records)|optimi[sz]e|speed up|faster|lent[oa]*|tarda*|demora*|eternidad|rendimiento|cuello de botella|pesa*|pesad*|mas rapid*|acelera*|millones de (filas|registros)|varios minutos|un monton',
+  smallScreen:
+    'on mobile|on (a|my|the) phone|small phone|phone screen|mobile (screen|layout)|mobile friendly|en (el|mi|un|su) (movil|celular|telefono)|en (moviles|celulares|telefonos)|handset|smartphone|tablet|ipad|small screen|narrow screen|one thumb|viewport|responsive|telefono pequeno|pantalla pequena|pantalla estrecha|con el pulgar|en la tablet',
+  mobileData: 'mobile data|datos moviles',
+  access:
+    'accessib*|accesib*|a11y|wcag|aria|screen reader|keyboard|blind|deaf|low vision|color blind|colou?rblind|contrast|unreadable|illegible|hard to (read|see)|too (small|faint|light) to (read|see)|lector de pantalla|teclado|ciego|sordo|daltoni*|contraste|ilegible|no se (lee|ve)|cuesta leer|letra (pequena|muy)',
+  attack:
+    'any (file|type of file)|cualquier (archivo|fichero|tipo de)|untrusted|datos no confiables|user input|signature|firma del|another (user|account|tenant|customer|company|member)|someone else|other people|without (permission|authori[sz]ation|paying)|unauthori[sz]ed|bypass|steal|spoof|forge|guess .. password|brute force|injection|xss|csrf|only .. (can|may|should be able)|not be able to (change|see|edit|delete)|managed to (open|see|access|change)|otr[oa] (usuario|cuenta|inquilino|cliente|empresa|socio)|de otr[oa]|sin (permiso|autorizacion|pagar)|solo .. (puede*|pueda*)|no pueda* (cambiar|ver|editar|borrar)|logro (abrir|ver|acceder)|adivinar|fuerza bruta|inyeccion|suplanta*|sanitiz*|sanear|encrypt*|cifra*|hash*|rate limit|limit* .. attempts|limita* .. intentos',
+  guard:
+    'is fixed|now fixed|never (comes|come) back|never happens again|again|stays? fixed|come back|regression|so .. cannot .. that way|no vuelva|otra vez|de nuevo|que no se repita|vuelve a (pasar|fallar|ocurrir)|de regresion|already fixed|ya (arreglad|corregid)*',
+  browser:
+    'browser|end to end|e2e|playwright|cypress|selenium|journey|whole flow|full flow|user flow|recorrido|navegador|de principio a fin|flujo (completo|de usuario)',
+  together:
+    'together|integration test|real (database|server|service)|between .. services|agree|contract test|juntos|entre si|base de datos real|pruebas de integracion|coinciden|cuadran',
+  unit: 'unit test|pruebas? unitaria|coverage|cobertura|jest|vitest|pytest',
+  duplicate:
+    'duplicated|repeated code|copy paste|copies|three times|codigo (repetido|duplicado)|copiad*|copias|repite la logica',
+  look: 'look|looks|appearance|style|styling|visual|dated|modern*|fresh*|ugly|prettier|nicer|colou?r|theme|dark mode|spacing|typograph*|aspecto|apariencia|estilo|diseno|anticuad*|modern*|fe[oa]|bonit*|color|verde|azul|roj[oa]|tema|modo oscuro|tipografia',
+  mockup:
+    'mockup|wireframe|sketch|prototype|design we (signed|approved|agreed)|figma|boceto|maqueta|prototipo|diseno (aprobado|firmado)',
+  consistency:
+    'design system|design token|consistent|consistency|same (style|colou?r|look)|(different|distinct) .. (colou?r|style|green|font)|component library|style guide|sistema de diseno|consistente|tod[oa]s igual*|mismo (estilo|color)|distinto|componentes (reutilizables|compartidos)|shared components|reusable .. component',
+  stories: 'user stories|acceptance criteria|requirements|historias de usuario|criterios de aceptacion|requisitos',
+  backlog: 'roadmap|backlog|milestone|critical path|hoja de ruta|hito*|ruta critica',
+  widget:
+    'carousel|carrusel|drag and drop|arrastrar|spinner|loading indicator|indicador de carga|dropdown|desplegable|autocomplete|autocompletar|tooltip|infinite scroll',
+} as const;
+
+export type ClassName = keyof typeof CLASSES;
+
+export interface Rule {
+  skill: string;
+  /** Every one of these classes is needed: an action with its object, or a quality that speaks for itself. */
+  all: readonly ClassName[];
+  /** At least one of these too. */
+  any?: readonly ClassName[];
+  not?: readonly ClassName[];
+  points: number;
 }
 
-export const LEXICON: Record<string, Entry> = {
-  debugging: {
-    sure: 'bug|crash*|exception|stack trace|traceback|root cause|regression|not working|does not work|doesnt work|stopped working|no funciona*|dejo de funcionar|ya no funciona*|causa raiz|segfault|deadlock|memory leak|fuga de memoria|infinite loop|bucle infinito|blank screen|white screen|pantalla en blanco|timeout|error 500|error 404|status 500|unexpected|inesperad*|sale* mal|sale* .. mal|calcul* mal|mal calculad*|(muestra*|marca*) .. (mal|incorrect*)|(shows|returns|gets) .. (wrong|incorrect|earlier|later)|one day (earlier|later)|un dia (antes|despues)|for some (users|customers|people)|a (algunos|algunas) (usuarios|clientes|personas)|no (me|le|nos|les) llega*|no (llega*|aparece*|guarda*|actualiza*|envia*|responde*|abre*)|never (arriv*|sent|show*|load*)|(do not|does not|doesnt|dont|did not) (receive|get|arrive|show|save|load|update|send|open)|stopped (send|work|show|load|sav|respond)*|wrong result|resultado incorrecto|flaky|intermitent*|intermittent*',
-    some: 'error|fail*|falla*|fallo|broken|roto|rota|wrong|incorrect*|mal|sometimes|a veces|randomly|suddenly|de repente|since yesterday|since the update|desde ayer|desde la actualizacion|twice|dos veces|disappear*|desaparec*|missing|se pierde*|lost|stuck|atascad*|never arriv*|not arriv*|no llega*|not show*|no aparece*|no muestra*|not sav*|no guarda*|not load*|no carga*|no longer|ya no|instead of|en vez de',
-  },
-  'performance-optimization': {
-    sure: 'slow|slower|slowly|lent*|latency|latencia|performance|rendimiento|bottleneck|cuello de botella|tarda*|demora*|takes forever|too long|speed up|faster|mas rapid*|acelerar|acelera|optimize load*|load time|tiempo de carga|memory usage|consumo de memoria|cpu usage|high cpu|out of memory|bundle size|too heavy|pesad*|n+1|cache hit|throughput|lag|laggy|freez*|se congela*|se traba*|se cuelga*|hangs|sluggish|unresponsive',
-    some: 'cach*|heavy|seconds|segundos|minutes|minutos|large dataset|muchos datos|at scale|escala',
-  },
-  accessibility: {
-    sure: 'accessib*|accesib*|a11y|wcag|aria|screen reader*|lector de pantalla|lectores de pantalla|keyboard navigation|keyboard only|with the keyboard|con el teclado|navegacion por teclado|tab order|orden de tabulacion|focus indicator|color contrast|contraste|alt text|texto alternativo|color blind|colorblind|daltoni*|blind|ciegos|ciegas|ciego|deaf|sordo*|low vision|baja vision|motor impairment|discapacidad*|disabilit*|subtitles|captions|subtitulos',
-    some: 'keyboard|teclado|focus|foco|contrast|older people|personas mayores|too small to read|font size|tamano de letra|letra pequena|hard to read|dificil de leer|no se lee',
-  },
-  'responsive-design': {
-    sure: 'responsive|small screen*|narrow screen*|pantallas pequenas|pantalla pequena|on mobile|on phones|on a phone|on my phone|en el movil|en moviles|en el celular|en celulares|en el telefono|en la tablet|en tablets|viewport|breakpoint*|media quer*|portrait|landscape mode|horizontal scroll|scroll horizontal|desktop and mobile|movil y escritorio',
-    some: 'mobile|movil|moviles|celular|phone|tablet|tableta|ipad|layout|stack* vertically|columns|columnas|overflow*|se sale|se desborda|cortad*|cut off|wrap*|squash*|apretad*|amontonad*|overlap*|encima|solapa*|tapa*',
-  },
-  'ui-design': {
-    sure: 'mockup|wireframe|prototype|prototipo|maqueta|redesign|redisen*|look and feel|visual design|diseno visual|visual hierarchy|jerarquia visual|dark mode|modo oscuro|dark theme|tema oscuro|look nicer|looks ugly|se ve feo|mas bonit*|prettier|look better|se vea mejor|layout of the new|design the screen|disena la pantalla',
-    some: 'design|disena*|diseno|look|looks|style|styling|estilo*|colour*|color|colores|spacing|espaciado|typograph*|tipograf*|font|fuente|icon|icono*|animation|animacion*|theme|tema|ugly|feo|hero section|landing|aligned|alineado|alinear|align|desalinead*|misaligned',
-  },
-  'design-system': {
-    sure: 'reusable .. component*|shared .. token*|unify .. style*|unify .. button*|unifica .. estilo*|unifica .. botones|design system|sistema de diseno|design token*|tokens de diseno|component library|libreria de componentes|biblioteca de componentes|shared component*|componentes compartidos|reusable component*|componentes reutilizables|style guide|guia de estilos|theming|consistent button*|consistent styl*|unify .. styl*|unificar .. estilos|same style everywhere|mismo estilo en todas',
-    some: 'consistent|consisten*|consistency|palette|paleta|variables css|css variables|tailwind config',
-  },
-  'frontend-development': {
-    sure: 'carousel|carrusel|infinite scroll|drag and drop|arrastrar|dropdown|desplegable|tooltip|autocomplete|autocompletar|loading indicator|indicador de carga|front end|frontend|client side|lado del cliente|single page app|css grid|flexbox|browser rendering',
-    some: 'page|pagina|screen|pantalla|view|vista|modal|sidebar|barra lateral|navbar|menu|header|footer|toast|spinner|loading state|empty state|pestana|wizard|stepper|click*|clic',
-  },
-  'react-component': {
-    sure: 'react component|componente react|componente de react|jsx|tsx component|react hook|usestate|useeffect|custom hook|hook personalizado|props',
-    some: 'react|component|componente|re render*',
-  },
-  'next-route': {
-    sure: 'next js|nextjs|app router|route handler|server component|server action|getserversideprops|next route|ruta de next',
-  },
-  'secure-form': {
-    sure: 'contact form|formulario de contacto|signup form|registration form|formulario de registro|login form|formulario de inicio|checkout form|zod|form validation|validacion del formulario|validacion de formulario*',
-    some: 'form|formulario*|field|campo*|validat*|valida|validar|validacion|required input|submit button|boton de enviar',
-  },
-  'secure-coding': {
-    sure: 'another user*|other user*|otro usuario*|otros usuarios|hashed|hashing|hashea*|plain text|texto plano|only administrators|only admins|only managers|solo los administradores|solo administradores|limit .. attempts|limita* .. intentos|sql injection|inyeccion sql|sanitiz*|sanear|escape user input|xss|csrf|ssrf|path traversal|brute force|fuerza bruta|rate limit*|limitar intentos|limite de intentos|authori[sz]ation check*|control de acceso|access control|hash .. password*|hashear|cifrar|encrypt*|harden*|endurecer|security headers|cabeceras de seguridad|content security policy|untrusted input|datos no confiables|impersonat*|suplantar|hijack*|secuestr*|tamper*|manipular .. precio|guess .. password*|adivinar|unauthori[sz]ed|sin autorizacion|sin permiso|without permission|only .. can see|solo .. pueda ver|webhook signature|firma del webhook|someone could|alguien podria|cualquiera puede|anyone can',
-    some: 'security|secure|seguridad|segura|seguro|attacker*|atacante*|hacker*|hack*|malicious|malicios*|permission*|permisos|roles|admin only|solo administradores|private|privad*|personal data|datos personales|session|sesion|cookie*|jwt|token|upload*|subida de archivos',
-  },
-  'vulnerability-remediation': {
-    sure: 'vulnerab*|cve|security finding*|hallazgo de seguridad|pentest*|security audit found|la auditoria encontro|security hole|agujero de seguridad|fallo de seguridad|brecha|security patch|parche de seguridad|exploit*|ghsa|fkr sec',
-    some: 'patch|parche|advisory|reported .. security|reportaron .. seguridad|scanner|escaner',
-  },
-  'secrets-management': {
-    sure: 'database password|contrasena de la base|(committed|pushed|subio|subido) .. (password|contrasena|key|clave|token)|api key*|apikey*|secret key*|client secret|secrets|secretos|credential*|credencial*|private key*|clave privada|access token*|clave de api|claves de api|env file|archivo env|dotenv|environment variable*|variables de entorno|hardcoded password*|contrasena en el codigo|password in the code|leaked key|clave filtrada|rotate .. key*|rotar .. clave*|vault',
-    some: 'secret|secreto|leak*|filtrad*|filtro|committed|subio al repo|pushed to github|connection string|cadena de conexion|smtp password',
-  },
-  'threat-modeling': {
-    sure: 'security risk*|riesgo* de seguridad|threat model*|modelo de amenaza*|modelado de amenazas|stride|attack surface|superficie de ataque|trust boundar*|fronteras de confianza|abuse case*|casos de abuso|what could go wrong security|que riesgos de seguridad|security risks of|riesgos de seguridad',
-    some: 'threat*|amenaza*|riesgo*|risk*|third party integration|integracion con terceros|multi tenant|multiinquilino',
-  },
-  'asvs-l2-review': {
-    sure: 'asvs|owasp|security review|revision de seguridad|security audit|auditoria de seguridad|audit .. security|audita .. seguridad|review .. security|revisa .. seguridad|compliance check',
-  },
-  'database-design': {
-    sure: '(drop|delete|remove|borra*|elimina*) .. (table|tabla)|database|base de datos|schema|esquema de datos|migration*|migracion*|data model|modelo de datos|foreign key|clave foranea|primary key|primary index|indice*|db table|nueva tabla|tabla nueva|add .. column|nueva columna|columna|normali[sz]*|sql query|consulta sql|postgres*|mysql|sqlite|mongodb|prisma|relationship between|relacion entre|one to many|many to many|uno a muchos|muchos a muchos|soft delete|borrado logico|backfill',
-    some: 'query|queries|consultas|table|tabla|nombre|telefono|phone number|direccion|address|date of|fecha de|a cada|to each|to every|for each|para cada|record*|registro*|persist*|store|storing|guardar|almacenar|save|field on|campo en|attribute|atributo|category|categoria*|history of|historial|keep track|llevar registro|rows|filas|entity|entidad*',
-  },
-  'api-design': {
-    sure: '(partner|other|third party) .. can (query|read|access|consume|call)|(socios|otros|otras|terceros) .. (consultar|consulten|accedan|lean|consuman)|query our|consultar nuestro*|api|endpoint*|rest api|graphql|openapi|swagger|webhook*|api contract|contrato de la api|public api|api publica|pagination contract|api version*|versionar la api|status codes|codigos de estado|request body|response format|formato de respuesta|idempoten*|sdk',
-    some: 'resource*|recurso*|payload|json response|other (apps|companies|systems)|third parties|terceros|otras empresas|otros sistemas|otras aplicaciones|integrate with us|integrarse con nosotros|expose|exponer|expon*|consume*|consult*|service for|servicio para',
-  },
-  'backend-development': {
-    sure: 'sync*|sincroniz*|back end|backend|server side|lado del servidor|cron*|scheduled job|background job|tarea programada|trabajo en segundo plano|queue|cola de mensajes|worker|microservice*|microservicio*|middleware|business logic|logica de negocio',
-    some: 'monthly|mensual|al cerrar el mes|end of the month|end of month|server|servidor|service|servicio|send .. email*|enviar .. correo*|envia* .. correo*|send .. notification*|enviar .. notificacion*|every night|cada noche|every day|cada dia|weekly|semanal*|automaticamente|automatically|import .. csv|export .. (csv|excel|pdf)|generate .. (pdf|report|invoice)|genera* .. (pdf|informe|factura)|calculate|calcula*|integration with|integracion con|sync*|sincroniz*',
-  },
-  'dependency-audit': {
-    sure: 'bump .. (version|package|library|framework)|dependenc*|latest version|ultima version|npm package*|paquetes npm|third party librar*|librerias de terceros|outdated|desactualizad*|package json|lockfile|lock file|typosquat*|license of|licencias de las|npm audit|upgrade .. (version|library|package|framework)|actualiza* .. (version|libreria|paquete|framework)|add .. library|anadir .. libreria|install .. package|instala* .. paquete',
-    some: 'library|libreria*|package|paquete*|upgrade|node version|version de node|plugin',
-  },
-  'code-refactoring': {
-    sure: 'refactor*|cleanup|clean up|limpiar el codigo|duplicat* code|codigo duplicado|duplicated|repeated logic|logica repetida|dead code|codigo muerto|unused code|codigo sin usar|technical debt|deuda tecnica|spaghetti|readability|legibilidad|too long function|funcion demasiado larga|split .. (file|function|class|module|component)|separa* .. (archivo|funcion|clase|modulo|componente)|extract .. (function|class|module|method|logic)|extrae* .. (funcion|clase|modulo|metodo|logica)|move .. (out of|into|to a separate|to a new|to a shared)|mueve .. (fuera|a un archivo|a un modulo|del componente)|rename|renombr*|reorgani[sz]*|reorganiza*|simplify|simplific*|without changing behaviou?r|sin cambiar el comportamiento|decouple|desacoplar',
-    some: 'messy|enredad*|hard to maintain|dificil de mantener|cleaner|mas limpio|consolidate|unificar',
-  },
-  'ts-strict-change': {
-    sure: 'any .. type*|any .. tipos|typescript|type error*|errores de tipos|strict mode|tsconfig|type safety|tipado|any type|tipos any|generics|genericos|d ts',
-    some: 'types|tipos|interface type',
-  },
-  'write-tests': {
-    sure: 'unit test*|pruebas unitarias|add .. tests|write .. tests|anad* .. pruebas|escrib* .. pruebas|test coverage|cobertura|automated tests|pruebas automaticas|pruebas automatizadas|vitest|jest|pytest|tdd|with tests|con pruebas',
-    some: 'test|tests|testing|prueba|pruebas|verify that|comprueba que|assert*|mock*',
-  },
-  'e2e-testing': {
-    sure: 'real browser|navegador real|(automate|automatiza*) .. (journey|flow|recorrido|flujo)|e2e|end to end|de principio a fin|de extremo a extremo|playwright|cypress|selenium|user journey*|flujo de usuario|user flow*|browser test*|pruebas en el navegador|acceptance test*|pruebas de aceptacion|smoke test*',
-    some: 'whole flow|flujo completo|full flow|clicking through|recorrido',
-  },
-  'integration-testing': {
-    sure: 'integration test*|pruebas de integracion|test .. together|probar .. juntos|contract test*|against a real database|contra una base de datos real',
-    some: 'modules together|modulos juntos|between services|entre servicios',
-  },
-  'regression-testing': {
-    sure: 'never (comes back|come back|happens again)|not come back|regression test*|prueba de regresion|pruebas de regresion|does not (come back|happen again)|doesnt (come back|happen again)|never happens again|no vuelva a (pasar|ocurrir|fallar|romperse)|que no se repita|test for the bug|test that reproduces|prueba que reproduzca',
-    some: 'already fixed|ya arreglad*|ya corregid*|we fixed|arreglamos',
-  },
-  'code-review': {
-    sure: 'code review|revision de codigo|pull request review|review .. (pr|pull request|diff|changes|commit|branch|code)|revisa* .. (pr|pull request|diff|cambios|commit|rama|codigo)|second pair of eyes|before merging|antes de mergear|antes de fusionar|look over .. (code|changes)',
-    some: 'review|revisa|revisar|feedback on',
-  },
-  'git-workflow': {
-    sure: 'commit message*|mensaje de commit|write .. commit|pull request description|descripcion del pull request|descripcion del pr|branch name*|nombre de la rama|squash|rebase|conventional commit*|merge conflict*|conflicto* de merge|split .. commits',
-    some: 'commit*|branch|rama|pull request|git',
-  },
-  'technical-writing': {
-    sure: 'readme|documentation|documentacion|document the|documenta*|changelog|write .. (guide|manual|tutorial|docs)|escrib* .. (guia|manual|tutorial)|redacta* .. (guia|manual|documento)|user manual|manual de usuario|install* guide|guia de instalacion|adr|onboarding (doc|guide)|api docs|docstring*|jsdoc',
-    some: 'docs|guide|guia|manual|tutorial|instructions|instrucciones|explain .. how to|explica .. como',
-  },
-  'release-management': {
-    sure: 'release|releases|publicar la version|publish .. version|new version|nueva version|version notes|notas de version|release notes|runbook|go live|salir a produccion|pasar a produccion|ship .. to production|deploy* .. production|desplegar .. produccion|hand* off|entrega al cliente|rollback plan|plan de rollback|launch checklist|checklist de lanzamiento|tag .. version|version #',
-    some: 'deploy*|desplieg*|desplegar|production|produccion|lanzamiento|launch|ship',
-  },
-  'architecture-design': {
-    sure: 'architecture|arquitectura|tech stack|stack tecnologico|which (database|framework|language|stack|technology)|que (base de datos|framework|lenguaje|tecnologia) (usar|conviene|elegir)|monolith|monolito|microservices or|module boundar*|limites entre modulos|system design|diseno del sistema|architectural decision|decision de arquitectura|choose between|elegir entre|scal* to|escalar a',
-    some: 'modules|modulos|structure the project|estructura del proyecto|trade off*|pros and cons|ventajas y desventajas',
-  },
-  'requirements-analysis': {
-    sure: 'requirement*|requisitos|user stor*|historias de usuario|acceptance criteria|criterios de aceptacion|specification|especificacion|define the scope|definir el alcance|what (should|do) .. need|que necesita* .. tener|mvp',
-    some: 'scope|alcance|stakeholder*|needs|necesidades',
-  },
-  'project-planning': {
-    sure: 'roadmap|hoja de ruta|milestone*|hitos|backlog|sprint*|critical path|ruta critica|prioriti[sz]e .. (tasks|features|work)|prioriza* .. (tareas|funciones|trabajo)|project plan|plan del proyecto|in what order|en que orden|timeline|cronograma',
-    some: 'plan|planning|planifica*|schedule of work|fases|phases',
-  },
-  'task-decomposition': {
-    sure: 'break .. into (tasks|steps|pieces)|split .. into tasks|divid* .. en (tareas|pasos|partes)|subtasks|subtareas|too big for one task|demasiado grande para una tarea|decompose|descompon*',
-  },
-  'ux-research': {
-    sure: '(interview|survey) .. (user|customer|client|owner|people)|(entrevista*|encuesta*) .. (usuarios|clientes|duenos|personas)|user research|investigacion de usuarios|user interview*|entrevistas (a|con) usuarios|persona*s of our users|usability|usabilidad|user needs|necesidades de los usuarios|competitor*|competidores|customer journey map',
-    some: 'what users want|que quieren los usuarios|confusing for users|confunde a los usuarios',
-  },
-  'dev-commands': {
-    sure: 'foker dev|/foker|developer command|comando de desarrollador',
-  },
-  autofoker: {
-    sure: 'autofoker|/autofoker',
-  },
-  'foker-workflow': {
-    sure: 'foker task|tarea de foker|foker workflow|flujo de foker|foker gates',
-  },
-};
+const r = (skill: string, points: number, all: ClassName[], any?: ClassName[], not?: ClassName[]): Rule => ({
+  skill,
+  points,
+  all,
+  ...(any ? { any } : {}),
+  ...(not ? { not } : {}),
+});
+
+/**
+ * 8: the action and its object, the primary skill. 5-6: a quality that speaks for itself. 3: the general skill
+ * of an area, when only the area is clear.
+ */
+export const RULES: readonly Rule[] = [
+  // Nouns that name their own method: they select without an action verb.
+  r('database-design', 6, ['storeEngine'], undefined, ['secret', 'library']),
+  r('api-design', 6, ['consumer'], undefined, ['secret']),
+  r('secure-form', 6, ['form']),
+  r('frontend-development', 6, ['widget']),
+  r('dependency-audit', 5, ['library']),
+  r('requirements-analysis', 8, ['stories']),
+  r('project-planning', 8, ['backlog']),
+  r('threat-modeling', 8, ['threats', 'securityWord']),
+  r('database-design', 5, ['keepVerb'], undefined, ['secret']),
+  r('ts-strict-change', 8, ['types', 'edit']),
+  r('code-review', 9, ['review', 'changeSet'], undefined, ['commitText']),
+  r('git-workflow', 9, ['commitText']),
+  r('git-workflow', 8, ['gitChore']),
+  r('task-decomposition', 9, ['split'], ['pieces', 'huge'], ['code']),
+  r('task-decomposition', 8, ['split', 'bigWork'], ['pieces', 'huge']),
+  r('requirements-analysis', 8, ['define', 'idea']),
+  r('requirements-analysis', 6, ['idea'], ['bigWork', 'screen']),
+  r('ux-research', 9, ['audience']),
+  r('project-planning', 8, ['order'], ['decide', 'build', 'bigWork', 'deliver']),
+  r('release-management', 9, ['deliver'], undefined, ['build', 'automate']),
+  r('release-management', 6, ['deliver', 'write']),
+  r('dependency-audit', 9, ['library', 'adopt']),
+  r('dependency-audit', 8, ['libraryName', 'adopt']),
+  r('threat-modeling', 9, ['threats', 'analyse']),
+  r('threat-modeling', 7, ['analyse', 'securityWord']),
+  r('asvs-l2-review', 9, ['audit']),
+  r('vulnerability-remediation', 9, ['finding'], undefined, ['analyse', 'review']),
+  r('integration-testing', 10, ['together'], ['testing', 'build', 'write']),
+  r('e2e-testing', 10, ['browser', 'testing']),
+  r('e2e-testing', 9, ['browser', 'automate']),
+  r('regression-testing', 8, ['guard'], ['failure', 'misbehaviour']),
+  r('regression-testing', 10, ['guard'], ['testing', 'build', 'write']),
+  r('write-tests', 8, ['testing', 'code']),
+  r('write-tests', 8, ['unit']),
+  r('write-tests', 6, ['testing', 'build']),
+  r('technical-writing', 8, ['document'], undefined, ['commitText']),
+  r('ts-strict-change', 9, ['types', 'typeFix']),
+  r('code-refactoring', 9, ['tidy']),
+  r('code-refactoring', 9, ['extract', 'code']),
+  r('code-refactoring', 8, ['duplicate']),
+  r('architecture-design', 9, ['decide', 'arch']),
+  r('secrets-management', 9, ['secret']),
+  r('secure-coding', 8, ['attack']),
+  r('secure-coding', 5, ['money', 'build']),
+  r('performance-optimization', 8, ['slow']),
+  r('accessibility', 8, ['access']),
+  r('responsive-design', 8, ['smallScreen'], undefined, ['mobileData']),
+  r('design-system', 8, ['consistency']),
+  r('ui-design', 8, ['mockup'], ['define', 'write', 'review', 'decide']),
+  r('ui-design', 6, ['mockup', 'build'], undefined, ['record']),
+  r('ui-design', 6, ['look'], ['screen', 'build', 'component']),
+  r('next-route', 8, ['nextRoute']),
+  r('react-component', 8, ['component'], ['build', 'write', 'extract']),
+  r('secure-form', 8, ['form'], ['build', 'keepVerb', 'write']),
+  r('api-design', 8, ['consumer'], ['build', 'pull', 'keepVerb']),
+  r('database-design', 8, ['keepVerb'], ['record', 'build', 'screen', 'money'], ['secret']),
+  r('database-design', 7, ['storeEngine'], ['build', 'edit', 'adopt', 'keepVerb']),
+  r('database-design', 5, ['record', 'build'], undefined, ['mockup']),
+  r('backend-development', 8, ['automate'], ['build', 'record', 'money', 'service', 'consumer', 'prevent']),
+  r('backend-development', 6, ['automate']),
+  r('backend-development', 8, ['prevent'], ['build', 'keepVerb', 'money', 'service']),
+  r('backend-development', 6, ['service', 'build']),
+  r('frontend-development', 3, ['screen', 'build']),
+  r('frontend-development', 6, ['mockup', 'build']),
+];
 
 /**
  * What a skill is mostly about. An `activity` says what is done to the code (document it, test it, review it):
- * when it clearly leads, the subject skills of the thing being documented or tested are redundant.
+ * when it leads, the subject skills of the thing being documented or tested are redundant.
  */
 export const ACTIVITIES: ReadonlySet<string> = new Set([
   'technical-writing',
@@ -173,11 +243,14 @@ export const ACTIVITIES: ReadonlySet<string> = new Set([
   'task-decomposition',
   'project-planning',
   'asvs-l2-review',
+  'threat-modeling',
+  'requirements-analysis',
+  'ux-research',
 ]);
 
-/** A skill makes these redundant when both are selected and it has at least as much evidence. */
+/** A skill that decided on its own makes these redundant when it has at least as much evidence. */
 export const COVERS: Record<string, readonly string[]> = {
-  accessibility: ['ui-design', 'frontend-development', 'design-system', 'responsive-design'],
+  accessibility: ['ui-design', 'frontend-development', 'design-system'],
   'responsive-design': ['ui-design', 'accessibility'],
   'performance-optimization': [
     'backend-development',
@@ -191,27 +264,29 @@ export const COVERS: Record<string, readonly string[]> = {
     'react-component',
     'frontend-development',
     'backend-development',
+    'database-design',
     'accessibility',
     'secure-coding',
   ],
-  'ui-design': ['frontend-development'],
   'secrets-management': ['backend-development', 'api-design', 'debugging', 'database-design'],
-  'design-system': ['frontend-development', 'ui-design'],
+  'design-system': ['frontend-development', 'ui-design', 'react-component', 'accessibility'],
+  'ui-design': ['frontend-development'],
   'react-component': ['frontend-development'],
-  'e2e-testing': ['integration-testing'],
-  'regression-testing': ['debugging'],
+  'next-route': ['frontend-development', 'backend-development'],
+  'secure-form': ['database-design'],
+  'ts-strict-change': ['code-refactoring'],
   'vulnerability-remediation': ['debugging'],
 };
 
 /** A narrower skill replaces the general one whatever their points. */
 export const SPECIALISES: Record<string, readonly string[]> = {
-  'e2e-testing': ['write-tests'],
+  'e2e-testing': ['write-tests', 'integration-testing'],
   'integration-testing': ['write-tests'],
   'regression-testing': ['write-tests'],
   'asvs-l2-review': ['code-review'],
 };
 
-/** Skills that usually go with another one while something is being built; `gap` is how far below it. */
+/** Skills that usually go with another one while something is being built. */
 export const GOES_WITH: Record<string, readonly string[]> = {
   'secure-form': ['accessibility', 'frontend-development'],
   'vulnerability-remediation': ['secure-coding'],

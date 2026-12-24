@@ -1,5 +1,5 @@
 import type { Facet } from './facets.js';
-import { ACTIVITIES, COVERS, GOES_WITH, LEXICON, SPECIALISES } from './lexicon.js';
+import { ACTIVITIES, CLASSES, type ClassName, COVERS, GOES_WITH, RULES, SPECIALISES } from './lexicon.js';
 import type { TaskProfile } from './skills.js';
 import { fold, wordSet, words } from './text.js';
 
@@ -9,10 +9,9 @@ import { fold, wordSet, words } from './text.js';
  * together. Each choice says which evidence it came from.
  */
 
-/** Points of a `sure` term, a `some` term, and the least a skill needs. */
-const SURE = 5;
-const SOME = 2;
+/** The least a skill needs, and the points from which its own evidence is enough to decide. */
 export const THRESHOLD = 3;
+const SURE = 5;
 /** Below this the choice rests on the shape of the request, not on its subject. */
 const CONFIDENT = 4;
 /** A skill with less than this share of the leader's points is noise. */
@@ -50,18 +49,25 @@ function source(term: string): string {
 /** Terms are separated by `|` outside parentheses. */
 const split = (list: string) => list.split(/\|(?![^()]*\))/).filter(Boolean);
 
-const COMPILED = Object.entries(LEXICON).map(([name, entry]) => ({
+const COMPILED = (Object.entries(CLASSES) as [ClassName, string][]).map(([name, list]) => ({
   name,
-  terms: [
-    ...split(entry.sure ?? '').map((term) => ({ term, points: SURE })),
-    ...split(entry.some ?? '').map((term) => ({ term, points: SOME })),
-  ].map(({ term, points }) => ({ points, pattern: new RegExp(expand(term).map(source).join('|')) })),
+  pattern: new RegExp(split(list).flatMap(expand).map(source).join('|')),
 }));
+
+/** The classes a normalized request names, each with the words that named it. */
+export function classesOf(text: string): Map<ClassName, string> {
+  const out = new Map<ClassName, string>();
+  for (const { name, pattern } of COMPILED) {
+    const match = pattern.exec(text);
+    if (match) out.set(name, match[0].trim().split(' ').slice(0, 3).join(' '));
+  }
+  return out;
+}
 
 /** Long words of the vocabulary: a request word one typo away from one of them is read as that word. */
 const VOCABULARY = new Set(
-  Object.values(LEXICON)
-    .flatMap((e) => `${e.sure ?? ''} ${e.some ?? ''}`.split(/[\s|()]+/))
+  Object.values(CLASSES)
+    .flatMap((list) => list.split(/[\s|()]+/))
     .filter((w) => /^[a-z]{7,}$/.test(w)),
 );
 /** Ordinary words that sit one letter away from the vocabulary. */
@@ -101,204 +107,212 @@ export function normalized(text: string): string {
   return ` ${[...words(text).map(repaired), ...extra].join(' ')} `;
 }
 
-interface Signal {
-  skill: string;
-  points: number;
-  /** Only when something is built or changed: a report about it gets the skill that repairs it. */
-  building?: boolean;
-}
+/** What kind of speech the request is. It decides which skills are possible at all. */
+export type Act = 'courtesy' | 'question' | 'content' | 'symptom' | 'work';
 
-const s = (skill: string, points: number, building = false): Signal => ({
-  skill,
-  points,
-  ...(building ? { building } : {}),
-});
-
-/** Facets of the task as evidence. */
-const FACET_SIGNALS: Partial<Record<Facet, readonly Signal[]>> = {
-  slow: [s('performance-optimization', 8)],
-  a11y: [s('accessibility', 8)],
-  phone: [s('responsive-design', 8), s('frontend-development', 3, true)],
-  exposure: [s('secure-coding', 8)],
-  vulnerability: [s('vulnerability-remediation', 8)],
-  secret: [s('secrets-management', 8)],
-  upgrade: [s('dependency-audit', 8)],
-  dependency: [s('dependency-audit', 7)],
-  restructure: [s('code-refactoring', 8)],
-  duplicate: [s('code-refactoring', 5)],
-  cleanup: [s('code-refactoring', 6)],
-  rename: [s('code-refactoring', 5)],
-  visual: [s('ui-design', 5)],
-  storage: [s('database-design', 6, true)],
-  payment: [s('secure-coding', 6, true)],
-  form: [s('secure-form', 5, true)],
-  endpoint: [s('api-design', 6, true), s('backend-development', 4, true)],
-  message: [s('backend-development', 3, true)],
-  bulk: [s('backend-development', 3, true)],
-  upload: [s('secure-coding', 3, true)],
-  react: [s('react-component', 5, true)],
-  dashboard: [s('frontend-development', 3, true), s('ui-design', 3, true)],
-  ui: [s('frontend-development', 3, true), s('accessibility', 3, true)],
-  docs: [s('technical-writing', 6)],
-};
-
-/** Signing in: the whole set when it is built, unless what is described is an attack on it. */
-const SIGN_IN = ['secure-form', 'secure-coding', 'frontend-development', 'accessibility'];
-
-const KIND_SIGNALS: Record<string, readonly Signal[]> = {
-  docs: [s('technical-writing', 9)],
-  test: [s('write-tests', 7)],
-  refactor: [s('code-refactoring', 7)],
-  security: [s('secure-coding', 3)],
-  data: [s('database-design', 2)],
-};
-
-/** A change of words on screen: no skill pays for itself. */
-const WORDING =
-  /\b(change|update|replace|edit|fix|remove|delete|bump|cambia\w*|actualiza\w*|reemplaza\w*|edita\w*|corrige|quita\w*|pon)\b.{0,40}\b(word|words|text|wording|title|label|caption|phrase|sentence|slogan|palabra|texto|titulo|etiqueta|frase|eslogan|year|ano|phone number|numero de telefono)\b/;
-/** A question about how things are, not a request to change them. */
 const ASKING =
-  /^(what|how|why|which|where|when|can you (explain|tell)|could you (explain|tell)|explain|tell me|que|como|por que|cual|donde|cuando|explica\w*|dime|para que)\b/;
-const CHOOSING = /\b(should (we|i)|deberia\w*|conviene|recomienda\w*|recommend\w*)\b/;
-
-/** A security measure, attack or review named by its own words: then signing in is context, not a screen to build. */
-const SECURITY_WORK = ['secure-coding', 'vulnerability-remediation', 'secrets-management', 'asvs-l2-review'];
-/** New wording for something on screen, quoted. */
-const RELABEL = /\b(change|replace|rename|cambia\w*|reemplaza\w*)\b[^"«“]*["«“][^"»”]+["»”] (to|por|with|a)\b/;
-
-/**
- * A description of what happens, with no order in it: it opens with its subject or says what does not work.
- * People who describe instead of asking are nearly always reporting a problem.
- */
+  /^ (what|how|why|which|where|who|is|are|does|do|did|has|have we|can|could|tell me|explain|show me|list|count|open|start|run|que|como|por que|cual|cuanto|cuanta|cuantos|cuantas|donde|quien|esto|se puede|en que|explica|dime|muestra|muestrame|abre|arranca|ejecuta|cuenta) /;
+/** A question, or a request for work worded as one: "can you add …". */
+const POLITE =
+  /^ (can|could|would|puedes|podrias) (you )?(add|create|build|make|fix|write|implement|anadir|crear|hacer|arreglar) /;
+/** A quoted replacement is new wording for something on screen. */
+const RELABEL = /["«“'][^"»”'\n]{1,60}["»”'][^"«“]{0,30}["«“'][^"»”'\n]{1,60}["»”']/;
+/** A description of what happens, with no order in it: it opens with its subject or says what does not happen. */
 const STATEMENT =
-  /^ (the|my|our|some|people|users|customers|clients|everyone|nobody|when|if|sometimes|i click|el|la|los|las|mi|mis|algunos|algunas|a veces|cuando|al|nadie|la gente) | (not|never|cant|cannot|doesnt|dont|wont|nunca|nothing|nada) /;
+  /^ (the|my|our|some|people|users|customers|clients|everyone|nobody|when|if|sometimes|whenever|el|la|los|las|mi|mis|algunos|algunas|a veces|cuando|al|nadie|la gente) | (not|never|cant|cannot|doesnt|dont|wont|nunca|nothing|nada) /;
 
-/** Skills that answer a question: asking which database to use, or what could go wrong, is work. */
-const ADVISES = ['architecture-design', 'threat-modeling'];
-/** What can be removed with some skill's help. */
-const REMOVAL = ['database-design', 'code-refactoring', 'ts-strict-change', 'secrets-management'];
+/** Classes that show that something is asked to be done, beyond words. */
+const METHOD: readonly ClassName[] = ['secret', 'attack', 'finding'];
+/** Questions that are work: a decision, an analysis, who it is for, what comes first. */
+const ADVICE: readonly ClassName[] = [
+  'decide',
+  'analyse',
+  'audience',
+  'define',
+  'order',
+  'threats',
+  'secret',
+  'audit',
+  'backlog',
+];
 
-/** A trivial or purely informative task: it gets no skill. */
-function needsNone({ kind, facets, trivial }: TaskProfile, folded: string, raw: string, report: boolean): boolean {
-  if (kind === 'product') return false;
-  if (facets.has('translation')) return true;
-  if (trivial && kind !== 'refactor' && !facets.has('visual')) return true;
-  if (report) return false;
-  if ((WORDING.test(folded) || RELABEL.test(raw)) && !facets.has('secret') && !facets.has('vulnerability')) return true;
-  if (!ASKING.test(folded.trim()) || CHOOSING.test(folded) || facets.has('docs') || facets.has('slow')) return false;
-  return !COMPILED.some(({ name, terms }) => ADVISES.includes(name) && terms.some((t) => t.pattern.test(folded)));
+export function actOf(classes: ReadonlyMap<ClassName, string>, folded: string, raw: string, profile: TaskProfile): Act {
+  const has = (name: ClassName) => classes.has(name);
+  // In an order ("retry failed deliveries") the failure is the subject; in a description it is what happens.
+  const told = (has('failure') || has('misbehaviour')) && (profile.statement || profile.action === 'fix');
+  const asked = has('split') || has('document') || (has('review') && has('changeSet'));
+  const symptom =
+    !asked && !['docs', 'test'].includes(profile.kind) && (told || profile.facets.complaint || profile.kind === 'fix');
+  const short = folded.trim().split(' ').length <= 14;
+  if (has('courtesy') && short && !symptom && !has('build') && !has('review') && !has('write')) return 'courtesy';
+  const method = METHOD.some(has);
+  if (!method && !has('access') && !has('slow')) {
+    const edits = has('content') && (has('edit') || has('outdated'));
+    const technical = (['storeEngine', 'form', 'library', 'types', 'tidy'] as const).some(has);
+    if (RELABEL.test(raw) || (edits && !technical)) return 'content';
+  }
+  const asks = ASKING.test(folded) || /\?\s*$/.test(raw);
+  if (asks && !symptom && !POLITE.test(folded) && !ADVICE.some(has) && !has('document')) return 'question';
+  // An order about a failure ("add a test so it stays fixed") is work; a bare description of one is a symptom.
+  if (symptom && !has('guard') && profile.action !== 'test' && profile.action !== 'docs') return 'symptom';
+  return 'work';
 }
+
+/** Skills that describe what is wrong or how to check it; the rest build things, which a report does not ask. */
+const REPAIRS = new Set([
+  'performance-optimization',
+  'accessibility',
+  'responsive-design',
+  'secrets-management',
+  'secure-coding',
+  'vulnerability-remediation',
+  'dependency-audit',
+  'ts-strict-change',
+  'regression-testing',
+  'write-tests',
+  'ui-design',
+]);
+/** The general skill of an area, for a change whose object is recognised but whose method is not. */
+const AREAS: readonly [ClassName, string][] = [
+  ['form', 'secure-form'],
+  ['consumer', 'api-design'],
+  ['service', 'backend-development'],
+  ['record', 'database-design'],
+  ['screen', 'frontend-development'],
+];
+/** Signing in: the whole set when it is built, unless a security measure is what is asked. */
+const SIGN_IN = ['secure-form', 'secure-coding', 'frontend-development', 'accessibility'];
+const SECURITY_WORK = ['vulnerability-remediation', 'secrets-management', 'asvs-l2-review', 'threat-modeling'];
+
+/** Facets the task parser already found: they count like the matching class. */
+const FACET_SIGNALS: Partial<Record<Facet, [string, number]>> = {
+  a11y: ['accessibility', 8],
+  vulnerability: ['vulnerability-remediation', 8],
+  slow: ['performance-optimization', 8],
+  exposure: ['secure-coding', 8],
+  restructure: ['code-refactoring', 8],
+  upgrade: ['dependency-audit', 8],
+};
+const KIND_SIGNALS: Record<string, [string, number]> = {
+  docs: ['technical-writing', 9],
+  test: ['write-tests', 7],
+  refactor: ['code-refactoring', 7],
+};
 
 /** Evidence for every included skill that has some, before the relations are applied. */
-function collect(text: string, profile: TaskProfile, report: boolean): Map<string, Evidence> {
+function collect(classes: ReadonlyMap<ClassName, string>, profile: TaskProfile, act: Act): Map<string, Evidence> {
   const out = new Map<string, Evidence>();
+  // Several rules of one skill do not add up: the strongest one says why.
   const give = (name: string, points: number, reason: string) => {
-    const found = out.get(name) ?? { name, score: 0, best: 0, reason };
-    found.score += points;
-    if (points > found.best) {
-      found.best = points;
-      found.reason = reason;
-    }
-    out.set(name, found);
+    const found = out.get(name);
+    if (!found) out.set(name, { name, score: points, best: points, reason });
+    else if (points > found.best) Object.assign(found, { score: points, best: points, reason });
+    else found.score = Math.max(found.score, found.best) + 1;
   };
-  const { kind, action, facets } = profile;
-  for (const { name, terms } of COMPILED) {
-    const hits: { points: number; word: string }[] = [];
-    for (const { pattern, points } of terms) {
-      const match = pattern.exec(text);
-      if (match) hits.push({ points, word: match[0].trim() });
-    }
-    if (!hits.length) continue;
-    hits.sort((a, b) => b.points - a.points);
-    // Several terms add up, with a ceiling: a long request must not win by repetition.
-    const total = Math.min(
-      SURE + 3 * SOME,
-      hits.reduce((sum, h) => sum + h.points, 0),
-    );
-    const [first] = hits;
-    if (first) give(name, total, `"${first.word.split(' ').slice(0, 3).join(' ')}"`);
+  const has = (name: ClassName) => classes.has(name);
+  const said = (names: readonly ClassName[]) =>
+    names
+      .flatMap((n) => classes.get(n) ?? [])
+      .slice(0, 2)
+      .join(' + ');
+  for (const rule of RULES) {
+    if (!rule.all.every(has) || rule.not?.some(has)) continue;
+    const also = rule.any?.find(has);
+    if (rule.any && !also) continue;
+    give(rule.skill, rule.points, `"${said(also ? [...rule.all, also] : rule.all)}"`);
   }
-  for (const [facet, signals] of Object.entries(FACET_SIGNALS)) {
-    if (!facets.has(facet as Facet)) continue;
-    // A "field" of stored data is not a form unless a form is named.
-    if (facet === 'form' && facets.has('storage') && !/ (form|formulario)/.test(text)) continue;
-    for (const signal of signals ?? []) if (!(signal.building && report)) give(signal.skill, signal.points, facet);
-  }
-  for (const signal of KIND_SIGNALS[kind] ?? []) give(signal.skill, signal.points, `${kind} task`);
-  if (action === 'review') give('code-review', 7, 'review');
-  // A recognised fix is always debugged, whatever else repairs it.
-  if (kind === 'fix') give('debugging', 3, 'something fails');
-  if (facets.has('payment') && !report) {
+  const { facets, kind, action } = profile;
+  for (const [facet, signal] of Object.entries(FACET_SIGNALS))
+    if (facets.has(facet as Facet) && signal) give(signal[0], signal[1], facet);
+  const byKind = KIND_SIGNALS[kind];
+  // "Split the feature into tasks" is planning work, not a restructuring of code.
+  if (byKind && !(kind === 'refactor' && out.has('task-decomposition'))) give(byKind[0], byKind[1], `${kind} task`);
+  if (kind === 'test' && facets.has('flow')) give('e2e-testing', 8, 'user flow');
+  if (act === 'work' && (action === 'fix' || (action === 'review' && kind === 'fix')))
+    give('debugging', 4, 'something fails');
+  if (action === 'review' && !out.has('threat-modeling')) give('code-review', 6, 'review');
+  // Shape only: what a screen usually needs. Dropped when the request names a subject of its own.
+  if (
+    act === 'work' &&
+    facets.has('ui') &&
+    !facets.has('visual') &&
+    ['create', 'change'].includes(action) &&
+    !has('storeEngine')
+  )
+    for (const name of ['frontend-development', 'accessibility']) give(name, 3, 'ui');
+  if (act === 'work' && facets.has('dashboard') && action === 'create')
+    for (const name of ['frontend-development', 'ui-design']) give(name, 3, 'dashboard');
+  if (facets.has('payment') && act === 'work' && has('build')) {
     // A named provider means API keys to keep out of the code.
+    give('secure-coding', 5, 'payments');
     give(facets.has('provider') ? 'secrets-management' : 'backend-development', 4, 'payments');
   }
-  if (facets.has('keep') && kind === 'data') give('database-design', 5, 'stored data');
-  if (facets.has('flow') && (kind === 'test' || facets.has('testing'))) give('e2e-testing', 8, 'user flow');
-  if (facets.has('auth')) {
-    if (facets.has('external')) {
+  if (has('signin') || facets.has('auth')) {
+    if (facets.has('external') && act === 'work') {
       give('secure-coding', 6, 'external sign-in');
       give('secrets-management', 5, 'external sign-in');
-    } else if (SECURITY_WORK.some((name) => (out.get(name)?.best ?? 0) >= SURE)) give('secure-coding', 3, 'sign-in');
-    else if (!report) for (const name of SIGN_IN) give(name, 5, 'sign-in');
+    } else if (
+      act === 'work' &&
+      !(['attack', 'access', 'smallScreen', 'browser'] as const).some(has) &&
+      !SECURITY_WORK.some((name) => out.has(name))
+    )
+      for (const name of SIGN_IN) give(name, 5, 'sign-in');
   }
   return out;
 }
 
 /** Project skills are scored elsewhere; this returns the included skills of one task, best first. */
 export function includedEvidence(text: string, profile: TaskProfile): (Evidence & { weak?: boolean })[] {
-  const { kind, action, facets } = profile;
-  if (kind === 'product')
-    return ['requirements-analysis', 'project-planning', 'ux-research'].map((name) => ({
-      name,
-      score: SURE,
-      best: SURE,
-      reason: 'new product',
-    }));
+  const { kind, action, facets, trivial } = profile;
+  const fixed = (names: string[], reason: string) => names.map((name) => ({ name, score: SURE, best: SURE, reason }));
+  if (kind === 'product') return fixed(['requirements-analysis', 'project-planning', 'ux-research'], 'new product');
+  if (facets.has('translation')) return [];
   const folded = normalized(text);
-  const report = kind === 'fix' || action === 'fix' || facets.complaint;
-  if (needsNone(profile, folded, fold(text), report)) return [];
+  const raw = fold(text);
+  const classes = classesOf(folded);
+  const act = actOf(classes, folded, raw, profile);
+  if (act === 'courtesy' || act === 'question' || act === 'content') return [];
+  if (trivial && kind !== 'refactor' && !facets.has('visual') && !classes.has('secret')) return [];
+  const found = collect(classes, profile, act);
   // Removing something needs help only when what goes is stored data, code, types or a secret.
   if (action === 'remove' && kind !== 'refactor' && !facets.has('cleanup') && !facets.has('duplicate')) {
-    const evidence = collect(folded, profile, report);
-    return REMOVAL.flatMap((name) => {
-      const found = evidence.get(name);
-      if (name === 'database-design' && facets.has('storage'))
-        return [{ name, score: SURE, best: SURE, reason: 'stored data' }];
-      return found && found.best >= SURE ? [found] : [];
-    });
+    const kept = ['code-refactoring', 'ts-strict-change', 'secrets-management'].flatMap((n) => found.get(n) ?? []);
+    return facets.has('storage') || classes.has('storeEngine')
+      ? [...fixed(['database-design'], 'stored data'), ...kept]
+      : kept;
   }
-  const found = collect(folded, profile, report);
+  if (act === 'symptom') {
+    for (const name of [...found.keys()]) if (!REPAIRS.has(name)) found.delete(name);
+    // Something behaves wrongly: debugging, beside whatever quality describes it. A security weakness told
+    // without a failure is not something to debug.
+    const fails = classes.has('failure') || classes.has('misbehaviour');
+    if (!found.has('secrets-management') && (fails || !found.has('secure-coding')))
+      found.set('debugging', { name: 'debugging', score: 4, best: SURE, reason: 'something fails' });
+  }
   const enough = () => [...found.values()].filter((e) => e.score >= THRESHOLD);
   const top = Math.max(0, ...enough().map((e) => e.score));
-  let chosen = enough().filter((e) => e.score >= top * SHARE || (e.name === 'debugging' && kind === 'fix'));
-  // A subject named by its own words outweighs what only the shape of the request suggests.
-  if (chosen.some((e) => e.best >= SURE))
-    chosen = chosen.filter((e) => e.best >= CONFIDENT || (e.name === 'debugging' && kind === 'fix'));
-  // What is done outweighs what it is done to.
+  let chosen = enough().filter((e) => e.score >= top * SHARE);
   // A task that is about documenting, testing or restructuring stays one, however often it names its subject.
   const decided = ['docs', 'test', 'refactor'].includes(kind);
   const lead = chosen.filter((e) => ACTIVITIES.has(e.name) && (decided || e.score >= top - 1));
-  if (lead.length)
-    chosen = chosen.filter(
-      (e) =>
-        ACTIVITIES.has(e.name) ||
-        (!decided && e.score > (lead[0]?.score ?? 0)) ||
-        (e.name === 'debugging' && kind === 'fix'),
-    );
+  if (lead.length && act === 'work') {
+    const bar = lead[0]?.score ?? 0;
+    chosen = chosen.filter((e) => ACTIVITIES.has(e.name) || (!decided && e.score > bar));
+  }
+  if (chosen.some((e) => e.best >= 7)) chosen = chosen.filter((e) => e.best >= CONFIDENT);
   chosen.sort((a, b) => b.score - a.score);
   const gone = new Set<string>();
   for (const winner of chosen) {
     // Only a winner that decided on its own removes others.
-    if (gone.has(winner.name) || winner.best < SURE) continue;
+    if (gone.has(winner.name) || winner.best <= SURE) continue;
     for (const loser of COVERS[winner.name] ?? []) {
       const other = found.get(loser);
-      // The repair of a recognised fix is never dropped.
-      if (other && other.score <= winner.score && !(loser === 'debugging' && kind === 'fix')) gone.add(loser);
+      if (other && other.score <= winner.score) gone.add(loser);
     }
   }
-  for (const { name } of chosen) for (const general of SPECIALISES[name] ?? []) gone.add(general);
+  for (const { name, best } of chosen) if (best >= 9) for (const general of SPECIALISES[name] ?? []) gone.add(general);
   chosen = chosen.filter((e) => !gone.has(e.name));
-  if (!report) {
+  if (act === 'work') {
     for (const winner of [...chosen]) {
       if (winner.best < SURE) continue;
       for (const name of GOES_WITH[winner.name] ?? []) {
@@ -307,8 +321,13 @@ export function includedEvidence(text: string, profile: TaskProfile): (Evidence 
       }
     }
   }
-  // Nothing recognised in a description: most likely something is failing. Marked weak for the host to check.
-  if (!chosen.length && profile.statement && folded.split(' ').length > 6 && STATEMENT.test(folded))
-    return [{ name: 'debugging', score: THRESHOLD, best: THRESHOLD, reason: 'described behaviour', weak: true }];
+  if (!chosen.length) {
+    const builds = act === 'work' && !profile.statement && ['create', 'change'].includes(action);
+    const area = builds ? AREAS.find(([name]) => classes.has(name)) : undefined;
+    if (area) return [{ name: area[1], score: THRESHOLD, best: THRESHOLD, reason: area[0], weak: true }];
+    // Nothing recognised in a description: most likely something is failing. Marked weak for the host to check.
+    if (profile.statement && !classes.has('guard') && folded.split(' ').length > 6 && STATEMENT.test(folded))
+      return [{ name: 'debugging', score: THRESHOLD, best: THRESHOLD, reason: 'described behaviour', weak: true }];
+  }
   return chosen.sort((a, b) => b.score - a.score).map((e) => (e.best < CONFIDENT ? { ...e, weak: true } : e));
 }

@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { independent, scoreIndependent } from '../../../scripts/bench-prompt.js';
 import { optimizePrompt, parseSkillInfo, type SkillInfo } from '../src/index.js';
 import { includedEvidence, normalized } from '../src/prompt/evidence.js';
-import { ACTIVITIES, COVERS, GOES_WITH, LEXICON, SPECIALISES } from '../src/prompt/lexicon.js';
+import { ACTIVITIES, COVERS, GOES_WITH, RULES, SPECIALISES } from '../src/prompt/lexicon.js';
 
 const root = fileURLToPath(new URL('../../../skills/', import.meta.url));
 let skills: SkillInfo[];
@@ -25,7 +25,7 @@ describe('prompt engine: selection data', () => {
   it('only names skills that exist', () => {
     const known = new Set(skills.map((s) => s.name));
     const relations = [COVERS, GOES_WITH, SPECIALISES].flatMap((r) => Object.entries(r).flatMap(([a, b]) => [a, ...b]));
-    for (const name of [...Object.keys(LEXICON), ...ACTIVITIES, ...relations]) expect(known).toContain(name);
+    for (const name of [...RULES.map((rule) => rule.skill), ...ACTIVITIES, ...relations]) expect(known).toContain(name);
   });
 });
 
@@ -56,6 +56,22 @@ describe('prompt engine: selection by evidence', () => {
     expect(found[0]?.name).toBe('dependency-audit');
     expect(found.every((s) => s.reason.length > 0)).toBe(true);
     expect(found.map((s) => s.score)).toEqual([...found.map((s) => s.score)].sort((a, b) => b - a));
+  });
+
+  it('gives no skill to thanks, factual questions and new wording', () => {
+    for (const text of [
+      'Great job, thanks a lot',
+      'Which port does the server use?',
+      'Change the opening hours shown on the home page',
+      'Put "Members" where it says "Clients" in the bar',
+    ])
+      expect(names(text)).toEqual([]);
+  });
+
+  it('chooses by action and object, so that an object alone selects nothing', () => {
+    expect(names('Give me the commit message')).toEqual(['git-workflow']);
+    expect(names('Split the huge payroll feature into tasks')).toEqual(['task-decomposition']);
+    expect(names('The branch')).toEqual([]);
   });
 
   it('invents nothing from unknown words', () => {
