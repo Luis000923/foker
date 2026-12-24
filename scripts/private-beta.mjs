@@ -132,7 +132,11 @@ function run(program, args, options) {
 }
 
 /** @param {number} port */
-const url = (port) => `http://127.0.0.1:${port}/`;
+const url = (port) => {
+  // The port comes from a file of the working directory: anything else would change the address.
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error(`invalid port: ${port}`);
+  return `http://127.0.0.1:${port}/`;
+};
 /** @param {number} port */
 const alive = async (port) => {
   try {
