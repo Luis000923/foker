@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { constants, existsSync } from 'node:fs';
-import { copyFile, link, lstat, mkdir, open, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, link, mkdir, open, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import {
   type ActionOrigin,
@@ -510,52 +510,67 @@ async function checkedOut(target: string): Promise<boolean> {
   return changed !== null && changed.trim() === '';
 }
 
+/** The bytes and the mode of a regular file, both from one handle. Nothing when it is not there or is something else. */
+async function readPlain(path: string): Promise<{ data: Buffer; mode: number } | undefined> {
+  // Windows has neither flag. A link is not followed, and a pipe does not block.
+  const flags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
+  const file = await open(path, flags).catch((error: NodeJS.ErrnoException) => {
+    if (['ENOENT', 'ENOTDIR', 'ELOOP', 'EISDIR'].includes(error.code ?? '')) return undefined;
+    throw error;
+  });
+  if (!file) return undefined;
+  try {
+    const info = await file.stat();
+    return info.isFile() ? { data: await file.readFile(), mode: info.mode } : undefined;
+  } finally {
+    await file.close();
+  }
+}
+
 /** Copies a file that is not there yet. It never writes in a file that exists: one that was cut is reported. */
 async function copyMissing(from: string, to: string, path: string): Promise<void> {
   const target = join(to, path);
   // Written aside first, in Foker's ignored folder: an interrupted copy never looks finished, and no name of the
   // project is used. The name is always the same for a path, so that a repeated start finds what a cut one left.
   const part = join(to, '.foker', `part-${sha(path)}`);
-  const found = await lstat(target).catch(() => undefined);
-  if (found) {
-    if (found.isFile() && existsSync(part)) {
-      // Only a copy without links can be cut in its place. A person may have emptied the file too, so a person decides.
-      // It is compared with the part, because the original may have changed since then.
-      const [whole, half] = [await readFile(part), await readFile(target)];
-      if (half.length < whole.length && whole.subarray(0, half.length).equals(half)) {
-        throw bad(
-          `${target} parece a medio copiar: solo tiene el comienzo del original. Bórralo para copiarlo de nuevo o, si lo quieres así, borra ${part}. Después repite --start`,
-        );
-      }
+  const left = await readPlain(part);
+  if (left) {
+    // Only a copy without links can be cut in its place. A person may have emptied the file too, so a person decides.
+    // It is compared with the part, because the original may have changed since then.
+    const half = (await readPlain(target))?.data;
+    if (half && half.length < left.data.length && left.data.subarray(0, half.length).equals(half)) {
+      throw bad(
+        `${target} parece a medio copiar: solo tiene el comienzo del original. Bórralo para copiarlo de nuevo o, si lo quieres así, borra ${part}. Después repite --start`,
+      );
     }
-    return await rm(part, { force: true });
+    // It may be read-only, like its original: it is removed, not written again.
+    await rm(part, { force: true });
   }
-  // The start checked the original for changes, so one that is gone is a file such as .gitignore: it is not needed.
-  if (!existsSync(join(from, path))) return await rm(part, { force: true });
   await mkdir(dirname(target), { recursive: true }).catch((error: NodeJS.ErrnoException) => {
     if (error.code !== 'EEXIST' && error.code !== 'ENOTDIR') throw error;
     throw bad(`Hay un archivo donde va la carpeta ${dirname(target)}: muévelo y repite --start`);
   });
   await mkdir(dirname(part), { recursive: true, mode: 0o700 });
-  // The part of a cut start may be read-only, like its original: it is removed, not written again.
-  await rm(part, { force: true });
-  await copyFile(join(from, path), part, constants.COPYFILE_FICLONE);
-  // Neither way replaces a file that appeared meanwhile.
-  const existing = (error: unknown) => {
-    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+  const failed = (code: string) => (error: NodeJS.ErrnoException) => {
+    if (error.code !== code) throw error;
+    return undefined;
   };
+  // The start checked the original for changes, so one that is gone is a file such as .gitignore: it is not needed.
+  await copyFile(join(from, path), part, constants.COPYFILE_FICLONE).catch(failed('ENOENT'));
+  // Neither way replaces a file that is there. Nobody asks first: the answer could be old when it is used.
   try {
     await link(part, target);
   } catch (error) {
+    const { code } = error as NodeJS.ErrnoException;
+    const whole = code === 'EEXIST' || code === 'ENOENT' ? undefined : await readPlain(part);
     // Without links the file is written in its place. The part stays until the end, and tells that it was cut.
-    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {
-      const { mode } = await stat(part);
-      const file = await open(target, 'wx', mode).catch(existing);
+    const file = whole && (await open(target, 'wx', whole.mode).catch(failed('EEXIST')));
+    if (file) {
       try {
-        await file?.chmod(mode);
-        await file?.writeFile(await readFile(part));
+        await file.chmod(whole.mode);
+        await file.writeFile(whole.data);
       } finally {
-        await file?.close();
+        await file.close();
       }
     }
   }

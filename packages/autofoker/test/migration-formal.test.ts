@@ -11,8 +11,10 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  readlinkSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -265,15 +267,15 @@ describe('migration (formal/core/MigrationRun.tla)', () => {
       await f.start();
     };
     const left = () => readdirSync(join(work, '.foker')).filter((n) => n.startsWith('part-'));
-    let refused = 0;
+    const refused: string[] = [];
     links.refused = (target) => {
-      refused += 1;
+      refused.push(basename(target));
       if (target.endsWith('index.php')) writeFileSync(target, 'of a person');
     };
     rmSync(join(work, 'index.php'));
     rmSync(join(work, 'lib/db.php'));
     await again();
-    expect(refused).toBe(2);
+    expect(refused).toEqual(expect.arrayContaining(['index.php', 'db.php']));
     expect(readFileSync(join(work, 'index.php'), 'utf8')).toBe('of a person');
     expect(readFileSync(join(work, 'lib/db.php'), 'utf8')).toBe(FILES['lib/db.php']);
     expect(left()).toEqual([]);
@@ -327,6 +329,20 @@ describe('migration (formal/core/MigrationRun.tla)', () => {
     await again();
     expect(readFileSync(join(work, 'lib/db.php'), 'utf8')).toBe(FILES['lib/db.php']);
     expect(left()).toEqual([]);
+
+    // A link of a person is not followed: neither the link nor what it names changes.
+    if (process.platform !== 'win32') {
+      const other = join(dirname(f.root), 'other.txt');
+      writeFileSync(other, '<?p');
+      rmSync(db);
+      symlinkSync(other, db);
+      writeFileSync(part, FILES['lib/db.php']);
+      await again();
+      expect(readlinkSync(db)).toBe(other);
+      expect(readFileSync(other, 'utf8')).toBe('<?p');
+      expect(left()).toEqual([]);
+      rmSync(db);
+    }
 
     // Emptied by a person: there is no part, so it stays.
     writeFileSync(join(work, 'lib/db.php'), '');
