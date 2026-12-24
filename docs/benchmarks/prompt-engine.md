@@ -7,39 +7,54 @@ before the code they measure. Every third case is held out.
 
 Included skills only, no project recognition.
 
-## Evidence-based selection
+## Selection by decomposition (current)
 
-Skills are now scored by evidence (vocabulary, facets of the task, its kind and relations between skills)
-instead of taken from the first rule that matches.
+Each request is split into what kind of speech it is, what is asked to be done, to what and with which
+qualities; rules over those general classes choose the skills.
 
-**Reserved measurement: pending.** It is the only one that counts; the goals for it are precision at least 0.85
-and recall at least 0.80.
+**Reserved measurement: pending** (blind set 5, a single run). It is the only one that counts; the goals are
+precision at least 0.85 and recall at least 0.80.
 
-<!-- RESERVED-RESULTS: add here precision, recall, F1, no-skill accuracy and brief tokens of each reserved set. -->
+<!-- RESERVED-RESULTS: add here precision, recall, F1, no-skill accuracy and brief tokens of blind set 5. -->
 
-`node scripts/bench-prompt.ts --set FILE` measures a set in the format of `bench/prompt/blind-3.json`.
+`node scripts/bench-prompt.ts --set FILE` measures a set in the format of `bench/prompt/blind-4.json`.
 
-### Development data (not evidence of quality on new requests)
+### Control requests
 
-`bench/prompt/dev-groups.json`: 166 es/en requests, 25 of them needing no skill, written by the engine's author
-after the mechanism and before tuning it. Groups `ui`, `backend`, `security` and `quality` (103, `tune`) were
-tuned on; `lay` and `mixed` (63, `check`: lay wording, typos, long and multi-intent) were only measured.
+`bench/prompt/control-2.json`: 80 es/en requests, 24 needing no skill, committed before the code of this
+version and measured once when it was finished; nothing was tuned on them.
 
-| Set | Before: precision / recall / F1 | After: precision / recall / F1 | Brief tokens before → after |
-|---|---|---|---|
-| tuned groups (103) | 0.82 / 0.46 / 0.59 | 0.95 / 0.99 / 0.97 | 188 → 190 |
-| **check groups (63)** | **0.81 / 0.35 / 0.49** | **0.84 / 0.48 / 0.61** | 182 → 184 |
-| blind set 3, now development data (20) | 0.75 / 0.46 / 0.57 | 1.00 / 1.00 / 1.00 | 205 → 204 |
+| Version | Precision | Recall | F1 | No skill wanted, none added | Brief tokens |
+|---|---|---|---|---|---|
+| previous (per-skill word lists) | 0.67 | 0.18 | 0.28 | 20/24 | 195 |
+| current | 0.88 | 0.84 | 0.86 | 23/24 | 200 |
 
-- **The gap between tuned and unseen groups is large: recall 0.99 against 0.48.** Expect figures near the check
-  groups, not the tuned ones, on new requests: the recall goal is not reached on them and precision is just
-  under it.
-- On the check groups the mechanism alone, before tuning, gave 0.84 / 0.44. Tuning on the other groups added
-  nothing to them. The later fallback for unrecognised descriptions raised recall to 0.48.
-- Requests needing no skill that got no unwanted one: 11/11 tuned, 13/14 check.
-- Blind sets 1 to 3 are published and were used as development data: 1.00 / 1.00, 0.96 / 1.00 and 1.00 / 1.00.
-- Selection takes about 1 ms per request after loading (95th percentile under 2 ms on the development
-  requests, one machine).
+**These are not independent.** The engine's author wrote both the requests and the classes, one after the
+other. The author's own held-out figures have overestimated blind ones by a wide margin before: expect less on
+blind set 5.
+
+### Blind set 4: real history
+
+A reviewer who did not write the engine wrote 60 requests (`bench/prompt/blind-4.json`). Measured while unseen:
+
+| Version | Precision | Recall | F1 | No skill |
+|---|---|---|---|---|
+| first-match rule chain | 0.60 | 0.32 | 0.42 | 13/16 |
+| per-skill word lists | 0.63 | 0.49 | 0.55 | 11/16 |
+
+The word lists had reached 0.95/0.99 on the groups they were tuned on and 0.84/0.48 on unseen groups of the
+author's own requests: they did not generalise. The set was then published and used as development data for the
+current version, which reports 0.91/0.93 on it. That figure says nothing about new requests.
+
+### Other development data
+
+| Set | Precision / recall with the current version |
+|---|---|
+| `dev-groups.json`, groups tuned on in the previous iteration (103) | 0.96 / 0.97 |
+| `dev-groups.json`, its check groups (63) | 0.84 / 0.54 |
+| blind sets 1, 2 and 3 | 0.88 / 0.77, 0.92 / 1.00, 0.94 / 0.85 |
+
+Selection takes about 1 ms per request after loading (95th percentile under 2 ms, one machine).
 
 ## Independent blind measurements (history, first-match selection)
 
@@ -60,8 +75,8 @@ engine's author overestimates by a wide margin.
 
 The sets are published as `bench/prompt/blind-{1,2,3}.json`, so they are **no longer blind**. The first-match
 selection was not tuned on them: after its code-review fixes it reported 0.97/0.85, 0.91/0.67 and 0.75/0.46
-(precision/recall), questions 24/24, 20/20 and 15/17, products 4/4, 3/4 and 1/3. The evidence-based selection
-does use them as development data; `node scripts/bench-prompt.ts --blind` reruns them.
+(precision/recall), questions 24/24, 20/20 and 15/17, products 4/4, 3/4 and 1/3. Later versions use them as
+development data; `node scripts/bench-prompt.ts --blind` reruns them.
 
 **The engine is a deterministic first pass; the host model decides.** It says when it is unsure
 (`skills_confident`, `kind_confident`, and one line in the brief that asks to choose with `foker skill list`).
@@ -74,8 +89,8 @@ engine covers its author's examples.
 
 | Metric | Tuned (61) | Held out (30, no longer blind) |
 |---|---|---|
-| Skill precision | 0.989 | 0.979 |
-| Skill recall | 0.989 | 0.979 |
+| Skill precision | 0.977 | 0.960 |
+| Skill recall | 0.989 | 1.000 |
 | Task kind accuracy (first task) | 1.000 | 1.000 |
 | Request language accuracy | 1.000 | 1.000 |
 | Number of tasks correct (43 labelled) | 1.000 | 0.929 |
@@ -83,7 +98,7 @@ engine covers its author's examples.
 | Question expected or not, correct | 1.000 | 1.000 |
 | Forbidden quality expansions | 0 | 0 |
 | Request tokens (average) | 12.7 | 13.5 |
-| Brief tokens (average) | 208 | 211 |
+| Brief tokens (average) | 207 | 212 |
 
 The brief costs more input tokens than the raw request. **The quality of the final product with real models was
 not measured**, nor whether the brief reduces correction rounds.

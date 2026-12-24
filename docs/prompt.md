@@ -50,14 +50,14 @@ Code blocks, indented code and stack traces never become tasks; they stay in the
 
 ## Skills
 
-Each included skill gets points from three sources: words of its domain in the request (es and en, plurals,
-word stems and one typo in long words), what the task is about (a report, slowness, a phone layout, a payment…)
-and the kind of task. Then relations apply: a narrower skill replaces the general one, documenting, testing or
-reviewing outweighs the subject being documented or tested, and some skills bring a companion when something is
-built. Weak evidence is dropped when another skill is clearly named. At most four, best first, each with its
-reason. Trivial edits, translations and questions about how something works get none.
+The request is split into what kind of speech it is (thanks, question, new wording, report of a problem, or
+work), what is asked to be done, to what, and with which qualities (slow, small screen, accessibility, attack…).
+Thanks, factual questions and new wording get no skill. A report gets debugging and what its qualities call
+for. For work, the action and its object choose the main skill and qualities add others; a single weak word
+selects nothing. When only the area of a change is clear, its general skill is offered and marked weak. At most
+four, best first, each with its reason.
 
-The vocabulary and the relations are data in `packages/autofoker/src/prompt/lexicon.ts`. A project skill takes
+The word classes and the rules are data in `packages/autofoker/src/prompt/lexicon.ts`. A project skill takes
 part through its `name` and `description`, goes first and needs no code change. `foker autofoker --tasks` uses
 the same selection; skills and acceptance criteria that you write in a task file win.
 
@@ -70,8 +70,8 @@ points to `foker autofoker --plan`; `--tasks` creates nothing for it.
 
 - It is a deterministic first pass over words and patterns; the host model decides. A task with
   `skills_confident: false` or `kind_confident: false` tells the host to check.
-- On wording it was not tuned on, about half of the expected skills are found (recall 0.48, precision 0.84 on
-  the author's unseen groups). The last independent check of whole products found 1 of 3.
+- On wording they were not tuned on, earlier versions found half of the expected skills or less. The current
+  one has no independent measurement yet; treat its choice as a suggestion.
 - Figures measured on the author's own corpus are optimistic ([measurements](benchmarks/prompt-engine.md)).
 - Two things joined by "and" without a second verb ("a calendar page and a settings page") stay one task.
 - A brief is longer than the request. The expected saving is fewer correction rounds, which is not measured.
