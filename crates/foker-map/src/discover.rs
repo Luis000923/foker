@@ -155,6 +155,16 @@ struct Filters {
 }
 
 impl Filters {
+    /// Whether a real path inside `root` is a secret file.
+    fn hides(&self, root: &Path, target: &Path) -> bool {
+        target
+            .strip_prefix(root)
+            .is_ok_and(|inside| match inside.to_str() {
+                Some(inside) => self.secrets.is_match(&inside.replace('\\', "/")),
+                None => true,
+            })
+    }
+
     fn new(config: &MapConfig) -> Result<Self, GlobError> {
         Ok(Filters {
             include: GlobMatcher::new(&config.include, false)?,
@@ -173,7 +183,7 @@ impl Filters {
 /// - Respeta los `.gitignore` del árbol (no el global ni `.git/info/exclude`, que no son
 ///   reproducibles entre equipos).
 /// - Nunca entra en `node_modules`, `.git` ni `.foker`, y nunca abre archivos que casan con
-///   `secret_globs` (solo se compara su id).
+///   `secret_globs` (solo se compara su id, y la ruta real cuando es un enlace).
 /// - No sigue enlaces simbólicos a directorios; un enlace a archivo solo se incluye si su destino
 ///   real está dentro del root.
 pub fn discover(root: &Path, config: &MapConfig) -> Result<Discovery, DiscoveryError> {
@@ -277,6 +287,15 @@ pub fn discover(root: &Path, config: &MapConfig) -> Result<Discovery, DiscoveryE
         let path = entry.path().to_path_buf();
         if file_type.is_symlink() {
             match fs::canonicalize(&path) {
+                // The link has an innocent name; what would be read is its destination.
+                Ok(target) if filters.hides(&root_real, &target) => {
+                    diagnostics.push(DiscoveryDiagnostic {
+                        code: "FKR-MAP-103",
+                        subject: id,
+                        message: "enlace simbólico a un archivo secreto".into(),
+                    });
+                    continue;
+                }
                 Ok(target) if target.starts_with(&root_real) && target.is_file() => {}
                 _ => {
                     diagnostics.push(DiscoveryDiagnostic {

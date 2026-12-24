@@ -104,6 +104,32 @@ fn symlink_to_external_checkout_is_not_followed() {
     assert_eq!(ids(root), vec!["src/a.ts"]);
 }
 
+#[cfg(unix)]
+#[test]
+fn a_link_to_a_secret_file_is_not_read() {
+    use std::os::unix::fs::symlink;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, "src/a.ts", "export const a = 1;\n");
+    write(root, "vault/data.ts", "export const canary = 1;\n");
+    symlink("../vault/data.ts", root.join("src/direct.ts")).unwrap();
+    symlink("direct.ts", root.join("src/chain.ts")).unwrap();
+    symlink("a.ts", root.join("src/allowed.ts")).unwrap();
+    let config = MapConfig {
+        secret_globs: vec!["vault/**".into()],
+        ..MapConfig::default()
+    };
+    let found = discover(root, &config).unwrap();
+    let ids: Vec<_> = found.sources.iter().map(|c| c.id.as_str()).collect();
+    assert_eq!(ids, ["src/a.ts", "src/allowed.ts"]);
+    let skipped: Vec<_> = found
+        .diagnostics
+        .iter()
+        .map(|d| d.subject.as_str())
+        .collect();
+    assert_eq!(skipped, ["src/chain.ts", "src/direct.ts"]);
+}
+
 #[test]
 fn the_plugin_that_foker_generates_is_not_project_code() {
     let dir = tempfile::tempdir().unwrap();
