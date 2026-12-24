@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { constants, existsSync } from 'node:fs';
-import { copyFile, lstat, mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
+import { copyFile, lstat, mkdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import {
   type ActionOrigin,
@@ -142,10 +142,38 @@ export async function findMigration(cwd: string, id?: string): Promise<Found> {
   const local = wanted ? await readJson<Migration>(root, `${dirOf(wanted)}/state.json`) : undefined;
   if (!wanted || !local) throw bad(id ? `No existe la migración ${id}` : 'No hay ninguna migración: usa --plan');
   const place = local.workspace?.path;
-  if (!place || resolve(place) === (await realpath(root))) return { migration: local, home: root, lost: false };
+  if (!place) return { migration: local, home: root, lost: false };
+  if (resolve(place) === (await realpath(root))) {
+    const origin = local.source.root;
+    const original = existsSync(origin)
+      ? await readJson<Migration>(origin, `${dirOf(wanted)}/state.json`).catch(() => undefined)
+      : undefined;
+    return { migration: closed(local, original), home: root, lost: false };
+  }
   if (!existsSync(place)) return { migration: local, home: root, lost: true };
   const remote = await readJson<Migration>(place, `${dirOf(wanted)}/state.json`);
-  return remote ? { migration: remote, home: place, lost: false } : { migration: local, home: root, lost: false };
+  return remote
+    ? { migration: closed(remote, local), home: place, lost: false }
+    : { migration: local, home: root, lost: false };
+}
+
+/** A rollback closes both copies one after the other: one that says so is enough, also if it was cut in between. */
+const closed = (current: Migration, other: Migration | undefined): Migration =>
+  other?.stage === 'rolled_back' ? { ...current, stage: 'rolled_back' } : current;
+
+/**
+ * Runs `body` with the current copy, holding the lock of its folder. The copy moves to the workspace when the work
+ * starts: a command that waited for that start looks again instead of writing the copy that is no longer current.
+ */
+async function withCurrent<T>(cwd: string, id: string | undefined, body: (found: Found) => Promise<T>): Promise<T> {
+  for (;;) {
+    const before = await findMigration(cwd, id);
+    const done = await locked(before.home, async () => {
+      const found = await findMigration(cwd, before.migration.id);
+      return found.home === before.home ? { value: await body(found) } : null;
+    });
+    if (done) return done.value;
+  }
 }
 
 export interface PlanOptions {
@@ -313,9 +341,7 @@ export async function decide(
       `Estrategia no válida: ${strategy.slice(0, 40)} (${STRATEGIES.filter((s) => s !== 'human_decision').join(', ')})`,
     );
   if (!reason.trim()) throw bad('--decide necesita --reason');
-  const found = await findMigration(cwd, id);
-  return locked(found.home, async () => {
-    const { migration } = await findMigration(found.home, found.migration.id);
+  return withCurrent(cwd, id, async ({ migration, home }) => {
     const row = migration.plan.mapping.find((r) => r.component === component);
     if (!row) throw bad(`${migration.id} no tiene el componente ${component.slice(0, 20)}`);
     // What needs a person, and what is dropped, is never settled by an agent.
@@ -331,7 +357,7 @@ export async function decide(
     if (origin.kind === 'terminal') row.decided = { by: 'user', reason: reason.trim().slice(0, 500), at: now(clock) };
     else row.note = reason.trim().slice(0, 500);
     migration.verification = null;
-    await save(found.home, migration, clock);
+    await save(home, migration, clock);
     return migration;
   });
 }
@@ -344,6 +370,8 @@ export interface StartResult {
   migration: Migration;
   uncommitted: string[];
   resumed: boolean;
+  /** Where the half-made folder of an interrupted start was moved. */
+  set_aside: string | null;
 }
 
 const inside = (parent: string, child: string) => {
@@ -365,7 +393,7 @@ export async function startMigration(
     if (migration.stage === 'rolled_back') throw bad(`${migration.id} se revirtió: crea otro plan`);
     const blockers = migration.plan.issues.filter((i) => i.severity === 'blocker');
     if (blockers.length) throw bad(`${migration.id} tiene bloqueos: ${blockers.map((b) => b.message).join(' ')}`);
-    if (migration.stage === 'started' && !lost) return { migration, uncommitted: [], resumed: true };
+    if (migration.stage === 'started' && !lost) return { migration, uncommitted: [], resumed: true, set_aside: null };
     const drift = await sourceDrift(migration);
     if (drift.length)
       throw bad(`El proyecto cambió desde el plan (${drift.slice(0, 5).join(', ')}): crea otro plan con --plan`);
@@ -386,22 +414,33 @@ export async function startMigration(
       path: target,
       kind: versioned ? 'worktree' : 'copy',
       branch,
-      items: migration.workspace?.items ?? {},
+      // The tasks of a folder that is gone went with it: a new one gets its own.
+      items: lost ? {} : (migration.workspace?.items ?? {}),
       not_copied: secrets,
     };
     migration.stage = 'starting';
     await save(root, migration, options.clock);
 
     let uncommitted: string[] = [];
+    let setAside: string | null = null;
     if (versioned) {
+      // A start that was cut can leave a folder with a `.git` and only some files. No task exists in it yet; it is
+      // moved, never deleted, because Foker cannot know who wrote what is there.
+      if (resumed && existsSync(target) && !(await checkedOut(target))) {
+        for (let n = 1; !setAside; n++)
+          if (!existsSync(`${target}.interrupted-${n}`)) setAside = `${target}.interrupted-${n}`;
+        await rename(target, setAside);
+      }
       uncommitted = (await gitDirtyFiles(root)).filter((p) => !own(p) && !p.startsWith('.foker'));
       if (!existsSync(join(target, '.git'))) {
         const exists = await gitOptional(root, ['rev-parse', '--verify', '-q', `refs/heads/${branch}`]);
         const from = exists
           ? [target, branch as string]
           : ['-b', branch as string, target, migration.source.commit as string];
-        // `--force` replaces the record of the folder that is gone; pruning would also drop other worktrees.
-        await gitText(root, [...NO_HOOKS, 'worktree', 'add', '--quiet', ...(lost ? ['--force'] : []), ...from]);
+        // `--force` replaces the record of the folder that is gone; pruning would also drop other worktrees. Twice for
+        // a start that was cut: git keeps the record locked while it creates the folder.
+        const force = resumed ? ['--force', '--force'] : lost ? ['--force'] : [];
+        await gitText(root, [...NO_HOOKS, 'worktree', 'add', '--quiet', ...force, ...from]);
       }
     } else {
       for (const path of Object.keys(migration.source.files)) await copyMissing(root, target, path);
@@ -411,7 +450,8 @@ export async function startMigration(
     await mkdir(join(target, '.foker'), { recursive: true, mode: 0o700 });
     // Foker's state never becomes part of the migrated project, whatever its .gitignore says.
     await writeFile(join(target, '.foker', '.gitignore'), '*\n');
-    if (!versioned && !existsSync(join(target, '.git'))) await firstCommit(target);
+    if (!versioned && !(await gitOptional(target, ['rev-parse', '--verify', '-q', 'HEAD']).catch(() => null)))
+      await firstCommit(target);
 
     if (!Object.keys(migration.workspace.items).length) {
       const added = await addTasks(
@@ -433,19 +473,31 @@ export async function startMigration(
           ...(options.clock ? { clock: options.clock } : {}),
         },
       );
-      for (const item of added.added) {
+      // `skipped` names the tasks that a start cut right here had already created.
+      const existing = added.skipped.flatMap((s) => (s.duplicate_of ? [{ id: s.duplicate_of, title: s.title }] : []));
+      for (const item of [...added.added, ...existing]) {
         const step = / (M\d+):/.exec(item.title)?.[1];
         if (step) migration.workspace.items[step] = item.id;
       }
     }
     migration.stage = 'started';
     const baseline = await readJson<Baseline>(home, `${dirOf(migration.id)}/baseline.json`);
-    await save(target, migration, options.clock);
+    // The state goes last: with it the workspace holds the current copy, and everything it needs is there.
+    await mkdir(join(target, dirOf(migration.id)), { recursive: true, mode: 0o700 });
     if (baseline) await atomicJson(join(target, dirOf(migration.id), 'baseline.json'), baseline);
     await atomicJson(join(target, MIGRATIONS, 'index.json'), [migration.id]);
+    await save(target, migration, options.clock);
     await save(root, migration, options.clock);
-    return { migration, uncommitted, resumed };
+    return { migration, uncommitted, resumed, set_aside: setAside };
   });
+}
+
+/** True when a worktree has every file of its commit, or when Foker already created tasks in it (that comes later). */
+async function checkedOut(target: string): Promise<boolean> {
+  if (!existsSync(join(target, '.git'))) return false;
+  if (await new StateStore(target).exists()) return true;
+  const changed = await gitOptional(target, ['diff', '--name-only', 'HEAD']).catch(() => null);
+  return changed !== null && changed.trim() === '';
 }
 
 async function copyMissing(from: string, to: string, path: string): Promise<void> {
@@ -454,7 +506,6 @@ async function copyMissing(from: string, to: string, path: string): Promise<void
   await mkdir(dirname(target), { recursive: true });
   // Written aside first: an interrupted copy never looks finished.
   await copyFile(join(from, path), `${target}.foker-part`, constants.COPYFILE_FICLONE);
-  const { rename } = await import('node:fs/promises');
   await rename(`${target}.foker-part`, target);
 }
 
@@ -462,6 +513,8 @@ async function copyMissing(from: string, to: string, path: string): Promise<void
 async function firstCommit(target: string): Promise<void> {
   const git = (...args: string[]) => gitText(target, [...NO_HOOKS, ...args]);
   try {
+    // Without a commit this repository is one that a cut start left: nobody else holds its index.
+    await rm(join(target, '.git', 'index.lock'), { force: true });
     await git('init', '--quiet');
     await git('add', '--all');
     await git(
@@ -524,11 +577,10 @@ export async function baselineMigration(cwd: string, id: string | undefined, sou
     if (error instanceof FokerError) throw error;
     throw bad(`La aplicación original no responde en ${url.origin} (${(error as Error).name})`);
   });
-  return locked(found.home, async () => {
-    const { migration } = await findMigration(found.home, found.migration.id);
-    await atomicJson(join(found.home, dirOf(migration.id), 'baseline.json'), baseline);
+  return withCurrent(cwd, found.migration.id, async ({ migration, home }) => {
+    await atomicJson(join(home, dirOf(migration.id), 'baseline.json'), baseline);
     migration.baseline = { at: now(clock), scenarios_hash: scenariosHash(file) };
-    await save(found.home, migration, clock);
+    await save(home, migration, clock);
     return { migration, baseline };
   });
 }
@@ -603,8 +655,7 @@ export async function verifyMigration(
   if (wrong.length) throw bad(`Componentes desconocidos en covers: ${[...new Set(wrong)].slice(0, 5).join(', ')}`);
   const scenarios = await compareWith(file, baseline, target, (path) => readInside(found.home, path, 16 * 1024 * 1024));
   const { hash, hashes } = await workspaceHash(place.path);
-  return locked(found.home, async () => {
-    const { migration } = await findMigration(found.home, found.migration.id);
+  return withCurrent(cwd, found.migration.id, async ({ migration, home }) => {
     const components = componentVerdicts(migration, scenarios, hashes);
     migration.verification = {
       at: now(options.clock),
@@ -614,7 +665,7 @@ export async function verifyMigration(
       ignored: file.ignore,
       workspace_hash: hash,
     };
-    await save(found.home, migration, options.clock);
+    await save(home, migration, options.clock);
     return migration;
   });
 }
@@ -686,15 +737,24 @@ export interface RollbackResult {
 
 /** Closes the migration. The original was never written, so there is nothing to restore in it; the work is kept. */
 export async function rollbackMigration(cwd: string, id?: string, clock?: () => number): Promise<RollbackResult> {
-  const found = await findMigration(cwd, id);
-  const { migration, home, lost } = found;
-  const already = migration.stage === 'rolled_back';
-  const origin = migration.source.root;
-  if (!already) {
-    migration.stage = 'rolled_back';
-    for (const place of new Set([home, origin]))
-      if (existsSync(place)) await locked(place, () => save(place, migration, clock));
-  }
+  const before = await findMigration(cwd, id);
+  const origin = before.migration.source.root;
+  const file = `${dirOf(before.migration.id)}/state.json`;
+  // Each copy is read again under its own lock, so what another command just saved in it is kept. The original goes
+  // first: it survives if the workspace is deleted. Repeating a rollback that was cut closes the copy that was left.
+  let already = true;
+  const close = (place: string) =>
+    locked(place, async () => {
+      const copy = await readJson<Migration>(place, file);
+      if (copy?.stage === 'rolled_back') return;
+      already = false;
+      await save(place, { ...(copy ?? before.migration), stage: 'rolled_back' }, clock);
+    });
+  if (existsSync(origin)) await close(origin);
+  // A start holds the lock of the original: only after it is known whether there is a workspace.
+  const { home } = await findMigration(cwd, before.migration.id);
+  if (home !== origin) await close(home);
+  const { migration, lost } = await findMigration(cwd, before.migration.id);
   const place = migration.workspace;
   const kept = place && !lost && existsSync(place.path) ? place.path : null;
   return {

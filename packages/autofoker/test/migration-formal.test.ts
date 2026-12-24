@@ -1,0 +1,202 @@
+/**
+ * Counterexamples of formal/core/MigrationRun.tla reproduced on the real migration. Each test leaves on disk what
+ * an interruption leaves, or makes two commands overlap. Model traces: formal/core/traces/MigrationRun-*.txt.
+ */
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { execFileSync } from 'node:child_process';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { withLock } from '@foker/engine';
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  buildRequest,
+  createPlan,
+  decide,
+  findMigration,
+  type Migration,
+  rollbackMigration,
+  StateStore,
+  startMigration,
+} from '../src/index.js';
+
+// A command launched inside a lock section belongs to another process: it does not inherit the lock.
+const outside = AsyncLocalStorage.snapshot();
+const dirs: string[] = [];
+afterEach(() => {
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+});
+const FILES = { 'index.php': '<?php echo "hello";', 'lib/db.php': '<?php // db' };
+async function planned(git = false) {
+  const base = realpathSync(mkdtempSync(join(tmpdir(), 'migration-formal-')));
+  dirs.push(base);
+  const root = join(base, 'app');
+  for (const [path, text] of Object.entries(FILES)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), text);
+  }
+  if (git) {
+    const run = (...args: string[]) => execFileSync('git', args, { cwd: root, stdio: 'pipe' });
+    run('init', '-q');
+    run('add', '-A');
+    run('-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-q', '--no-verify', '-m', 'base');
+  }
+  const plan = await createPlan(root, buildRequest('PHP a Laravel', {}));
+  const file = join('.foker/autofoker/migrations', plan.id, 'state.json');
+  const read = (place: string) => JSON.parse(readFileSync(join(place, file), 'utf8')) as Migration;
+  const edit = (place: string, change: (m: Migration) => void) => {
+    const m = read(place);
+    change(m);
+    writeFileSync(join(place, file), JSON.stringify(m));
+  };
+  const start = async () => {
+    const { migration } = await startMigration(root, plan.id);
+    return migration.workspace?.path as string;
+  };
+  return { root, plan, file, read, edit, start };
+}
+const linked = async (place: string, m: Migration) => {
+  const items = (await new StateStore(place).load()).items.map((i) => i.id);
+  expect(Object.keys(m.workspace?.items ?? {}).sort()).toEqual(m.plan.increments.map((i) => i.id).sort());
+  for (const id of Object.values(m.workspace?.items ?? {})) expect(items).toContain(id);
+  expect(items).toHaveLength(m.plan.increments.length);
+};
+
+describe('migration (formal/core/MigrationRun.tla)', () => {
+  it('a rollback that was cut between the two copies is finished when it is repeated', async () => {
+    const f = await planned();
+    const work = await f.start();
+    f.edit(work, (m) => {
+      m.stage = 'rolled_back';
+    });
+    expect((await rollbackMigration(f.root, f.plan.id)).already).toBe(false);
+    expect(f.read(f.root).stage).toBe('rolled_back');
+    expect((await rollbackMigration(f.root, f.plan.id)).already).toBe(true);
+    rmSync(work, { recursive: true, force: true });
+    await expect(startMigration(f.root, f.plan.id)).rejects.toThrow(/se revirtió/);
+  }, 60_000);
+
+  it('a rollback written only in the original closes the workspace too', async () => {
+    const f = await planned();
+    const work = await f.start();
+    f.edit(f.root, (m) => {
+      m.stage = 'rolled_back';
+    });
+    expect((await findMigration(f.root)).migration.stage).toBe('rolled_back');
+    expect((await findMigration(work)).migration.stage).toBe('rolled_back');
+    await rollbackMigration(work, f.plan.id);
+    expect(f.read(work).stage).toBe('rolled_back');
+  }, 60_000);
+
+  it('a rollback keeps what another command saved while it waited', async () => {
+    const f = await planned();
+    const work = await f.start();
+    const component = f.plan.plan.mapping[0]?.component as string;
+    let rollback: Promise<unknown> | undefined;
+    await withLock(join(work, '.foker/autofoker/migrations/lock'), async () => {
+      rollback = outside(() => rollbackMigration(f.root, f.plan.id));
+      await new Promise((r) => setTimeout(r, 300));
+      f.edit(work, (m) => {
+        const row = m.plan.mapping.find((r) => r.component === component);
+        if (row) row.note = 'saved meanwhile';
+      });
+    });
+    await rollback;
+    expect(f.read(work).stage).toBe('rolled_back');
+    expect(f.read(work).plan.mapping.find((r) => r.component === component)?.note).toBe('saved meanwhile');
+  }, 60_000);
+
+  it('a decision that waited for a start is saved in the workspace', async () => {
+    const f = await planned();
+    const row = f.plan.plan.mapping.find((r) => r.strategy !== 'human_decision');
+    const component = row?.component as string;
+    let decision: Promise<unknown> | undefined;
+    let work = '';
+    const other = await planned();
+    // The start is replayed under the lock that it holds: the result of a real one, made in a twin project.
+    const twin = await other.start();
+    await withLock(join(f.root, '.foker/autofoker/migrations/lock'), async () => {
+      decision = outside(() =>
+        decide(f.root, f.plan.id, component, 'reimplementation', 'because', { kind: 'terminal' }),
+      );
+      await new Promise((r) => setTimeout(r, 300));
+      work = join(dirname(f.root), 'work');
+      const started = { ...f.read(f.root), stage: 'started' as const };
+      started.workspace = { ...(other.read(twin).workspace as NonNullable<Migration['workspace']>), path: work };
+      mkdirSync(dirname(join(work, f.file)), { recursive: true });
+      writeFileSync(join(work, '.foker/autofoker/migrations/index.json'), JSON.stringify([f.plan.id]));
+      for (const place of [work, f.root]) writeFileSync(join(place, f.file), JSON.stringify(started));
+    });
+    await decision;
+    const now = (await findMigration(f.root)).migration.plan.mapping.find((r) => r.component === component);
+    expect(now).toMatchObject({ strategy: 'reimplementation', decided: { reason: 'because' } });
+    expect(f.read(work).plan.mapping.find((r) => r.component === component)?.strategy).toBe('reimplementation');
+  }, 60_000);
+
+  it('a workspace created again gets its own tasks', async () => {
+    const f = await planned();
+    const work = await f.start();
+    rmSync(work, { recursive: true, force: true });
+    expect(await f.start()).toBe(work);
+    await linked(work, f.read(work));
+  }, 60_000);
+
+  it('the tasks that a cut start had created are linked, not lost nor repeated', async () => {
+    const f = await planned();
+    const work = await f.start();
+    // Killed after the tasks and before the state of the workspace.
+    rmSync(join(work, f.file));
+    f.edit(f.root, (m) => {
+      m.stage = 'starting';
+      if (m.workspace) m.workspace.items = {};
+    });
+    await f.start();
+    await linked(work, f.read(work));
+  }, 60_000);
+
+  it('a half-made worktree is set aside and made again', async () => {
+    const f = await planned(true);
+    const work = await f.start();
+    // Killed during the checkout: a `.git`, some files and no task. Git keeps its record locked meanwhile.
+    rmSync(join(work, '.foker'), { recursive: true });
+    rmSync(join(work, 'lib'), { recursive: true });
+    writeFileSync(join(work, 'mine.txt'), 'of a person');
+    const admin = join(f.root, '.git/worktrees');
+    writeFileSync(join(admin, readdirSync(admin)[0] as string, 'locked'), 'initializing');
+    f.edit(f.root, (m) => {
+      m.stage = 'starting';
+      if (m.workspace) m.workspace.items = {};
+    });
+    const again = await startMigration(f.root, f.plan.id);
+    expect(again.set_aside).toBe(`${work}.interrupted-1`);
+    expect(readFileSync(join(`${work}.interrupted-1`, 'mine.txt'), 'utf8')).toBe('of a person');
+    for (const [path, text] of Object.entries(FILES)) expect(readFileSync(join(work, path), 'utf8')).toBe(text);
+    await linked(work, f.read(work));
+  }, 60_000);
+
+  it('a copy whose first commit was cut gets it when the start is repeated', async () => {
+    const f = await planned();
+    const work = await f.start();
+    rmSync(join(work, '.git'), { recursive: true });
+    execFileSync('git', ['init', '-q'], { cwd: work });
+    writeFileSync(join(work, '.git/index.lock'), '');
+    rmSync(join(work, f.file));
+    f.edit(f.root, (m) => {
+      m.stage = 'starting';
+    });
+    await f.start();
+    expect(execFileSync('git', ['log', '--format=%s'], { cwd: work, encoding: 'utf8' }).trim()).toBe(
+      'Copy of the original project',
+    );
+    expect(existsSync(join(f.root, '.git'))).toBe(false);
+  }, 60_000);
+});
