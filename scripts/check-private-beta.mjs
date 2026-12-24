@@ -35,6 +35,10 @@ if (port === undefined) throw new Error('start the registry first');
 const work = mkdtempSync(join(tmpdir(), 'foker-beta-'));
 isolateProcess(work);
 process.env['CI'] = '';
+// bunx keeps what it installs in the temporary folder of the user, by tag: another build would be reused.
+const scratch = join(work, 'tmp');
+mkdirSync(scratch);
+for (const name of ['TMPDIR', 'TMP', 'TEMP']) process.env[name] = scratch;
 // bunx reads neither the .npmrc nor the bunfig.toml of the project.
 process.env['BUN_CONFIG_REGISTRY'] = `http://127.0.0.1:${port}/`;
 
