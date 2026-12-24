@@ -520,7 +520,8 @@ async function copyMissing(from: string, to: string, path: string): Promise<void
   if (found) {
     if (found.isFile() && existsSync(part)) {
       // Only a copy without links can be cut in its place. A person may have emptied the file too, so a person decides.
-      const [whole, half] = [await readFile(join(from, path)), await readFile(target)];
+      // It is compared with the part, because the original may have changed since then.
+      const [whole, half] = [await readFile(part), await readFile(target)];
       if (half.length < whole.length && whole.subarray(0, half.length).equals(half)) {
         throw bad(`${target} quedó a medio copiar: bórralo y repite --start`);
       }

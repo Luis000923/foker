@@ -263,10 +263,14 @@ describe('migration (formal/core/MigrationRun.tla)', () => {
     // Cut while the file was written: it holds the start of the original and its part is there. It is reported.
     const db = join(work, 'lib/db.php');
     const part = join(work, '.foker', `part-${createHash('sha256').update('lib/db.php').digest('hex')}`);
-    for (const half of ['', '<?p']) {
+    for (const [half, whole] of [
+      ['', FILES['lib/db.php']],
+      ['<?p', FILES['lib/db.php']],
+      ['old', 'old text: the original changed later'],
+    ] as const) {
       rmSync(db);
       writeFileSync(db, half, { mode: 0o444 });
-      writeFileSync(part, FILES['lib/db.php']);
+      writeFileSync(part, whole);
       await expect(again()).rejects.toThrow(/lib.db\.php quedó a medio copiar/);
       expect(readFileSync(db, 'utf8')).toBe(half);
       rmSync(db);
