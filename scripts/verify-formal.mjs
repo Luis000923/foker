@@ -226,6 +226,8 @@ function runTlc(check) {
         ...(check.expect === 'pass' ? [] : ['-XX:TieredStopAtLevel=1']),
         `-Xmx${check.heavy ? xmx : smallXmx}`,
         '-XX:+UseParallelGC',
+        // TLC unpacks its standard modules there under fixed names: two processes must not share it.
+        `-Djava.io.tmpdir=${meta}`,
         '-cp',
         jar,
         'tlc2.TLC',
