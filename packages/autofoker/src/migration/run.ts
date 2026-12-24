@@ -521,7 +521,10 @@ async function copyMissing(from: string, to: string, path: string): Promise<void
       // A copy without links that was cut holds the start of the original, and nothing that a person wrote.
       const [whole, half] = [await readFile(join(from, path)), await readFile(target)];
       if (half.length < whole.length && whole.subarray(0, half.length).equals(half)) {
+        const { mode } = await stat(join(from, path));
+        await chmod(target, mode | 0o600);
         await writeFile(target, whole, { flag: 'r+' });
+        await chmod(target, mode);
       }
     }
     return await rm(part, { force: true });
@@ -538,8 +541,7 @@ async function copyMissing(from: string, to: string, path: string): Promise<void
     // This file system has no links. The part stays until the copy ends, and tells a repeated start to finish it.
     const { mode } = await stat(part);
     try {
-      // Writable until it is whole, or a repeated start could not finish a read-only file.
-      await writeFile(target, await readFile(part), { flag: 'wx', mode: mode | 0o200 });
+      await writeFile(target, await readFile(part), { flag: 'wx', mode });
       await chmod(target, mode);
     } catch (e) {
       if (!exists(e)) throw e;

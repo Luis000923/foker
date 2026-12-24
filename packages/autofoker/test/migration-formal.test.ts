@@ -267,7 +267,8 @@ describe('migration (formal/core/MigrationRun.tla)', () => {
       ['<?p', FILES['lib/db.php']],
       ['of a person', 'of a person'],
     ] as const) {
-      writeFileSync(join(work, 'lib/db.php'), half);
+      rmSync(join(work, 'lib/db.php'));
+      writeFileSync(join(work, 'lib/db.php'), half, { mode: 0o444 });
       writeFileSync(part, FILES['lib/db.php']);
       await again();
       expect(readFileSync(join(work, 'lib/db.php'), 'utf8')).toBe(end);
