@@ -238,7 +238,9 @@ export const projectFiles = (port) => ({
   'package.json': `${JSON.stringify({ name: 'foker-beta-project', version: '1.0.0', private: true, type: 'module', scripts: { test: 'node --test' } }, null, 2)}\n`,
   '.npmrc': `registry=${url(port)}\ncache=.beta-cache\nstore-dir=.beta-store\n`,
   'bunfig.toml': `[install]\nregistry = "${url(port)}"\n\n[install.cache]\ndir = ".beta-cache/bun"\n`,
-  '.gitignore': 'node_modules/\n.beta-cache/\n.beta-store/\n',
+  // Plain HTTP is allowed for this address only. Yarn holds back versions published a short time ago; these are ours.
+  '.yarnrc.yml': `npmRegistryServer: "${url(port)}"\nunsafeHttpWhitelist:\n  - "127.0.0.1"\nnodeLinker: node-modules\nnpmPreapprovedPackages:\n  - "@foker/*"\nglobalFolder: .beta-cache/yarn\n`,
+  '.gitignore': 'node_modules/\n.beta-cache/\n.beta-store/\n.yarn/\n',
   'src/price.js':
     '/** Total with tax, in cents. */\nexport function total(cents, rate) {\n  return Math.round(cents * (1 + rate));\n}\n',
   'test/price.test.js':

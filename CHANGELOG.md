@@ -14,6 +14,8 @@ Candidata. Estado, evidencias y requisitos pendientes: [docs/versions/0.1.6.md](
 
 ### Añadido
 
+- Beta privada en un registro local: `scripts/private-beta.mjs` y `scripts/check-private-beta.mjs`
+  ([docs/development.md](docs/development.md)).
 - Agentes para Opus 5.6, Sonnet 5.6 y Haiku 5.5 ([ADR-057](docs/adr/ADR-057-anthropic-5-6-agents.md)): comando
   `foker models [status] | use anthropic` y una pregunta en `foker init`; solo una persona autoriza el catálogo y uno
   existente nunca se sobrescribe sin `--force`. `foker sync` fija el id completo y `effort` en los agentes de Claude
@@ -198,6 +200,9 @@ Candidata. Estado, evidencias y requisitos pendientes: [docs/versions/0.1.6.md](
 
 ### Corregido
 
+- `npx @foker/install` en un proyecto con una versión anterior de `@foker/cli` la conservaba y escribía una
+  configuración que esa versión rechaza (`FKR-CFG-001`). Ahora actualiza las versiones de registro anteriores y, si el
+  proyecto fija otra cosa, se detiene antes de escribir.
 - Las pruebas automáticas usan un HOME temporal, también para los gestores de paquetes, y se niegan a empezar si no pueden
   garantizarlo. Las que ejecutan un anfitrión real exigen un entorno aislado sin red. Vigilan los
   archivos de configuración personal conocidos: un cambio falla en CI y avisa en local ([docs/development.md](docs/development.md)).

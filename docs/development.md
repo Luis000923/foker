@@ -256,3 +256,25 @@ Orden de publicación (cada paquete antes que quienes dependen de él): `schemas
 npm login --scope=@<dueño> --registry=https://npm.pkg.github.com
 npm publish ~/foker-gh-X.Y.Z/<dueño>-schemas-X.Y.Z.tgz   # y el resto en el orden indicado
 ```
+
+## Beta privada en un registro local
+
+`scripts/private-beta.mjs` compila una versión preliminar a partir de un commit y la publica en un Verdaccio que solo
+escucha en `127.0.0.1`. No usa tu cuenta de npm ni escribe en tu configuración: el registro y `npm publish` tienen su
+propio directorio personal dentro de `DIR`. Los demás paquetes se descargan de npm a través de ese registro.
+
+| Orden (`node scripts/private-beta.mjs …`) | Qué hace |
+|---|---|
+| `build DIR [--ref COMMIT] [--version 0.1.6-beta.1] [--native CARPETA]` | Exporta el commit, fija la versión, compila y empaqueta. Sin `--native` solo incluye el addon de esta máquina |
+| `start DIR [--port 4873]` · `status DIR` · `stop DIR` | Arranca, consulta y para el registro |
+| `publish DIR` | Publica los paquetes con la etiqueta `beta` |
+| `project DIR RUTA` | Crea un proyecto de prueba que usa ese registro con npm, pnpm, Yarn y Bun |
+
+`node scripts/check-private-beta.mjs DIR [npm,pnpm,yarn,bun]` comprueba la instalación desde cero, la repetición, la
+desinstalación, la actualización desde 0.1.5 y la vuelta atrás, en un directorio personal temporal.
+
+- `latest` de los paquetes ya publicados no cambia. `@foker/install` todavía no existe en npm, y un paquete nuevo recibe
+  también `latest` con su primera versión.
+- `bunx` no lee la configuración del proyecto: usa `BUN_CONFIG_REGISTRY=http://127.0.0.1:4873/ bunx @foker/install@beta`.
+- Para volver a una versión anterior recupera también `foker.config.yaml` (por ejemplo, desde Git): el CLI 0.1.5
+  rechaza las claves que no conoce, como `integrations.language`.
