@@ -33,7 +33,7 @@ rutas protegidas y `matchGlobs` desde TypeScript.
 |---|---|
 | `FKR-MAP-101` | Archivo con errores de sintaxis (`parse_status: partial`) |
 | `FKR-MAP-102` | Archivo omitido por tamaño (`parse_status: skipped`) |
-| `FKR-MAP-103` | Entrada omitida: symlink fuera del root, nombre no UTF-8 |
+| `FKR-MAP-103` | Entrada omitida: symlink fuera del root o a un archivo secreto, nombre no UTF-8 |
 | `FKR-MAP-104` | Import no resuelto |
 | `FKR-MAP-005` | Mapa persistido corrupto o incompatible: se aparta y se reconstruye |
 

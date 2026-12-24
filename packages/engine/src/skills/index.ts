@@ -2,9 +2,11 @@ import { lstat, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { estimateTokens, FokerError, matchGlobs, normalizePath } from '@foker/core';
+import { DEFAULT_POLICY } from '@foker/policy';
 import { type FokerSkill, formatIssues, validate } from '@foker/schemas';
 import { parse, stringify } from 'yaml';
 import { loadConfig } from '../config.js';
+import { refuseSecretLink } from '../secret-links.js';
 
 export const validSkillName = (name: string) => name.length <= 64 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name);
 const packaged = fileURLToPath(new URL('../../skills/', import.meta.url));
@@ -126,7 +128,13 @@ export async function listSkills(
   const sources: [string, string][] = [[included, 'included']];
   if (projectExists) sources.push([join(root, normalizePath(root, 'foker/skills')), 'project']);
   for (const [base, source] of sources)
-    for (const name of await directories(base)) entries.set(name, { name, dir: join(base, name), source });
+    for (const name of await directories(base)) {
+      // The folder of a skill cannot be a link, but the ones above it can.
+      if (source === 'project')
+        for (const id of [`foker/skills/${name}`, `foker/skills/${name}/SKILL.md`])
+          await refuseSecretLink(root, id, async () => config.policy.secret_globs ?? DEFAULT_POLICY.secret_globs);
+      entries.set(name, { name, dir: join(base, name), source });
+    }
   return [...entries.values()]
     .filter((e) => !config.skills.disabled.includes(e.name))
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));

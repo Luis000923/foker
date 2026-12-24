@@ -1,14 +1,13 @@
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
-import { type ContextRequest, FokerError, normalizePath } from '@foker/core';
+import { type ContextRequest, FokerError } from '@foker/core';
 import { gitDirtyFiles } from './git.js';
 import { readRequirementsSections } from './requirements/index.js';
 import { gatherRequirements } from './requirements.js';
+import { readProjectDocument } from './secret-links.js';
 import { loadSkill } from './skills/index.js';
 
-async function optionalFile(path: string): Promise<string | undefined> {
+async function optionalFile(root: string, id: string, configPath?: string): Promise<string | undefined> {
   try {
-    return await readFile(path, 'utf8');
+    return await readProjectDocument(root, id, configPath);
   } catch (error) {
     // ENOTDIR: un archivo ocupa un segmento intermedio (p. ej. un ejecutable `foker` en la raíz);
     // bajo él no puede existir el archivo pedido. Mismo criterio que requirements/index.ts.
@@ -23,7 +22,7 @@ export async function gatherContextInputs(
   root: string,
   options: { skill?: string; configPath?: string; task?: string; specSections?: string[] } = {},
 ): Promise<Pick<ContextRequest, 'rules' | 'skill' | 'dirtyFiles' | 'requirements'>> {
-  let rules = await optionalFile(join(root, normalizePath(root, 'foker/rules.md')));
+  let rules = await optionalFile(root, 'foker/rules.md', options.configPath);
   // Solo las secciones pedidas de REQUIREMENTS.md, como datos de producto bajo las reglas.
   if (options.specSections?.length) {
     const spec = await readRequirementsSections(root, options.specSections);
@@ -47,7 +46,7 @@ export async function gatherContextInputs(
   const requirements =
     options.task === undefined || options.specSections?.length
       ? undefined
-      : await gatherRequirements(root, options.task);
+      : await gatherRequirements(root, options.task, options.configPath);
   return {
     ...(rules === undefined ? {} : { rules }),
     ...(skill ? { skill } : {}),
