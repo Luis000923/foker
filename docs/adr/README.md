@@ -65,4 +65,5 @@ Copia de `spec/adr/`. Una decisión nueva o modificada exige un ADR nuevo con n�
 | [ADR-059](ADR-059-performance-engine.md) | Performance Engine | Propuesta |
 | [ADR-060](ADR-060-vision-engine.md) | Vision Engine: conocimiento visual local y reutilizable | Propuesta |
 | [ADR-061](ADR-061-full-text-lexical-evidence.md) | Evidencia léxica de texto completo en el Context Engine | Propuesta |
+| [ADR-062](ADR-062-detail-follows-relevance.md) | El detalle sigue a la relevancia en el Context Engine | Propuesta |
 | [ADR-063](ADR-063-trained-skill-classifier.md) | Clasificador entrenado para elegir las skills de una petición | Propuesta |
