@@ -14,8 +14,6 @@ use crate::discover::Language;
 pub const MAX_SIGNATURE_CHARS: usize = 400;
 /// Longitud máxima del primer párrafo de JSDoc antes de truncarlo con `…`.
 pub const MAX_DOC_CHARS: usize = 300;
-/// Bytes que se inspeccionan para detectar un archivo binario.
-const BINARY_SNIFF_BYTES: usize = 8000;
 
 /// Estado del parseo (`files[].parse_status`).
 #[derive(
@@ -28,7 +26,7 @@ pub enum ParseStatus {
     Partial,
     /// tree-sitter no devolvió árbol.
     Failed,
-    /// No se parsea: binario, no UTF-8 o demasiado grande.
+    /// No se parsea: binario o demasiado grande.
     Skipped,
 }
 
@@ -319,17 +317,16 @@ pub fn count_lines(bytes: &[u8]) -> u32 {
     u32::try_from(newlines + extra).unwrap_or(u32::MAX)
 }
 
-/// `true` si el contenido parece binario o no es UTF-8.
-pub fn is_binary(bytes: &[u8]) -> bool {
-    bytes[..bytes.len().min(BINARY_SNIFF_BYTES)].contains(&0) || std::str::from_utf8(bytes).is_err()
-}
-
 fn grammar(language: Language) -> tree_sitter::Language {
     match language {
         Language::TypeScript => tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
         Language::Tsx => tree_sitter_typescript::LANGUAGE_TSX.into(),
         Language::JavaScript | Language::Jsx => tree_sitter_javascript::LANGUAGE.into(),
         Language::Rust => tree_sitter_rust::LANGUAGE.into(),
+        Language::Php => tree_sitter_php::LANGUAGE_PHP.into(),
+        Language::Python => tree_sitter_python::LANGUAGE.into(),
+        // The scripts of a component are TypeScript or a subset of it.
+        _ => tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
     }
 }
 
@@ -339,6 +336,8 @@ pub fn grammar_versions() -> BTreeMap<String, String> {
     let js = "0.25.0".to_owned();
     BTreeMap::from([
         ("javascript".to_owned(), js),
+        ("php".to_owned(), "0.26.0".to_owned()),
+        ("python".to_owned(), "0.25.0".to_owned()),
         ("rust".to_owned(), "0.24.2".to_owned()),
         ("tsx".to_owned(), ts.clone()),
         ("typescript".to_owned(), ts),
@@ -354,10 +353,112 @@ fn parse_tree(language: Language, source: &[u8]) -> Option<Tree> {
 /// Parsea un archivo y extrae su contenido estructural.
 pub fn parse_source(id: &str, language: Language, bytes: &[u8]) -> ParsedFile {
     let lines = count_lines(bytes);
-    if is_binary(bytes) {
+    let Some(text) = crate::text::decode(bytes) else {
         return ParsedFile::skipped(lines);
+    };
+    // Signatures and documentation are stored in the map: they never carry a literal credential.
+    let text = crate::credentials::hide(id, &text);
+    let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
+    let mut file = match language {
+        Language::TypeScript | Language::Tsx | Language::JavaScript | Language::Jsx => {
+            let mut file = parse_tree_source(id, language, text.as_bytes(), lines);
+            file.imports.extend(crate::web::server_urls(text));
+            file
+        }
+        Language::Rust | Language::Python => {
+            parse_tree_source(id, language, text.as_bytes(), lines)
+        }
+        Language::Php => {
+            let long = long_tags(text);
+            let mut file = parse_tree_source(id, language, long.as_bytes(), lines);
+            file.imports.extend(crate::web::page_references(text));
+            with_scripts(&mut file, id, Language::JavaScript, text);
+            file
+        }
+        Language::Vue | Language::Svelte | Language::Astro | Language::Html => {
+            let mut file = ParsedFile {
+                status: ParseStatus::Ok,
+                ..ParsedFile::skipped(lines)
+            };
+            if language == Language::Html {
+                file.imports.extend(crate::web::page_references(text));
+                with_scripts(&mut file, id, Language::JavaScript, text);
+            } else {
+                with_scripts(&mut file, id, Language::TypeScript, text);
+            }
+            if language == Language::Astro
+                && let Some(code) = crate::web::front_matter(text)
+            {
+                merge(
+                    &mut file,
+                    parse_tree_source(id, Language::TypeScript, code.as_bytes(), lines),
+                );
+            }
+            file
+        }
+        Language::Css => ParsedFile {
+            status: ParseStatus::Ok,
+            imports: crate::web::style_imports(text),
+            ..ParsedFile::skipped(lines)
+        },
+        _ => {
+            let (symbols, imports) = crate::outline::extract(language, text);
+            ParsedFile {
+                status: ParseStatus::Ok,
+                symbols,
+                imports,
+                ..ParsedFile::skipped(lines)
+            }
+        }
+    };
+    if !language.is_ecosystem_native() {
+        file.symbols
+            .sort_by_key(|s| (s.range.start, std::cmp::Reverse(s.range.end)));
     }
-    let source = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
+    file
+}
+
+/// `<? ` of PHP 5 (`short_open_tag`) as `<?php`, only where it opens code. The grammar knows just the long form;
+/// the three added letters replace nothing, so columns of that line move and lines do not.
+fn long_tags(text: &str) -> std::borrow::Cow<'_, str> {
+    crate::web::pattern!(SHORT_TAG, r"<\?(\s)");
+    SHORT_TAG.replace_all(text, "<?php$1")
+}
+
+/// Adds the symbols and imports of the `<script>` blocks of a page.
+fn with_scripts(file: &mut ParsedFile, id: &str, language: Language, text: &str) {
+    if let Some(code) = crate::web::scripts_only(text) {
+        let mut scripts = parse_tree_source(id, language, code.as_bytes(), file.lines);
+        scripts.imports.extend(crate::web::server_urls(&code));
+        // Server code inside a script breaks its syntax without breaking the page.
+        scripts.status = ParseStatus::Ok;
+        merge(file, scripts);
+    }
+}
+
+/// Joins two parses of the same file. A name declared in both keeps its first form; the second gets a suffix.
+fn merge(file: &mut ParsedFile, other: ParsedFile) {
+    let taken: BTreeSet<String> = file.symbols.iter().map(|s| s.qualified.clone()).collect();
+    let rename = |q: &str| {
+        if taken.contains(q) {
+            format!("{q}~script")
+        } else {
+            q.to_owned()
+        }
+    };
+    for mut symbol in other.symbols {
+        symbol.qualified = rename(&symbol.qualified);
+        symbol.parent = symbol.parent.as_deref().map(rename);
+        file.symbols.push(symbol);
+    }
+    file.imports.extend(other.imports);
+    file.exports.extend(other.exports);
+    for (name, count) in other.import_refs {
+        *file.import_refs.entry(name).or_insert(0) += count;
+    }
+}
+
+fn parse_tree_source(id: &str, language: Language, source: &[u8], lines: u32) -> ParsedFile {
     let Some(tree) = parse_tree(language, source) else {
         return ParsedFile {
             status: ParseStatus::Failed,
@@ -365,8 +466,12 @@ pub fn parse_source(id: &str, language: Language, bytes: &[u8]) -> ParsedFile {
         };
     };
     let root = tree.root_node();
-    if language == Language::Rust {
-        let (symbols, imports, exports, import_refs) = crate::rust::extract(root, source);
+    if matches!(language, Language::Rust | Language::Php | Language::Python) {
+        let (symbols, imports, exports, import_refs) = match language {
+            Language::Rust => crate::rust::extract(root, source),
+            Language::Php => crate::php::extract(root, source),
+            _ => crate::python::extract(root, source),
+        };
         return ParsedFile {
             status: if root.has_error() {
                 ParseStatus::Partial

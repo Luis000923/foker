@@ -23,6 +23,8 @@ pub const CONDITIONS: [&str; 5] = ["types", "import", "require", "node", "defaul
 pub enum Outcome {
     /// Archivo fuente del mapa.
     File(String),
+    /// Archivos probables: la referencia se resolvió por nombre o por patrón, no por una ruta exacta.
+    Likely(Vec<String>),
     /// Módulo externo: `npm:<paquete>` o `node:<módulo>`.
     External(String),
     /// Resuelve a un archivo del root que no es fuente del mapa (CSS, JSON, excluido…): sin arista.

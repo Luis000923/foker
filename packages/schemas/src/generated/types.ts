@@ -405,7 +405,7 @@ version?: (string | null)
 export interface MapFile {
 id: FileId
 package: (PackageId | null)
-language: ("typescript" | "tsx" | "javascript" | "jsx" | "rust")
+language: ("typescript" | "tsx" | "javascript" | "jsx" | "rust" | "php" | "python" | "vue" | "svelte" | "astro" | "java" | "kotlin" | "csharp" | "go" | "ruby" | "dart" | "swift" | "c" | "cpp" | "html" | "css" | "sql" | "shell" | "powershell" | "config" | "text")
 kind: ("source" | "test" | "declaration" | "config" | "generated")
 hash: Hash
 size_bytes: number

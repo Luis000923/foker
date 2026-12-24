@@ -85,10 +85,14 @@ impl SectionText {
         }
     }
 }
-/// Lectura segura con normalización única de rutas; solo CRLF→LF en código.
+/// Lectura segura con normalización única de rutas: CRLF→LF, codificaciones antiguas y volcados SQL sin filas.
 pub fn read(root: &Path, id: &str) -> Result<String, ContextError> {
     let normalized = foker_map::path::normalize_path(root, id)?;
-    std::fs::read_to_string(root.join(normalized))
+    std::fs::read(root.join(normalized))
+        .and_then(|bytes| {
+            foker_map::text::visible(id, &bytes)
+                .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::InvalidData))
+        })
         .map(|s| s.replace("\r\n", "\n"))
         .map_err(|source| ContextError::Io {
             id: id.into(),

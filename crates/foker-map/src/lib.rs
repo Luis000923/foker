@@ -6,20 +6,27 @@
 pub mod build;
 pub mod canonical;
 pub mod config;
+pub mod credentials;
 pub mod discover;
 pub mod engine;
 pub mod error;
 pub mod glob;
+pub mod language;
 pub mod model;
+mod outline;
 pub mod pagerank;
 pub mod parse;
 pub mod path;
+mod php;
+mod polyglot;
 pub mod project;
+mod python;
 pub mod query;
 pub mod resolve;
 pub mod rust;
 pub mod store;
 pub mod text;
+mod web;
 
 pub use error::FokerCode;
 

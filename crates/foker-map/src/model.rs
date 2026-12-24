@@ -495,14 +495,7 @@ fn enum_of<T>(
 }
 
 fn language_of(text: &str) -> Option<Language> {
-    [
-        Language::TypeScript,
-        Language::Tsx,
-        Language::JavaScript,
-        Language::Jsx,
-    ]
-    .into_iter()
-    .find(|l| l.as_str() == text)
+    Language::ALL.into_iter().find(|l| l.as_str() == text)
 }
 
 fn status_of(text: &str) -> Option<ParseStatus> {
