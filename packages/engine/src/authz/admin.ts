@@ -168,11 +168,22 @@ export async function applyRegistryChange(
     }
     // Comprobación final de toda la cadena antes de escribir: nunca se persiste un registro inválido.
     const state = await replayRegistry(doc, options.sshKeygen ? { sshKeygen: options.sshKeygen } : {});
-    await consume(where.commonDir, c, auth.signature, signer, async () => {
-      await writeRegistry(where.commonDir, doc);
-      if (change.op === 'genesis')
-        await pinAnchor(where.repo_id, entryDigest(doc.entries[0] as RegistryDoc['entries'][0]), options.baseDir);
-    });
+    const written = async () => {
+      const last = (await readRegistry(where.commonDir))?.entries.at(-1);
+      return last !== undefined && entryDigest(last) === entryDigest(doc.entries.at(-1) as RegistryDoc['entries'][0]);
+    };
+    await consume(
+      where.commonDir,
+      c,
+      auth.signature,
+      signer,
+      async () => {
+        await writeRegistry(where.commonDir, doc);
+        if (change.op === 'genesis')
+          await pinAnchor(where.repo_id, entryDigest(doc.entries[0] as RegistryDoc['entries'][0]), options.baseDir);
+      },
+      { applied: written },
+    );
     return {
       registry: doc,
       head: state.head as string,

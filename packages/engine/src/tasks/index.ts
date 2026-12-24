@@ -49,7 +49,16 @@ import { taskId } from './ulid.js';
 export { BASELINE_DIRTY_SAMPLE, BaselineTamperedError, diffSinceBaseline, projectBaseline } from './baseline.js';
 export { assertTransition, nextAction, TRANSITIONS } from './fsm.js';
 export { type ActionOrigin, actionOrigin, eventOrigin, originReason } from './origin.js';
-export { atomicJson, isSharingError, retrySharing, withLock } from './storage.js';
+export {
+  atomicJson,
+  isSharingError,
+  type ProcessIdentity,
+  processEnded,
+  processIdentity,
+  processStartTime,
+  retrySharing,
+  withLock,
+} from './storage.js';
 export { taskId } from './ulid.js';
 
 const hash = (value: unknown) => hashCanonicalJson(JSON.stringify(value));
@@ -76,6 +85,12 @@ export interface TaskStoreOptions {
   /** Max wait (ms) for registry.lock before FKR-VAL-003. Default 10s; lowered by tests to bound the timeout path. */
   registryLockWaitMs?: number;
 }
+const TASK_FILE = /^(tsk_[0-9A-HJKMNP-TV-Z]{26})(?:\.txn)?\.json$/;
+/** Ids of the tasks of a directory listing: also those with only an intent, whose creation was cut. */
+export function taskIds(names: readonly string[]): string[] {
+  return [...new Set(names.flatMap((name) => TASK_FILE.exec(name)?.[1] ?? []))].sort();
+}
+
 /** Persistencia y FSM; el ejecutor de gates entrega evidencia a finishValidation. */
 export class TaskStore {
   readonly root: string;
@@ -205,8 +220,15 @@ export class TaskStore {
       throw error;
     }
     const tasks: TaskRecord[] = [];
-    for (const name of names.sort())
-      if (/^tsk_[0-9A-HJKMNP-TV-Z]{26}\.json$/.test(name)) tasks.push(await this.get(name.slice(0, -5)));
+    for (const id of taskIds(names)) {
+      try {
+        tasks.push(await this.get(id));
+      } catch (error) {
+        // Only an intent and its recovery undid it: that task was never created.
+        if (!names.includes(`${id}.json`) && error instanceof FokerError && error.code === 'FKR-TSK-001') continue;
+        throw error;
+      }
+    }
     return tasks;
   }
   async begin(
@@ -284,7 +306,8 @@ export class TaskStore {
         if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
       }
       task.baseline = await captureBaseline(this.root, id, task.scope.paths, this.options.configPath);
-      await this.record(task, null, this.actor, 'begin');
+      // Under the lock of the task, like every other transition: a concurrent `list` recovers the journals it sees.
+      await this.locked(id, () => this.record(task, null, this.actor, 'begin'));
       return task;
     });
   }
@@ -309,6 +332,14 @@ export class TaskStore {
       },
       hash,
     );
+  }
+  /**
+   * Whether the ledger has the transition of an authorization, once its journal is recovered. The caller holds the
+   * lock of the task. Throws if the files cannot be read or repaired: then nobody knows yet.
+   */
+  private async appliedAuthorization(id: string, digest: string): Promise<boolean> {
+    await this.recoverJournal(id);
+    return (await this.events(id)).some((e) => e.authorization?.challenge_digest === digest);
   }
   /** FTIE-5: decide el estado de un consumo de autorización bajo el lock de la tarea (sin consumo en curso). */
   async settleAuthorization<T>(id: string, body: (events: TaskEvent[]) => Promise<T>): Promise<T> {
@@ -556,36 +587,43 @@ export class TaskStore {
       };
       const verified = await verifyAuthorization(mode, signed, { operation, subject, params: expected }, authzOptions);
       const by = `id:${verified.identity.id}`;
-      await consume(mode.commonDir, verified.challenge, verified.signature, verified.identity.id, async () => {
-        const dir = join(this.root, '.foker/runs', task.task_id, String(task.attempt), 'authz');
-        await mkdir(dir, { recursive: true });
-        const file = join(dir, `${verified.challenge_digest.slice(7)}.json`);
-        await writeDurable(
-          file,
-          `${canonicalJson({ challenge: verified.challenge, signature: verified.signature })}\n`,
-        );
-        if (scope) task.scope = scope;
-        task.approvals.push({
-          action,
-          actor: by,
-          at: this.now(),
-          ...(scope ? { scope } : {}),
-          ...(expected.reason === null ? {} : { reason: expected.reason }),
-        });
-        await this.move(task, to, by, expected.reason ?? action, undefined, false, {
-          assurance: 'L2',
-          authorization: {
-            challenge_digest: verified.challenge_digest,
-            signature_digest: verified.signature_digest,
-            identity: verified.identity.id,
-            identity_type: verified.identity.type,
-            fingerprint: verified.identity.fingerprint,
-            variant: verified.variant,
-            ref: relative(this.root, file),
-          },
-        });
-        await this.retry(task);
-      });
+      await consume(
+        mode.commonDir,
+        verified.challenge,
+        verified.signature,
+        verified.identity.id,
+        async () => {
+          const dir = join(this.root, '.foker/runs', task.task_id, String(task.attempt), 'authz');
+          await mkdir(dir, { recursive: true });
+          const file = join(dir, `${verified.challenge_digest.slice(7)}.json`);
+          await writeDurable(
+            file,
+            `${canonicalJson({ challenge: verified.challenge, signature: verified.signature })}\n`,
+          );
+          if (scope) task.scope = scope;
+          task.approvals.push({
+            action,
+            actor: by,
+            at: this.now(),
+            ...(scope ? { scope } : {}),
+            ...(expected.reason === null ? {} : { reason: expected.reason }),
+          });
+          await this.move(task, to, by, expected.reason ?? action, undefined, false, {
+            assurance: 'L2',
+            authorization: {
+              challenge_digest: verified.challenge_digest,
+              signature_digest: verified.signature_digest,
+              identity: verified.identity.id,
+              identity_type: verified.identity.type,
+              fingerprint: verified.identity.fingerprint,
+              variant: verified.variant,
+              ref: relative(this.root, file),
+            },
+          });
+          await this.retry(task);
+        },
+        { applied: () => this.appliedAuthorization(id, verified.challenge_digest) },
+      );
     });
     if (invalidated) throw invalidated;
     return result;

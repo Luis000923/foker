@@ -10,7 +10,7 @@
  * 3. Caducidad (`expires_at`) y nonce de 128 bits emitido por Foker (`pending/`).
  *
  * Interrupciones: el marcador se escribe en estado `consuming` antes de la transición y pasa a `applied` o
- * `aborted` después. Un corte entre ambos deja `consuming`: la autorización queda gastada (falla cerrado) y
+ * `aborted` después (si la operación falla, según lo que diga `applied`, nunca a ciegas). Un corte entre ambos deja `consuming`: la autorización queda gastada (falla cerrado) y
  * nunca puede reutilizarse, porque la existencia del marcador bloquea el consumo. FTIE-5: `settleMarker`
  * corrige el estado informativo del marcador a partir del ledger de la tarea (fuente de verdad), bajo su
  * lock; si no puede determinarse, queda `consuming` y se informa para intervención humana.
@@ -96,7 +96,14 @@ export async function consume<T>(
   signature: string,
   signer: string,
   apply: () => Promise<T>,
-  now = Date.now(),
+  options: {
+    now?: number;
+    /**
+     * Whether the operation reached its commit point, asked when `apply` fails: a write can fail after it. A probe
+     * that throws means "not known": the marker stays `consuming`, spent, and `foker recover` settles it.
+     */
+    applied?: () => Promise<boolean>;
+  } = {},
 ): Promise<T> {
   const digest = challengeDigest(challenge);
   // Existencia, no contenido: un marcador a medio escribir por el ganador no debe leerse como JSON aquí.
@@ -115,7 +122,7 @@ export async function consume<T>(
     operation: challenge.operation,
     signer,
     signature_digest: sha256(signature.trim()),
-    at: new Date(now).toISOString(),
+    at: new Date(options.now ?? Date.now()).toISOString(),
     reason: null,
   };
   await createMarker(commonDir, base);
@@ -125,10 +132,12 @@ export async function consume<T>(
     result = await apply();
     faultPoint('authz.after-apply');
   } catch (error) {
-    await replaceDurable(
-      consumedPath(commonDir, digest),
-      `${canonicalJson({ ...base, status: 'aborted', reason: (error as Error).message.slice(0, 200) })}\n`,
-    );
+    const applied = options.applied ? await options.applied().catch(() => null) : false;
+    if (applied !== null)
+      await replaceDurable(
+        consumedPath(commonDir, digest),
+        `${canonicalJson({ ...base, status: applied ? 'applied' : 'aborted', reason: (error as Error).message.slice(0, 200) })}\n`,
+      );
     throw error;
   }
   await replaceDurable(consumedPath(commonDir, digest), `${canonicalJson({ ...base, status: 'applied' })}\n`);

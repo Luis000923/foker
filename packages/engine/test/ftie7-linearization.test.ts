@@ -29,7 +29,7 @@ import { refreshAuthz, resolveAuthz } from '../src/authz/authority.js';
 import { type AuthzChallenge, challengeBytes } from '../src/authz/challenge.js';
 import { AuthorizationError } from '../src/authz/model.js';
 import { authzDir, readRegistry, withRegistryLock } from '../src/authz/registry.js';
-import { listReplayState } from '../src/authz/replay.js';
+import { consume, listReplayState } from '../src/authz/replay.js';
 import { signFile } from '../src/authz/sshsig.js';
 import { approveLegacyTrust } from '../src/authz/trust.js';
 import { recoverRepository, TaskStore } from '../src/tasks/index.js';
@@ -422,6 +422,70 @@ describe('FTIE-7.1 · linealización revocación / consumo L2', () => {
     expect(['APPROVED', 'COMPLETED']).toContain((await f.store.inspect(f.id)).state);
     expect(existsSync(authzDir(f.common))).toBe(false);
   });
+});
+
+// Counterexample of formal/core/TaskTxn.tla (variant "blindabort"): a write fails after the event reached the ledger
+// and the process goes on. Nobody is killed, so consume() itself decides what the marker says.
+describe('marker of an authorization whose transition fails half way (formal/core/TaskTxn.tla)', () => {
+  /** Approves while the anchor cannot be written: the event and the record are already on disk. */
+  async function failedAfterCommit() {
+    const f = await fixture();
+    const auth = await f.signedApprove();
+    const anchor = join(f.root, '.foker/tasks', `${f.id}.integrity.json`);
+    const saved = readFileSync(anchor, 'utf8');
+    let armed = false;
+    const store = new TaskStore(f.root, {
+      authzBaseDir: f.base,
+      clock: () => {
+        // The clock is read inside the transition, once the marker exists and before anything is written.
+        if (!armed && readdirSync(join(authzDir(f.common), 'consumed')).length > 1) {
+          armed = true;
+          rmSync(anchor);
+          mkdirSync(join(anchor, 'busy'), { recursive: true });
+        }
+        return Date.now();
+      },
+    });
+    expect(await outcome(store.approve(f.id, 'cli:test', undefined, { authorization: auth }))).not.toBe('ok');
+    expect(armed).toBe(true);
+    const event = readFileSync(join(f.root, '.foker/tasks', `${f.id}.events.jsonl`), 'utf8').includes('"approver"');
+    expect(event).toBe(true);
+    return { ...f, anchor, saved };
+  }
+
+  it('never says aborted when the ledger has the event; recover closes it as applied', async () => {
+    const f = await failedAfterCommit();
+    // The files cannot be repaired yet, so the result is not known: the marker stays open and spent.
+    expect((await consumedOk(f.common)).map((c) => c.status)).toEqual(['consuming']);
+    rmSync(f.anchor, { recursive: true });
+    writeFileSync(f.anchor, f.saved);
+    const report = await recoverRepository(f.root, f.store);
+    expect(report.authorizations).toMatchObject([{ task_id: f.id, result: 'applied' }]);
+    expect((await consumedOk(f.common)).map((c) => c.status)).toEqual(['applied']);
+    expect(['APPROVED', 'COMPLETED']).toContain((await f.store.inspect(f.id)).state);
+  });
+
+  it('consume() records what the probe finds: applied, aborted or still open', async () => {
+    for (const [found, status] of [
+      [async () => true, 'applied'],
+      [async () => false, 'aborted'],
+      [async () => Promise.reject(new Error('unreadable')), 'consuming'],
+      [undefined, 'aborted'],
+    ] as const) {
+      const f = await fixture();
+      const { challenge, signature } = await f.signedApprove();
+      const failing = consume(
+        f.common,
+        challenge,
+        signature,
+        'approver',
+        () => Promise.reject(new Error('disk full')),
+        ...(found ? [{ applied: found }] : []),
+      );
+      await expect(failing).rejects.toThrow('disk full');
+      expect((await consumedOk(f.common)).map((c) => c.status)).toEqual([status]);
+    }
+  }, 30_000);
 });
 
 // Interrupción dentro de la sección crítica (proceso hijo con SIGKILL) y recuperación posterior.

@@ -243,6 +243,39 @@ export function lockVerdict(owner: LockOwner | null): LockVerdict {
   return 'alive';
 }
 
+/** What other lock formats (sync, installer) record to recognize a process again. All but the pid may be missing. */
+export type ProcessIdentity = { pid: number } & Partial<Pick<LockOwner, 'boot_id' | 'start_time' | 'started_ms'>>;
+
+export function processIdentity(): ProcessIdentity {
+  const { pid, boot_id, start_time, started_ms } = newOwner();
+  return { pid, boot_id, start_time, ...(started_ms === undefined ? {} : { started_ms }) };
+}
+
+const reuseAnswers = new Map<string, { at: number; reused: Promise<boolean> }>();
+/**
+ * True when the process ended: its pid is free, or it belongs to another process. In doubt, false. Where the start
+ * time is not readable the system is asked at most every five seconds about the same process.
+ */
+export async function processEnded(identity: ProcessIdentity): Promise<boolean> {
+  const owner: LockOwner = {
+    token: '',
+    host: hostname(),
+    acquired_at: '',
+    pid: identity.pid,
+    boot_id: identity.boot_id ?? null,
+    start_time: identity.start_time ?? null,
+    ...(typeof identity.started_ms === 'number' ? { started_ms: identity.started_ms } : {}),
+  };
+  if (lockVerdict(owner) === 'stale') return true;
+  const key = `${owner.pid}:${owner.started_ms}`;
+  let answer = reuseAnswers.get(key);
+  if (!answer || Date.now() - answer.at >= 5000) {
+    answer = { at: Date.now(), reused: pidReused(owner) };
+    reuseAnswers.set(key, answer);
+  }
+  return answer.reused;
+}
+
 async function readOwnerFile(path: string): Promise<LockOwner> {
   const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
   try {
