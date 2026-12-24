@@ -10,15 +10,12 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import {
-  choose,
-  decodeModel,
-  encodeModel,
-  features,
-  predict,
-  type SkillModel,
-  vector,
-} from '../packages/autofoker/dist/prompt/classifier.js';
+import type { SkillModel } from '../packages/autofoker/src/prompt/classifier.ts';
+
+// The built file, with the types of its source: type checking runs without a build.
+const { choose, decodeModel, encodeModel, features, predict, vector } = (await import(
+  new URL('../packages/autofoker/dist/prompt/classifier.js', import.meta.url).href
+)) as typeof import('../packages/autofoker/src/prompt/classifier.ts');
 
 interface Example {
   t: string;
