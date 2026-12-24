@@ -2,6 +2,7 @@ import {
   addTasks,
   baselineMigration,
   buildRequest,
+  createCheckpoint,
   createPlan,
   decide,
   findMigration,
@@ -12,9 +13,14 @@ import {
   migrationStatus,
   planPath,
   REQUEST_FLAGS,
+  repairTasks,
+  restoreCheckpoint,
   rollbackMigration,
   scenariosPath,
   startMigration,
+  type Trace,
+  traceMigration,
+  tracePath,
   type Verdict,
   verifyMigration,
 } from '@foker/autofoker';
@@ -32,6 +38,8 @@ const NEXT: Record<Lang, Record<MigrationStatus['next'], string>> = {
     solve_blockers: 'resuelve los bloqueos y crea otro plan',
     start: 'foker migrate --start',
     restart: 'foker migrate --start (termina de crear la carpeta de trabajo)',
+    restore: 'repite foker migrate --restore con el mismo punto: la restauración se interrumpió',
+    repair: 'foker autofoker next, dentro de la carpeta de trabajo: hay correcciones pendientes',
     baseline: 'escribe los escenarios y ejecuta foker migrate --baseline --source-url http://127.0.0.1:<puerto>',
     develop: 'foker autofoker next, dentro de la carpeta de trabajo',
     verify: 'foker migrate --verify --target-url http://127.0.0.1:<puerto>',
@@ -42,6 +50,8 @@ const NEXT: Record<Lang, Record<MigrationStatus['next'], string>> = {
     solve_blockers: 'solve the blockers and create another plan',
     start: 'foker migrate --start',
     restart: 'foker migrate --start (finishes the workspace)',
+    restore: 'repeat foker migrate --restore with the same checkpoint: the restore was interrupted',
+    repair: 'foker autofoker next, inside the workspace: there are corrections to make',
     baseline: 'write the scenarios and run foker migrate --baseline --source-url http://127.0.0.1:<port>',
     develop: 'foker autofoker next, inside the workspace',
     verify: 'foker migrate --verify --target-url http://127.0.0.1:<port>',
@@ -66,6 +76,11 @@ const VERDICT: Record<Lang, Record<Verdict, string>> = {
   },
 };
 
+const PHASE: Record<Lang, Record<MigrationStatus['phase'], string>> = {
+  es: { plan: 'planificar', execute: 'ejecutar', verify: 'verificar', recover: 'recuperar', closed: 'cerrada' },
+  en: { plan: 'plan', execute: 'execute', verify: 'verify', recover: 'recover', closed: 'closed' },
+};
+
 const changes = (m: Migration) =>
   m.plan.layers
     .map((l) => `${l}: ${m.request.to[l]?.name ?? ''}${m.request.to[l]?.version ? ` ${m.request.to[l]?.version}` : ''}`)
@@ -82,6 +97,7 @@ function renderPlan(m: Migration, es: boolean, dry: boolean): string {
       : `Route proven by a test of Foker: ${m.plan.verified_route ?? 'no; it depends on the verification of this project'}`,
     `${es ? 'Componentes' : 'Components'}: ${m.inventory.components.length} (${count(m.plan.mapping.map((r) => r.strategy))})`,
     `${es ? 'Incrementos' : 'Increments'}: ${m.plan.increments.length}`,
+    `${es ? 'Reglas encontradas en el código' : 'Rules found in the code'}: ${m.inventory.rules?.length ?? 0}`,
   ];
   for (const i of m.plan.issues)
     lines.push(
@@ -120,6 +136,18 @@ function renderStatus(s: MigrationStatus, lang: Lang): string {
     lines.push(
       `${es ? 'Equivalencia' : 'Equivalence'}: ${m.verification.overall} (${VERDICT[lang][m.verification.overall]})${s.verification_stale ? (es ? '; el código cambió después' : '; the code changed later') : ''}`,
     );
+  if (s.rules_untested && m.stage === 'started')
+    lines.push(
+      `! ${es ? 'Reglas del original sin ningún escenario que las nombre' : 'Rules of the original that no scenario names'}: ${s.rules_untested}/${m.inventory.rules?.length ?? 0}`,
+    );
+  const broken = s.checkpoints.filter((c) => c.problem);
+  const last = s.checkpoints.filter((c) => !c.problem).at(-1);
+  if (last)
+    lines.push(
+      `${es ? 'Último punto recuperable' : 'Last recoverable state'}: ${last.id} ${last.label} (${s.checkpoints.length - broken.length})`,
+    );
+  for (const c of broken) lines.push(`! ${c.id}: ${c.problem}`);
+  lines.push(`${es ? 'Fase' : 'Phase'}: ${PHASE[lang][s.phase]} · ${es ? 'agente' : 'agent'} ${s.agent}`);
   lines.push(`${es ? 'Siguiente' : 'Next'}: ${NEXT[lang][s.next]}`);
   return `${lines.map(clean).join('\n')}\n`;
 }
@@ -135,7 +163,56 @@ function renderVerification(m: Migration, lang: Lang): string {
       lines.push(
         `  ✗ ${s.id} #${d.step} ${d.request} · ${d.field}: «${d.original}» → «${d.migrated}»${d.accepted ? ` · ${d.accepted}` : ''}`,
       );
+  const untested = v.rules?.filter((r) => r.verdict === 'NOT_TESTED').length ?? 0;
+  if (untested)
+    lines.push(
+      `  ! ${lang === 'es' ? `${untested} de ${v.rules?.length} reglas del código sin escenario: foker migrate --trace` : `${untested} of ${v.rules?.length} rules of the code without a scenario: foker migrate --trace`}`,
+    );
   for (const i of v.ignored) lines.push(`  ~ ${i.pattern}: ${i.reason}`);
+  return `${lines.map(clean).join('\n')}\n`;
+}
+
+function renderTrace(t: Trace, es: boolean): string {
+  const words: Record<Trace['rows'][number]['state'], string> = es
+    ? {
+        done: 'con destino',
+        unchanged: 'sin cambios',
+        dropped: 'descartado',
+        no_target: 'SIN DESTINO',
+        target_missing: 'FALTA EL DESTINO',
+      }
+    : {
+        done: 'has a target',
+        unchanged: 'unchanged',
+        dropped: 'dropped',
+        no_target: 'NO TARGET',
+        target_missing: 'TARGET MISSING',
+      };
+  const untested = t.rules.filter((r) => !r.scenarios.length);
+  const lines = [
+    `${t.id}: ${t.complete ? (es ? 'trazabilidad completa' : 'complete trace') : es ? 'trazabilidad incompleta' : 'incomplete trace'}`,
+    ...t.rows.map(
+      (r) =>
+        `  ${r.component} ${r.kind} ${r.name} → ${r.target.join(', ') || '—'} · ${words[r.state]} · ${r.verdict}${r.missing.length ? ` · ${es ? 'no existe' : 'missing'}: ${r.missing.join(', ')}` : ''}`,
+    ),
+    ...(t.unclaimed.length
+      ? [
+          `! ${es ? 'Archivos nuevos que ningún componente reclama' : 'New files that no component claims'} (${t.unclaimed.length}): ${t.unclaimed.slice(0, 10).join(', ')}`,
+        ]
+      : []),
+    ...(t.unassigned.length
+      ? [
+          `! ${es ? 'Archivos del original sin componente' : 'Files of the original without a component'}: ${t.unassigned.slice(0, 10).join(', ')}`,
+        ]
+      : []),
+    ...(untested.length
+      ? [
+          `! ${es ? 'Reglas sin escenario' : 'Rules without a scenario'} (${untested.length}/${t.rules.length}):`,
+          ...untested.slice(0, 12).map((r) => `    ${r.id} ${r.source} ${r.text.slice(0, 110)}`),
+        ]
+      : []),
+    ...(t.complete ? [] : [`${es ? 'Completa' : 'Complete'}: ${tracePath(t.id)}`]),
+  ];
   return `${lines.map(clean).join('\n')}\n`;
 }
 
@@ -158,11 +235,16 @@ export async function planCommand(ctx: Context, request: string | undefined): Pr
 }
 
 /** `foker autofoker --legacy`: understand old code, then two tasks: record what it does, and the change asked for. */
-export async function legacyCommand(ctx: Context, request: string): Promise<Result> {
+export async function legacyCommand(ctx: Context, request: string, scope?: string[]): Promise<Result> {
   const es = (await applyUiLanguage(ctx.cwd)) === 'es';
   const brief: LegacyBrief = await legacyBrief(ctx.cwd, request, ctx.env);
   const added = brief.tasks.length
-    ? await addTasks(ctx.cwd, brief.tasks, { defaultScope: ['**'], objective: request })
+    ? await addTasks(
+        ctx.cwd,
+        // The tests of what it does today go where the project keeps them; only the change is held to the layer.
+        scope ? brief.tasks.map((t, i) => (i ? { ...t, scope } : t)) : brief.tasks,
+        { defaultScope: ['**'], objective: request },
+      )
     : null;
   const lines = [
     `${es ? 'Componentes' : 'Components'}: ${count(brief.components.map((c) => c.kind))}`,
@@ -182,7 +264,19 @@ export async function legacyCommand(ctx: Context, request: string): Promise<Resu
   return ok({ ...rest, added: added?.added ?? [] }, `${lines.map(clean).join('\n')}\n`);
 }
 
-const MODES = ['plan', 'start', 'baseline', 'verify', 'status', 'resume', 'rollback', 'decide'] as const;
+const MODES = [
+  'plan',
+  'start',
+  'baseline',
+  'verify',
+  'status',
+  'resume',
+  'trace',
+  'checkpoint',
+  'restore',
+  'rollback',
+  'decide',
+] as const;
 
 export const migrateCommand: Command = {
   name: 'migrate',
@@ -197,6 +291,9 @@ export const migrateCommand: Command = {
     flag('verify', 'boolean', 'Compara la aplicación migrada con el original (con --target-url)'),
     flag('status', 'boolean', 'Estado de la migración (por defecto)'),
     flag('resume', 'boolean', 'Estado y siguiente paso tras una interrupción'),
+    flag('trace', 'boolean', 'Qué archivos nuevos sustituyen a cada parte del original, y qué falta'),
+    flag('checkpoint', 'string', 'Guarda un estado recuperable de la carpeta de trabajo, con una nota'),
+    flag('restore', 'string', 'Vuelve a un estado guardado (CP-001); antes guarda el actual'),
     flag('rollback', 'boolean', 'Cierra la migración: el original no cambió y el trabajo se conserva'),
     flag('decide', 'string', 'Decisión sobre un componente: C05=adaptable (con --reason)'),
     flag('reason', 'string', '--decide: motivo'),
@@ -257,8 +354,39 @@ export const migrateCommand: Command = {
           : []),
         `${es ? 'Siguiente' : 'Next'}: ${es ? 'abre el agente en esa carpeta y usa' : 'open the agent in that folder and run'} foker migrate --resume`,
       ];
+      if (!result.resumed) await createCheckpoint(ctx.cwd, result.migration.id, 'as copied', 'start');
       const { files: _files, ...source } = result.migration.source;
       return ok({ ...result, migration: { ...result.migration, source } }, `${lines.map(clean).join('\n')}\n`);
+    }
+    if (mode === 'trace') {
+      const trace = await traceMigration(ctx.cwd, id);
+      return ok(trace, renderTrace(trace, es), trace.complete ? 0 : 6);
+    }
+    if (mode === 'checkpoint') {
+      const point = await createCheckpoint(ctx.cwd, id, text(ctx, 'checkpoint') ?? '');
+      return ok(point, `${point.id}: ${es ? `${point.files} archivos guardados` : `${point.files} files saved`}\n`);
+    }
+    if (mode === 'restore') {
+      const r = await restoreCheckpoint(ctx.cwd, id, text(ctx, 'restore') ?? '');
+      const lines = [
+        r.complete
+          ? es
+            ? `${r.checkpoint}: contenido restaurado y comprobado archivo por archivo`
+            : `${r.checkpoint}: content restored and checked file by file`
+          : es
+            ? `${r.checkpoint}: restauración INCOMPLETA`
+            : `${r.checkpoint}: INCOMPLETE restore`,
+        `${es ? 'Escritos' : 'Written'}: ${r.written} · ${es ? 'retirados' : 'removed'}: ${r.removed} · ${es ? 'estado anterior' : 'state before'}: ${r.saved}`,
+        ...(r.conflicts.length
+          ? [
+              `! ${es ? 'Cambiados por otro programa; no se han tocado' : 'Changed by another program; left alone'}: ${r.conflicts.slice(0, 10).join(', ')}`,
+            ]
+          : []),
+        ...(r.tasks.length
+          ? [`${es ? 'Trabajo que hay que repetir' : 'Work to do again'}: ${r.tasks.join(', ')}`]
+          : []),
+      ];
+      return ok(r, `${lines.map(clean).join('\n')}\n`, r.complete ? 0 : 6);
     }
     if (mode === 'baseline') {
       const url = text(ctx, 'source-url');
@@ -283,9 +411,21 @@ export const migrateCommand: Command = {
         ...(source ? { sourceUrl: source } : {}),
       });
       const overall = migration.verification?.overall;
+      const repairs = overall === 'FAILED' ? await repairTasks(migration) : [];
+      // A state worth coming back to: nothing that was compared is wrong in it.
+      const point =
+        overall === 'FAILED' || overall === 'NOT_TESTED'
+          ? null
+          : await createCheckpoint(ctx.cwd, migration.id, `verify: ${overall}`, 'verified');
       return ok(
-        { id: migration.id, complete: overall === 'VERIFIED', ...migration.verification },
-        renderVerification(migration, lang),
+        {
+          id: migration.id,
+          complete: overall === 'VERIFIED',
+          ...migration.verification,
+          repairs,
+          checkpoint: point?.id ?? null,
+        },
+        `${renderVerification(migration, lang)}${repairs.length ? `${es ? 'Correcciones añadidas' : 'Corrections added'}: ${repairs.join(', ')}\n` : ''}${point ? `${es ? 'Estado recuperable' : 'Recoverable state'}: ${point.id}\n` : ''}`,
         overall === 'VERIFIED' ? 0 : overall === 'FAILED' ? 1 : 6,
       );
     }

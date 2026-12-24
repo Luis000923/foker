@@ -23,6 +23,11 @@ export interface Step {
   json?: unknown;
   headers?: Record<string, string>;
   compare?: Field[];
+  /**
+   * The original shows no form to this visitor, who sends the data anyway. The protection token that the new
+   * application gave to this same session goes with it, so what answers is the permission and not the missing token.
+   */
+  without_form?: boolean;
   /** The old address must redirect permanently to the new one in the new application. */
   redirects?: boolean;
 }
@@ -134,6 +139,7 @@ export function parseScenarios(text: string): ScenarioFile {
         ...(x['json'] !== undefined ? { json: x['json'] } : {}),
         ...(x['headers'] !== undefined ? { headers: strings(x['headers'], `${at}: headers`) } : {}),
         ...(compare ? { compare: compare as Field[] } : {}),
+        ...(x['without_form'] === true ? { without_form: true } : {}),
         ...(x['redirects'] === true ? { redirects: true } : {}),
       };
     });
@@ -243,10 +249,16 @@ function publicOrigin(pieces: readonly Piece[]): string | undefined {
   return undefined;
 }
 
+/** Names that frameworks give to the field: Laravel, Symfony, Django, Rails, ASP.NET and Spring. */
+const TOKEN_FIELD =
+  /^(_token|_csrf_token|_csrf|csrf_token|csrfmiddlewaretoken|authenticity_token|__RequestVerificationToken)$/;
+
 /** One visitor of one application: its own cookies and the last page it saw. */
 class Visitor {
   private readonly cookies = new Map<string, string>();
   private forms: FormSeen[] = [];
+  /** Hidden field with the token of the session, from the last page that had one. */
+  private token: [string, string] | undefined;
   constructor(
     private readonly base: URL,
     private readonly address: (path: string) => string,
@@ -268,13 +280,31 @@ class Visitor {
     return this.address(`${url.pathname}${url.search}`);
   }
 
+  /** Frameworks that give the token to scripts put it in a cookie and read it back from a header. */
+  private tokenHeader(): Record<string, string> {
+    for (const [name, value] of this.cookies) {
+      const header = { 'xsrf-token': 'x-xsrf-token', csrftoken: 'x-csrftoken' }[name.toLowerCase()];
+      if (header)
+        try {
+          return { [header]: decodeURIComponent(value) };
+        } catch {
+          return { [header]: value };
+        }
+    }
+    return {};
+  }
+
   async go(step: Step, path: string): Promise<Observed> {
     const headers: Record<string, string> = { accept: 'text/html,application/json;q=0.9,*/*;q=0.8', ...step.headers };
     let body: string | undefined;
     if (step.form) {
       const wanted = Object.keys(step.form);
       const form = this.forms.find((f) => wanted.every((name) => f.names.includes(name) || name in f.hidden));
-      body = new URLSearchParams({ ...form?.hidden, ...step.form }).toString();
+      const header = step.without_form && !form ? this.tokenHeader() : {};
+      // The cookie is renewed with the session; a field of an older page may not be, and it would win.
+      const lent = step.without_form && !form && !Object.keys(header).length ? this.token : undefined;
+      body = new URLSearchParams({ ...form?.hidden, ...(lent ? { [lent[0]]: lent[1] } : {}), ...step.form }).toString();
+      Object.assign(headers, header);
       headers['content-type'] = 'application/x-www-form-urlencoded';
     } else if (step.json !== undefined) {
       body = JSON.stringify(step.json);
@@ -313,6 +343,9 @@ class Visitor {
     const pieces = html ? readHtml(source) : [];
     const forms = formsIn(pieces);
     if (html) this.forms = forms;
+    for (const form of forms)
+      for (const [name, value] of Object.entries(form.hidden))
+        if (TOKEN_FIELD.test(name) && value) this.token = [name, value];
     const settle = (text: string) => this.ignore.reduce((t, pattern) => t.replace(pattern, '…'), text);
     let json: string | null = null;
     if (type.includes('json'))
