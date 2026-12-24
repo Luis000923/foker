@@ -172,6 +172,13 @@ export function outdatedCli(root: string): string | undefined {
   return version !== undefined && compareVersions(version, OWN_VERSION) < 0 ? version : undefined;
 }
 
+/** Does package.json already ask for this version or a later one? The installed copy may be behind until an install. */
+export function declaresCurrentCli(root: string): boolean {
+  const text = declaredSpec(readJson(join(root, 'package.json')) ?? {}, '@foker/cli') ?? '';
+  const floor = /^[~^]?(\d+\.\d+\.\d+(?:-[\w.-]+)?)$/.exec(text)?.[1];
+  return floor !== undefined && compareVersions(floor, OWN_VERSION) >= 0;
+}
+
 type Manifest = Record<string, unknown>;
 const record = (value: unknown): Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {};

@@ -26,7 +26,14 @@ import {
   trustStatus,
   uninstall,
 } from '../src/index.js';
-import { compareVersions, localBin, OWN_VERSION, outdatedCli, runsFromProject } from '../src/provision.js';
+import {
+  compareVersions,
+  declaresCurrentCli,
+  localBin,
+  OWN_VERSION,
+  outdatedCli,
+  runsFromProject,
+} from '../src/provision.js';
 
 const dirs: string[] = [];
 function project(files: Record<string, string> = {}): string {
@@ -367,6 +374,10 @@ describe('provisioning commands and rollback', () => {
       outdatedCli(project({ 'package.json': JSON.stringify({ dependencies: { '@foker/cli': spec } }) }));
     expect(declared('0.1.5')).toBe('0.1.5');
     expect(declared('^0.1.5')).toBeUndefined();
+    // After a pull: package.json is current and node_modules is not yet, so an install solves it.
+    const asks = (spec: string) =>
+      declaresCurrentCli(project({ 'package.json': JSON.stringify({ devDependencies: { '@foker/cli': spec } }) }));
+    expect([OWN_VERSION, `^${OWN_VERSION}`, '0.1.5', 'latest'].map(asks)).toEqual([true, true, false, false]);
   });
   it('declares the literal override spec instead of requesting its own version (npm EOVERRIDE)', () => {
     const tarball = 'file:/bundle/foker-install-0.1.5.tgz';
