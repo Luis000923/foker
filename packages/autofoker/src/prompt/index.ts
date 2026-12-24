@@ -258,6 +258,7 @@ function detail(segment: Segment, project: PromptProject, language: 'es' | 'en',
     action: segment.action,
     facets,
     trivial: isTrivial(text),
+    statement: segment.assumedAction,
   };
   const quality = qualityFor(profile, language);
   const criteria: Criterion[] = [];
