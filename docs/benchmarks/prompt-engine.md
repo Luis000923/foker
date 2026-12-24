@@ -7,7 +7,65 @@ before the code they measure. Every third case is held out.
 
 Included skills only, no project recognition.
 
-## Selection by decomposition (current)
+## Trained classifier (current, ADR-063)
+
+**Final measurement.** `final-a` (100 requests) and `final-b` (60) were written and labelled by agents that wrote no
+training data, and sealed before the classifier existed. The model was frozen in a commit and then measured once.
+
+| Selection | Set | Precision | Recall | F1 | No skill when none is needed |
+|---|---|---:|---:|---:|---:|
+| Rules (main) | final-a | 0.61 | 0.50 | 0.55 | 20/24 |
+| Rules (main) | final-b | 0.57 | 0.48 | 0.52 | 16/17 |
+| Classifier | final-a | 0.83 | 0.90 | 0.86 | 21/24 |
+| Classifier | final-b | 0.85 | 0.84 | 0.85 | 14/17 |
+| **Classifier** | **both (160)** | **0.835** | **0.875** | **0.855** | 35/41 |
+| Rules (main) | both (160) | 0.600 | 0.493 | 0.541 | 36/41 |
+
+Goals: precision 0.85, recall 0.80, F1 0.82. **Recall and F1 are met; precision is 0.015 short.** The threshold was not
+moved afterwards. Bootstrap intervals at 95%: precision 0.78–0.89, recall 0.82–0.93, F1 0.81–0.90. English (80):
+0.79/0.84. Spanish (80): 0.88/0.91. A second reviewer who labelled `final-b` again agrees with the first at F1 0.95.
+
+**By author.** Each author's requests measured with a model that did not see that author (2,580 requests): 0.80/0.81,
+F1 0.81. Without the two sets of very short requests: 0.81/0.83, F1 0.82; those two sets alone give about 0.74.
+
+What the figures do not say: the authors and the labels are AI agents with one labelling guide, so real requests may
+differ. Two requests of `final-a` (a goodbye and a definition) also appear in the training data; both need no skill
+and do not change precision or recall. The final sets are published now: a new claim needs new sets.
+
+| Cost | Rules | Classifier |
+|---|---:|---:|
+| Time per request, p50 / p95 | 2.5 / 9.9 ms | 1.2 / 5.9 ms |
+| Memory after loading | — | about 1 MB |
+| Size in the package | — | 0.99 MB |
+
+### Alternatives
+
+Compared in isolated prototypes. F1 on blind set 5, left out of the training, with about 450 and then 1,250 examples.
+
+| Method | F1 | Cost |
+|---|---|---|
+| BM25 over the skill descriptions / whole skills | 0.19 / 0.20 | under 1 ms |
+| TF-IDF similarity with the skill documents | 0.21 | under 1 ms |
+| Nearest labelled requests (TF-IDF) | 0.45, then 0.66 | 0.7 ms |
+| Multilingual MiniLM embeddings, linear | 0.58, then 0.75 | 241 MB on disk, 736 MB of memory, 4–30 ms |
+| Reciprocal rank fusion with MiniLM | 0.58 | the same |
+| Potion embeddings, linear | 0.39 | 507 MB on disk, 2.4 GB of memory |
+| Mean of MiniLM and linear TF-IDF | 0.66, then 0.83 | the same as MiniLM |
+| **Linear TF-IDF (chosen)** | 0.49, then 0.80 | 1 MB, 0.2 ms |
+
+Searching the skill texts does not work: people describe problems, not skills. The limit was the number of labelled
+requests: more examples gave more than any other change. Embeddings added 0.03 at more than a hundred times the
+size. Rules as extra features, and rules as a filter for requests that need no skill, made it worse.
+
+### Why 0.75/0.46 and 0.54/0.24 are both true
+
+The set changed, not the engine. Commits `fdc16b5` and `e5e4884` give 0.75/0.46 on blind set 3 (17 scored requests,
+12 different skills) and 0.54/0.24 on blind set 5 (60 requests, 33 skills). Set 3 was too small and too narrow.
+
+## Selection by decomposition (history)
+
+Replaced by the classifier. Every set of this section is training data now, so the current engine cannot be measured
+with it.
 
 Each request is split into what kind of speech it is, what is asked to be done, to what and with which
 qualities; rules over those general classes choose the skills.
@@ -95,7 +153,7 @@ development data; `node scripts/bench-prompt.ts --blind` reruns them.
 (`skills_confident`, `kind_confident`, and one line in the brief that asks to choose with `foker skill list`).
 The line costs 20-25 estimated tokens in English and 21-27 in Spanish, only when it appears.
 
-## Current version, author-written corpus
+## Rules version, author-written corpus
 
 Nine `fix` cases were relabelled after `be346a2` to also expect `debugging`. These figures only show that the
 engine covers its author's examples.

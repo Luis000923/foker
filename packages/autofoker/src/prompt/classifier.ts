@@ -99,6 +99,9 @@ export function vector(text: string, model: Pick<SkillModel, 'hashes' | 'idf'>) 
   return out;
 }
 
+/** Features with a lower IDF are in more than one of every 25 requests: they explain nothing to a person. */
+const COMMON = Math.log(25) + 1;
+
 export interface Prediction {
   name: string;
   /** Between 0 and 1. It orders the skills; it is not calibrated as a real frequency. */
@@ -107,17 +110,19 @@ export interface Prediction {
   because: string[];
 }
 
-/** Every skill of the model with its probability, highest first. */
+/** Every skill of the model with its probability, highest first. None for a text without a single known word. */
 export function predict(text: string, model: SkillModel): Prediction[] {
+  const known = vector(text, model);
+  if (known.every((f) => f.piece)) return [];
   const totals = Float64Array.from(model.bias);
   const support = model.skills.map(() => new Map<string, number>());
-  for (const { at, value, piece, word } of vector(text, model)) {
+  for (const { at, value, piece, word } of known) {
     for (let i = model.starts[at] as number; i < (model.starts[at + 1] as number); i++) {
       const skill = model.columns[i] as number;
       const points = (model.weights[i] as number) * model.unit * value;
       totals[skill] = (totals[skill] as number) + points;
       // A pair is credited to its words, so that the reason names words of the request.
-      if (points <= 0) continue;
+      if (points <= 0 || (model.idf[at] as number) < COMMON) continue;
       const credited = piece ? [word] : word.split(' ');
       for (const w of credited) support[skill]?.set(w, (support[skill]?.get(w) ?? 0) + points / credited.length);
     }

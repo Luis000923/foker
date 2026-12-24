@@ -1,0 +1,602 @@
+[
+  {
+    "t": "this checkout rewrite is huge, chop it into pieces the team can pick up separately",
+    "lang": "en",
+    "need": ["task-decomposition"],
+    "allow": ["project-planning", "requirements-analysis"]
+  },
+  {
+    "t": "we keep breaking the funnel without noticing, i want a robot that clicks through sign up, add to cart and checkout on every deploy and yells at us if anything stops working",
+    "lang": "en",
+    "need": ["e2e-testing"],
+    "allow": ["write-tests", "foker-workflow"]
+  },
+  {
+    "t": "nos han avisado de que el buscador permite inyectar sql, arréglalo cuanto antes y deja una prueba para que no vuelva a colarse en otra versión",
+    "lang": "es",
+    "need": ["vulnerability-remediation", "regression-testing"],
+    "allow": ["secure-coding", "write-tests", "dependency-audit", "foker-workflow"]
+  },
+  {
+    "t": "la app se queda congelada al escribir en el buscador, antes no pasaba",
+    "lang": "es",
+    "need": ["debugging"],
+    "allow": ["frontend-development", "performance-optimization", "foker-workflow"]
+  },
+  {
+    "t": "el componente de la tarjeta de producto necesita mostrar la etiqueta de agotado",
+    "lang": "es",
+    "need": ["react-component"],
+    "allow": ["frontend-development", "code-refactoring", "foker-workflow"]
+  },
+  {
+    "t": "security flagged a CVE in our image processing lib and says it is exploitable, patch it",
+    "lang": "en",
+    "need": ["vulnerability-remediation"],
+    "allow": ["dependency-audit", "secure-coding", "regression-testing", "foker-workflow"]
+  },
+  {
+    "t": "the mobile team wants to fetch a customer's past invoices, figure out what we hand them",
+    "lang": "en",
+    "need": ["api-design"],
+    "allow": ["backend-development", "database-design", "secure-coding", "foker-workflow"]
+  },
+  {
+    "t": "can you fix my printer, it says out of toner but i just changed it",
+    "lang": "en",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "que al reservar cita se mande un recordatorio por whatsapp el día antes",
+    "lang": "es",
+    "need": ["backend-development"],
+    "allow": ["database-design", "secure-coding", "foker-workflow"]
+  },
+  {
+    "t": "we need to send people an email three days after they sign up if they haven't finished their profile",
+    "lang": "en",
+    "need": ["backend-development"],
+    "allow": ["database-design", "api-design", "secure-coding", "foker-workflow"]
+  },
+  {
+    "t": "ese fallo del descuento ya es la tercera vez que vuelve, asegúrate de que no regrese",
+    "lang": "es",
+    "need": ["regression-testing"],
+    "allow": ["write-tests", "foker-workflow"]
+  },
+  {
+    "t": "hola, soy la dueña de la tienda, desde ayer por la tarde varios clientes me escriben que no pueden pagar, le dan al botón de comprar, se queda pensando y no pasa nada, y estoy perdiendo ventas, ayuda porfa",
+    "lang": "es",
+    "need": ["debugging"],
+    "allow": ["backend-development", "write-tests", "regression-testing", "foker-workflow"]
+  },
+  {
+    "t": "make sure nobody can brute force the login",
+    "lang": "en",
+    "need": ["secure-coding", "backend-development"],
+    "allow": ["asvs-l2-review", "foker-workflow"]
+  },
+  {
+    "t": "ci has been red for two days, only on the timezone test, works on my machine",
+    "lang": "en",
+    "need": ["debugging"],
+    "allow": ["write-tests", "regression-testing", "foker-workflow"]
+  },
+  {
+    "t": "hay que conectar la tienda con la empresa de envíos para que genere las etiquetas sola",
+    "lang": "es",
+    "need": ["backend-development"],
+    "allow": ["database-design", "secure-coding", "secrets-management", "foker-workflow"]
+  },
+  {
+    "t": "write a nightly job that removes abandoned carts older than a month",
+    "lang": "en",
+    "need": ["backend-development"],
+    "allow": ["database-design", "performance-optimization", "foker-workflow"]
+  },
+  {
+    "t": "hola! qué tal va todo?",
+    "lang": "es",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "tengo una idea de app para paseadores de perros, llévala de cero hasta algo que funcione",
+    "lang": "es",
+    "need": ["autofoker"],
+    "allow": ["requirements-analysis", "project-planning", "architecture-design", "foker-workflow"]
+  },
+  {
+    "t": "escribe una guía cortita para que soporte sepa anular un pedido",
+    "lang": "es",
+    "need": ["technical-writing"],
+    "allow": []
+  },
+  {
+    "t": "before redesigning anything, what do our support tickets say people actually struggle with?",
+    "lang": "en",
+    "need": ["ux-research"],
+    "allow": ["requirements-analysis", "ui-design"]
+  },
+  {
+    "t": "thanks, that's all for today",
+    "lang": "en",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "muchas gracias, ya quedó funcionando",
+    "lang": "es",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "the light grey text on white is unreadable for half our customers",
+    "lang": "en",
+    "need": ["accessibility"],
+    "allow": ["design-system", "frontend-development", "foker-workflow"]
+  },
+  {
+    "t": "¿cuánto cuesta registrar una marca en españa?",
+    "lang": "es",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "subí sin querer la clave de stripe al repositorio público, qué hago",
+    "lang": "es",
+    "need": ["secrets-management"],
+    "allow": ["secure-coding", "foker-workflow"]
+  },
+  {
+    "t": "en safari el calendario sale en blanco, en chrome va bien",
+    "lang": "es",
+    "need": ["debugging"],
+    "allow": ["frontend-development", "foker-workflow"]
+  },
+  {
+    "t": "ayúdame a redactar el texto para subir estos cambios, no sé cómo explicarlo",
+    "lang": "es",
+    "need": ["git-workflow"],
+    "allow": []
+  },
+  {
+    "t": "tenemos doce cosas pendientes y dos meses, ¿en qué orden las hacemos?",
+    "lang": "es",
+    "need": ["project-planning"],
+    "allow": ["task-decomposition", "requirements-analysis"]
+  },
+  {
+    "t": "este archivo tiene 1800 líneas y nadie se atreve a tocarlo, ordénalo sin romper nada",
+    "lang": "es",
+    "need": ["code-refactoring"],
+    "allow": ["write-tests", "ts-strict-change", "foker-workflow"]
+  },
+  {
+    "t": "¿cuál es la capital de Australia?",
+    "lang": "es",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "the contact form sends twice if you double click, and errors vanish before you can read them",
+    "lang": "en",
+    "need": ["secure-form"],
+    "allow": ["frontend-development", "accessibility", "foker-workflow"]
+  },
+  {
+    "t": "customers should be able to cancel their subscription themselves and get a partial refund",
+    "lang": "en",
+    "need": ["backend-development"],
+    "allow": ["api-design", "secure-coding", "database-design", "foker-workflow"]
+  },
+  {
+    "t": "vamos a abrir una bolsa de empleo y la gente va a subir sus curriculums en pdf desde la web, guárdalos bien y que no nos cuelen nada raro ni pueda verlos cualquiera",
+    "lang": "es",
+    "need": ["secure-coding", "backend-development"],
+    "allow": ["secure-form", "frontend-development", "foker-workflow"]
+  },
+  {
+    "t": "add tests for the currency rounding helper",
+    "lang": "en",
+    "need": ["write-tests"],
+    "allow": ["foker-workflow"]
+  },
+  {
+    "t": "no me ha gustado cómo lo has explicado antes, sé más breve",
+    "lang": "es",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "el menú desplegable de la cabecera no se puede abrir con el teclado y además en la nueva home queremos que sea un panel ancho con categorías, hazlo de forma que funcione para todo el mundo",
+    "lang": "es",
+    "need": ["frontend-development", "accessibility"],
+    "allow": ["react-component", "design-system", "ui-design", "foker-workflow"]
+  },
+  {
+    "t": "convierte estas notas de la reunión con el cliente en historias con criterios claros",
+    "lang": "es",
+    "need": ["requirements-analysis"],
+    "allow": ["ux-research", "project-planning"]
+  },
+  {
+    "t": "where should the api token for the maps service live?",
+    "lang": "en",
+    "need": ["secrets-management"],
+    "allow": ["architecture-design", "foker-workflow"]
+  },
+  {
+    "t": "wire the \"forgot password\" screens to the existing backend",
+    "lang": "en",
+    "need": ["frontend-development"],
+    "allow": ["secure-form", "secure-coding", "api-design", "foker-workflow"]
+  },
+  {
+    "t": "we're four devs and arguing again: should we break the monolith apart or keep it as one app? decide, and write the reasoning down in the repo so we stop relitigating it",
+    "lang": "en",
+    "need": ["architecture-design", "technical-writing"],
+    "allow": ["project-planning", "api-design", "foker-workflow"]
+  },
+  {
+    "t": "quiero algo para que los vecinos reserven la pista de pádel, no tengo muy claro cómo",
+    "lang": "es",
+    "need": ["requirements-analysis"],
+    "allow": ["ux-research", "project-planning"]
+  },
+  {
+    "t": "show a friendly message instead of a blank page when there are no results",
+    "lang": "en",
+    "need": ["frontend-development"],
+    "allow": ["ux-research", "ui-design", "foker-workflow"]
+  },
+  {
+    "t": "la gente mayor abandona a mitad del registro y no entendemos por qué",
+    "lang": "es",
+    "need": ["ux-research"],
+    "allow": ["ui-design", "requirements-analysis"]
+  },
+  {
+    "t": "¿qué significa exactamente idempotente?",
+    "lang": "es",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "can you write me an instagram caption for our summer sale",
+    "lang": "en",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "lol ok that was a weird one",
+    "lang": "en",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "we copy pasted the same price calculation in five places, merge them",
+    "lang": "en",
+    "need": ["code-refactoring"],
+    "allow": ["foker-workflow"]
+  },
+  {
+    "t": "getting \"cannot read properties of undefined\" on the orders page since this morning, any idea?",
+    "lang": "en",
+    "need": ["debugging"],
+    "allow": ["regression-testing", "write-tests", "foker-workflow"]
+  },
+  {
+    "t": "me he hecho un lío con las ramas, tengo conflictos al hacer rebase y no quiero perder nada",
+    "lang": "es",
+    "need": ["git-workflow"],
+    "allow": []
+  },
+  {
+    "t": "necesito el texto del pull request con lo que cambió y lo que no probé",
+    "lang": "es",
+    "need": ["git-workflow"],
+    "allow": ["release-management"]
+  },
+  {
+    "t": "/foker review src/payments before merge",
+    "lang": "en",
+    "need": ["dev-commands"],
+    "allow": []
+  },
+  {
+    "t": "soy nuevo en el equipo y he visto que las contraseñas de la base de datos están escritas a pelo en el código, sácalas de ahí y deja apuntado cómo se configura ahora para los demás",
+    "lang": "es",
+    "need": ["secrets-management", "technical-writing"],
+    "allow": ["secure-coding", "backend-development", "foker-workflow"]
+  },
+  {
+    "t": "a algunos les cobra dos veces y no sabemos cuándo pasa",
+    "lang": "es",
+    "need": ["debugging"],
+    "allow": ["backend-development", "database-design", "foker-workflow"]
+  },
+  {
+    "t": "every screen uses a slightly different blue and it drives me nuts",
+    "lang": "en",
+    "need": ["design-system"],
+    "allow": ["frontend-development", "ui-design", "foker-workflow"]
+  },
+  {
+    "t": "genial, mañana seguimos por favor",
+    "lang": "es",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "antes de entregar, repasa que un inquilino no pueda ver datos de otro",
+    "lang": "es",
+    "need": ["asvs-l2-review"],
+    "allow": ["secure-coding", "code-review", "threat-modeling"]
+  },
+  {
+    "t": "crea la ruta /api/webhooks en next para recibir los avisos de la pasarela",
+    "lang": "es",
+    "need": ["next-route", "backend-development"],
+    "allow": ["secure-coding", "secrets-management", "api-design", "foker-workflow"]
+  },
+  {
+    "t": "who won the world cup in 2010?",
+    "lang": "en",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "review PR 212 from the intern, be kind but thorough",
+    "lang": "en",
+    "need": ["code-review"],
+    "allow": ["write-tests"]
+  },
+  {
+    "t": "¿puedes mirar mi contrato de alquiler y decirme si es abusivo?",
+    "lang": "es",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "unit tests all pass but saving an order still blows up with the real database, cover that",
+    "lang": "en",
+    "need": ["integration-testing"],
+    "allow": ["write-tests", "foker-workflow"]
+  },
+  {
+    "t": "hay clientes duplicados a montones, que la base no deje meter dos con el mismo correo",
+    "lang": "es",
+    "need": ["database-design"],
+    "allow": ["backend-development", "performance-optimization", "foker-workflow"]
+  },
+  {
+    "t": "the compiler is yelling that type 'string | undefined' is not assignable, fix it properly without any",
+    "lang": "en",
+    "need": ["ts-strict-change"],
+    "allow": ["code-refactoring", "foker-workflow"]
+  },
+  {
+    "t": "we ship v2 on monday, get the handover notes and the list of changes ready",
+    "lang": "en",
+    "need": ["release-management"],
+    "allow": ["git-workflow", "technical-writing"]
+  },
+  {
+    "t": "add a next.js page at /account/orders that only shows your own stuff",
+    "lang": "en",
+    "need": ["next-route", "secure-coding"],
+    "allow": ["frontend-development", "backend-development", "foker-workflow"]
+  },
+  {
+    "t": "¿me recomiendas un portátil para programar por menos de 900 euros?",
+    "lang": "es",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "¿cuántos IVA lleva un libro electrónico?",
+    "lang": "es",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "need a reusable date picker in react, keyboard friendly pls",
+    "lang": "en",
+    "need": ["react-component"],
+    "allow": ["frontend-development", "accessibility", "design-system", "foker-workflow"]
+  },
+  {
+    "t": "is it normal that my coffee order app charges a tip by default?",
+    "lang": "en",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "on my phone half the table is cut off and i cant scroll to the price",
+    "lang": "en",
+    "need": ["responsive-design"],
+    "allow": ["frontend-development", "foker-workflow"]
+  },
+  {
+    "t": "antes de tocar el login quiero tener pruebas que me avisen si lo rompo",
+    "lang": "es",
+    "need": ["write-tests"],
+    "allow": ["e2e-testing", "integration-testing", "foker-workflow"]
+  },
+  {
+    "t": "you're surprisingly good at this",
+    "lang": "en",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "our warehouse staff want to scan a barcode and see stock per shelf, today we only store a total per product, so change how that is kept and give the handheld app something to call",
+    "lang": "en",
+    "need": ["database-design", "backend-development"],
+    "allow": ["api-design", "performance-optimization", "secure-coding", "foker-workflow"]
+  },
+  {
+    "t": "the reports query does a full scan on 8 million rows, sort out the indexing",
+    "lang": "en",
+    "need": ["database-design"],
+    "allow": ["performance-optimization", "backend-development", "foker-workflow"]
+  },
+  {
+    "t": "el pentester dice que cambiando el número en la url ves pedidos de otra persona, corrígelo",
+    "lang": "es",
+    "need": ["vulnerability-remediation"],
+    "allow": ["secure-coding", "asvs-l2-review", "regression-testing", "foker-workflow"]
+  },
+  {
+    "t": "add a phone number field to the signup thing and make sure junk can't get through",
+    "lang": "en",
+    "need": ["secure-form", "secure-coding"],
+    "allow": ["frontend-development", "backend-development", "database-design", "foker-workflow"]
+  },
+  {
+    "t": "vamos a tener varias tiendas en la misma plataforma, decide cómo separamos los datos y déjalo escrito",
+    "lang": "es",
+    "need": ["architecture-design"],
+    "allow": ["database-design", "secure-coding", "project-planning"]
+  },
+  {
+    "t": "what time zone should i schedule the team meeting in if half of us are in lima?",
+    "lang": "en",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "quiero que el panel se vea bien en la tablet del almacén",
+    "lang": "es",
+    "need": ["responsive-design"],
+    "allow": ["frontend-development", "ui-design", "foker-workflow"]
+  },
+  {
+    "t": "oye, ¿tú prefieres tabs o espacios?",
+    "lang": "es",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "we're renaming a field the partners already consume, how do we change the contract without breaking them",
+    "lang": "en",
+    "need": ["api-design"],
+    "allow": ["backend-development", "architecture-design", "foker-workflow"]
+  },
+  {
+    "t": "añade un carrito lateral que se abra sin cambiar de página",
+    "lang": "es",
+    "need": ["frontend-development"],
+    "allow": ["react-component", "responsive-design", "foker-workflow"]
+  },
+  {
+    "t": "necesito guardar también la fecha de nacimiento y el dni de cada socio del gimnasio",
+    "lang": "es",
+    "need": ["database-design"],
+    "allow": ["backend-development", "foker-workflow"]
+  },
+  {
+    "t": "is tailwind still worth learning in your opinion?",
+    "lang": "en",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "my cousin asked what you charge, what should I tell them?",
+    "lang": "en",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "can you look over what Priya pushed last night before i merge it",
+    "lang": "en",
+    "need": ["code-review"],
+    "allow": ["secure-coding", "asvs-l2-review", "write-tests"]
+  },
+  {
+    "t": "la portada se ve feísima, como de 2005, quiero que se vea más moderna",
+    "lang": "es",
+    "need": ["ui-design"],
+    "allow": ["frontend-development", "ux-research", "design-system", "foker-workflow"]
+  },
+  {
+    "t": "our javascript bundle is 4mb, users on 3g are giving up",
+    "lang": "en",
+    "need": ["performance-optimization"],
+    "allow": ["dependency-audit", "frontend-development", "foker-workflow"]
+  },
+  {
+    "t": "la factura del servidor se ha triplicado, algo está comiendo memoria",
+    "lang": "es",
+    "need": ["performance-optimization"],
+    "allow": ["backend-development", "foker-workflow"]
+  },
+  {
+    "t": "what's the difference between a process and a thread?",
+    "lang": "en",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "jaja vale, me voy a comer",
+    "lang": "es",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "abre una tarea de foker para cambiar el texto del pie de página y pásala por las comprobaciones",
+    "lang": "es",
+    "need": ["foker-workflow"],
+    "allow": []
+  },
+  {
+    "t": "una clienta ciega dice que con su lector de pantalla no sabe qué botón está pulsando",
+    "lang": "es",
+    "need": ["accessibility"],
+    "allow": ["frontend-development", "foker-workflow"]
+  },
+  {
+    "t": "npm audit me escupe 14 vulnerabilidades, míralo y dime cuáles importan",
+    "lang": "es",
+    "need": ["dependency-audit"],
+    "allow": ["vulnerability-remediation", "secure-coding"]
+  },
+  {
+    "t": "coverage on the billing module is embarrassing, can you shore it up before friday",
+    "lang": "en",
+    "need": ["write-tests"],
+    "allow": ["regression-testing", "integration-testing", "foker-workflow"]
+  },
+  {
+    "t": "el listado de productos tarda casi un minuto en cargar cuando entra la jefa",
+    "lang": "es",
+    "need": ["performance-optimization"],
+    "allow": ["database-design", "debugging", "foker-workflow"]
+  },
+  {
+    "t": "never mind, i figured it out",
+    "lang": "en",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "documenta los endpoints para que la agencia externa pueda integrarse",
+    "lang": "es",
+    "need": ["technical-writing"],
+    "allow": ["api-design"]
+  },
+  {
+    "t": "newcomers keep asking how to get the thing running locally, put that somewhere they'll find it",
+    "lang": "en",
+    "need": ["technical-writing"],
+    "allow": []
+  },
+  {
+    "t": "we're letting third party partners push data into our system, what could go wrong",
+    "lang": "en",
+    "need": ["threat-modeling"],
+    "allow": ["secure-coding", "architecture-design", "asvs-l2-review"]
+  }
+]

@@ -1,6 +1,6 @@
 # ADR-058: Smart Prompt Engine
 
-Status: Proposed
+Status: Proposed. Point 2 is replaced by [ADR-063](ADR-063-trained-skill-classifier.md).
 
 ## Context
 
@@ -41,7 +41,7 @@ Issue #21: people without technical knowledge write short, ambiguous requests. F
 - Independent measurement on 60 unseen requests: precision 0.66, recall 0.44, F1 0.53 (before: 0.54, 0.24, 0.33).
   That was before the safety fixes for
   orders and money. The goals of 0.85 and 0.80 are not met. Accepting this ADR means accepting a suggestion, not a reliable selection.
-- A new included skill, word or rule is a data change in `lexicon.ts`. Floors are pinned by a test over a labelled
+- A new included skill needs labelled requests and training again (ADR-063). Floors are pinned by a test over a labelled
   corpus with a held-out third.
 
 ## Alternatives discarded

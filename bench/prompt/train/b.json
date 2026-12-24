@@ -1,1820 +1,1002 @@
 [
- {
-  "t": "axe flags 14 contrast violations on the pricing page in dark mode, get it to zero",
-  "need": [
-   "accessibility"
-  ],
-  "allow": [
-   "frontend-development",
-   "ui-design",
-   "design-system"
-  ]
- },
- {
-  "t": "can't tab out of the date picker modal, focus gets trapped forever",
-  "need": [
-   "accessibility"
-  ],
-  "allow": [
-   "debugging",
-   "frontend-development",
-   "react-component"
-  ]
- },
- {
-  "t": "En el checkout de la PWA un usuario con lector de pantalla no se entera de que falló la tarjeta",
-  "need": [
-   "accessibility"
-  ],
-  "allow": [
-   "frontend-development",
-   "secure-form"
-  ]
- },
- {
-  "t": "Necesito definir el contrato REST para devoluciones parciales: verbos, códigos de error, idempotency key",
-  "need": [
-   "api-design"
-  ],
-  "allow": [
-   "backend-development",
-   "technical-writing",
-   "database-design"
-  ]
- },
- {
-  "t": "versionemos la API pública: /v2/orders con cursor pagination, sin romper a los partners de v1",
-  "need": [
-   "api-design"
-  ],
-  "allow": [
-   "backend-development"
-  ]
- },
- {
-  "t": "GraphQL o REST para el feed de la app móvil? decide el schema de la query principal",
-  "need": [
-   "api-design",
-   "architecture-design"
-  ],
-  "allow": [
-   "backend-development"
-  ]
- },
- {
-  "t": "monolith vs splitting billing into its own service, we have 3 devs and Postgres. Recommend and record why.",
-  "need": [
-   "architecture-design",
-   "technical-writing"
-  ],
-  "allow": [
-   "project-planning"
-  ]
- },
- {
-  "t": "Tenemos cron jobs pisándose entre pods. Propón cómo rediseñar el scheduling: cola, leader election o qué",
-  "need": [
-   "architecture-design"
-  ],
-  "allow": [
-   "backend-development",
-   "performance-optimization"
-  ]
- },
- {
-  "t": "vamos a meter multi-tenancy, decide si schema por cliente o columna tenant_id y cómo afecta a todo",
-  "need": [
-   "architecture-design",
-   "database-design"
-  ],
-  "allow": [
-   "threat-modeling",
-   "secure-coding"
-  ]
- },
- {
-  "t": "Antes del release pásale una revisión ASVS nivel 2 al módulo de login y reset de password",
-  "need": [
-   "asvs-l2-review"
-  ],
-  "allow": [
-   "secure-coding",
-   "code-review",
-   "release-management"
-  ]
- },
- {
-  "t": "our Stripe webhook handler goes live Friday, verify signature checks, replay and untrusted payload handling",
-  "need": [
-   "asvs-l2-review"
-  ],
-  "allow": [
-   "code-review",
-   "secure-coding",
-   "backend-development"
-  ]
- },
- {
-  "t": "Audita contra OWASP la subida de CSV de clientes antes de entregarla",
-  "need": [
-   "asvs-l2-review"
-  ],
-  "allow": [
-   "secure-coding",
-   "code-review"
-  ]
- },
- {
-  "t": "¿puede un usuario del tenant A leer facturas del B cambiando el id? verifícalo en toda la API antes de entregar",
-  "need": [
-   "asvs-l2-review"
-  ],
-  "allow": [
-   "secure-coding",
-   "code-review",
-   "integration-testing"
-  ]
- },
- {
-  "t": "sign-off review needed: password change, MFA enrolment and account recovery, ASVS L2",
-  "need": [
-   "asvs-l2-review"
-  ],
-  "allow": [
-   "code-review",
-   "secure-coding"
-  ]
- },
- {
-  "t": "Tengo una idea: app para repartir turnos en bares. Llévala de la idea al producto funcionando, tú decides",
-  "need": [
-   "autofoker"
-  ],
-  "allow": [
-   "requirements-analysis",
-   "architecture-design",
-   "project-planning"
-  ]
- },
- {
-  "t": "autofoker: habit tracker with streaks, web + API, take it all the way",
-  "need": [
-   "autofoker"
-  ],
-  "allow": [
-   "requirements-analysis"
-  ]
- },
- {
-  "t": "run Autofoker on this one-pager and deliver a working invoicing SaaS",
-  "need": [
-   "autofoker"
-  ],
-  "allow": [
-   "requirements-analysis",
-   "architecture-design"
-  ]
- },
- {
-  "t": "Quiero un marketplace de alquiler de herramientas entre vecinos, de cero a desplegable, encárgate de todo",
-  "need": [
-   "autofoker"
-  ],
-  "allow": [
-   "requirements-analysis",
-   "architecture-design",
-   "project-planning"
-  ]
- },
- {
-  "t": "Usa Autofoker para construir el panel de reservas del gimnasio desde la idea hasta que funcione",
-  "need": [
-   "autofoker"
-  ],
-  "allow": [
-   "requirements-analysis"
-  ]
- },
- {
-  "t": "add a nightly job that purges soft-deleted rows older than 90d and emails a summary to ops",
-  "need": [
-   "backend-development"
-  ],
-  "allow": [
-   "database-design",
-   "foker-workflow"
-  ]
- },
- {
-  "t": "El worker de Celery tiene que generar los PDF de nóminas y subirlos a S3",
-  "need": [
-   "backend-development"
-  ],
-  "allow": [
-   "secrets-management",
-   "secure-coding"
-  ]
- },
- {
-  "t": "UserService.java is 2.4k lines. Split it by responsibility, zero behaviour change.",
-  "need": [
-   "code-refactoring"
-  ],
-  "allow": [
-   "architecture-design",
-   "write-tests",
-   "code-review"
-  ]
- },
- {
-  "t": "renombra `cliente_id` a `customer_id` en todo el código Python, sin tocar la columna de la base",
-  "need": [
-   "code-refactoring"
-  ],
-  "allow": [
-   "foker-workflow"
-  ]
- },
- {
-  "t": "limpia el código muerto detrás del feature flag `new_checkout`, ya está al 100% hace meses",
-  "need": [
-   "code-refactoring"
-  ],
-  "allow": [
-   "frontend-development",
-   "backend-development"
-  ]
- },
- {
-  "t": "review PR #482, the junior rewrote our rate limiter",
-  "need": [
-   "code-review"
-  ],
-  "allow": [
-   "secure-coding",
-   "performance-optimization",
-   "backend-development"
-  ]
- },
- {
-  "t": "échale un ojo al diff de Marta antes de que haga merge, toca el cálculo de IVA",
-  "need": [
-   "code-review"
-  ],
-  "allow": [
-   "backend-development"
-  ]
- },
- {
-  "t": "revisa la MR !77: migración de Alembic + cambios en el modelo de pedidos",
-  "need": [
-   "code-review",
-   "database-design"
-  ],
-  "allow": []
- },
- {
-  "t": "second pair of eyes on the contractor's commits from last week, I don't trust the auth bits",
-  "need": [
-   "code-review"
-  ],
-  "allow": [
-   "asvs-l2-review",
-   "secure-coding"
-  ]
- },
- {
-  "t": "Ticket DATA-311: the hourly report query on the events table does a seq scan over 80M rows since we partitioned by tenant, EXPLAIN ANALYZE shows 40s and it times out in Metabase. We need the right composite index, created concurrently so ingestion does not block, and a check that the planner actually picks it.",
-  "need": [
-   "database-design",
-   "performance-optimization"
-  ],
-  "allow": []
- },
- {
-  "t": "We're getting duplicate emails in users despite the app check. Enforce it at the DB level and clean up.",
-  "need": [
-   "database-design"
-  ],
-  "allow": [
-   "backend-development",
-   "debugging"
-  ]
- },
- {
-  "t": "migrate the `metadata` JSON blob into proper columns without downtime (MySQL 8)",
-  "need": [
-   "database-design"
-  ],
-  "allow": [
-   "backend-development",
-   "release-management"
-  ]
- },
- {
-  "t": "hola, tenemos un marrón: desde el despliegue de ayer producción devuelve 502 cada veinte minutos más o menos, en los logs de nginx no sale nada raro, los pods no se reinician y en Grafana la CPU va plana. Reiniciar lo arregla un rato y vuelve. Averigua qué está pasando antes de que abra soporte mañana.",
-  "need": [
-   "debugging"
-  ],
-  "allow": [
-   "backend-development",
-   "release-management"
-  ]
- },
- {
-  "t": "`TypeError: Cannot read properties of undefined (reading 'map')` al abrir /orders, solo en Safari",
-  "need": [
-   "debugging"
-  ],
-  "allow": [
-   "frontend-development",
-   "regression-testing"
-  ]
- },
- {
-  "t": "Cron ran twice last night and charged some people double. Find out why.",
-  "need": [
-   "debugging"
-  ],
-  "allow": [
-   "backend-development",
-   "database-design",
-   "regression-testing"
-  ]
- },
- {
-  "t": "bump next from 13.5 to 15 and tell me what breaks",
-  "need": [
-   "dependency-audit"
-  ],
-  "allow": [
-   "frontend-development",
-   "ts-strict-change"
-  ]
- },
- {
-  "t": "¿podemos usar esta librería de PDFs? mira la licencia AGPL antes de añadirla",
-  "need": [
-   "dependency-audit"
-  ],
-  "allow": []
- },
- {
-  "t": "remove moment.js, we only use it for two date formats",
-  "need": [
-   "dependency-audit"
-  ],
-  "allow": [
-   "code-refactoring",
-   "frontend-development"
-  ]
- },
- {
-  "t": "define color + spacing tokens so web and the Flutter app stop drifting",
-  "need": [
-   "design-system"
-  ],
-  "allow": [
-   "ui-design",
-   "architecture-design"
-  ]
- },
- {
-  "t": "Tenemos 5 estilos de botón distintos, unifícalos en un componente base con variantes",
-  "need": [
-   "design-system"
-  ],
-  "allow": [
-   "react-component",
-   "frontend-development",
-   "code-refactoring",
-   "accessibility"
-  ]
- },
- {
-  "t": "crea la escala tipográfica del producto y aplícala en Tailwind config",
-  "need": [
-   "design-system"
-  ],
-  "allow": [
-   "frontend-development",
-   "ui-design"
-  ]
- },
- {
-  "t": "new base Input/Select/Checkbox primitives that all screens should use from now on",
-  "need": [
-   "design-system"
-  ],
-  "allow": [
-   "react-component",
-   "frontend-development",
-   "accessibility"
-  ]
- },
- {
-  "t": "/foker status and nothing else please",
-  "need": [
-   "dev-commands"
-  ],
-  "allow": []
- },
- {
-  "t": "foker dev audit sobre el paquete de pagos",
-  "need": [
-   "dev-commands"
-  ],
-  "allow": []
- },
- {
-  "t": "run `foker dev release 0.4.0` when you're done",
-  "need": [
-   "dev-commands"
-  ],
-  "allow": [
-   "release-management"
-  ]
- },
- {
-  "t": "/foker fix el issue 31",
-  "need": [
-   "dev-commands"
-  ],
-  "allow": [
-   "debugging",
-   "regression-testing"
-  ]
- },
- {
-  "t": "QA ticket: we ship onboarding changes weekly and nobody retests by hand. Write a Playwright test that signs up, pulls the verification link from Mailhog, creates the first project, invites a teammate, accepts the invite in a second browser context and checks both see the project. Must run headless in GitLab CI.",
-  "need": [
-   "e2e-testing"
-  ],
-  "allow": [
-   "write-tests",
-   "frontend-development"
-  ]
- },
- {
-  "t": "automatiza con Cypress el recorrido carrito → pago → confirmación",
-  "need": [
-   "e2e-testing"
-  ],
-  "allow": [
-   "write-tests"
-  ]
- },
- {
-  "t": "necesito una prueba de punta a punta del alta de un proveedor, incluida la aprobación del admin",
-  "need": [
-   "e2e-testing"
-  ],
-  "allow": [
-   "write-tests"
-  ]
- },
- {
-  "t": "los tests de Selenium del reset de contraseña, reescríbelos en Playwright",
-  "need": [
-   "e2e-testing"
-  ],
-  "allow": [
-   "write-tests",
-   "code-refactoring"
-  ]
- },
- {
-  "t": "abre una tarea de Foker para el bug del timezone con scope en src/calendar/**",
-  "need": [
-   "foker-workflow"
-  ],
-  "allow": []
- },
- {
-  "t": "submit the current Foker task and show me which gates failed",
-  "need": [
-   "foker-workflow"
-  ],
-  "allow": []
- },
- {
-  "t": "Resume Foker task tsk_01ABC and tell me where it stopped",
-  "need": [
-   "foker-workflow"
-  ],
-  "allow": []
- },
- {
-  "t": "antes de tocar nada crea la task con su alcance y luego arregla el typo del header",
-  "need": [
-   "foker-workflow"
-  ],
-  "allow": [
-   "frontend-development"
-  ]
- },
- {
-  "t": "add infinite scroll to the activity feed, keep scroll position when navigating back",
-  "need": [
-   "frontend-development"
-  ],
-  "allow": [
-   "react-component",
-   "performance-optimization"
-  ]
- },
- {
-  "t": "service worker so the field app works offline and syncs later",
-  "need": [
-   "frontend-development",
-   "architecture-design"
-  ],
-  "allow": [
-   "backend-development"
-  ]
- },
- {
-  "t": "el botón 'Exportar' no hace nada al segundo clic",
-  "need": [
-   "debugging",
-   "frontend-development"
-  ],
-  "allow": [
-   "regression-testing"
-  ]
- },
- {
-  "t": "integration tests for OrderRepository against a real Postgres via testcontainers",
-  "need": [
-   "integration-testing",
-   "write-tests"
-  ],
-  "allow": [
-   "database-design"
-  ]
- },
- {
-  "t": "prueba que el middleware de auth rechaza tokens caducados contra la app levantada con Redis real",
-  "need": [
-   "integration-testing",
-   "write-tests"
-  ],
-  "allow": [
-   "secure-coding"
-  ]
- },
- {
-  "t": "tests de integración del consumer con RabbitMQ en docker compose",
-  "need": [
-   "integration-testing",
-   "write-tests"
-  ],
-  "allow": [
-   "backend-development"
-  ]
- },
- {
-  "t": "verify the Django signup endpoint actually creates user + profile rows, not mocked",
-  "need": [
-   "integration-testing"
-  ],
-  "allow": [
-   "write-tests",
-   "database-design"
-  ]
- },
- {
-  "t": "add app/api/health/route.ts that checks db and redis",
-  "need": [
-   "next-route"
-  ],
-  "allow": [
-   "backend-development",
-   "api-design"
-  ]
- },
- {
-  "t": "crea la página /blog/[slug] en Next con generateStaticParams",
-  "need": [
-   "next-route"
-  ],
-  "allow": [
-   "frontend-development"
-  ]
- },
- {
-  "t": "Next.js 14: route handler for CSV export with streaming",
-  "need": [
-   "next-route",
-   "backend-development"
-  ],
-  "allow": [
-   "performance-optimization",
-   "api-design"
-  ]
- },
- {
-  "t": "nuevo route handler POST en Next para recibir el webhook de Mercado Pago",
-  "need": [
-   "next-route",
-   "backend-development"
-  ],
-  "allow": [
-   "secrets-management",
-   "secure-coding",
-   "api-design"
-  ]
- },
- {
-  "t": "p99 on /search went from 300ms to 4s, profile it",
-  "need": [
-   "performance-optimization"
-  ],
-  "allow": [
-   "debugging",
-   "database-design",
-   "backend-development"
-  ]
- },
- {
-  "t": "el bundle pesa 3.8MB, bájalo",
-  "need": [
-   "performance-optimization"
-  ],
-  "allow": [
-   "frontend-development",
-   "dependency-audit"
-  ]
- },
- {
-  "t": "we have 6 weeks and 2 devs for the mobile rewrite, what goes first? give me phases",
-  "need": [
-   "project-planning"
-  ],
-  "allow": [
-   "task-decomposition",
-   "requirements-analysis"
-  ]
- },
- {
-  "t": "prioriza este backlog de 23 tickets según impacto y esfuerzo",
-  "need": [
-   "project-planning"
-  ],
-  "allow": []
- },
- {
-  "t": "hazme un roadmap trimestral para pagar la deuda técnica del monorepo",
-  "need": [
-   "project-planning"
-  ],
-  "allow": [
-   "code-refactoring",
-   "task-decomposition"
-  ]
- },
- {
-  "t": "Sales wants SSO, audit logs and SCIM. Sequence them and flag dependencies.",
-  "need": [
-   "project-planning"
-  ],
-  "allow": [
-   "requirements-analysis",
-   "task-decomposition"
-  ]
- },
- {
-  "t": "<DateRangePicker /> with presets (7d, 30d, YTD), controlled, TS props",
-  "need": [
-   "react-component"
-  ],
-  "allow": [
-   "frontend-development",
-   "accessibility",
-   "ts-strict-change",
-   "design-system"
-  ]
- },
- {
-  "t": "el componente Avatar debe mostrar iniciales cuando la imagen falla",
-  "need": [
-   "react-component"
-  ],
-  "allow": [
-   "frontend-development"
-  ]
- },
- {
-  "t": "our Table re-renders every row on hover, fix that component",
-  "need": [
-   "react-component",
-   "performance-optimization"
-  ],
-  "allow": [
-   "frontend-development"
-  ]
- },
- {
-  "t": "crea un componente de toast reutilizable con cola y autocierre",
-  "need": [
-   "react-component"
-  ],
-  "allow": [
-   "frontend-development",
-   "accessibility",
-   "design-system"
-  ]
- },
- {
-  "t": "we just fixed the DST off-by-one, pin it with a test so it never comes back",
-  "need": [
-   "regression-testing",
-   "write-tests"
-  ],
-  "allow": []
- },
- {
-  "t": "deja un test que falle si alguien vuelve a quitar el escape en el buscador",
-  "need": [
-   "regression-testing",
-   "write-tests"
-  ],
-  "allow": [
-   "secure-coding"
-  ]
- },
- {
-  "t": "Cada release se rompe el login con emails en mayúsculas; que no vuelva a pasar",
-  "need": [
-   "regression-testing"
-  ],
-  "allow": [
-   "debugging",
-   "write-tests",
-   "backend-development"
-  ]
- },
- {
-  "t": "Friday we cut 2.3.0. Gather the merged PRs since 2.2 into a changelog grouped by feature and fix, bump the version in all three package.json files, list the pending migrations and env vars ops has to set, and give me the release checklist with the rollback step for each service.",
-  "need": [
-   "release-management"
-  ],
-  "allow": [
-   "git-workflow",
-   "technical-writing"
-  ]
- },
- {
-  "t": "what do we need to verify before handing v1.0 to the client on Thursday?",
-  "need": [
-   "release-management"
-  ],
-  "allow": [
-   "project-planning"
-  ]
- },
- {
-  "t": "prepara las release notes de la app 5.2 para subirla a Play Store",
-  "need": [
-   "release-management"
-  ],
-  "allow": [
-   "technical-writing"
-  ]
- },
- {
-  "t": "hotfix 1.4.1: tag it, note what changed and how to roll back",
-  "need": [
-   "release-management"
-  ],
-  "allow": [
-   "git-workflow",
-   "technical-writing"
-  ]
- },
- {
-  "t": "el cliente quiere 'que los reportes sean más útiles', aterriza eso antes de programar nada",
-  "need": [
-   "requirements-analysis"
-  ],
-  "allow": [
-   "ux-research",
-   "project-planning"
-  ]
- },
- {
-  "t": "turn these sales call notes into user stories with acceptance criteria",
-  "need": [
-   "requirements-analysis"
-  ],
-  "allow": [
-   "task-decomposition"
-  ]
- },
- {
-  "t": "we need some kind of approvals thing for expenses, not sure what yet",
-  "need": [
-   "requirements-analysis"
-  ],
-  "allow": [
-   "architecture-design",
-   "database-design"
-  ]
- },
- {
-  "t": "define criterios de aceptación para la función de cancelar suscripción",
-  "need": [
-   "requirements-analysis"
-  ],
-  "allow": [
-   "write-tests"
-  ]
- },
- {
-  "t": "queremos notificaciones pero nadie sabe cuáles ni cuándo, haz las preguntas y redacta requisitos",
-  "need": [
-   "requirements-analysis"
-  ],
-  "allow": [
-   "ux-research",
-   "technical-writing"
-  ]
- },
- {
-  "t": "the sidebar covers half the screen on a 375px iPhone",
-  "need": [
-   "responsive-design"
-  ],
-  "allow": [
-   "frontend-development",
-   "ui-design"
-  ]
- },
- {
-  "t": "en tablet en vertical las tarjetas del dashboard se solapan",
-  "need": [
-   "responsive-design"
-  ],
-  "allow": [
-   "frontend-development",
-   "debugging"
-  ]
- },
- {
-  "t": "el modal de filtros queda cortado en landscape y no se llega al botón Aplicar",
-  "need": [
-   "responsive-design"
-  ],
-  "allow": [
-   "frontend-development",
-   "accessibility",
-   "debugging"
-  ]
- },
- {
-  "t": "our email editor layout breaks above 2560px ultrawide, fix breakpoints",
-  "need": [
-   "responsive-design"
-  ],
-  "allow": [
-   "frontend-development"
-  ]
- },
- {
-  "t": "someone committed the AWS access key in .env.prod, it's in history. what now?",
-  "need": [
-   "secrets-management"
-  ],
-  "allow": [
-   "git-workflow",
-   "vulnerability-remediation"
-  ]
- },
- {
-  "t": "saca las credenciales de la base del docker-compose y pásalas a Vault",
-  "need": [
-   "secrets-management"
-  ],
-  "allow": [
-   "architecture-design"
-  ]
- },
- {
-  "t": "rotate the Twilio token without downtime",
-  "need": [
-   "secrets-management"
-  ],
-  "allow": [
-   "release-management",
-   "backend-development"
-  ]
- },
- {
-  "t": "set up sealed secrets for the staging cluster so API keys stop living in values.yaml",
-  "need": [
-   "secrets-management"
-  ],
-  "allow": []
- },
- {
-  "t": "file upload handler takes the filename straight from the client, write it so path traversal is impossible",
-  "need": [
-   "secure-coding",
-   "backend-development"
-  ],
-  "allow": [
-   "vulnerability-remediation"
-  ]
- },
- {
-  "t": "el endpoint de importar URL puede pegarle a la red interna, protégelo contra SSRF",
-  "need": [
-   "secure-coding"
-  ],
-  "allow": [
-   "vulnerability-remediation",
-   "backend-development"
-  ]
- },
- {
-  "t": "add role checks so only owners can delete a workspace",
-  "need": [
-   "secure-coding",
-   "backend-development"
-  ],
-  "allow": [
-   "frontend-development"
-  ]
- },
- {
-  "t": "añade un formulario de contacto público con protección antispam y validación en servidor",
-  "need": [
-   "secure-form"
-  ],
-  "allow": [
-   "frontend-development",
-   "backend-development",
-   "secure-coding",
-   "accessibility"
-  ]
- },
- {
-  "t": "new signup form in Svelte: email, password, terms checkbox. CSRF included.",
-  "need": [
-   "secure-form"
-  ],
-  "allow": [
-   "frontend-development",
-   "secure-coding",
-   "accessibility"
-  ]
- },
- {
-  "t": "al form de cambio de IBAN agrégale confirmación y reautenticación",
-  "need": [
-   "secure-form"
-  ],
-  "allow": [
-   "secure-coding",
-   "frontend-development",
-   "backend-development",
-   "threat-modeling"
-  ]
- },
- {
-  "t": "el formulario de checkout acepta cantidades negativas, corrígelo en cliente y servidor",
-  "need": [
-   "secure-form",
-   "secure-coding"
-  ],
-  "allow": [
-   "frontend-development",
-   "backend-development",
-   "regression-testing"
-  ]
- },
- {
-  "t": "break the payments migration epic into tickets a junior can pick up",
-  "need": [
-   "task-decomposition"
-  ],
-  "allow": [
-   "project-planning"
-  ]
- },
- {
-  "t": "divide la feature de chat en tareas pequeñas que puedan ir en paralelo entre 3 personas",
-  "need": [
-   "task-decomposition"
-  ],
-  "allow": [
-   "project-planning"
-  ]
- },
- {
-  "t": "this refactor is too big for one PR, slice it",
-  "need": [
-   "task-decomposition"
-  ],
-  "allow": [
-   "code-refactoring",
-   "git-workflow",
-   "project-planning"
-  ]
- },
- {
-  "t": "parte el trabajo de internacionalización en subtareas con dependencias claras",
-  "need": [
-   "task-decomposition"
-  ],
-  "allow": [
-   "project-planning"
-  ]
- },
- {
-  "t": "redacta un ADR explicando por qué elegimos NATS sobre Kafka",
-  "need": [
-   "technical-writing"
-  ],
-  "allow": [
-   "architecture-design"
-  ]
- },
- {
-  "t": "guía de onboarding para nuevos devs: ramas, entornos y cómo desplegar",
-  "need": [
-   "technical-writing"
-  ],
-  "allow": []
- },
- {
-  "t": "before we wire in the LLM plugin system, how could a malicious plugin abuse it?",
-  "need": [
-   "threat-modeling"
-  ],
-  "allow": [
-   "architecture-design",
-   "secure-coding"
-  ]
- },
- {
-  "t": "vamos a permitir login con magic link, piensa cómo lo atacarían antes de diseñarlo",
-  "need": [
-   "threat-modeling"
-  ],
-  "allow": [
-   "secure-coding",
-   "architecture-design"
-  ]
- },
- {
-  "t": "STRIDE pass on the new IoT device provisioning design",
-  "need": [
-   "threat-modeling"
-  ],
-  "allow": [
-   "architecture-design",
-   "asvs-l2-review"
-  ]
- },
- {
-  "t": "integraremos un proveedor KYC que recibe DNIs, ¿qué puede salir mal y cómo lo mitigamos?",
-  "need": [
-   "threat-modeling"
-  ],
-  "allow": [
-   "secrets-management",
-   "architecture-design"
-  ]
- },
- {
-  "t": "enable `noUncheckedIndexedAccess` and fix the fallout in packages/core",
-  "need": [
-   "ts-strict-change"
-  ],
-  "allow": [
-   "code-refactoring"
-  ]
- },
- {
-  "t": "TS2345 en el reducer después de subir a TypeScript 5.6, no entiendo el tipo",
-  "need": [
-   "ts-strict-change"
-  ],
-  "allow": [
-   "debugging"
-  ]
- },
- {
-  "t": "el contrato de `PaymentEvent` en types.ts necesita el campo currency obligatorio, propaga los cambios",
-  "need": [
-   "ts-strict-change"
-  ],
-  "allow": [
-   "api-design",
-   "foker-workflow"
-  ]
- },
- {
-  "t": "write a generic type so `useQuery` infers the response from the route key",
-  "need": [
-   "ts-strict-change"
-  ],
-  "allow": [
-   "frontend-development"
-  ]
- },
- {
-  "t": "la pantalla de ajustes se ve horrible, propón una jerarquía nueva antes de tocar código",
-  "need": [
-   "ui-design"
-  ],
-  "allow": [
-   "accessibility"
-  ]
- },
- {
-  "t": "mock up the empty state and first-run screen for the mobile app",
-  "need": [
-   "ui-design"
-  ],
-  "allow": [
-   "ux-research"
-  ]
- },
- {
-  "t": "rediseña el panel de métricas, ahora todo grita con la misma importancia",
-  "need": [
-   "ui-design"
-  ],
-  "allow": [
-   "frontend-development",
-   "design-system",
-   "ux-research"
-  ]
- },
- {
-  "t": "esa landing del producto parece de 2009, dale un look decente",
-  "need": [
-   "ui-design"
-  ],
-  "allow": [
-   "frontend-development",
-   "responsive-design",
-   "design-system"
-  ]
- },
- {
-  "t": "60% drop off at step 3 of onboarding and we don't know why. Figure out what's confusing people.",
-  "need": [
-   "ux-research"
-  ],
-  "allow": [
-   "requirements-analysis",
-   "ui-design"
-  ]
- },
- {
-  "t": "prepara un guion de entrevistas para saber cómo los contables usan hoy la conciliación",
-  "need": [
-   "ux-research"
-  ],
-  "allow": [
-   "requirements-analysis"
-  ]
- },
- {
-  "t": "before redesigning search, find out what users actually try to do with it",
-  "need": [
-   "ux-research"
-  ],
-  "allow": [
-   "requirements-analysis",
-   "ui-design"
-  ]
- },
- {
-  "t": "los usuarios ignoran la función de etiquetas, investiga por qué antes de rehacerla",
-  "need": [
-   "ux-research"
-  ],
-  "allow": [
-   "ui-design",
-   "requirements-analysis"
-  ]
- },
- {
-  "t": "plan a usability test for the new navigation with 5 warehouse operators",
-  "need": [
-   "ux-research"
-  ],
-  "allow": [
-   "project-planning"
-  ]
- },
- {
-  "t": "Snyk reports CVE-2024-21538 in cross-spawn, patch it",
-  "need": [
-   "vulnerability-remediation",
-   "dependency-audit"
-  ],
-  "allow": []
- },
- {
-  "t": "el pentest encontró un IDOR en GET /invoices/:id, arréglalo y deja prueba",
-  "need": [
-   "vulnerability-remediation",
-   "regression-testing"
-  ],
-  "allow": [
-   "secure-coding",
-   "backend-development",
-   "write-tests"
-  ]
- },
- {
-  "t": "fix the stored XSS from the bug bounty report in comment rendering",
-  "need": [
-   "vulnerability-remediation"
-  ],
-  "allow": [
-   "secure-coding",
-   "frontend-development",
-   "regression-testing"
-  ]
- },
- {
-  "t": "security scan says our CORS reflects any origin with credentials. close that hole",
-  "need": [
-   "vulnerability-remediation"
-  ],
-  "allow": [
-   "secure-coding",
-   "backend-development"
-  ]
- },
- {
-  "t": "nos reportaron SQL injection en el filtro ?sort= del listado",
-  "need": [
-   "vulnerability-remediation"
-  ],
-  "allow": [
-   "secure-coding",
-   "backend-development",
-   "database-design",
-   "regression-testing"
-  ]
- },
- {
-  "t": "coverage of the discount engine is 12%, get the edge cases tested",
-  "need": [
-   "write-tests"
-  ],
-  "allow": []
- },
- {
-  "t": "squash my last 9 wip commits into something readable",
-  "need": [
-   "git-workflow"
-  ],
-  "allow": []
- },
- {
-  "t": "redacta el mensaje de commit para lo que tengo en staging",
-  "need": [
-   "git-workflow"
-  ],
-  "allow": []
- },
- {
-  "t": "rebase feature/search on main, conflicts in yarn.lock drive me nuts",
-  "need": [
-   "git-workflow"
-  ],
-  "allow": [
-   "debugging",
-   "dependency-audit"
-  ]
- },
- {
-  "t": "PR description for this branch, short, mention the breaking change in config",
-  "need": [
-   "git-workflow"
-  ],
-  "allow": [
-   "technical-writing"
-  ]
- },
- {
-  "t": "gracias, ha quedado perfecto",
-  "need": [],
-  "allow": []
- },
- {
-  "t": "morning! rough night, the pager went off three times",
-  "need": [],
-  "allow": []
- },
- {
-  "t": "what's the difference between a mutex and a semaphore again?",
-  "need": [],
-  "allow": []
- },
- {
-  "t": "¿Qué opinas tú, tabs o espacios?",
-  "need": [],
-  "allow": []
- },
- {
-  "t": "write the LinkedIn post announcing our Series A",
-  "need": [],
-  "allow": []
- },
- {
-  "t": "¿es legal guardar CVs de candidatos más de dos años según el RGPD?",
-  "need": [],
-  "allow": []
- },
- {
-  "t": "my laptop fan screams whenever Docker is open, should I buy a new MacBook?",
-  "need": [],
-  "allow": []
- },
- {
-  "t": "lol the build passed on the first try, screenshot this",
-  "need": [],
-  "allow": []
- },
- {
-  "t": "Is Postgres 17 out yet?",
-  "need": [],
-  "allow": []
- },
- {
-  "t": "ayúdame a pedirle un aumento a mi jefe, llevo dos años sin revisión",
-  "need": [],
-  "allow": []
- },
- {
-  "t": "explain what a JWT is like I'm a product manager, just curious",
-  "need": [],
-  "allow": []
- },
- {
-  "t": "ok, déjalo así por hoy, mañana seguimos",
-  "need": [],
-  "allow": []
- },
- {
-  "t": "which of Vue or React do recruiters ask for more these days?",
-  "need": [],
-  "allow": []
- },
- {
-  "t": "necesito el copy del anuncio de Google para vender nuestro SaaS de facturación",
-  "need": [],
-  "allow": []
- },
- {
-  "t": "hey, you still there?",
-  "need": [],
-  "allow": []
- },
- {
-  "t": "¿Cómo declaro en la renta las stock options que me dio la startup?",
-  "need": [],
-  "allow": []
- },
- {
-  "t": "no hace falta que cambies nada, solo dime: ¿Redis es single-threaded?",
-  "need": [],
-  "allow": []
- },
- {
-  "t": "my mechanical keyboard double-types the letter E, any idea?",
-  "need": [],
-  "allow": []
- },
- {
-  "t": "jaja el nombre de esa rama, quién la bautizó así",
-  "need": [],
-  "allow": []
- },
- {
-  "t": "recommend a good book on distributed systems for the holidays",
-  "need": [],
-  "allow": []
- },
- {
-  "t": "¿cuánto cobra un SRE senior en Madrid?",
-  "need": [],
-  "allow": []
- },
- {
-  "t": "cool, makes sense now, thanks for walking me through it",
-  "need": [],
-  "allow": []
- },
- {
-  "t": "redacta un correo a RRHH pidiendo vacaciones en agosto",
-  "need": [],
-  "allow": []
- },
- {
-  "t": "what does the 'S' in ACID... wait no, never mind, found it",
-  "need": [],
-  "allow": []
- },
- {
-  "t": "el monitor nuevo no coge 144Hz por HDMI, ¿será el cable?",
-  "need": [],
-  "allow": []
- },
- {
-  "t": "el modal de pago en móvil se sale de la pantalla y además el lector no anuncia el total",
-  "need": [
-   "responsive-design",
-   "accessibility"
-  ],
-  "allow": [
-   "frontend-development"
-  ]
- },
- {
-  "t": "write the Alembic migration for `subscriptions` and the FastAPI endpoints that pause/resume them",
-  "need": [
-   "database-design",
-   "backend-development",
-   "api-design"
-  ],
-  "allow": [
-   "write-tests",
-   "foker-workflow"
-  ]
- },
- {
-  "t": "Rotate the leaked SendGrid key and write up what devs must change in their local .env",
-  "need": [
-   "secrets-management",
-   "technical-writing"
-  ],
-  "allow": [
-   "vulnerability-remediation"
-  ]
- },
- {
-  "t": "corrige el error de tipos en `useCart.ts` y de paso añade el test que cubra cantidades cero",
-  "need": [
-   "ts-strict-change",
-   "write-tests"
-  ],
-  "allow": [
-   "regression-testing",
-   "frontend-development"
-  ]
- },
- {
-  "t": "design the screen for bulk user import, then build it as a React wizard step",
-  "need": [
-   "ui-design",
-   "react-component"
-  ],
-  "allow": [
-   "frontend-development",
-   "secure-form",
-   "ux-research"
-  ]
- },
- {
-  "t": "la release 3.0 cambia el contrato de /auth: notas de versión y guía de migración para integradores",
-  "need": [
-   "release-management",
-   "technical-writing"
-  ],
-  "allow": [
-   "api-design"
-  ]
- },
- {
-  "t": "plan the GraphQL migration and split it into tickets per squad",
-  "need": [
-   "project-planning",
-   "task-decomposition"
-  ],
-  "allow": [
-   "architecture-design",
-   "api-design"
-  ]
- },
- {
-  "t": "Antes de integrar Zapier: modela los abusos posibles y define los scopes del OAuth",
-  "need": [
-   "threat-modeling",
-   "api-design"
-  ],
-  "allow": [
-   "secure-coding",
-   "secrets-management"
-  ]
- },
- {
-  "t": "checkout is slow on 3G and the CTA falls below the fold on small phones",
-  "need": [
-   "performance-optimization",
-   "responsive-design"
-  ],
-  "allow": [
-   "frontend-development"
-  ]
- },
- {
-  "t": "users keep emailing that they can't find invoices; interview a few, then propose a new layout",
-  "need": [
-   "ux-research",
-   "ui-design"
-  ],
-  "allow": [
-   "requirements-analysis"
-  ]
- },
- {
-  "t": "parte la epic de reportes en historias con criterios de aceptación",
-  "need": [
-   "task-decomposition",
-   "requirements-analysis"
-  ],
-  "allow": [
-   "project-planning"
-  ]
- },
- {
-  "t": "el formulario de registro en Next no valida el CUIT y el route handler acepta cualquier cosa",
-  "need": [
-   "secure-form",
-   "next-route"
-  ],
-  "allow": [
-   "secure-coding",
-   "frontend-development",
-   "backend-development"
-  ]
- },
- {
-  "t": "harden the invite-token endpoint (entropy, expiry, single use) and cover it against a real DB",
-  "need": [
-   "secure-coding",
-   "integration-testing"
-  ],
-  "allow": [
-   "backend-development",
-   "write-tests",
-   "threat-modeling"
-  ]
- },
- {
-  "t": "extract the duplicated table styles into a shared DataTable base used by admin and portal",
-  "need": [
-   "design-system",
-   "code-refactoring"
-  ],
-  "allow": [
-   "frontend-development",
-   "react-component"
-  ]
- },
- {
-  "t": "review Kevin's PR that upgrades Express 4 to 5, check nothing risky came with the lockfile",
-  "need": [
-   "code-review",
-   "dependency-audit"
-  ],
-  "allow": []
- },
- {
-  "t": "npm audit shows a high in `ws`; upgrade it and add a check so the old handshake crash stays fixed",
-  "need": [
-   "vulnerability-remediation",
-   "dependency-audit",
-   "regression-testing"
-  ],
-  "allow": [
-   "write-tests"
-  ]
- },
- {
-  "t": "el PR de Sofi añade sharding, revisa también si la arquitectura tiene sentido",
-  "need": [
-   "code-review",
-   "architecture-design"
-  ],
-  "allow": [
-   "database-design"
-  ]
- },
- {
-  "t": "la build de iOS pesa 180MB, redúcela y déjalo anotado en el changelog",
-  "need": [
-   "performance-optimization",
-   "release-management"
-  ],
-  "allow": [
-   "dependency-audit"
-  ]
- },
- {
-  "t": "tagging the RC today: squash-merge the two hotfix branches and draft the notes",
-  "need": [
-   "git-workflow",
-   "release-management"
-  ],
-  "allow": []
- },
- {
-  "t": "el componente Stepper no se opera con teclado ni se ve bien en 320px",
-  "need": [
-   "react-component",
-   "accessibility",
-   "responsive-design"
-  ],
-  "allow": [
-   "frontend-development"
-  ]
- },
- {
-  "t": "threat model the file-sharing API and write it up as docs/security/sharing.md",
-  "need": [
-   "threat-modeling",
-   "technical-writing"
-  ],
-  "allow": [
-   "api-design"
-  ]
- },
- {
-  "t": "add `expiresAt` to the Session type and the Prisma model",
-  "need": [
-   "ts-strict-change",
-   "database-design"
-  ],
-  "allow": [
-   "backend-development"
-  ]
- },
- {
-  "t": "the token refresh logic throws randomly; find it and stop logging the refresh token while you're there",
-  "need": [
-   "debugging",
-   "secrets-management"
-  ],
-  "allow": [
-   "backend-development",
-   "secure-coding"
-  ]
- },
- {
-  "t": "wireframe + tokens para el nuevo tema de alto contraste",
-  "need": [
-   "ui-design",
-   "design-system",
-   "accessibility"
-  ],
-  "allow": []
- },
- {
-  "t": "buen finde a todos",
-  "need": [],
-  "allow": []
- },
- {
-  "t": "is it just me or is GitHub down right now?",
-  "need": [],
-  "allow": []
- },
- {
-  "t": "¿merece la pena sacarse la certificación CKA este año?",
-  "need": [],
-  "allow": []
- },
- {
-  "t": "write a toast for Ana's farewell, she ran our data team for five years",
-  "need": [],
-  "allow": []
- },
- {
-  "t": "which conference is better for a backend dev, QCon or KubeCon?",
-  "need": [],
-  "allow": []
- },
- {
-  "t": "Sidekiq jobs vanish without a trace since we moved Redis, no retries, no dead set. ¿Qué pasa?",
-  "need": [
-   "debugging"
-  ],
-  "allow": []
- },
- {
-  "t": "foker dev status, y luego abre la task de Foker para lo que salga primero",
-  "need": [
-   "dev-commands",
-   "foker-workflow"
-  ],
-  "allow": []
- },
- {
-  "t": "run /foker optimize, then gate-check and submit whatever Foker task is open",
-  "need": [
-   "dev-commands",
-   "foker-workflow"
-  ],
-  "allow": []
- },
- {
-  "t": "limpia los hooks de React del carrito sin cambiar nada visible, y la página de resumen que muestre el ahorro",
-  "need": [
-   "code-refactoring",
-   "frontend-development"
-  ],
-  "allow": []
- },
- {
-  "t": "Svelte storefront: persist the cart across tabs and tidy the store module, it's spaghetti",
-  "need": [
-   "frontend-development",
-   "code-refactoring"
-  ],
-  "allow": []
- },
- {
-  "t": "Con Playwright cubre el flujo de devolución entero; la UI del admin aún no tiene el botón de aprobar, ponlo",
-  "need": [
-   "e2e-testing",
-   "frontend-development"
-  ],
-  "allow": [
-   "write-tests"
-  ]
- },
- {
-  "t": "the invite flow broke twice this month: add a browser-to-database journey test that guards it",
-  "need": [
-   "e2e-testing",
-   "regression-testing"
-  ],
-  "allow": [
-   "write-tests"
-  ]
- },
- {
-  "t": "define el endpoint de importación masiva y prueba contra Postgres real que no duplica",
-  "need": [
-   "api-design",
-   "integration-testing"
-  ],
-  "allow": [
-   "backend-development",
-   "database-design",
-   "write-tests"
-  ]
- },
- {
-  "t": "lay out the milestones for Autofoker to turn our PRD into a shipped MVP",
-  "need": [
-   "autofoker",
-   "project-planning"
-  ],
-  "allow": [
-   "requirements-analysis"
-  ]
- },
- {
-  "t": "Next: route handler for avatar upload, reject anything that isn't really an image",
-  "need": [
-   "next-route",
-   "secure-coding"
-  ],
-  "allow": [
-   "backend-development",
-   "api-design"
-  ]
- },
- {
-  "t": "añade el form de alta de webhooks y antes de entregar pasa ASVS a lo que acepta esa URL",
-  "need": [
-   "secure-form",
-   "asvs-l2-review"
-  ],
-  "allow": [
-   "secure-coding",
-   "frontend-development",
-   "backend-development"
-  ]
- },
- {
-  "t": "rebasea mi rama sobre main y revisa de paso los commits que metió Nico",
-  "need": [
-   "git-workflow",
-   "code-review"
-  ],
-  "allow": []
- }
+  {
+    "t": "axe flags 14 contrast violations on the pricing page in dark mode, get it to zero",
+    "need": ["accessibility"],
+    "allow": ["frontend-development", "ui-design", "design-system"]
+  },
+  {
+    "t": "can't tab out of the date picker modal, focus gets trapped forever",
+    "need": ["accessibility"],
+    "allow": ["debugging", "frontend-development", "react-component"]
+  },
+  {
+    "t": "En el checkout de la PWA un usuario con lector de pantalla no se entera de que falló la tarjeta",
+    "need": ["accessibility"],
+    "allow": ["frontend-development", "secure-form"]
+  },
+  {
+    "t": "Necesito definir el contrato REST para devoluciones parciales: verbos, códigos de error, idempotency key",
+    "need": ["api-design"],
+    "allow": ["backend-development", "technical-writing", "database-design"]
+  },
+  {
+    "t": "versionemos la API pública: /v2/orders con cursor pagination, sin romper a los partners de v1",
+    "need": ["api-design"],
+    "allow": ["backend-development"]
+  },
+  {
+    "t": "GraphQL o REST para el feed de la app móvil? decide el schema de la query principal",
+    "need": ["api-design", "architecture-design"],
+    "allow": ["backend-development"]
+  },
+  {
+    "t": "monolith vs splitting billing into its own service, we have 3 devs and Postgres. Recommend and record why.",
+    "need": ["architecture-design", "technical-writing"],
+    "allow": ["project-planning"]
+  },
+  {
+    "t": "Tenemos cron jobs pisándose entre pods. Propón cómo rediseñar el scheduling: cola, leader election o qué",
+    "need": ["architecture-design"],
+    "allow": ["backend-development", "performance-optimization"]
+  },
+  {
+    "t": "vamos a meter multi-tenancy, decide si schema por cliente o columna tenant_id y cómo afecta a todo",
+    "need": ["architecture-design", "database-design"],
+    "allow": ["threat-modeling", "secure-coding"]
+  },
+  {
+    "t": "Antes del release pásale una revisión ASVS nivel 2 al módulo de login y reset de password",
+    "need": ["asvs-l2-review"],
+    "allow": ["secure-coding", "code-review", "release-management"]
+  },
+  {
+    "t": "our Stripe webhook handler goes live Friday, verify signature checks, replay and untrusted payload handling",
+    "need": ["asvs-l2-review"],
+    "allow": ["code-review", "secure-coding", "backend-development"]
+  },
+  {
+    "t": "Audita contra OWASP la subida de CSV de clientes antes de entregarla",
+    "need": ["asvs-l2-review"],
+    "allow": ["secure-coding", "code-review"]
+  },
+  {
+    "t": "¿puede un usuario del tenant A leer facturas del B cambiando el id? verifícalo en toda la API antes de entregar",
+    "need": ["asvs-l2-review"],
+    "allow": ["secure-coding", "code-review", "integration-testing"]
+  },
+  {
+    "t": "sign-off review needed: password change, MFA enrolment and account recovery, ASVS L2",
+    "need": ["asvs-l2-review"],
+    "allow": ["code-review", "secure-coding"]
+  },
+  {
+    "t": "Tengo una idea: app para repartir turnos en bares. Llévala de la idea al producto funcionando, tú decides",
+    "need": ["autofoker"],
+    "allow": ["requirements-analysis", "architecture-design", "project-planning"]
+  },
+  {
+    "t": "autofoker: habit tracker with streaks, web + API, take it all the way",
+    "need": ["autofoker"],
+    "allow": ["requirements-analysis"]
+  },
+  {
+    "t": "run Autofoker on this one-pager and deliver a working invoicing SaaS",
+    "need": ["autofoker"],
+    "allow": ["requirements-analysis", "architecture-design"]
+  },
+  {
+    "t": "Quiero un marketplace de alquiler de herramientas entre vecinos, de cero a desplegable, encárgate de todo",
+    "need": ["autofoker"],
+    "allow": ["requirements-analysis", "architecture-design", "project-planning"]
+  },
+  {
+    "t": "Usa Autofoker para construir el panel de reservas del gimnasio desde la idea hasta que funcione",
+    "need": ["autofoker"],
+    "allow": ["requirements-analysis"]
+  },
+  {
+    "t": "add a nightly job that purges soft-deleted rows older than 90d and emails a summary to ops",
+    "need": ["backend-development"],
+    "allow": ["database-design", "foker-workflow"]
+  },
+  {
+    "t": "El worker de Celery tiene que generar los PDF de nóminas y subirlos a S3",
+    "need": ["backend-development"],
+    "allow": ["secrets-management", "secure-coding"]
+  },
+  {
+    "t": "UserService.java is 2.4k lines. Split it by responsibility, zero behaviour change.",
+    "need": ["code-refactoring"],
+    "allow": ["architecture-design", "write-tests", "code-review"]
+  },
+  {
+    "t": "renombra `cliente_id` a `customer_id` en todo el código Python, sin tocar la columna de la base",
+    "need": ["code-refactoring"],
+    "allow": ["foker-workflow"]
+  },
+  {
+    "t": "limpia el código muerto detrás del feature flag `new_checkout`, ya está al 100% hace meses",
+    "need": ["code-refactoring"],
+    "allow": ["frontend-development", "backend-development"]
+  },
+  {
+    "t": "review PR #482, the junior rewrote our rate limiter",
+    "need": ["code-review"],
+    "allow": ["secure-coding", "performance-optimization", "backend-development"]
+  },
+  {
+    "t": "échale un ojo al diff de Marta antes de que haga merge, toca el cálculo de IVA",
+    "need": ["code-review"],
+    "allow": ["backend-development"]
+  },
+  {
+    "t": "revisa la MR !77: migración de Alembic + cambios en el modelo de pedidos",
+    "need": ["code-review", "database-design"],
+    "allow": []
+  },
+  {
+    "t": "second pair of eyes on the contractor's commits from last week, I don't trust the auth bits",
+    "need": ["code-review"],
+    "allow": ["asvs-l2-review", "secure-coding"]
+  },
+  {
+    "t": "Ticket DATA-311: the hourly report query on the events table does a seq scan over 80M rows since we partitioned by tenant, EXPLAIN ANALYZE shows 40s and it times out in Metabase. We need the right composite index, created concurrently so ingestion does not block, and a check that the planner actually picks it.",
+    "need": ["database-design", "performance-optimization"],
+    "allow": []
+  },
+  {
+    "t": "We're getting duplicate emails in users despite the app check. Enforce it at the DB level and clean up.",
+    "need": ["database-design"],
+    "allow": ["backend-development", "debugging"]
+  },
+  {
+    "t": "migrate the `metadata` JSON blob into proper columns without downtime (MySQL 8)",
+    "need": ["database-design"],
+    "allow": ["backend-development", "release-management"]
+  },
+  {
+    "t": "hola, tenemos un marrón: desde el despliegue de ayer producción devuelve 502 cada veinte minutos más o menos, en los logs de nginx no sale nada raro, los pods no se reinician y en Grafana la CPU va plana. Reiniciar lo arregla un rato y vuelve. Averigua qué está pasando antes de que abra soporte mañana.",
+    "need": ["debugging"],
+    "allow": ["backend-development", "release-management"]
+  },
+  {
+    "t": "`TypeError: Cannot read properties of undefined (reading 'map')` al abrir /orders, solo en Safari",
+    "need": ["debugging"],
+    "allow": ["frontend-development", "regression-testing"]
+  },
+  {
+    "t": "Cron ran twice last night and charged some people double. Find out why.",
+    "need": ["debugging"],
+    "allow": ["backend-development", "database-design", "regression-testing"]
+  },
+  {
+    "t": "bump next from 13.5 to 15 and tell me what breaks",
+    "need": ["dependency-audit"],
+    "allow": ["frontend-development", "ts-strict-change"]
+  },
+  {
+    "t": "¿podemos usar esta librería de PDFs? mira la licencia AGPL antes de añadirla",
+    "need": ["dependency-audit"],
+    "allow": []
+  },
+  {
+    "t": "remove moment.js, we only use it for two date formats",
+    "need": ["dependency-audit"],
+    "allow": ["code-refactoring", "frontend-development"]
+  },
+  {
+    "t": "define color + spacing tokens so web and the Flutter app stop drifting",
+    "need": ["design-system"],
+    "allow": ["ui-design", "architecture-design"]
+  },
+  {
+    "t": "Tenemos 5 estilos de botón distintos, unifícalos en un componente base con variantes",
+    "need": ["design-system"],
+    "allow": ["react-component", "frontend-development", "code-refactoring", "accessibility"]
+  },
+  {
+    "t": "crea la escala tipográfica del producto y aplícala en Tailwind config",
+    "need": ["design-system"],
+    "allow": ["frontend-development", "ui-design"]
+  },
+  {
+    "t": "new base Input/Select/Checkbox primitives that all screens should use from now on",
+    "need": ["design-system"],
+    "allow": ["react-component", "frontend-development", "accessibility"]
+  },
+  {
+    "t": "/foker status and nothing else please",
+    "need": ["dev-commands"],
+    "allow": []
+  },
+  {
+    "t": "foker dev audit sobre el paquete de pagos",
+    "need": ["dev-commands"],
+    "allow": []
+  },
+  {
+    "t": "run `foker dev release 0.4.0` when you're done",
+    "need": ["dev-commands"],
+    "allow": ["release-management"]
+  },
+  {
+    "t": "/foker fix el issue 31",
+    "need": ["dev-commands"],
+    "allow": ["debugging", "regression-testing"]
+  },
+  {
+    "t": "QA ticket: we ship onboarding changes weekly and nobody retests by hand. Write a Playwright test that signs up, pulls the verification link from Mailhog, creates the first project, invites a teammate, accepts the invite in a second browser context and checks both see the project. Must run headless in GitLab CI.",
+    "need": ["e2e-testing"],
+    "allow": ["write-tests", "frontend-development"]
+  },
+  {
+    "t": "automatiza con Cypress el recorrido carrito → pago → confirmación",
+    "need": ["e2e-testing"],
+    "allow": ["write-tests"]
+  },
+  {
+    "t": "necesito una prueba de punta a punta del alta de un proveedor, incluida la aprobación del admin",
+    "need": ["e2e-testing"],
+    "allow": ["write-tests"]
+  },
+  {
+    "t": "los tests de Selenium del reset de contraseña, reescríbelos en Playwright",
+    "need": ["e2e-testing"],
+    "allow": ["write-tests", "code-refactoring"]
+  },
+  {
+    "t": "abre una tarea de Foker para el bug del timezone con scope en src/calendar/**",
+    "need": ["foker-workflow"],
+    "allow": []
+  },
+  {
+    "t": "submit the current Foker task and show me which gates failed",
+    "need": ["foker-workflow"],
+    "allow": []
+  },
+  {
+    "t": "Resume Foker task tsk_01ABC and tell me where it stopped",
+    "need": ["foker-workflow"],
+    "allow": []
+  },
+  {
+    "t": "antes de tocar nada crea la task con su alcance y luego arregla el typo del header",
+    "need": ["foker-workflow"],
+    "allow": ["frontend-development"]
+  },
+  {
+    "t": "add infinite scroll to the activity feed, keep scroll position when navigating back",
+    "need": ["frontend-development"],
+    "allow": ["react-component", "performance-optimization"]
+  },
+  {
+    "t": "service worker so the field app works offline and syncs later",
+    "need": ["frontend-development", "architecture-design"],
+    "allow": ["backend-development"]
+  },
+  {
+    "t": "el botón 'Exportar' no hace nada al segundo clic",
+    "need": ["debugging", "frontend-development"],
+    "allow": ["regression-testing"]
+  },
+  {
+    "t": "integration tests for OrderRepository against a real Postgres via testcontainers",
+    "need": ["integration-testing", "write-tests"],
+    "allow": ["database-design"]
+  },
+  {
+    "t": "prueba que el middleware de auth rechaza tokens caducados contra la app levantada con Redis real",
+    "need": ["integration-testing", "write-tests"],
+    "allow": ["secure-coding"]
+  },
+  {
+    "t": "tests de integración del consumer con RabbitMQ en docker compose",
+    "need": ["integration-testing", "write-tests"],
+    "allow": ["backend-development"]
+  },
+  {
+    "t": "verify the Django signup endpoint actually creates user + profile rows, not mocked",
+    "need": ["integration-testing"],
+    "allow": ["write-tests", "database-design"]
+  },
+  {
+    "t": "add app/api/health/route.ts that checks db and redis",
+    "need": ["next-route"],
+    "allow": ["backend-development", "api-design"]
+  },
+  {
+    "t": "crea la página /blog/[slug] en Next con generateStaticParams",
+    "need": ["next-route"],
+    "allow": ["frontend-development"]
+  },
+  {
+    "t": "Next.js 14: route handler for CSV export with streaming",
+    "need": ["next-route", "backend-development"],
+    "allow": ["performance-optimization", "api-design"]
+  },
+  {
+    "t": "nuevo route handler POST en Next para recibir el webhook de Mercado Pago",
+    "need": ["next-route", "backend-development"],
+    "allow": ["secrets-management", "secure-coding", "api-design"]
+  },
+  {
+    "t": "p99 on /search went from 300ms to 4s, profile it",
+    "need": ["performance-optimization"],
+    "allow": ["debugging", "database-design", "backend-development"]
+  },
+  {
+    "t": "el bundle pesa 3.8MB, bájalo",
+    "need": ["performance-optimization"],
+    "allow": ["frontend-development", "dependency-audit"]
+  },
+  {
+    "t": "we have 6 weeks and 2 devs for the mobile rewrite, what goes first? give me phases",
+    "need": ["project-planning"],
+    "allow": ["task-decomposition", "requirements-analysis"]
+  },
+  {
+    "t": "prioriza este backlog de 23 tickets según impacto y esfuerzo",
+    "need": ["project-planning"],
+    "allow": []
+  },
+  {
+    "t": "hazme un roadmap trimestral para pagar la deuda técnica del monorepo",
+    "need": ["project-planning"],
+    "allow": ["code-refactoring", "task-decomposition"]
+  },
+  {
+    "t": "Sales wants SSO, audit logs and SCIM. Sequence them and flag dependencies.",
+    "need": ["project-planning"],
+    "allow": ["requirements-analysis", "task-decomposition"]
+  },
+  {
+    "t": "<DateRangePicker /> with presets (7d, 30d, YTD), controlled, TS props",
+    "need": ["react-component"],
+    "allow": ["frontend-development", "accessibility", "ts-strict-change", "design-system"]
+  },
+  {
+    "t": "el componente Avatar debe mostrar iniciales cuando la imagen falla",
+    "need": ["react-component"],
+    "allow": ["frontend-development"]
+  },
+  {
+    "t": "our Table re-renders every row on hover, fix that component",
+    "need": ["react-component", "performance-optimization"],
+    "allow": ["frontend-development"]
+  },
+  {
+    "t": "crea un componente de toast reutilizable con cola y autocierre",
+    "need": ["react-component"],
+    "allow": ["frontend-development", "accessibility", "design-system"]
+  },
+  {
+    "t": "we just fixed the DST off-by-one, pin it with a test so it never comes back",
+    "need": ["regression-testing", "write-tests"],
+    "allow": []
+  },
+  {
+    "t": "deja un test que falle si alguien vuelve a quitar el escape en el buscador",
+    "need": ["regression-testing", "write-tests"],
+    "allow": ["secure-coding"]
+  },
+  {
+    "t": "Cada release se rompe el login con emails en mayúsculas; que no vuelva a pasar",
+    "need": ["regression-testing"],
+    "allow": ["debugging", "write-tests", "backend-development"]
+  },
+  {
+    "t": "Friday we cut 2.3.0. Gather the merged PRs since 2.2 into a changelog grouped by feature and fix, bump the version in all three package.json files, list the pending migrations and env vars ops has to set, and give me the release checklist with the rollback step for each service.",
+    "need": ["release-management"],
+    "allow": ["git-workflow", "technical-writing"]
+  },
+  {
+    "t": "what do we need to verify before handing v1.0 to the client on Thursday?",
+    "need": ["release-management"],
+    "allow": ["project-planning"]
+  },
+  {
+    "t": "prepara las release notes de la app 5.2 para subirla a Play Store",
+    "need": ["release-management"],
+    "allow": ["technical-writing"]
+  },
+  {
+    "t": "hotfix 1.4.1: tag it, note what changed and how to roll back",
+    "need": ["release-management"],
+    "allow": ["git-workflow", "technical-writing"]
+  },
+  {
+    "t": "el cliente quiere 'que los reportes sean más útiles', aterriza eso antes de programar nada",
+    "need": ["requirements-analysis"],
+    "allow": ["ux-research", "project-planning"]
+  },
+  {
+    "t": "turn these sales call notes into user stories with acceptance criteria",
+    "need": ["requirements-analysis"],
+    "allow": ["task-decomposition"]
+  },
+  {
+    "t": "we need some kind of approvals thing for expenses, not sure what yet",
+    "need": ["requirements-analysis"],
+    "allow": ["architecture-design", "database-design"]
+  },
+  {
+    "t": "define criterios de aceptación para la función de cancelar suscripción",
+    "need": ["requirements-analysis"],
+    "allow": ["write-tests"]
+  },
+  {
+    "t": "queremos notificaciones pero nadie sabe cuáles ni cuándo, haz las preguntas y redacta requisitos",
+    "need": ["requirements-analysis"],
+    "allow": ["ux-research", "technical-writing"]
+  },
+  {
+    "t": "the sidebar covers half the screen on a 375px iPhone",
+    "need": ["responsive-design"],
+    "allow": ["frontend-development", "ui-design"]
+  },
+  {
+    "t": "en tablet en vertical las tarjetas del dashboard se solapan",
+    "need": ["responsive-design"],
+    "allow": ["frontend-development", "debugging"]
+  },
+  {
+    "t": "el modal de filtros queda cortado en landscape y no se llega al botón Aplicar",
+    "need": ["responsive-design"],
+    "allow": ["frontend-development", "accessibility", "debugging"]
+  },
+  {
+    "t": "our email editor layout breaks above 2560px ultrawide, fix breakpoints",
+    "need": ["responsive-design"],
+    "allow": ["frontend-development"]
+  },
+  {
+    "t": "someone committed the AWS access key in .env.prod, it's in history. what now?",
+    "need": ["secrets-management"],
+    "allow": ["git-workflow", "vulnerability-remediation"]
+  },
+  {
+    "t": "saca las credenciales de la base del docker-compose y pásalas a Vault",
+    "need": ["secrets-management"],
+    "allow": ["architecture-design"]
+  },
+  {
+    "t": "rotate the Twilio token without downtime",
+    "need": ["secrets-management"],
+    "allow": ["release-management", "backend-development"]
+  },
+  {
+    "t": "set up sealed secrets for the staging cluster so API keys stop living in values.yaml",
+    "need": ["secrets-management"],
+    "allow": []
+  },
+  {
+    "t": "file upload handler takes the filename straight from the client, write it so path traversal is impossible",
+    "need": ["secure-coding", "backend-development"],
+    "allow": ["vulnerability-remediation"]
+  },
+  {
+    "t": "el endpoint de importar URL puede pegarle a la red interna, protégelo contra SSRF",
+    "need": ["secure-coding"],
+    "allow": ["vulnerability-remediation", "backend-development"]
+  },
+  {
+    "t": "add role checks so only owners can delete a workspace",
+    "need": ["secure-coding", "backend-development"],
+    "allow": ["frontend-development"]
+  },
+  {
+    "t": "añade un formulario de contacto público con protección antispam y validación en servidor",
+    "need": ["secure-form"],
+    "allow": ["frontend-development", "backend-development", "secure-coding", "accessibility"]
+  },
+  {
+    "t": "new signup form in Svelte: email, password, terms checkbox. CSRF included.",
+    "need": ["secure-form"],
+    "allow": ["frontend-development", "secure-coding", "accessibility"]
+  },
+  {
+    "t": "al form de cambio de IBAN agrégale confirmación y reautenticación",
+    "need": ["secure-form"],
+    "allow": ["secure-coding", "frontend-development", "backend-development", "threat-modeling"]
+  },
+  {
+    "t": "el formulario de checkout acepta cantidades negativas, corrígelo en cliente y servidor",
+    "need": ["secure-form", "secure-coding"],
+    "allow": ["frontend-development", "backend-development", "regression-testing"]
+  },
+  {
+    "t": "break the payments migration epic into tickets a junior can pick up",
+    "need": ["task-decomposition"],
+    "allow": ["project-planning"]
+  },
+  {
+    "t": "divide la feature de chat en tareas pequeñas que puedan ir en paralelo entre 3 personas",
+    "need": ["task-decomposition"],
+    "allow": ["project-planning"]
+  },
+  {
+    "t": "this refactor is too big for one PR, slice it",
+    "need": ["task-decomposition"],
+    "allow": ["code-refactoring", "git-workflow", "project-planning"]
+  },
+  {
+    "t": "parte el trabajo de internacionalización en subtareas con dependencias claras",
+    "need": ["task-decomposition"],
+    "allow": ["project-planning"]
+  },
+  {
+    "t": "redacta un ADR explicando por qué elegimos NATS sobre Kafka",
+    "need": ["technical-writing"],
+    "allow": ["architecture-design"]
+  },
+  {
+    "t": "guía de onboarding para nuevos devs: ramas, entornos y cómo desplegar",
+    "need": ["technical-writing"],
+    "allow": []
+  },
+  {
+    "t": "before we wire in the LLM plugin system, how could a malicious plugin abuse it?",
+    "need": ["threat-modeling"],
+    "allow": ["architecture-design", "secure-coding"]
+  },
+  {
+    "t": "vamos a permitir login con magic link, piensa cómo lo atacarían antes de diseñarlo",
+    "need": ["threat-modeling"],
+    "allow": ["secure-coding", "architecture-design"]
+  },
+  {
+    "t": "STRIDE pass on the new IoT device provisioning design",
+    "need": ["threat-modeling"],
+    "allow": ["architecture-design", "asvs-l2-review"]
+  },
+  {
+    "t": "integraremos un proveedor KYC que recibe DNIs, ¿qué puede salir mal y cómo lo mitigamos?",
+    "need": ["threat-modeling"],
+    "allow": ["secrets-management", "architecture-design"]
+  },
+  {
+    "t": "enable `noUncheckedIndexedAccess` and fix the fallout in packages/core",
+    "need": ["ts-strict-change"],
+    "allow": ["code-refactoring"]
+  },
+  {
+    "t": "TS2345 en el reducer después de subir a TypeScript 5.6, no entiendo el tipo",
+    "need": ["ts-strict-change"],
+    "allow": ["debugging"]
+  },
+  {
+    "t": "el contrato de `PaymentEvent` en types.ts necesita el campo currency obligatorio, propaga los cambios",
+    "need": ["ts-strict-change"],
+    "allow": ["api-design", "foker-workflow"]
+  },
+  {
+    "t": "write a generic type so `useQuery` infers the response from the route key",
+    "need": ["ts-strict-change"],
+    "allow": ["frontend-development"]
+  },
+  {
+    "t": "la pantalla de ajustes se ve horrible, propón una jerarquía nueva antes de tocar código",
+    "need": ["ui-design"],
+    "allow": ["accessibility"]
+  },
+  {
+    "t": "mock up the empty state and first-run screen for the mobile app",
+    "need": ["ui-design"],
+    "allow": ["ux-research"]
+  },
+  {
+    "t": "rediseña el panel de métricas, ahora todo grita con la misma importancia",
+    "need": ["ui-design"],
+    "allow": ["frontend-development", "design-system", "ux-research"]
+  },
+  {
+    "t": "esa landing del producto parece de 2009, dale un look decente",
+    "need": ["ui-design"],
+    "allow": ["frontend-development", "responsive-design", "design-system"]
+  },
+  {
+    "t": "60% drop off at step 3 of onboarding and we don't know why. Figure out what's confusing people.",
+    "need": ["ux-research"],
+    "allow": ["requirements-analysis", "ui-design"]
+  },
+  {
+    "t": "prepara un guion de entrevistas para saber cómo los contables usan hoy la conciliación",
+    "need": ["ux-research"],
+    "allow": ["requirements-analysis"]
+  },
+  {
+    "t": "before redesigning search, find out what users actually try to do with it",
+    "need": ["ux-research"],
+    "allow": ["requirements-analysis", "ui-design"]
+  },
+  {
+    "t": "los usuarios ignoran la función de etiquetas, investiga por qué antes de rehacerla",
+    "need": ["ux-research"],
+    "allow": ["ui-design", "requirements-analysis"]
+  },
+  {
+    "t": "plan a usability test for the new navigation with 5 warehouse operators",
+    "need": ["ux-research"],
+    "allow": ["project-planning"]
+  },
+  {
+    "t": "Snyk reports CVE-2024-21538 in cross-spawn, patch it",
+    "need": ["vulnerability-remediation", "dependency-audit"],
+    "allow": []
+  },
+  {
+    "t": "el pentest encontró un IDOR en GET /invoices/:id, arréglalo y deja prueba",
+    "need": ["vulnerability-remediation", "regression-testing"],
+    "allow": ["secure-coding", "backend-development", "write-tests"]
+  },
+  {
+    "t": "fix the stored XSS from the bug bounty report in comment rendering",
+    "need": ["vulnerability-remediation"],
+    "allow": ["secure-coding", "frontend-development", "regression-testing"]
+  },
+  {
+    "t": "security scan says our CORS reflects any origin with credentials. close that hole",
+    "need": ["vulnerability-remediation"],
+    "allow": ["secure-coding", "backend-development"]
+  },
+  {
+    "t": "nos reportaron SQL injection en el filtro ?sort= del listado",
+    "need": ["vulnerability-remediation"],
+    "allow": ["secure-coding", "backend-development", "database-design", "regression-testing"]
+  },
+  {
+    "t": "coverage of the discount engine is 12%, get the edge cases tested",
+    "need": ["write-tests"],
+    "allow": []
+  },
+  {
+    "t": "squash my last 9 wip commits into something readable",
+    "need": ["git-workflow"],
+    "allow": []
+  },
+  {
+    "t": "redacta el mensaje de commit para lo que tengo en staging",
+    "need": ["git-workflow"],
+    "allow": []
+  },
+  {
+    "t": "rebase feature/search on main, conflicts in yarn.lock drive me nuts",
+    "need": ["git-workflow"],
+    "allow": ["debugging", "dependency-audit"]
+  },
+  {
+    "t": "PR description for this branch, short, mention the breaking change in config",
+    "need": ["git-workflow"],
+    "allow": ["technical-writing"]
+  },
+  {
+    "t": "gracias, ha quedado perfecto",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "morning! rough night, the pager went off three times",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "what's the difference between a mutex and a semaphore again?",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "¿Qué opinas tú, tabs o espacios?",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "write the LinkedIn post announcing our Series A",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "¿es legal guardar CVs de candidatos más de dos años según el RGPD?",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "my laptop fan screams whenever Docker is open, should I buy a new MacBook?",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "lol the build passed on the first try, screenshot this",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "Is Postgres 17 out yet?",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "ayúdame a pedirle un aumento a mi jefe, llevo dos años sin revisión",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "explain what a JWT is like I'm a product manager, just curious",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "ok, déjalo así por hoy, mañana seguimos",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "which of Vue or React do recruiters ask for more these days?",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "necesito el copy del anuncio de Google para vender nuestro SaaS de facturación",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "hey, you still there?",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "¿Cómo declaro en la renta las stock options que me dio la startup?",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "no hace falta que cambies nada, solo dime: ¿Redis es single-threaded?",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "my mechanical keyboard double-types the letter E, any idea?",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "jaja el nombre de esa rama, quién la bautizó así",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "recommend a good book on distributed systems for the holidays",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "¿cuánto cobra un SRE senior en Madrid?",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "cool, makes sense now, thanks for walking me through it",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "redacta un correo a RRHH pidiendo vacaciones en agosto",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "what does the 'S' in ACID... wait no, never mind, found it",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "el monitor nuevo no coge 144Hz por HDMI, ¿será el cable?",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "el modal de pago en móvil se sale de la pantalla y además el lector no anuncia el total",
+    "need": ["responsive-design", "accessibility"],
+    "allow": ["frontend-development"]
+  },
+  {
+    "t": "write the Alembic migration for `subscriptions` and the FastAPI endpoints that pause/resume them",
+    "need": ["database-design", "backend-development", "api-design"],
+    "allow": ["write-tests", "foker-workflow"]
+  },
+  {
+    "t": "Rotate the leaked SendGrid key and write up what devs must change in their local .env",
+    "need": ["secrets-management", "technical-writing"],
+    "allow": ["vulnerability-remediation"]
+  },
+  {
+    "t": "corrige el error de tipos en `useCart.ts` y de paso añade el test que cubra cantidades cero",
+    "need": ["ts-strict-change", "write-tests"],
+    "allow": ["regression-testing", "frontend-development"]
+  },
+  {
+    "t": "design the screen for bulk user import, then build it as a React wizard step",
+    "need": ["ui-design", "react-component"],
+    "allow": ["frontend-development", "secure-form", "ux-research"]
+  },
+  {
+    "t": "la release 3.0 cambia el contrato de /auth: notas de versión y guía de migración para integradores",
+    "need": ["release-management", "technical-writing"],
+    "allow": ["api-design"]
+  },
+  {
+    "t": "plan the GraphQL migration and split it into tickets per squad",
+    "need": ["project-planning", "task-decomposition"],
+    "allow": ["architecture-design", "api-design"]
+  },
+  {
+    "t": "Antes de integrar Zapier: modela los abusos posibles y define los scopes del OAuth",
+    "need": ["threat-modeling", "api-design"],
+    "allow": ["secure-coding", "secrets-management"]
+  },
+  {
+    "t": "checkout is slow on 3G and the CTA falls below the fold on small phones",
+    "need": ["performance-optimization", "responsive-design"],
+    "allow": ["frontend-development"]
+  },
+  {
+    "t": "users keep emailing that they can't find invoices; interview a few, then propose a new layout",
+    "need": ["ux-research", "ui-design"],
+    "allow": ["requirements-analysis"]
+  },
+  {
+    "t": "parte la epic de reportes en historias con criterios de aceptación",
+    "need": ["task-decomposition", "requirements-analysis"],
+    "allow": ["project-planning"]
+  },
+  {
+    "t": "el formulario de registro en Next no valida el CUIT y el route handler acepta cualquier cosa",
+    "need": ["secure-form", "next-route"],
+    "allow": ["secure-coding", "frontend-development", "backend-development"]
+  },
+  {
+    "t": "harden the invite-token endpoint (entropy, expiry, single use) and cover it against a real DB",
+    "need": ["secure-coding", "integration-testing"],
+    "allow": ["backend-development", "write-tests", "threat-modeling"]
+  },
+  {
+    "t": "extract the duplicated table styles into a shared DataTable base used by admin and portal",
+    "need": ["design-system", "code-refactoring"],
+    "allow": ["frontend-development", "react-component"]
+  },
+  {
+    "t": "review Kevin's PR that upgrades Express 4 to 5, check nothing risky came with the lockfile",
+    "need": ["code-review", "dependency-audit"],
+    "allow": []
+  },
+  {
+    "t": "npm audit shows a high in `ws`; upgrade it and add a check so the old handshake crash stays fixed",
+    "need": ["vulnerability-remediation", "dependency-audit", "regression-testing"],
+    "allow": ["write-tests"]
+  },
+  {
+    "t": "el PR de Sofi añade sharding, revisa también si la arquitectura tiene sentido",
+    "need": ["code-review", "architecture-design"],
+    "allow": ["database-design"]
+  },
+  {
+    "t": "la build de iOS pesa 180MB, redúcela y déjalo anotado en el changelog",
+    "need": ["performance-optimization", "release-management"],
+    "allow": ["dependency-audit"]
+  },
+  {
+    "t": "tagging the RC today: squash-merge the two hotfix branches and draft the notes",
+    "need": ["git-workflow", "release-management"],
+    "allow": []
+  },
+  {
+    "t": "el componente Stepper no se opera con teclado ni se ve bien en 320px",
+    "need": ["react-component", "accessibility", "responsive-design"],
+    "allow": ["frontend-development"]
+  },
+  {
+    "t": "threat model the file-sharing API and write it up as docs/security/sharing.md",
+    "need": ["threat-modeling", "technical-writing"],
+    "allow": ["api-design"]
+  },
+  {
+    "t": "add `expiresAt` to the Session type and the Prisma model",
+    "need": ["ts-strict-change", "database-design"],
+    "allow": ["backend-development"]
+  },
+  {
+    "t": "the token refresh logic throws randomly; find it and stop logging the refresh token while you're there",
+    "need": ["debugging", "secrets-management"],
+    "allow": ["backend-development", "secure-coding"]
+  },
+  {
+    "t": "wireframe + tokens para el nuevo tema de alto contraste",
+    "need": ["ui-design", "design-system", "accessibility"],
+    "allow": []
+  },
+  {
+    "t": "buen finde a todos",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "is it just me or is GitHub down right now?",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "¿merece la pena sacarse la certificación CKA este año?",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "write a toast for Ana's farewell, she ran our data team for five years",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "which conference is better for a backend dev, QCon or KubeCon?",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "Sidekiq jobs vanish without a trace since we moved Redis, no retries, no dead set. ¿Qué pasa?",
+    "need": ["debugging"],
+    "allow": []
+  },
+  {
+    "t": "foker dev status, y luego abre la task de Foker para lo que salga primero",
+    "need": ["dev-commands", "foker-workflow"],
+    "allow": []
+  },
+  {
+    "t": "run /foker optimize, then gate-check and submit whatever Foker task is open",
+    "need": ["dev-commands", "foker-workflow"],
+    "allow": []
+  },
+  {
+    "t": "limpia los hooks de React del carrito sin cambiar nada visible, y la página de resumen que muestre el ahorro",
+    "need": ["code-refactoring", "frontend-development"],
+    "allow": []
+  },
+  {
+    "t": "Svelte storefront: persist the cart across tabs and tidy the store module, it's spaghetti",
+    "need": ["frontend-development", "code-refactoring"],
+    "allow": []
+  },
+  {
+    "t": "Con Playwright cubre el flujo de devolución entero; la UI del admin aún no tiene el botón de aprobar, ponlo",
+    "need": ["e2e-testing", "frontend-development"],
+    "allow": ["write-tests"]
+  },
+  {
+    "t": "the invite flow broke twice this month: add a browser-to-database journey test that guards it",
+    "need": ["e2e-testing", "regression-testing"],
+    "allow": ["write-tests"]
+  },
+  {
+    "t": "define el endpoint de importación masiva y prueba contra Postgres real que no duplica",
+    "need": ["api-design", "integration-testing"],
+    "allow": ["backend-development", "database-design", "write-tests"]
+  },
+  {
+    "t": "lay out the milestones for Autofoker to turn our PRD into a shipped MVP",
+    "need": ["autofoker", "project-planning"],
+    "allow": ["requirements-analysis"]
+  },
+  {
+    "t": "Next: route handler for avatar upload, reject anything that isn't really an image",
+    "need": ["next-route", "secure-coding"],
+    "allow": ["backend-development", "api-design"]
+  },
+  {
+    "t": "añade el form de alta de webhooks y antes de entregar pasa ASVS a lo que acepta esa URL",
+    "need": ["secure-form", "asvs-l2-review"],
+    "allow": ["secure-coding", "frontend-development", "backend-development"]
+  },
+  {
+    "t": "rebasea mi rama sobre main y revisa de paso los commits que metió Nico",
+    "need": ["git-workflow", "code-review"],
+    "allow": []
+  }
 ]

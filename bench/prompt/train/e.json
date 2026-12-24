@@ -1,2535 +1,1330 @@
 [
-{
-"t": "oye un cliente ciego me dice que con el lector de pantalla el carrito no le lee nada arreglalo porfa",
-"need": [
-"accessibility"
-],
-"allow": [
-"frontend-development",
-"foker-workflow"
-]
-},
-{
-"t": "add proper labels and focus states to the signup thing so blind folks can actually register",
-"need": [
-"accessibility",
-"frontend-development"
-],
-"allow": [
-"foker-workflow",
-"secure-form"
-]
-},
-{
-"t": "un proveedor quiere mandarnos los pedidos directo necesito definir qué nos manda y qué le contestamos",
-"need": [
-"api-design"
-],
-"allow": [
-"backend-development",
-"foker-workflow",
-"threat-modeling",
-"secrets-management"
-]
-},
-{
-"t": "before anyone codes it lets agree what the booking endpoint takes and returns",
-"need": [
-"api-design"
-],
-"allow": [
-"backend-development",
-"foker-workflow",
-"next-route",
-"technical-writing"
-]
-},
-{
-"t": "we need versioning on the public routes the old mobile app cant break when we change the payload",
-"need": [
-"api-design"
-],
-"allow": [
-"backend-development",
-"foker-workflow",
-"next-route"
-]
-},
-{
-"t": "graphql or plain rest for what the partner is gonna consume decide and sketch the shapes",
-"need": [
-"api-design"
-],
-"allow": [
-"architecture-design",
-"foker-workflow"
-]
-},
-{
-"t": "oye agregale paginacion al listado que devuelve el servidor porque el front pide todo de una y define los parametros",
-"need": [
-"api-design"
-],
-"allow": [
-"backend-development",
-"foker-workflow",
-"next-route"
-]
-},
-{
-"t": "we're opening a webhook so shops can push stock to us design the payload and think how someone could spoof it",
-"need": [
-"api-design",
-"threat-modeling"
-],
-"allow": [
-"backend-development",
-"foker-workflow",
-"secrets-management",
-"asvs-l2-review"
-]
-},
-{
-"t": "estoy entre un monolito o separar pagos en otro servicio qué me conviene siendo yo solo",
-"need": [
-"architecture-design"
-],
-"allow": [
-"project-planning",
-"foker-workflow",
-"requirements-analysis"
-]
-},
-{
-"t": "we're gonna add a mobile app and a kiosk on top of this how should the pieces be split so i dont regret it",
-"need": [
-"architecture-design"
-],
-"allow": [
-"foker-workflow",
-"database-design",
-"project-planning"
-]
-},
-{
-"t": "che la logica esta toda mezclada entre pantallas y servidor quiero definir limites de modulos en serio",
-"need": [
-"architecture-design"
-],
-"allow": [
-"foker-workflow",
-"project-planning"
-]
-},
-{
-"t": "should the notifications live inside the main app or as its own worker thing whats the call",
-"need": [
-"architecture-design"
-],
-"allow": [
-"api-design",
-"foker-workflow",
-"database-design",
-"performance-optimization"
-]
-},
-{
-"t": "multiple companies will share one deployment figure out how to separate them and how one could peek into another",
-"need": [
-"architecture-design",
-"threat-modeling"
-],
-"allow": [
-"foker-workflow",
-"secrets-management"
-]
-},
-{
-"t": "investors ask if this scales to ten countries what do we need to rearrange",
-"need": [
-"architecture-design"
-],
-"allow": [
-"foker-workflow",
-"performance-optimization"
-]
-},
-{
-"t": "mañana sale y quiero saber si lo que sube el usuario como archivo está bien validado revisión de seguridad",
-"need": [
-"asvs-l2-review"
-],
-"allow": [
-"secure-coding",
-"code-review",
-"foker-workflow"
-]
-},
-{
-"t": "can you audit sessions and tokens against ASVS level two the client's security guy asked",
-"need": [
-"asvs-l2-review"
-],
-"allow": [
-"secure-coding",
-"code-review",
-"foker-workflow"
-]
-},
-{
-"t": "revisa autenticacion y permisos de admin antes de que lo pongamos en produccion porfa que hay plata en juego",
-"need": [
-"asvs-l2-review"
-],
-"allow": [
-"secure-coding",
-"code-review",
-"foker-workflow"
-]
-},
-{
-"t": "my freelancer sent the auth PR look it over hard for security before i pay him",
-"need": [
-"asvs-l2-review",
-"code-review"
-],
-"allow": [
-"secure-coding",
-"foker-workflow"
-]
-},
-{
-"t": "take this napkin idea dog walking marketplace and turn it into a working product i can demo monday",
-"need": [
-"autofoker"
-],
-"allow": [
-"foker-workflow",
-"requirements-analysis",
-"architecture-design"
-]
-},
-{
-"t": "usa autofoker con la idea que te pasé ayer",
-"need": [
-"autofoker"
-],
-"allow": [
-"foker-workflow"
-]
-},
-{
-"t": "run autofoker on the inventory tool and keep going until it works",
-"need": [
-"autofoker"
-],
-"allow": [
-"foker-workflow",
-"dev-commands"
-]
-},
-{
-"t": "i got a voice note from a client wanting a gym membership app build the whole thing start to finish",
-"need": [
-"autofoker"
-],
-"allow": [
-"foker-workflow",
-"requirements-analysis",
-"architecture-design"
-]
-},
-{
-"t": "idea: propinas digitales para meseros con QR llevala a producto funcionando yo no programo",
-"need": [
-"autofoker"
-],
-"allow": [
-"foker-workflow",
-"requirements-analysis",
-"ux-research"
-]
-},
-{
-"t": "save every referral code and give credit to whoever invited when the new guy pays",
-"need": [
-"backend-development",
-"database-design"
-],
-"allow": [
-"foker-workflow",
-"api-design",
-"secure-coding"
-]
-},
-{
-"t": "plug in twilio for the SMS reminders the key is in my whatsapp dont hardcode it",
-"need": [
-"backend-development",
-"secrets-management"
-],
-"allow": [
-"foker-workflow",
-"secure-coding",
-"api-design"
-]
-},
-{
-"t": "before i hire someone tidy the billing module and leave tests so it behaves exactly the same",
-"need": [
-"code-refactoring",
-"write-tests"
-],
-"allow": [
-"foker-workflow"
-]
-},
-{
-"t": "el pibe que contraté me mandó su rama decime si está bien o me está chamuyando",
-"need": [
-"code-review"
-],
-"allow": [
-"foker-workflow",
-"secure-coding"
-]
-},
-{
-"t": "is this contributor's change safe to merge looks too big for a typo fix",
-"need": [
-"code-review"
-],
-"allow": [
-"secure-coding",
-"foker-workflow"
-]
-},
-{
-"t": "el otro dev dice que ya quedo quiero tu opinion de su codigo antes de pagarle",
-"need": [
-"code-review"
-],
-"allow": [
-"secure-coding",
-"foker-workflow"
-]
-},
-{
-"t": "review my cofounder's pull request he swears its faster now check thats true",
-"need": [
-"code-review",
-"performance-optimization"
-],
-"allow": [
-"secure-coding",
-"foker-workflow"
-]
-},
-{
-"t": "the orders search takes forever i think we're missing an index",
-"need": [
-"database-design"
-],
-"allow": [
-"foker-workflow",
-"backend-development",
-"performance-optimization"
-]
-},
-{
-"t": "add a soft delete column so we stop losing records when staff hit remove",
-"need": [
-"database-design"
-],
-"allow": [
-"foker-workflow",
-"backend-development"
-]
-},
-{
-"t": "reports query is killing the database at 9am every day make it not do that",
-"need": [
-"database-design",
-"performance-optimization"
-],
-"allow": [
-"foker-workflow",
-"backend-development"
-]
-},
-{
-"t": "no sé qué pasó desde ayer el boton de pagar no hace nada",
-"need": [
-"debugging"
-],
-"allow": [
-"foker-workflow",
-"frontend-development",
-"backend-development",
-"regression-testing"
-]
-},
-{
-"t": "a veces se cierra la sesion sola en mitad de la carga",
-"need": [
-"debugging"
-],
-"allow": [
-"foker-workflow",
-"backend-development",
-"regression-testing"
-]
-},
-{
-"t": "los mails de confirmacion llegan vacíos no toqué nada lo juro",
-"need": [
-"debugging"
-],
-"allow": [
-"foker-workflow",
-"backend-development",
-"regression-testing"
-]
-},
-{
-"t": "white screen after login help the demo is in an hour",
-"need": [
-"debugging"
-],
-"allow": [
-"foker-workflow",
-"frontend-development",
-"backend-development",
-"regression-testing"
-]
-},
-{
-"t": "the discount goes negative again hunt it down and make sure it can never sneak back",
-"need": [
-"debugging",
-"regression-testing"
-],
-"allow": [
-"foker-workflow",
-"write-tests",
-"backend-development"
-]
-},
-{
-"t": "do we even need moment anymore its huge and abandoned swap it",
-"need": [
-"dependency-audit"
-],
-"allow": [
-"foker-workflow",
-"vulnerability-remediation",
-"secrets-management"
-]
-},
-{
-"t": "che esa libreria de graficos es gratis para uso comercial o nos van a cobrar",
-"need": [
-"dependency-audit"
-],
-"allow": [
-"foker-workflow"
-]
-},
-{
-"t": "npm install spits a wall of peer conflicts after i added the calendar package",
-"need": [
-"dependency-audit"
-],
-"allow": [
-"foker-workflow"
-]
-},
-{
-"t": "antes de meter ese paquete raro de github fijate quien lo mantiene",
-"need": [
-"dependency-audit"
-],
-"allow": [
-"foker-workflow",
-"vulnerability-remediation"
-]
-},
-{
-"t": "the lawyer asked which open source licenses we ship can you go through the packages",
-"need": [
-"dependency-audit"
-],
-"allow": [
-"foker-workflow"
-]
-},
-{
-"t": "quiero tokens de colores tipografias y espaciados para que la app se vea una sola cosa",
-"need": [
-"design-system"
-],
-"allow": [
-"frontend-development",
-"foker-workflow",
-"ui-design"
-]
-},
-{
-"t": "client wants dark mode across the whole app define the colors once",
-"need": [
-"design-system"
-],
-"allow": [
-"frontend-development",
-"foker-workflow",
-"ui-design",
-"accessibility"
-]
-},
-{
-"t": "cambiamos la marca el viernes nueva fuente y nuevo verde en todos lados",
-"need": [
-"design-system"
-],
-"allow": [
-"frontend-development",
-"foker-workflow",
-"ui-design"
-]
-},
-{
-"t": "los inputs cards y botones cada uno salió de un lado armemos la base comun",
-"need": [
-"design-system"
-],
-"allow": [
-"frontend-development",
-"foker-workflow",
-"ui-design",
-"react-component"
-]
-},
-{
-"t": "/foker status porfa rapido",
-"need": [
-"dev-commands"
-],
-"allow": []
-},
-{
-"t": "foker dev levantalo",
-"need": [
-"dev-commands"
-],
-"allow": []
-},
-{
-"t": "corré foker map que agregué un monton de archivos",
-"need": [
-"dev-commands"
-],
-"allow": [
-"foker-workflow"
-]
-},
-{
-"t": "run foker context for the payments bug with a small budget",
-"need": [
-"dev-commands"
-],
-"allow": [
-"foker-workflow"
-]
-},
-{
-"t": "/foker plan para lo de las notificaciones",
-"need": [
-"dev-commands"
-],
-"allow": [
-"foker-workflow"
-]
-},
-{
-"t": "foker task begin for the export button and then we work",
-"need": [
-"dev-commands",
-"foker-workflow"
-],
-"allow": []
-},
-{
-"t": "automate the whole signup to first booking journey so i stop clicking it by hand every release",
-"need": [
-"e2e-testing"
-],
-"allow": [
-"write-tests",
-"foker-workflow"
-]
-},
-{
-"t": "cada vez que subo se rompe el checkout hace una prueba que lo recorra entero como un usuario",
-"need": [
-"e2e-testing"
-],
-"allow": [
-"write-tests",
-"foker-workflow",
-"regression-testing"
-]
-},
-{
-"t": "un robot que simule al cliente reservando cancelando y recibiendo el reembolso en la pantalla",
-"need": [
-"e2e-testing"
-],
-"allow": [
-"write-tests",
-"foker-workflow"
-]
-},
-{
-"t": "necesito pruebas del flujo de recuperar contraseña desde que aprieta olvidé hasta que entra de nuevo",
-"need": [
-"e2e-testing"
-],
-"allow": [
-"write-tests",
-"foker-workflow",
-"integration-testing"
-]
-},
-{
-"t": "the upload then share then download path broke twice already cover it end to end so it stays fixed",
-"need": [
-"e2e-testing",
-"regression-testing"
-],
-"allow": [
-"write-tests",
-"foker-workflow",
-"debugging"
-]
-},
-{
-"t": "probá la api contra una base de verdad no con mocks",
-"need": [
-"integration-testing"
-],
-"allow": [
-"write-tests",
-"foker-workflow"
-]
-},
-{
-"t": "quiero verificar que el servicio de pagos y la base se entiendan de verdad en los tests",
-"need": [
-"integration-testing"
-],
-"allow": [
-"write-tests",
-"foker-workflow"
-]
-},
-{
-"t": "make sure the migrations plus repository layer work together against postgres in CI",
-"need": [
-"integration-testing"
-],
-"allow": [
-"write-tests",
-"foker-workflow",
-"database-design"
-]
-},
-{
-"t": "che testeá que las rutas rechacen a quien no esta logueado pasando por el middleware real",
-"need": [
-"integration-testing"
-],
-"allow": [
-"write-tests",
-"foker-workflow",
-"asvs-l2-review"
-]
-},
-{
-"t": "we need coverage of the queue worker talking to the real redis not a fake",
-"need": [
-"integration-testing"
-],
-"allow": [
-"write-tests",
-"foker-workflow"
-]
-},
-{
-"t": "no hay ni un test en el calculo de impuestos metele",
-"need": [
-"write-tests"
-],
-"allow": [
-"integration-testing",
-"foker-workflow"
-]
-},
-{
-"t": "escribí pruebas para los casos raros de las fechas fin de mes y bisiesto",
-"need": [
-"write-tests"
-],
-"allow": [
-"foker-workflow"
-]
-},
-{
-"t": "the investor's tech guy wants to see tests add some where it matters most",
-"need": [
-"write-tests"
-],
-"allow": [
-"foker-workflow"
-]
-},
-{
-"t": "quiero cambiar el motor de descuentos pero antes dejalo atado con pruebas y despues limpialo",
-"need": [
-"write-tests",
-"code-refactoring"
-],
-"allow": [
-"foker-workflow"
-]
-},
-{
-"t": "ya arreglamos lo del iva doble dejá algo que avise si vuelve",
-"need": [
-"regression-testing"
-],
-"allow": [
-"write-tests",
-"foker-workflow"
-]
-},
-{
-"t": "tercera vez que vuelve el mismo error del stock negativo blindalo",
-"need": [
-"regression-testing"
-],
-"allow": [
-"write-tests",
-"foker-workflow"
-]
-},
-{
-"t": "write something that fails if the duplicate email thing ever comes back",
-"need": [
-"regression-testing"
-],
-"allow": [
-"write-tests",
-"foker-workflow"
-]
-},
-{
-"t": "armá la pantalla de historial de pedidos con filtro por fecha",
-"need": [
-"frontend-development"
-],
-"allow": [
-"foker-workflow",
-"next-route",
-"react-component"
-]
-},
-{
-"t": "el carrito se vacia al refrescar que se quede guardado en el navegador",
-"need": [
-"frontend-development"
-],
-"allow": [
-"foker-workflow",
-"debugging"
-]
-},
-{
-"t": "need a landing with a waitlist thing connected today",
-"need": [
-"frontend-development"
-],
-"allow": [
-"foker-workflow",
-"next-route",
-"ui-design"
-]
-},
-{
-"t": "al darle dos veces a confirmar se crean dos pedidos bloqueá el boton mientras manda",
-"need": [
-"frontend-development"
-],
-"allow": [
-"foker-workflow",
-"debugging",
-"backend-development"
-]
-},
-{
-"t": "favorites button both the little heart on screen and saving it on the server",
-"need": [
-"frontend-development",
-"backend-development"
-],
-"allow": [
-"foker-workflow",
-"database-design",
-"api-design"
-]
-},
-{
-"t": "one reusable date range picker component in react pls",
-"need": [
-"react-component"
-],
-"allow": [
-"frontend-development",
-"foker-workflow",
-"accessibility"
-]
-},
-{
-"t": "la tarjeta de producto tiene que mostrar etiqueta de agotado",
-"need": [
-"react-component"
-],
-"allow": [
-"frontend-development",
-"foker-workflow",
-"ui-design"
-]
-},
-{
-"t": "el componente del chat se re renderiza con cada tecla",
-"need": [
-"react-component"
-],
-"allow": [
-"frontend-development",
-"foker-workflow",
-"performance-optimization"
-]
-},
-{
-"t": "build me a toast notification component",
-"need": [
-"react-component"
-],
-"allow": [
-"frontend-development",
-"foker-workflow",
-"accessibility"
-]
-},
-{
-"t": "un switch de mensual o anual para los precios como componente aparte",
-"need": [
-"react-component"
-],
-"allow": [
-"frontend-development",
-"foker-workflow",
-"design-system",
-"accessibility"
-]
-},
-{
-"t": "creá la ruta /api/leads en next que reciba el correo",
-"need": [
-"next-route"
-],
-"allow": [
-"frontend-development",
-"foker-workflow",
-"secure-coding",
-"backend-development",
-"api-design"
-]
-},
-{
-"t": "add a /pricing page to the next app",
-"need": [
-"next-route"
-],
-"allow": [
-"frontend-development",
-"foker-workflow"
-]
-},
-{
-"t": "new dynamic route in nextjs for each shop by slug",
-"need": [
-"next-route"
-],
-"allow": [
-"frontend-development",
-"foker-workflow"
-]
-},
-{
-"t": "en la app router agregá una pagina de cuenta que solo vea el logueado",
-"need": [
-"next-route"
-],
-"allow": [
-"frontend-development",
-"foker-workflow",
-"secrets-management",
-"secure-coding"
-]
-},
-{
-"t": "the next.js handler at app/api/export should stream a csv",
-"need": [
-"next-route"
-],
-"allow": [
-"backend-development",
-"foker-workflow",
-"api-design"
-]
-},
-{
-"t": "la app va a pedales cuando hay muchos pedidos",
-"need": [
-"performance-optimization"
-],
-"allow": [
-"foker-workflow",
-"frontend-development",
-"database-design",
-"backend-development"
-]
-},
-{
-"t": "quick one on my pixel the whole header squashes into two ugly lines and the price slides off to the side",
-"need": [
-"responsive-design"
-],
-"allow": [
-"frontend-development",
-"foker-workflow",
-"ui-design"
-]
-},
-{
-"t": "dashboard takes 12 seconds to show up clients are complaining",
-"need": [
-"performance-optimization"
-],
-"allow": [
-"foker-workflow",
-"frontend-development",
-"backend-development",
-"database-design"
-]
-},
-{
-"t": "tengo tres semanas y como veinte cosas pendientes decime en qué orden",
-"need": [
-"project-planning"
-],
-"allow": [
-"task-decomposition",
-"foker-workflow",
-"requirements-analysis"
-]
-},
-{
-"t": "armame un roadmap para el trimestre que se lo muestro a mi socio",
-"need": [
-"project-planning"
-],
-"allow": [
-"task-decomposition",
-"requirements-analysis"
-]
-},
-{
-"t": "what should we cut to launch before the holidays",
-"need": [
-"project-planning"
-],
-"allow": [
-"task-decomposition",
-"requirements-analysis"
-]
-},
-{
-"t": "dividamos esto en fases qué va en la beta y qué después",
-"need": [
-"project-planning"
-],
-"allow": [
-"task-decomposition"
-]
-},
-{
-"t": "plan the marketplace in phases and break phase one into tickets i can give two freelancers",
-"need": [
-"project-planning",
-"task-decomposition"
-],
-"allow": [
-"foker-workflow",
-"requirements-analysis"
-]
-},
-{
-"t": "esto de facturación es enorme partilo en tareas chiquitas para repartir",
-"need": [
-"task-decomposition"
-],
-"allow": [
-"project-planning",
-"foker-workflow"
-]
-},
-{
-"t": "haceme los tickets para migrar a la nueva pasarela",
-"need": [
-"task-decomposition"
-],
-"allow": [
-"project-planning"
-]
-},
-{
-"t": "this is too big for one go slice it into subtasks with whats blocking what",
-"need": [
-"task-decomposition"
-],
-"allow": [
-"project-planning"
-]
-},
-{
-"t": "desglosá el panel de admin en tareitas de medio dia",
-"need": [
-"task-decomposition"
-],
-"allow": [
-"project-planning"
-]
-},
-{
-"t": "turn the redesign into a checklist of assignable chunks for my two contractors",
-"need": [
-"task-decomposition"
-],
-"allow": [
-"project-planning"
-]
-},
-{
-"t": "el cliente dice que quiere \"algo como uber pero para plomeros\" bajalo a tierra",
-"need": [
-"requirements-analysis"
-],
-"allow": [
-"project-planning",
-"ux-research",
-"foker-workflow"
-]
-},
-{
-"t": "write user stories for the loyalty points idea with what counts as done",
-"need": [
-"requirements-analysis"
-],
-"allow": [
-"project-planning",
-"foker-workflow"
-]
-},
-{
-"t": "me mandó un audio de ocho minutos con lo que quiere sacá los requisitos",
-"need": [
-"requirements-analysis"
-],
-"allow": [
-"project-planning",
-"ux-research"
-]
-},
-{
-"t": "not sure what i need exactly something so my staff stop using excel ask me the right questions",
-"need": [
-"requirements-analysis"
-],
-"allow": [
-"project-planning",
-"ux-research"
-]
-},
-{
-"t": "definí los criterios de aceptación del modulo de turnos así no me discuten después",
-"need": [
-"requirements-analysis"
-],
-"allow": [
-"project-planning",
-"technical-writing"
-]
-},
-{
-"t": "client keeps changing his mind pin down what the reservation feature actually has to do",
-"need": [
-"requirements-analysis"
-],
-"allow": [
-"project-planning",
-"foker-workflow"
-]
-},
-{
-"t": "quiero que la app sea mas social no sé cómo aterrizar eso",
-"need": [
-"requirements-analysis"
-],
-"allow": [
-"project-planning",
-"ux-research"
-]
-},
-{
-"t": "turn these messy notes into requirements and tell me what goes in the first release",
-"need": [
-"requirements-analysis",
-"project-planning"
-],
-"allow": [
-"task-decomposition",
-"ux-research"
-]
-},
-{
-"t": "buttons fall off the screen on small phones customers cant pay",
-"need": [
-"responsive-design"
-],
-"allow": [
-"frontend-development",
-"foker-workflow",
-"accessibility"
-]
-},
-{
-"t": "se ve bien en mi compu pero en el telefono de mi mamá el formulario queda cortado",
-"need": [
-"responsive-design"
-],
-"allow": [
-"frontend-development",
-"foker-workflow",
-"secure-form",
-"ui-design"
-]
-},
-{
-"t": "se me subio el .env al repo qué hago",
-"need": [
-"secrets-management"
-],
-"allow": [
-"secure-coding",
-"foker-workflow",
-"vulnerability-remediation",
-"git-workflow"
-]
-},
-{
-"t": "i pasted the stripe live key in a public discord rotate and clean up",
-"need": [
-"secrets-management"
-],
-"allow": [
-"secure-coding",
-"foker-workflow"
-]
-},
-{
-"t": "how do we pass api keys to production without emailing them around",
-"need": [
-"secrets-management"
-],
-"allow": [
-"secure-coding",
-"foker-workflow",
-"release-management"
-]
-},
-{
-"t": "el token de whatsapp business vence y está metido a mano en tres lados",
-"need": [
-"secrets-management"
-],
-"allow": [
-"secure-coding",
-"foker-workflow",
-"backend-development"
-]
-},
-{
-"t": "commit history has the db password purge it",
-"need": [
-"secrets-management",
-"git-workflow"
-],
-"allow": [
-"secure-coding",
-"foker-workflow",
-"vulnerability-remediation"
-]
-},
-{
-"t": "users can type html in reviews and it renders make that safe",
-"need": [
-"secure-coding"
-],
-"allow": [
-"foker-workflow",
-"backend-development",
-"asvs-l2-review"
-]
-},
-{
-"t": "estoy armando la busqueda con lo que escribe el usuario que no me inyecten sql",
-"need": [
-"secure-coding"
-],
-"allow": [
-"foker-workflow",
-"backend-development",
-"asvs-l2-review",
-"database-design"
-]
-},
-{
-"t": "vamos a importar datos de un xml que manda un tercero leelo sin que nos hagan cagadas",
-"need": [
-"secure-coding"
-],
-"allow": [
-"foker-workflow",
-"backend-development",
-"api-design",
-"threat-modeling"
-]
-},
-{
-"t": "limit login attempts people are hammering it",
-"need": [
-"secure-coding"
-],
-"allow": [
-"foker-workflow",
-"backend-development",
-"asvs-l2-review"
-]
-},
-{
-"t": "el link de descarga de facturas se adivina cambiando el numero cerrá eso al armarlo",
-"need": [
-"secure-coding"
-],
-"allow": [
-"foker-workflow",
-"backend-development",
-"asvs-l2-review"
-]
-},
-{
-"t": "write the file download endpoint and make sure nobody can walk up the folders",
-"need": [
-"secure-coding",
-"backend-development"
-],
-"allow": [
-"foker-workflow",
-"api-design",
-"asvs-l2-review"
-]
-},
-{
-"t": "agregá un formulario de contacto",
-"need": [
-"secure-form"
-],
-"allow": [
-"secure-coding",
-"frontend-development",
-"foker-workflow"
-]
-},
-{
-"t": "add a company field and a phone to the registration form",
-"need": [
-"secure-form"
-],
-"allow": [
-"secure-coding",
-"frontend-development",
-"foker-workflow",
-"accessibility"
-]
-},
-{
-"t": "checkout form asking for shipping info build it",
-"need": [
-"secure-form"
-],
-"allow": [
-"secure-coding",
-"frontend-development",
-"foker-workflow",
-"accessibility",
-"secrets-management"
-]
-},
-{
-"t": "bots me están llenando el form de la newsletter metele algo",
-"need": [
-"secure-form"
-],
-"allow": [
-"secure-coding",
-"frontend-development",
-"foker-workflow",
-"backend-development"
-]
-},
-{
-"t": "the quote request form is unusable on phones and accepts emails like asdf",
-"need": [
-"secure-form",
-"responsive-design"
-],
-"allow": [
-"secure-coding",
-"frontend-development",
-"foker-workflow"
-]
-},
-{
-"t": "antes de lanzar las gift cards pensá cómo nos podrían estafar",
-"need": [
-"threat-modeling"
-],
-"allow": [
-"secure-coding",
-"asvs-l2-review",
-"architecture-design"
-]
-},
-{
-"t": "vamos a guardar fotos de dni de los conductores qué riesgos hay y cómo se abusaría",
-"need": [
-"threat-modeling"
-],
-"allow": [
-"secure-coding",
-"asvs-l2-review",
-"architecture-design"
-]
-},
-{
-"t": "were connecting our system to the client's ERP map how an attacker might ride that",
-"need": [
-"threat-modeling"
-],
-"allow": [
-"secure-coding",
-"asvs-l2-review",
-"architecture-design",
-"api-design"
-]
-},
-{
-"t": "qué pasa si un repartidor quiere hacer trampa con el gps de la app hagamos el mapa de abusos",
-"need": [
-"threat-modeling"
-],
-"allow": [
-"secure-coding",
-"asvs-l2-review",
-"architecture-design"
-]
-},
-{
-"t": "turn on strict mode and fix whatever screams",
-"need": [
-"ts-strict-change"
-],
-"allow": [
-"foker-workflow",
-"code-refactoring"
-]
-},
-{
-"t": "sacá todos los any que dejó el freelancer anterior",
-"need": [
-"ts-strict-change"
-],
-"allow": [
-"foker-workflow",
-"code-refactoring"
-]
-},
-{
-"t": "the shared types for Order are out of date the compiler lies to us",
-"need": [
-"ts-strict-change"
-],
-"allow": [
-"foker-workflow",
-"api-design",
-"code-refactoring"
-]
-},
-{
-"t": "TS2339 property does not exist no me deja deployar",
-"need": [
-"ts-strict-change"
-],
-"allow": [
-"foker-workflow",
-"debugging"
-]
-},
-{
-"t": "tsc takes my side then vercel build fails on type errors sort it",
-"need": [
-"ts-strict-change"
-],
-"allow": [
-"foker-workflow",
-"debugging"
-]
-},
-{
-"t": "no se entiende qué es lo importante en esa vista todo grita igual rediseñala",
-"need": [
-"ui-design"
-],
-"allow": [
-"frontend-development",
-"foker-workflow",
-"ux-research",
-"accessibility"
-]
-},
-{
-"t": "our pricing page looks cheap make it look like people should trust us with money",
-"need": [
-"ui-design"
-],
-"allow": [
-"frontend-development",
-"foker-workflow",
-"design-system"
-]
-},
-{
-"t": "boceto de las tres pantallas del repartidor antes de tocar codigo",
-"need": [
-"ui-design"
-],
-"allow": [
-"frontend-development",
-"foker-workflow",
-"ux-research"
-]
-},
-{
-"t": "la gente entra al registro y se va no sé por qué averigualo antes de tocar nada",
-"need": [
-"ux-research"
-],
-"allow": [
-"requirements-analysis",
-"ui-design",
-"accessibility"
-]
-},
-{
-"t": "what questions should i ask my first ten users",
-"need": [
-"ux-research"
-],
-"allow": [
-"requirements-analysis",
-"ui-design"
-]
-},
-{
-"t": "testers keep asking where the save button is why does that happen",
-"need": [
-"ux-research"
-],
-"allow": [
-"requirements-analysis",
-"ui-design",
-"accessibility"
-]
-},
-{
-"t": "no sé si la gente quiere suscripcion o pago por uso cómo lo validamos",
-"need": [
-"ux-research"
-],
-"allow": [
-"requirements-analysis",
-"project-planning"
-]
-},
-{
-"t": "i have 40 support chats from confused users find the pattern",
-"need": [
-"ux-research"
-],
-"allow": [
-"requirements-analysis",
-"ui-design"
-]
-},
-{
-"t": "nobody finishes onboarding figure out where they struggle then sketch a better one",
-"need": [
-"ux-research",
-"ui-design"
-],
-"allow": [
-"requirements-analysis",
-"accessibility"
-]
-},
-{
-"t": "write the steps for my client to add products himself no tech words",
-"need": [
-"technical-writing"
-],
-"allow": [
-"foker-workflow",
-"release-management"
-]
-},
-{
-"t": "documentá los endpoints para el chico de la app movil",
-"need": [
-"technical-writing"
-],
-"allow": [
-"foker-workflow",
-"api-design"
-]
-},
-{
-"t": "jot down an ADR on why we picked sqlite so i stop arguing with myself",
-"need": [
-"technical-writing"
-],
-"allow": [
-"foker-workflow",
-"architecture-design"
-]
-},
-{
-"t": "i committed on main by mistake move it to a branch",
-"need": [
-"git-workflow"
-],
-"allow": [
-"foker-workflow"
-]
-},
-{
-"t": "se me armó un quilombo con el rebase ayuda no quiero perder lo de ayer",
-"need": [
-"git-workflow"
-],
-"allow": [
-"foker-workflow"
-]
-},
-{
-"t": "conflictos al traer main resolvelos sin pisar lo de Caro",
-"need": [
-"git-workflow"
-],
-"allow": [
-"foker-workflow",
-"debugging"
-]
-},
-{
-"t": "necesito volver al estado del martes sin borrar el historial",
-"need": [
-"git-workflow"
-],
-"allow": [
-"foker-workflow",
-"release-management"
-]
-},
-{
-"t": "preparemos la version 2.0 con la lista de cambios para el cliente",
-"need": [
-"release-management"
-],
-"allow": [
-"git-workflow",
-"technical-writing",
-"foker-workflow"
-]
-},
-{
-"t": "hoy entrego dejame el paso a paso de despliegue y cómo volver atrás si explota",
-"need": [
-"release-management"
-],
-"allow": [
-"technical-writing",
-"foker-workflow",
-"git-workflow"
-]
-},
-{
-"t": "the client takes over hosting next week prepare the handover package",
-"need": [
-"release-management"
-],
-"allow": [
-"technical-writing",
-"foker-workflow",
-"git-workflow"
-]
-},
-{
-"t": "ship notes and a runbook for the guy covering while im on holiday",
-"need": [
-"release-management",
-"technical-writing"
-],
-"allow": [
-"git-workflow",
-"foker-workflow"
-]
-},
-{
-"t": "a researcher emailed that anyone can read other users invoices by changing the id close it",
-"need": [
-"vulnerability-remediation"
-],
-"allow": [
-"secure-coding",
-"asvs-l2-review",
-"foker-workflow",
-"dependency-audit"
-]
-},
-{
-"t": "me llegó el reporte de seguridad punto 3 falta protección csrf solucionalo",
-"need": [
-"vulnerability-remediation"
-],
-"allow": [
-"secure-coding",
-"asvs-l2-review",
-"foker-workflow"
-]
-},
-{
-"t": "scanner flags open redirect on the login page fix",
-"need": [
-"vulnerability-remediation"
-],
-"allow": [
-"secure-coding",
-"asvs-l2-review",
-"foker-workflow",
-"dependency-audit"
-]
-},
-{
-"t": "el banco detectó inyeccion sql en el buscador urgente",
-"need": [
-"vulnerability-remediation"
-],
-"allow": [
-"secure-coding",
-"asvs-l2-review",
-"foker-workflow"
-]
-},
-{
-"t": "the audit found password reset tokens never expire fix it and make sure it stays fixed",
-"need": [
-"vulnerability-remediation",
-"regression-testing"
-],
-"allow": [
-"secure-coding",
-"asvs-l2-review",
-"write-tests",
-"foker-workflow"
-]
-},
-{
-"t": "what's the scope of the current foker task am i allowed to touch the auth folder",
-"need": [
-"foker-workflow"
-],
-"allow": []
-},
-{
-"t": "los gates de la tarea me rechazaron mirá por qué y volvé a entregar",
-"need": [
-"foker-workflow"
-],
-"allow": []
-},
-{
-"t": "la tarea de ayer quedó a medias retomala",
-"need": [
-"foker-workflow"
-],
-"allow": [
-"dev-commands"
-]
-},
-{
-"t": "did the task pass the checks or is it still blocked",
-"need": [
-"foker-workflow"
-],
-"allow": []
-},
-{
-"t": "ampliá el alcance de la tarea que ahora tambien tocamos los correos",
-"need": [
-"foker-workflow"
-],
-"allow": []
-},
-{
-"t": "my foker submit keeps failing because one test explodes and i dont know why",
-"need": [
-"foker-workflow",
-"debugging"
-],
-"allow": [
-"write-tests",
-"regression-testing"
-]
-},
-{
-"t": "la home tarda un montón y encima el contraste es malisimo las dos cosas porfa",
-"need": [
-"performance-optimization",
-"accessibility"
-],
-"allow": [
-"frontend-development",
-"foker-workflow"
-]
-},
-{
-"t": "we need waitlists new table and the endpoints to join and leave agree the shapes first",
-"need": [
-"database-design",
-"api-design"
-],
-"allow": [
-"backend-development",
-"foker-workflow",
-"next-route"
-]
-},
-{
-"t": "hacé el calculo de envío por zona en el server y con sus tests",
-"need": [
-"backend-development",
-"write-tests"
-],
-"allow": [
-"foker-workflow",
-"integration-testing",
-"database-design"
-]
-},
-{
-"t": "that pricing table component breaks on mobile make it stack",
-"need": [
-"react-component",
-"responsive-design"
-],
-"allow": [
-"frontend-development",
-"foker-workflow",
-"ui-design"
-]
-},
-{
-"t": "integrá el correo transaccional y que la clave viva fuera del codigo",
-"need": [
-"secrets-management",
-"backend-development"
-],
-"allow": [
-"secure-coding",
-"foker-workflow",
-"api-design"
-]
-},
-{
-"t": "server memory keeps climbing till it dies every night no idea why",
-"need": [
-"debugging",
-"performance-optimization"
-],
-"allow": [
-"foker-workflow",
-"backend-development",
-"database-design",
-"regression-testing"
-]
-},
-{
-"t": "limpiá el modulo de usuarios y de paso que los tipos queden bien sin cambiar nada de comportamiento",
-"need": [
-"ts-strict-change",
-"code-refactoring"
-],
-"allow": [
-"foker-workflow",
-"write-tests"
-]
-},
-{
-"t": "redesign the app look mockups first then one palette and type scale for everything",
-"need": [
-"ui-design",
-"design-system"
-],
-"allow": [
-"frontend-development",
-"foker-workflow",
-"ux-research"
-]
-},
-{
-"t": "jaja sos un genio gracias",
-"need": [],
-"allow": []
-},
-{
-"t": "ok perfect thats all for today",
-"need": [],
-"allow": []
-},
-{
-"t": "qué opinás vos conviene facturar como monotributista o armar una sas",
-"need": [],
-"allow": []
-},
-{
-"t": "whats a good price to charge per month for a tool like this",
-"need": [],
-"allow": []
-},
-{
-"t": "escribime un post para linkedin contando que lanzamos",
-"need": [],
-"allow": []
-},
-{
-"t": "my laptop fan sounds like a jet should i buy a new one",
-"need": [],
-"allow": []
-},
-{
-"t": "cuál es la diferencia entre http y https en dos lineas",
-"need": [],
-"allow": []
-},
-{
-"t": "mi socio dice que kubernetes, microservicios y blockchain son el futuro jaja vos qué pensas",
-"need": [],
-"allow": []
-},
-{
-"t": "do you prefer tabs or spaces",
-"need": [],
-"allow": []
-},
-{
-"t": "necesito un contrato de prestacion de servicios para mi cliente",
-"need": [],
-"allow": []
-},
-{
-"t": "estoy quemado no doy mas con este proyecto",
-"need": [],
-"allow": []
-},
-{
-"t": "wish me luck pitching the api the database the whole stack to investors in ten minutes",
-"need": [],
-"allow": []
-},
-{
-"t": "quién inventó el lenguaje javascript",
-"need": [],
-"allow": []
-},
-{
-"t": "draft a cold email to restaurant owners",
-"need": [],
-"allow": []
-},
-{
-"t": "me recomendás un router para la oficina que el wifi se cae",
-"need": [],
-"allow": []
-},
-{
-"t": "what does ci cd even stand for",
-"need": [],
-"allow": []
-},
-{
-"t": "haceme la tarea de mi sobrino ecuaciones de segundo grado",
-"need": [],
-"allow": []
-},
-{
-"t": "listo ya funcionó el deploy gracias totales",
-"need": [],
-"allow": []
-},
-{
-"t": "can i deduct my macbook on taxes",
-"need": [],
-"allow": []
-},
-{
-"t": "che qué hora es en Madrid ahora",
-"need": [],
-"allow": []
-},
-{
-"t": "the word token keeps coming up everywhere lol crypto ai auth so confusing",
-"need": [],
-"allow": []
-},
-{
-"t": "nombres para mi startup de logistica algo corto",
-"need": [],
-"allow": []
-},
-{
-"t": "how do i tell a client politely that he still hasnt paid",
-"need": [],
-"allow": []
-},
-{
-"t": "ayer soñé que el servidor me perseguía con un bug en la mano",
-"need": [],
-"allow": []
-},
-{
-"t": "is react still popular or should my cousin learn something else",
-"need": [],
-"allow": []
-},
-{
-"t": "gracias por lo del login quedó joya",
-"need": [],
-"allow": []
-},
-{
-"t": "recommend me a podcast about bootstrapping",
-"need": [],
-"allow": []
-},
-{
-"t": "cómo le pido aumento a un cliente que me paga hace dos años lo mismo",
-"need": [],
-"allow": []
-},
-{
-"t": "postgres vs mysql just curious no need to change anything",
-"need": [],
-"allow": []
-},
-{
-"t": "mañana seguimos que se me duerme el nene",
-"need": [],
-"allow": []
-},
-{
-"t": "what's the difference between a freelancer and a contractor legally",
-"need": [],
-"allow": []
-},
-{
-"t": "armame el texto del anuncio de instagram para el descuento de verano",
-"need": [],
-"allow": []
-},
-{
-"t": "se me quemó la impresora de tickets huele a plástico",
-"need": [],
-"allow": []
-},
-{
-"t": "hola estás ahí",
-"need": [],
-"allow": []
-},
-{
-"t": "explain what an LLM is like im my grandma",
-"need": [],
-"allow": []
-},
-{
-"t": "mi contador me pide las facturas en excel qué pesado",
-"need": [],
-"allow": []
-},
-{
-"t": "should i raise a pre seed or keep bootstrapping",
-"need": [],
-"allow": []
-},
-{
-"t": "qué significa que algo esté en la nube",
-"need": [],
-"allow": []
-},
-{
-"t": "cool cool let me think about it",
-"need": [],
-"allow": []
-},
-{
-"t": "cuánto sale más o menos contratar un diseñador en Colombia",
-"need": [],
-"allow": []
-},
-{
-"t": "any good chair for back pain i code all day with docker and tests and commits and my spine is deprecated",
-"need": [],
-"allow": []
-},
-{
-"t": "traducime al inglés este mensaje para el inversor llego cinco minutos tarde",
-"need": [],
-"allow": []
-},
-{
-"t": "why do programmers always say it works on my machine lol",
-"need": [],
-"allow": []
-},
-{
-"t": "viste el partido anoche",
-"need": [],
-"allow": []
-},
-{
-"t": "is it normal to feel like an impostor when you call yourself CTO of a two person company",
-"need": [],
-"allow": []
-},
-{
-"t": "los terminos y condiciones para la web me los redactas tipo abogado",
-"need": [],
-"allow": []
-},
-{
-"t": "remind me what year the first iphone came out",
-"need": [],
-"allow": []
-},
-{
-"t": "nah forget it",
-"need": [],
-"allow": []
-},
-{
-"t": "me pasás una receta rápida que no almorcé",
-"need": [],
-"allow": []
-},
-{
-"t": "tagline for the app something punchy about bookings",
-"need": [],
-"allow": []
-},
-{
-"t": "entre Lima y Bogotá dónde hay mas startups",
-"need": [],
-"allow": []
-},
-{
-"t": "just ranting the client wants the logo bigger again",
-"need": [],
-"allow": []
-},
-{
-"t": "oye mira dos cosas rapido en el celular la tabla se corta y no se ve el total y encima cuando exportan el reporte del mes se congela todo para todo el mundo",
-"need": [
-"responsive-design",
-"performance-optimization"
-],
-"allow": [
-"frontend-development",
-"foker-workflow",
-"ui-design",
-"backend-development",
-"database-design"
-]
-},
-{
-"t": "ok voice note sorry im driving the menu sits on top of the logo on iphone and also my dad literally cannot read the grey text on the pricing cards bump whatever needs bumping",
-"need": [
-"responsive-design",
-"accessibility"
-],
-"allow": [
-"frontend-development",
-"foker-workflow",
-"ui-design",
-"design-system"
-]
-},
-{
-"t": "che el popup no se puede cerrar sin mouse y hay gente que usa solo teclado y de paso el desplegable se queda abierto cuando clickeas afuera un bajon",
-"need": [
-"accessibility",
-"frontend-development"
-],
-"allow": [
-"foker-workflow",
-"debugging",
-"react-component"
-]
-},
-{
-"t": "los botones de puro icono no dicen nada a quien navega por voz y ademas quiero ver un boceto de como deberia quedar el panel del vendedor antes de programarlo",
-"need": [
-"accessibility",
-"ui-design"
-],
-"allow": [
-"frontend-development",
-"foker-workflow",
-"ux-research"
-]
-},
-{
-"t": "so the city says it has to work for low vision people or no contract and before we put it on the store can we check everything is ready version number and all that",
-"need": [
-"accessibility",
-"release-management"
-],
-"allow": [
-"frontend-development",
-"foker-workflow",
-"asvs-l2-review",
-"git-workflow",
-"technical-writing"
-]
-},
-{
-"t": "antes de entregar el viernes fijate que un cliente no pueda ver las facturas de otro y aparte el webhook que hicimos en next tira 405 no entiendo nada",
-"need": [
-"asvs-l2-review",
-"next-route"
-],
-"allow": [
-"secure-coding",
-"code-review",
-"foker-workflow",
-"backend-development",
-"debugging"
-]
-},
-{
-"t": "hey quick before friday whats the checklist to push this live and also run an owasp pass on login and password reset the bank is asking",
-"need": [
-"asvs-l2-review",
-"release-management"
-],
-"allow": [
-"secure-coding",
-"code-review",
-"foker-workflow",
-"secrets-management",
-"git-workflow",
-"technical-writing"
-]
-},
-{
-"t": "holaa mira tengo una idea para que las peluquerias agenden turnos y la verdad yo no programo asi que quiero que vos te encargues desde la idea hasta que funcione todo completito",
-"need": [
-"autofoker"
-],
-"allow": [
-"foker-workflow",
-"requirements-analysis",
-"architecture-design",
-"project-planning"
-]
-},
-{
-"t": "i need an invoicing micro saas zero to shipped you decide everything but first give me a rough idea of how long cause my client wants a date today",
-"need": [
-"autofoker",
-"project-planning"
-],
-"allow": [
-"foker-workflow",
-"requirements-analysis",
-"task-decomposition"
-]
-},
-{
-"t": "necesito que cuando el pedido pase a enviado le llegue un correo al cliente y ojo que en la foto de perfil no puedan subir cualquier archivo raro porfa las dos cosas hoy",
-"need": [
-"backend-development",
-"secure-coding"
-],
-"allow": [
-"foker-workflow",
-"asvs-l2-review",
-"secrets-management"
-]
-},
-{
-"t": "conectá mercado pago para cobrar la mensualidad y despues revisá bien los webhooks que no venga cualquiera a marcar un pedido como pagado porque eso ya me paso en otro proyecto y fue un desastre",
-"need": [
-"backend-development",
-"asvs-l2-review"
-],
-"allow": [
-"foker-workflow",
-"secrets-management",
-"secure-coding",
-"threat-modeling",
-"api-design",
-"code-review"
-]
-},
-{
-"t": "ese archivo de dos mil lineas partilo sin cambiar nada de lo que hace y de paso el build se queja en todos lados de que string o undefined no es asignable",
-"need": [
-"code-refactoring",
-"ts-strict-change"
-],
-"allow": [
-"foker-workflow",
-"write-tests",
-"debugging"
-]
-},
-{
-"t": "the price formula is copy pasted in like five places make it one and while youre there the pricing function has zero tests which is insane fix both",
-"need": [
-"code-refactoring",
-"write-tests"
-],
-"allow": [
-"foker-workflow"
-]
-},
-{
-"t": "clean up last sprint mess without changing behaviour and also github wont stop emailing me about some critical CVE in one of our packages please make it stop",
-"need": [
-"code-refactoring",
-"dependency-audit",
-"vulnerability-remediation"
-],
-"allow": [
-"foker-workflow",
-"write-tests"
-]
-},
-{
-"t": "che quiero sacar las consultas de adentro de las pantallas y de paso pensemos bien los limites porque si despues meto app movil esto se me va a las manos",
-"need": [
-"code-refactoring",
-"architecture-design"
-],
-"allow": [
-"foker-workflow",
-"requirements-analysis",
-"project-planning"
-]
-},
-{
-"t": "mi socio subio cosas anoche miralas antes de que las junte y despues armame vos el mensaje del commit de lo mio que yo no se que poner",
-"need": [
-"code-review",
-"git-workflow"
-],
-"allow": [
-"foker-workflow",
-"release-management"
-]
-},
-{
-"t": "can you look over PR 42 from the intern and then write the description for mine too i gotta run to a meeting in ten",
-"need": [
-"code-review",
-"git-workflow"
-],
-"allow": [
-"secure-coding",
-"asvs-l2-review",
-"foker-workflow",
-"release-management",
-"technical-writing"
-]
-},
-{
-"t": "necesito que cada cliente pueda tener varias direcciones guardadas y que el formulario de reserva no acepte fechas pasadas ni cualquier verdura que manden",
-"need": [
-"database-design",
-"secure-form"
-],
-"allow": [
-"backend-development",
-"foker-workflow",
-"secure-coding",
-"frontend-development"
-]
-},
-{
-"t": "hay clientes repetidos en la base y eso no puede pasar arreglalo y despues armame preguntas para entrevistar a los dueños de restaurantes antes de seguir agregando cosas",
-"need": [
-"database-design",
-"ux-research"
-],
-"allow": [
-"foker-workflow",
-"backend-development",
-"requirements-analysis",
-"ui-design",
-"project-planning"
-]
-},
-{
-"t": "two things from the client when you delete a user their bookings stay floating around and el pentest dice que hay un XSS en los comentarios fix both pls",
-"need": [
-"database-design",
-"vulnerability-remediation"
-],
-"allow": [
-"foker-workflow",
-"debugging",
-"backend-development",
-"secure-coding",
-"asvs-l2-review",
-"secrets-management"
-]
-},
-{
-"t": "como guardo en la base productos con talle y color y despues hacete un componentito de estrellitas para que califiquen",
-"need": [
-"database-design",
-"react-component"
-],
-"allow": [
-"foker-workflow",
-"backend-development",
-"architecture-design",
-"frontend-development",
-"ts-strict-change"
-]
-},
-{
-"t": "al abrir el resumen me salta TypeError cannot read properties of undefined reading total arreglalo y despues pensemos que puede salir mal si ponemos login por link magico",
-"need": [
-"debugging",
-"threat-modeling"
-],
-"allow": [
-"foker-workflow",
-"backend-development",
-"regression-testing",
-"write-tests",
-"secure-coding",
-"asvs-l2-review",
-"architecture-design"
-]
-},
-{
-"t": "some clients get charged twice and i have no idea why find it and separately that timezone thing is fixed now lock it down so nobody brings it back",
-"need": [
-"debugging",
-"regression-testing"
-],
-"allow": [
-"foker-workflow",
-"backend-development",
-"write-tests"
-]
-},
-{
-"t": "actualizá next a la ultima que creo que por eso la pagina de catalogo tarda una eternidad en aparecer y ojo que no se rompa nada",
-"need": [
-"dependency-audit",
-"next-route",
-"performance-optimization"
-],
-"allow": [
-"foker-workflow",
-"frontend-development"
-]
-},
-{
-"t": "cada pantalla tiene un azul distinto y la de inicio parece del 2005 proponeme como deberia verse y dejemos una sola paleta para todo",
-"need": [
-"design-system",
-"ui-design"
-],
-"allow": [
-"frontend-development",
-"foker-workflow",
-"code-refactoring",
-"ux-research"
-]
-},
-{
-"t": "make one button component with all the variants and use it everywhere and also that UserTable thing needs sortable columns thanks",
-"need": [
-"design-system",
-"react-component"
-],
-"allow": [
-"frontend-development",
-"foker-workflow",
-"ui-design",
-"code-refactoring"
-]
-},
-{
-"t": "dale submit a la task y despues partime lo del chat en pedacitos chiquitos para que cada dev agarre uno",
-"need": [
-"foker-workflow",
-"task-decomposition"
-],
-"allow": [
-"project-planning"
-]
-},
-{
-"t": "do foker budget status and if theres enough left run the tests with foker exec only show me what breaks",
-"need": [
-"dev-commands"
-],
-"allow": [
-"foker-workflow"
-]
-},
-{
-"t": "open a new task for this keep it inside src billing and write down how to run the thing locally cause my new hire starts tomorrow",
-"need": [
-"foker-workflow",
-"technical-writing"
-],
-"allow": []
-},
-{
-"t": "los unitarios pasan todos pero juntando login con la base explota agregá pruebas de eso y tambien una que se registre compre y vea la factura sola en el navegador",
-"need": [
-"e2e-testing",
-"integration-testing"
-],
-"allow": [
-"write-tests",
-"foker-workflow"
-]
-},
-{
-"t": "playwright pls for invite a teammate accept and log in plus some api tests with a real token checking a normal user gets 403 on the admin stuff",
-"need": [
-"e2e-testing",
-"integration-testing"
-],
-"allow": [
-"write-tests",
-"foker-workflow"
-]
-},
-{
-"t": "haceme un README que entienda el proximo dev y etiquetá la version con lo que cambió desde la ultima que mañana entrego",
-"need": [
-"technical-writing",
-"release-management"
-],
-"allow": [
-"foker-workflow",
-"git-workflow"
-]
-},
-{
-"t": "ya ok escuchame voy manejando asi que va por audio el cliente quiere un formulario para reservar mesa con nombre telefono y cantidad de personas y que se pueda llenar con teclado y con lector de pantalla porque tienen una clienta que no ve y se quejó la semana pasada gracias",
-"need": [
-"secure-form",
-"accessibility"
-],
-"allow": [
-"secure-coding",
-"frontend-development",
-"foker-workflow"
-]
-},
-{
-"t": "so um long one sorry the client sent me like four voice notes about a loyalty thing points stamps maybe coupons he doesnt know either can you turn that mess into what it actually has to do and then tell me what order to build it in because i only have two weekends before he wants to see something",
-"need": [
-"requirements-analysis",
-"project-planning"
-],
-"allow": [
-"task-decomposition",
-"ux-research",
-"foker-workflow"
-]
-},
-{
-"t": "che desde que subimos lo nuevo el viernes hay gente que paga y el pedido queda como pendiente no pasa siempre pasa a veces y ya me escribieron tres clientes enojados miré los logs y no veo nada raro ayuda porfa",
-"need": [
-"debugging"
-],
-"allow": [
-"foker-workflow",
-"backend-development",
-"regression-testing"
-]
-},
-{
-"t": "ok before i forget tomorrow i hand this to the client so write down what changed in this version the steps to deploy it how to go back if it blows up and something simple so his nephew can run it",
-"need": [
-"release-management",
-"technical-writing"
-],
-"allow": [
-"git-workflow",
-"foker-workflow"
-]
-}
+  {
+    "t": "oye un cliente ciego me dice que con el lector de pantalla el carrito no le lee nada arreglalo porfa",
+    "need": ["accessibility"],
+    "allow": ["frontend-development", "foker-workflow"]
+  },
+  {
+    "t": "add proper labels and focus states to the signup thing so blind folks can actually register",
+    "need": ["accessibility", "frontend-development"],
+    "allow": ["foker-workflow", "secure-form"]
+  },
+  {
+    "t": "un proveedor quiere mandarnos los pedidos directo necesito definir qué nos manda y qué le contestamos",
+    "need": ["api-design"],
+    "allow": ["backend-development", "foker-workflow", "threat-modeling", "secrets-management"]
+  },
+  {
+    "t": "before anyone codes it lets agree what the booking endpoint takes and returns",
+    "need": ["api-design"],
+    "allow": ["backend-development", "foker-workflow", "next-route", "technical-writing"]
+  },
+  {
+    "t": "we need versioning on the public routes the old mobile app cant break when we change the payload",
+    "need": ["api-design"],
+    "allow": ["backend-development", "foker-workflow", "next-route"]
+  },
+  {
+    "t": "graphql or plain rest for what the partner is gonna consume decide and sketch the shapes",
+    "need": ["api-design"],
+    "allow": ["architecture-design", "foker-workflow"]
+  },
+  {
+    "t": "oye agregale paginacion al listado que devuelve el servidor porque el front pide todo de una y define los parametros",
+    "need": ["api-design"],
+    "allow": ["backend-development", "foker-workflow", "next-route"]
+  },
+  {
+    "t": "we're opening a webhook so shops can push stock to us design the payload and think how someone could spoof it",
+    "need": ["api-design", "threat-modeling"],
+    "allow": ["backend-development", "foker-workflow", "secrets-management", "asvs-l2-review"]
+  },
+  {
+    "t": "estoy entre un monolito o separar pagos en otro servicio qué me conviene siendo yo solo",
+    "need": ["architecture-design"],
+    "allow": ["project-planning", "foker-workflow", "requirements-analysis"]
+  },
+  {
+    "t": "we're gonna add a mobile app and a kiosk on top of this how should the pieces be split so i dont regret it",
+    "need": ["architecture-design"],
+    "allow": ["foker-workflow", "database-design", "project-planning"]
+  },
+  {
+    "t": "che la logica esta toda mezclada entre pantallas y servidor quiero definir limites de modulos en serio",
+    "need": ["architecture-design"],
+    "allow": ["foker-workflow", "project-planning"]
+  },
+  {
+    "t": "should the notifications live inside the main app or as its own worker thing whats the call",
+    "need": ["architecture-design"],
+    "allow": ["api-design", "foker-workflow", "database-design", "performance-optimization"]
+  },
+  {
+    "t": "multiple companies will share one deployment figure out how to separate them and how one could peek into another",
+    "need": ["architecture-design", "threat-modeling"],
+    "allow": ["foker-workflow", "secrets-management"]
+  },
+  {
+    "t": "investors ask if this scales to ten countries what do we need to rearrange",
+    "need": ["architecture-design"],
+    "allow": ["foker-workflow", "performance-optimization"]
+  },
+  {
+    "t": "mañana sale y quiero saber si lo que sube el usuario como archivo está bien validado revisión de seguridad",
+    "need": ["asvs-l2-review"],
+    "allow": ["secure-coding", "code-review", "foker-workflow"]
+  },
+  {
+    "t": "can you audit sessions and tokens against ASVS level two the client's security guy asked",
+    "need": ["asvs-l2-review"],
+    "allow": ["secure-coding", "code-review", "foker-workflow"]
+  },
+  {
+    "t": "revisa autenticacion y permisos de admin antes de que lo pongamos en produccion porfa que hay plata en juego",
+    "need": ["asvs-l2-review"],
+    "allow": ["secure-coding", "code-review", "foker-workflow"]
+  },
+  {
+    "t": "my freelancer sent the auth PR look it over hard for security before i pay him",
+    "need": ["asvs-l2-review", "code-review"],
+    "allow": ["secure-coding", "foker-workflow"]
+  },
+  {
+    "t": "take this napkin idea dog walking marketplace and turn it into a working product i can demo monday",
+    "need": ["autofoker"],
+    "allow": ["foker-workflow", "requirements-analysis", "architecture-design"]
+  },
+  {
+    "t": "usa autofoker con la idea que te pasé ayer",
+    "need": ["autofoker"],
+    "allow": ["foker-workflow"]
+  },
+  {
+    "t": "run autofoker on the inventory tool and keep going until it works",
+    "need": ["autofoker"],
+    "allow": ["foker-workflow", "dev-commands"]
+  },
+  {
+    "t": "i got a voice note from a client wanting a gym membership app build the whole thing start to finish",
+    "need": ["autofoker"],
+    "allow": ["foker-workflow", "requirements-analysis", "architecture-design"]
+  },
+  {
+    "t": "idea: propinas digitales para meseros con QR llevala a producto funcionando yo no programo",
+    "need": ["autofoker"],
+    "allow": ["foker-workflow", "requirements-analysis", "ux-research"]
+  },
+  {
+    "t": "save every referral code and give credit to whoever invited when the new guy pays",
+    "need": ["backend-development", "database-design"],
+    "allow": ["foker-workflow", "api-design", "secure-coding"]
+  },
+  {
+    "t": "plug in twilio for the SMS reminders the key is in my whatsapp dont hardcode it",
+    "need": ["backend-development", "secrets-management"],
+    "allow": ["foker-workflow", "secure-coding", "api-design"]
+  },
+  {
+    "t": "before i hire someone tidy the billing module and leave tests so it behaves exactly the same",
+    "need": ["code-refactoring", "write-tests"],
+    "allow": ["foker-workflow"]
+  },
+  {
+    "t": "el pibe que contraté me mandó su rama decime si está bien o me está chamuyando",
+    "need": ["code-review"],
+    "allow": ["foker-workflow", "secure-coding"]
+  },
+  {
+    "t": "is this contributor's change safe to merge looks too big for a typo fix",
+    "need": ["code-review"],
+    "allow": ["secure-coding", "foker-workflow"]
+  },
+  {
+    "t": "el otro dev dice que ya quedo quiero tu opinion de su codigo antes de pagarle",
+    "need": ["code-review"],
+    "allow": ["secure-coding", "foker-workflow"]
+  },
+  {
+    "t": "review my cofounder's pull request he swears its faster now check thats true",
+    "need": ["code-review", "performance-optimization"],
+    "allow": ["secure-coding", "foker-workflow"]
+  },
+  {
+    "t": "the orders search takes forever i think we're missing an index",
+    "need": ["database-design"],
+    "allow": ["foker-workflow", "backend-development", "performance-optimization"]
+  },
+  {
+    "t": "add a soft delete column so we stop losing records when staff hit remove",
+    "need": ["database-design"],
+    "allow": ["foker-workflow", "backend-development"]
+  },
+  {
+    "t": "reports query is killing the database at 9am every day make it not do that",
+    "need": ["database-design", "performance-optimization"],
+    "allow": ["foker-workflow", "backend-development"]
+  },
+  {
+    "t": "no sé qué pasó desde ayer el boton de pagar no hace nada",
+    "need": ["debugging"],
+    "allow": ["foker-workflow", "frontend-development", "backend-development", "regression-testing"]
+  },
+  {
+    "t": "a veces se cierra la sesion sola en mitad de la carga",
+    "need": ["debugging"],
+    "allow": ["foker-workflow", "backend-development", "regression-testing"]
+  },
+  {
+    "t": "los mails de confirmacion llegan vacíos no toqué nada lo juro",
+    "need": ["debugging"],
+    "allow": ["foker-workflow", "backend-development", "regression-testing"]
+  },
+  {
+    "t": "white screen after login help the demo is in an hour",
+    "need": ["debugging"],
+    "allow": ["foker-workflow", "frontend-development", "backend-development", "regression-testing"]
+  },
+  {
+    "t": "the discount goes negative again hunt it down and make sure it can never sneak back",
+    "need": ["debugging", "regression-testing"],
+    "allow": ["foker-workflow", "write-tests", "backend-development"]
+  },
+  {
+    "t": "do we even need moment anymore its huge and abandoned swap it",
+    "need": ["dependency-audit"],
+    "allow": ["foker-workflow", "vulnerability-remediation", "secrets-management"]
+  },
+  {
+    "t": "che esa libreria de graficos es gratis para uso comercial o nos van a cobrar",
+    "need": ["dependency-audit"],
+    "allow": ["foker-workflow"]
+  },
+  {
+    "t": "npm install spits a wall of peer conflicts after i added the calendar package",
+    "need": ["dependency-audit"],
+    "allow": ["foker-workflow"]
+  },
+  {
+    "t": "antes de meter ese paquete raro de github fijate quien lo mantiene",
+    "need": ["dependency-audit"],
+    "allow": ["foker-workflow", "vulnerability-remediation"]
+  },
+  {
+    "t": "the lawyer asked which open source licenses we ship can you go through the packages",
+    "need": ["dependency-audit"],
+    "allow": ["foker-workflow"]
+  },
+  {
+    "t": "quiero tokens de colores tipografias y espaciados para que la app se vea una sola cosa",
+    "need": ["design-system"],
+    "allow": ["frontend-development", "foker-workflow", "ui-design"]
+  },
+  {
+    "t": "client wants dark mode across the whole app define the colors once",
+    "need": ["design-system"],
+    "allow": ["frontend-development", "foker-workflow", "ui-design", "accessibility"]
+  },
+  {
+    "t": "cambiamos la marca el viernes nueva fuente y nuevo verde en todos lados",
+    "need": ["design-system"],
+    "allow": ["frontend-development", "foker-workflow", "ui-design"]
+  },
+  {
+    "t": "los inputs cards y botones cada uno salió de un lado armemos la base comun",
+    "need": ["design-system"],
+    "allow": ["frontend-development", "foker-workflow", "ui-design", "react-component"]
+  },
+  {
+    "t": "/foker status porfa rapido",
+    "need": ["dev-commands"],
+    "allow": []
+  },
+  {
+    "t": "foker dev levantalo",
+    "need": ["dev-commands"],
+    "allow": []
+  },
+  {
+    "t": "corré foker map que agregué un monton de archivos",
+    "need": ["dev-commands"],
+    "allow": ["foker-workflow"]
+  },
+  {
+    "t": "run foker context for the payments bug with a small budget",
+    "need": ["dev-commands"],
+    "allow": ["foker-workflow"]
+  },
+  {
+    "t": "/foker plan para lo de las notificaciones",
+    "need": ["dev-commands"],
+    "allow": ["foker-workflow"]
+  },
+  {
+    "t": "foker task begin for the export button and then we work",
+    "need": ["dev-commands", "foker-workflow"],
+    "allow": []
+  },
+  {
+    "t": "automate the whole signup to first booking journey so i stop clicking it by hand every release",
+    "need": ["e2e-testing"],
+    "allow": ["write-tests", "foker-workflow"]
+  },
+  {
+    "t": "cada vez que subo se rompe el checkout hace una prueba que lo recorra entero como un usuario",
+    "need": ["e2e-testing"],
+    "allow": ["write-tests", "foker-workflow", "regression-testing"]
+  },
+  {
+    "t": "un robot que simule al cliente reservando cancelando y recibiendo el reembolso en la pantalla",
+    "need": ["e2e-testing"],
+    "allow": ["write-tests", "foker-workflow"]
+  },
+  {
+    "t": "necesito pruebas del flujo de recuperar contraseña desde que aprieta olvidé hasta que entra de nuevo",
+    "need": ["e2e-testing"],
+    "allow": ["write-tests", "foker-workflow", "integration-testing"]
+  },
+  {
+    "t": "the upload then share then download path broke twice already cover it end to end so it stays fixed",
+    "need": ["e2e-testing", "regression-testing"],
+    "allow": ["write-tests", "foker-workflow", "debugging"]
+  },
+  {
+    "t": "probá la api contra una base de verdad no con mocks",
+    "need": ["integration-testing"],
+    "allow": ["write-tests", "foker-workflow"]
+  },
+  {
+    "t": "quiero verificar que el servicio de pagos y la base se entiendan de verdad en los tests",
+    "need": ["integration-testing"],
+    "allow": ["write-tests", "foker-workflow"]
+  },
+  {
+    "t": "make sure the migrations plus repository layer work together against postgres in CI",
+    "need": ["integration-testing"],
+    "allow": ["write-tests", "foker-workflow", "database-design"]
+  },
+  {
+    "t": "che testeá que las rutas rechacen a quien no esta logueado pasando por el middleware real",
+    "need": ["integration-testing"],
+    "allow": ["write-tests", "foker-workflow", "asvs-l2-review"]
+  },
+  {
+    "t": "we need coverage of the queue worker talking to the real redis not a fake",
+    "need": ["integration-testing"],
+    "allow": ["write-tests", "foker-workflow"]
+  },
+  {
+    "t": "no hay ni un test en el calculo de impuestos metele",
+    "need": ["write-tests"],
+    "allow": ["integration-testing", "foker-workflow"]
+  },
+  {
+    "t": "escribí pruebas para los casos raros de las fechas fin de mes y bisiesto",
+    "need": ["write-tests"],
+    "allow": ["foker-workflow"]
+  },
+  {
+    "t": "the investor's tech guy wants to see tests add some where it matters most",
+    "need": ["write-tests"],
+    "allow": ["foker-workflow"]
+  },
+  {
+    "t": "quiero cambiar el motor de descuentos pero antes dejalo atado con pruebas y despues limpialo",
+    "need": ["write-tests", "code-refactoring"],
+    "allow": ["foker-workflow"]
+  },
+  {
+    "t": "ya arreglamos lo del iva doble dejá algo que avise si vuelve",
+    "need": ["regression-testing"],
+    "allow": ["write-tests", "foker-workflow"]
+  },
+  {
+    "t": "tercera vez que vuelve el mismo error del stock negativo blindalo",
+    "need": ["regression-testing"],
+    "allow": ["write-tests", "foker-workflow"]
+  },
+  {
+    "t": "write something that fails if the duplicate email thing ever comes back",
+    "need": ["regression-testing"],
+    "allow": ["write-tests", "foker-workflow"]
+  },
+  {
+    "t": "armá la pantalla de historial de pedidos con filtro por fecha",
+    "need": ["frontend-development"],
+    "allow": ["foker-workflow", "next-route", "react-component"]
+  },
+  {
+    "t": "el carrito se vacia al refrescar que se quede guardado en el navegador",
+    "need": ["frontend-development"],
+    "allow": ["foker-workflow", "debugging"]
+  },
+  {
+    "t": "need a landing with a waitlist thing connected today",
+    "need": ["frontend-development"],
+    "allow": ["foker-workflow", "next-route", "ui-design"]
+  },
+  {
+    "t": "al darle dos veces a confirmar se crean dos pedidos bloqueá el boton mientras manda",
+    "need": ["frontend-development"],
+    "allow": ["foker-workflow", "debugging", "backend-development"]
+  },
+  {
+    "t": "favorites button both the little heart on screen and saving it on the server",
+    "need": ["frontend-development", "backend-development"],
+    "allow": ["foker-workflow", "database-design", "api-design"]
+  },
+  {
+    "t": "one reusable date range picker component in react pls",
+    "need": ["react-component"],
+    "allow": ["frontend-development", "foker-workflow", "accessibility"]
+  },
+  {
+    "t": "la tarjeta de producto tiene que mostrar etiqueta de agotado",
+    "need": ["react-component"],
+    "allow": ["frontend-development", "foker-workflow", "ui-design"]
+  },
+  {
+    "t": "el componente del chat se re renderiza con cada tecla",
+    "need": ["react-component"],
+    "allow": ["frontend-development", "foker-workflow", "performance-optimization"]
+  },
+  {
+    "t": "build me a toast notification component",
+    "need": ["react-component"],
+    "allow": ["frontend-development", "foker-workflow", "accessibility"]
+  },
+  {
+    "t": "un switch de mensual o anual para los precios como componente aparte",
+    "need": ["react-component"],
+    "allow": ["frontend-development", "foker-workflow", "design-system", "accessibility"]
+  },
+  {
+    "t": "creá la ruta /api/leads en next que reciba el correo",
+    "need": ["next-route"],
+    "allow": ["frontend-development", "foker-workflow", "secure-coding", "backend-development", "api-design"]
+  },
+  {
+    "t": "add a /pricing page to the next app",
+    "need": ["next-route"],
+    "allow": ["frontend-development", "foker-workflow"]
+  },
+  {
+    "t": "new dynamic route in nextjs for each shop by slug",
+    "need": ["next-route"],
+    "allow": ["frontend-development", "foker-workflow"]
+  },
+  {
+    "t": "en la app router agregá una pagina de cuenta que solo vea el logueado",
+    "need": ["next-route"],
+    "allow": ["frontend-development", "foker-workflow", "secrets-management", "secure-coding"]
+  },
+  {
+    "t": "the next.js handler at app/api/export should stream a csv",
+    "need": ["next-route"],
+    "allow": ["backend-development", "foker-workflow", "api-design"]
+  },
+  {
+    "t": "la app va a pedales cuando hay muchos pedidos",
+    "need": ["performance-optimization"],
+    "allow": ["foker-workflow", "frontend-development", "database-design", "backend-development"]
+  },
+  {
+    "t": "quick one on my pixel the whole header squashes into two ugly lines and the price slides off to the side",
+    "need": ["responsive-design"],
+    "allow": ["frontend-development", "foker-workflow", "ui-design"]
+  },
+  {
+    "t": "dashboard takes 12 seconds to show up clients are complaining",
+    "need": ["performance-optimization"],
+    "allow": ["foker-workflow", "frontend-development", "backend-development", "database-design"]
+  },
+  {
+    "t": "tengo tres semanas y como veinte cosas pendientes decime en qué orden",
+    "need": ["project-planning"],
+    "allow": ["task-decomposition", "foker-workflow", "requirements-analysis"]
+  },
+  {
+    "t": "armame un roadmap para el trimestre que se lo muestro a mi socio",
+    "need": ["project-planning"],
+    "allow": ["task-decomposition", "requirements-analysis"]
+  },
+  {
+    "t": "what should we cut to launch before the holidays",
+    "need": ["project-planning"],
+    "allow": ["task-decomposition", "requirements-analysis"]
+  },
+  {
+    "t": "dividamos esto en fases qué va en la beta y qué después",
+    "need": ["project-planning"],
+    "allow": ["task-decomposition"]
+  },
+  {
+    "t": "plan the marketplace in phases and break phase one into tickets i can give two freelancers",
+    "need": ["project-planning", "task-decomposition"],
+    "allow": ["foker-workflow", "requirements-analysis"]
+  },
+  {
+    "t": "esto de facturación es enorme partilo en tareas chiquitas para repartir",
+    "need": ["task-decomposition"],
+    "allow": ["project-planning", "foker-workflow"]
+  },
+  {
+    "t": "haceme los tickets para migrar a la nueva pasarela",
+    "need": ["task-decomposition"],
+    "allow": ["project-planning"]
+  },
+  {
+    "t": "this is too big for one go slice it into subtasks with whats blocking what",
+    "need": ["task-decomposition"],
+    "allow": ["project-planning"]
+  },
+  {
+    "t": "desglosá el panel de admin en tareitas de medio dia",
+    "need": ["task-decomposition"],
+    "allow": ["project-planning"]
+  },
+  {
+    "t": "turn the redesign into a checklist of assignable chunks for my two contractors",
+    "need": ["task-decomposition"],
+    "allow": ["project-planning"]
+  },
+  {
+    "t": "el cliente dice que quiere \"algo como uber pero para plomeros\" bajalo a tierra",
+    "need": ["requirements-analysis"],
+    "allow": ["project-planning", "ux-research", "foker-workflow"]
+  },
+  {
+    "t": "write user stories for the loyalty points idea with what counts as done",
+    "need": ["requirements-analysis"],
+    "allow": ["project-planning", "foker-workflow"]
+  },
+  {
+    "t": "me mandó un audio de ocho minutos con lo que quiere sacá los requisitos",
+    "need": ["requirements-analysis"],
+    "allow": ["project-planning", "ux-research"]
+  },
+  {
+    "t": "not sure what i need exactly something so my staff stop using excel ask me the right questions",
+    "need": ["requirements-analysis"],
+    "allow": ["project-planning", "ux-research"]
+  },
+  {
+    "t": "definí los criterios de aceptación del modulo de turnos así no me discuten después",
+    "need": ["requirements-analysis"],
+    "allow": ["project-planning", "technical-writing"]
+  },
+  {
+    "t": "client keeps changing his mind pin down what the reservation feature actually has to do",
+    "need": ["requirements-analysis"],
+    "allow": ["project-planning", "foker-workflow"]
+  },
+  {
+    "t": "quiero que la app sea mas social no sé cómo aterrizar eso",
+    "need": ["requirements-analysis"],
+    "allow": ["project-planning", "ux-research"]
+  },
+  {
+    "t": "turn these messy notes into requirements and tell me what goes in the first release",
+    "need": ["requirements-analysis", "project-planning"],
+    "allow": ["task-decomposition", "ux-research"]
+  },
+  {
+    "t": "buttons fall off the screen on small phones customers cant pay",
+    "need": ["responsive-design"],
+    "allow": ["frontend-development", "foker-workflow", "accessibility"]
+  },
+  {
+    "t": "se ve bien en mi compu pero en el telefono de mi mamá el formulario queda cortado",
+    "need": ["responsive-design"],
+    "allow": ["frontend-development", "foker-workflow", "secure-form", "ui-design"]
+  },
+  {
+    "t": "se me subio el .env al repo qué hago",
+    "need": ["secrets-management"],
+    "allow": ["secure-coding", "foker-workflow", "vulnerability-remediation", "git-workflow"]
+  },
+  {
+    "t": "i pasted the stripe live key in a public discord rotate and clean up",
+    "need": ["secrets-management"],
+    "allow": ["secure-coding", "foker-workflow"]
+  },
+  {
+    "t": "how do we pass api keys to production without emailing them around",
+    "need": ["secrets-management"],
+    "allow": ["secure-coding", "foker-workflow", "release-management"]
+  },
+  {
+    "t": "el token de whatsapp business vence y está metido a mano en tres lados",
+    "need": ["secrets-management"],
+    "allow": ["secure-coding", "foker-workflow", "backend-development"]
+  },
+  {
+    "t": "commit history has the db password purge it",
+    "need": ["secrets-management", "git-workflow"],
+    "allow": ["secure-coding", "foker-workflow", "vulnerability-remediation"]
+  },
+  {
+    "t": "users can type html in reviews and it renders make that safe",
+    "need": ["secure-coding"],
+    "allow": ["foker-workflow", "backend-development", "asvs-l2-review"]
+  },
+  {
+    "t": "estoy armando la busqueda con lo que escribe el usuario que no me inyecten sql",
+    "need": ["secure-coding"],
+    "allow": ["foker-workflow", "backend-development", "asvs-l2-review", "database-design"]
+  },
+  {
+    "t": "vamos a importar datos de un xml que manda un tercero leelo sin que nos hagan cagadas",
+    "need": ["secure-coding"],
+    "allow": ["foker-workflow", "backend-development", "api-design", "threat-modeling"]
+  },
+  {
+    "t": "limit login attempts people are hammering it",
+    "need": ["secure-coding"],
+    "allow": ["foker-workflow", "backend-development", "asvs-l2-review"]
+  },
+  {
+    "t": "el link de descarga de facturas se adivina cambiando el numero cerrá eso al armarlo",
+    "need": ["secure-coding"],
+    "allow": ["foker-workflow", "backend-development", "asvs-l2-review"]
+  },
+  {
+    "t": "write the file download endpoint and make sure nobody can walk up the folders",
+    "need": ["secure-coding", "backend-development"],
+    "allow": ["foker-workflow", "api-design", "asvs-l2-review"]
+  },
+  {
+    "t": "agregá un formulario de contacto",
+    "need": ["secure-form"],
+    "allow": ["secure-coding", "frontend-development", "foker-workflow"]
+  },
+  {
+    "t": "add a company field and a phone to the registration form",
+    "need": ["secure-form"],
+    "allow": ["secure-coding", "frontend-development", "foker-workflow", "accessibility"]
+  },
+  {
+    "t": "checkout form asking for shipping info build it",
+    "need": ["secure-form"],
+    "allow": ["secure-coding", "frontend-development", "foker-workflow", "accessibility", "secrets-management"]
+  },
+  {
+    "t": "bots me están llenando el form de la newsletter metele algo",
+    "need": ["secure-form"],
+    "allow": ["secure-coding", "frontend-development", "foker-workflow", "backend-development"]
+  },
+  {
+    "t": "the quote request form is unusable on phones and accepts emails like asdf",
+    "need": ["secure-form", "responsive-design"],
+    "allow": ["secure-coding", "frontend-development", "foker-workflow"]
+  },
+  {
+    "t": "antes de lanzar las gift cards pensá cómo nos podrían estafar",
+    "need": ["threat-modeling"],
+    "allow": ["secure-coding", "asvs-l2-review", "architecture-design"]
+  },
+  {
+    "t": "vamos a guardar fotos de dni de los conductores qué riesgos hay y cómo se abusaría",
+    "need": ["threat-modeling"],
+    "allow": ["secure-coding", "asvs-l2-review", "architecture-design"]
+  },
+  {
+    "t": "were connecting our system to the client's ERP map how an attacker might ride that",
+    "need": ["threat-modeling"],
+    "allow": ["secure-coding", "asvs-l2-review", "architecture-design", "api-design"]
+  },
+  {
+    "t": "qué pasa si un repartidor quiere hacer trampa con el gps de la app hagamos el mapa de abusos",
+    "need": ["threat-modeling"],
+    "allow": ["secure-coding", "asvs-l2-review", "architecture-design"]
+  },
+  {
+    "t": "turn on strict mode and fix whatever screams",
+    "need": ["ts-strict-change"],
+    "allow": ["foker-workflow", "code-refactoring"]
+  },
+  {
+    "t": "sacá todos los any que dejó el freelancer anterior",
+    "need": ["ts-strict-change"],
+    "allow": ["foker-workflow", "code-refactoring"]
+  },
+  {
+    "t": "the shared types for Order are out of date the compiler lies to us",
+    "need": ["ts-strict-change"],
+    "allow": ["foker-workflow", "api-design", "code-refactoring"]
+  },
+  {
+    "t": "TS2339 property does not exist no me deja deployar",
+    "need": ["ts-strict-change"],
+    "allow": ["foker-workflow", "debugging"]
+  },
+  {
+    "t": "tsc takes my side then vercel build fails on type errors sort it",
+    "need": ["ts-strict-change"],
+    "allow": ["foker-workflow", "debugging"]
+  },
+  {
+    "t": "no se entiende qué es lo importante en esa vista todo grita igual rediseñala",
+    "need": ["ui-design"],
+    "allow": ["frontend-development", "foker-workflow", "ux-research", "accessibility"]
+  },
+  {
+    "t": "our pricing page looks cheap make it look like people should trust us with money",
+    "need": ["ui-design"],
+    "allow": ["frontend-development", "foker-workflow", "design-system"]
+  },
+  {
+    "t": "boceto de las tres pantallas del repartidor antes de tocar codigo",
+    "need": ["ui-design"],
+    "allow": ["frontend-development", "foker-workflow", "ux-research"]
+  },
+  {
+    "t": "la gente entra al registro y se va no sé por qué averigualo antes de tocar nada",
+    "need": ["ux-research"],
+    "allow": ["requirements-analysis", "ui-design", "accessibility"]
+  },
+  {
+    "t": "what questions should i ask my first ten users",
+    "need": ["ux-research"],
+    "allow": ["requirements-analysis", "ui-design"]
+  },
+  {
+    "t": "testers keep asking where the save button is why does that happen",
+    "need": ["ux-research"],
+    "allow": ["requirements-analysis", "ui-design", "accessibility"]
+  },
+  {
+    "t": "no sé si la gente quiere suscripcion o pago por uso cómo lo validamos",
+    "need": ["ux-research"],
+    "allow": ["requirements-analysis", "project-planning"]
+  },
+  {
+    "t": "i have 40 support chats from confused users find the pattern",
+    "need": ["ux-research"],
+    "allow": ["requirements-analysis", "ui-design"]
+  },
+  {
+    "t": "nobody finishes onboarding figure out where they struggle then sketch a better one",
+    "need": ["ux-research", "ui-design"],
+    "allow": ["requirements-analysis", "accessibility"]
+  },
+  {
+    "t": "write the steps for my client to add products himself no tech words",
+    "need": ["technical-writing"],
+    "allow": ["foker-workflow", "release-management"]
+  },
+  {
+    "t": "documentá los endpoints para el chico de la app movil",
+    "need": ["technical-writing"],
+    "allow": ["foker-workflow", "api-design"]
+  },
+  {
+    "t": "jot down an ADR on why we picked sqlite so i stop arguing with myself",
+    "need": ["technical-writing"],
+    "allow": ["foker-workflow", "architecture-design"]
+  },
+  {
+    "t": "i committed on main by mistake move it to a branch",
+    "need": ["git-workflow"],
+    "allow": ["foker-workflow"]
+  },
+  {
+    "t": "se me armó un quilombo con el rebase ayuda no quiero perder lo de ayer",
+    "need": ["git-workflow"],
+    "allow": ["foker-workflow"]
+  },
+  {
+    "t": "conflictos al traer main resolvelos sin pisar lo de Caro",
+    "need": ["git-workflow"],
+    "allow": ["foker-workflow", "debugging"]
+  },
+  {
+    "t": "necesito volver al estado del martes sin borrar el historial",
+    "need": ["git-workflow"],
+    "allow": ["foker-workflow", "release-management"]
+  },
+  {
+    "t": "preparemos la version 2.0 con la lista de cambios para el cliente",
+    "need": ["release-management"],
+    "allow": ["git-workflow", "technical-writing", "foker-workflow"]
+  },
+  {
+    "t": "hoy entrego dejame el paso a paso de despliegue y cómo volver atrás si explota",
+    "need": ["release-management"],
+    "allow": ["technical-writing", "foker-workflow", "git-workflow"]
+  },
+  {
+    "t": "the client takes over hosting next week prepare the handover package",
+    "need": ["release-management"],
+    "allow": ["technical-writing", "foker-workflow", "git-workflow"]
+  },
+  {
+    "t": "ship notes and a runbook for the guy covering while im on holiday",
+    "need": ["release-management", "technical-writing"],
+    "allow": ["git-workflow", "foker-workflow"]
+  },
+  {
+    "t": "a researcher emailed that anyone can read other users invoices by changing the id close it",
+    "need": ["vulnerability-remediation"],
+    "allow": ["secure-coding", "asvs-l2-review", "foker-workflow", "dependency-audit"]
+  },
+  {
+    "t": "me llegó el reporte de seguridad punto 3 falta protección csrf solucionalo",
+    "need": ["vulnerability-remediation"],
+    "allow": ["secure-coding", "asvs-l2-review", "foker-workflow"]
+  },
+  {
+    "t": "scanner flags open redirect on the login page fix",
+    "need": ["vulnerability-remediation"],
+    "allow": ["secure-coding", "asvs-l2-review", "foker-workflow", "dependency-audit"]
+  },
+  {
+    "t": "el banco detectó inyeccion sql en el buscador urgente",
+    "need": ["vulnerability-remediation"],
+    "allow": ["secure-coding", "asvs-l2-review", "foker-workflow"]
+  },
+  {
+    "t": "the audit found password reset tokens never expire fix it and make sure it stays fixed",
+    "need": ["vulnerability-remediation", "regression-testing"],
+    "allow": ["secure-coding", "asvs-l2-review", "write-tests", "foker-workflow"]
+  },
+  {
+    "t": "what's the scope of the current foker task am i allowed to touch the auth folder",
+    "need": ["foker-workflow"],
+    "allow": []
+  },
+  {
+    "t": "los gates de la tarea me rechazaron mirá por qué y volvé a entregar",
+    "need": ["foker-workflow"],
+    "allow": []
+  },
+  {
+    "t": "la tarea de ayer quedó a medias retomala",
+    "need": ["foker-workflow"],
+    "allow": ["dev-commands"]
+  },
+  {
+    "t": "did the task pass the checks or is it still blocked",
+    "need": ["foker-workflow"],
+    "allow": []
+  },
+  {
+    "t": "ampliá el alcance de la tarea que ahora tambien tocamos los correos",
+    "need": ["foker-workflow"],
+    "allow": []
+  },
+  {
+    "t": "my foker submit keeps failing because one test explodes and i dont know why",
+    "need": ["foker-workflow", "debugging"],
+    "allow": ["write-tests", "regression-testing"]
+  },
+  {
+    "t": "la home tarda un montón y encima el contraste es malisimo las dos cosas porfa",
+    "need": ["performance-optimization", "accessibility"],
+    "allow": ["frontend-development", "foker-workflow"]
+  },
+  {
+    "t": "we need waitlists new table and the endpoints to join and leave agree the shapes first",
+    "need": ["database-design", "api-design"],
+    "allow": ["backend-development", "foker-workflow", "next-route"]
+  },
+  {
+    "t": "hacé el calculo de envío por zona en el server y con sus tests",
+    "need": ["backend-development", "write-tests"],
+    "allow": ["foker-workflow", "integration-testing", "database-design"]
+  },
+  {
+    "t": "that pricing table component breaks on mobile make it stack",
+    "need": ["react-component", "responsive-design"],
+    "allow": ["frontend-development", "foker-workflow", "ui-design"]
+  },
+  {
+    "t": "integrá el correo transaccional y que la clave viva fuera del codigo",
+    "need": ["secrets-management", "backend-development"],
+    "allow": ["secure-coding", "foker-workflow", "api-design"]
+  },
+  {
+    "t": "server memory keeps climbing till it dies every night no idea why",
+    "need": ["debugging", "performance-optimization"],
+    "allow": ["foker-workflow", "backend-development", "database-design", "regression-testing"]
+  },
+  {
+    "t": "limpiá el modulo de usuarios y de paso que los tipos queden bien sin cambiar nada de comportamiento",
+    "need": ["ts-strict-change", "code-refactoring"],
+    "allow": ["foker-workflow", "write-tests"]
+  },
+  {
+    "t": "redesign the app look mockups first then one palette and type scale for everything",
+    "need": ["ui-design", "design-system"],
+    "allow": ["frontend-development", "foker-workflow", "ux-research"]
+  },
+  {
+    "t": "jaja sos un genio gracias",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "ok perfect thats all for today",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "qué opinás vos conviene facturar como monotributista o armar una sas",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "whats a good price to charge per month for a tool like this",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "escribime un post para linkedin contando que lanzamos",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "my laptop fan sounds like a jet should i buy a new one",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "cuál es la diferencia entre http y https en dos lineas",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "mi socio dice que kubernetes, microservicios y blockchain son el futuro jaja vos qué pensas",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "do you prefer tabs or spaces",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "necesito un contrato de prestacion de servicios para mi cliente",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "estoy quemado no doy mas con este proyecto",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "wish me luck pitching the api the database the whole stack to investors in ten minutes",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "quién inventó el lenguaje javascript",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "draft a cold email to restaurant owners",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "me recomendás un router para la oficina que el wifi se cae",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "what does ci cd even stand for",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "haceme la tarea de mi sobrino ecuaciones de segundo grado",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "listo ya funcionó el deploy gracias totales",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "can i deduct my macbook on taxes",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "che qué hora es en Madrid ahora",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "the word token keeps coming up everywhere lol crypto ai auth so confusing",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "nombres para mi startup de logistica algo corto",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "how do i tell a client politely that he still hasnt paid",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "ayer soñé que el servidor me perseguía con un bug en la mano",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "is react still popular or should my cousin learn something else",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "gracias por lo del login quedó joya",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "recommend me a podcast about bootstrapping",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "cómo le pido aumento a un cliente que me paga hace dos años lo mismo",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "postgres vs mysql just curious no need to change anything",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "mañana seguimos que se me duerme el nene",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "what's the difference between a freelancer and a contractor legally",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "armame el texto del anuncio de instagram para el descuento de verano",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "se me quemó la impresora de tickets huele a plástico",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "hola estás ahí",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "explain what an LLM is like im my grandma",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "mi contador me pide las facturas en excel qué pesado",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "should i raise a pre seed or keep bootstrapping",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "qué significa que algo esté en la nube",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "cool cool let me think about it",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "cuánto sale más o menos contratar un diseñador en Colombia",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "any good chair for back pain i code all day with docker and tests and commits and my spine is deprecated",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "traducime al inglés este mensaje para el inversor llego cinco minutos tarde",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "why do programmers always say it works on my machine lol",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "viste el partido anoche",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "is it normal to feel like an impostor when you call yourself CTO of a two person company",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "los terminos y condiciones para la web me los redactas tipo abogado",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "remind me what year the first iphone came out",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "nah forget it",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "me pasás una receta rápida que no almorcé",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "tagline for the app something punchy about bookings",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "entre Lima y Bogotá dónde hay mas startups",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "just ranting the client wants the logo bigger again",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "oye mira dos cosas rapido en el celular la tabla se corta y no se ve el total y encima cuando exportan el reporte del mes se congela todo para todo el mundo",
+    "need": ["responsive-design", "performance-optimization"],
+    "allow": ["frontend-development", "foker-workflow", "ui-design", "backend-development", "database-design"]
+  },
+  {
+    "t": "ok voice note sorry im driving the menu sits on top of the logo on iphone and also my dad literally cannot read the grey text on the pricing cards bump whatever needs bumping",
+    "need": ["responsive-design", "accessibility"],
+    "allow": ["frontend-development", "foker-workflow", "ui-design", "design-system"]
+  },
+  {
+    "t": "che el popup no se puede cerrar sin mouse y hay gente que usa solo teclado y de paso el desplegable se queda abierto cuando clickeas afuera un bajon",
+    "need": ["accessibility", "frontend-development"],
+    "allow": ["foker-workflow", "debugging", "react-component"]
+  },
+  {
+    "t": "los botones de puro icono no dicen nada a quien navega por voz y ademas quiero ver un boceto de como deberia quedar el panel del vendedor antes de programarlo",
+    "need": ["accessibility", "ui-design"],
+    "allow": ["frontend-development", "foker-workflow", "ux-research"]
+  },
+  {
+    "t": "so the city says it has to work for low vision people or no contract and before we put it on the store can we check everything is ready version number and all that",
+    "need": ["accessibility", "release-management"],
+    "allow": ["frontend-development", "foker-workflow", "asvs-l2-review", "git-workflow", "technical-writing"]
+  },
+  {
+    "t": "antes de entregar el viernes fijate que un cliente no pueda ver las facturas de otro y aparte el webhook que hicimos en next tira 405 no entiendo nada",
+    "need": ["asvs-l2-review", "next-route"],
+    "allow": ["secure-coding", "code-review", "foker-workflow", "backend-development", "debugging"]
+  },
+  {
+    "t": "hey quick before friday whats the checklist to push this live and also run an owasp pass on login and password reset the bank is asking",
+    "need": ["asvs-l2-review", "release-management"],
+    "allow": [
+      "secure-coding",
+      "code-review",
+      "foker-workflow",
+      "secrets-management",
+      "git-workflow",
+      "technical-writing"
+    ]
+  },
+  {
+    "t": "holaa mira tengo una idea para que las peluquerias agenden turnos y la verdad yo no programo asi que quiero que vos te encargues desde la idea hasta que funcione todo completito",
+    "need": ["autofoker"],
+    "allow": ["foker-workflow", "requirements-analysis", "architecture-design", "project-planning"]
+  },
+  {
+    "t": "i need an invoicing micro saas zero to shipped you decide everything but first give me a rough idea of how long cause my client wants a date today",
+    "need": ["autofoker", "project-planning"],
+    "allow": ["foker-workflow", "requirements-analysis", "task-decomposition"]
+  },
+  {
+    "t": "necesito que cuando el pedido pase a enviado le llegue un correo al cliente y ojo que en la foto de perfil no puedan subir cualquier archivo raro porfa las dos cosas hoy",
+    "need": ["backend-development", "secure-coding"],
+    "allow": ["foker-workflow", "asvs-l2-review", "secrets-management"]
+  },
+  {
+    "t": "conectá mercado pago para cobrar la mensualidad y despues revisá bien los webhooks que no venga cualquiera a marcar un pedido como pagado porque eso ya me paso en otro proyecto y fue un desastre",
+    "need": ["backend-development", "asvs-l2-review"],
+    "allow": ["foker-workflow", "secrets-management", "secure-coding", "threat-modeling", "api-design", "code-review"]
+  },
+  {
+    "t": "ese archivo de dos mil lineas partilo sin cambiar nada de lo que hace y de paso el build se queja en todos lados de que string o undefined no es asignable",
+    "need": ["code-refactoring", "ts-strict-change"],
+    "allow": ["foker-workflow", "write-tests", "debugging"]
+  },
+  {
+    "t": "the price formula is copy pasted in like five places make it one and while youre there the pricing function has zero tests which is insane fix both",
+    "need": ["code-refactoring", "write-tests"],
+    "allow": ["foker-workflow"]
+  },
+  {
+    "t": "clean up last sprint mess without changing behaviour and also github wont stop emailing me about some critical CVE in one of our packages please make it stop",
+    "need": ["code-refactoring", "dependency-audit", "vulnerability-remediation"],
+    "allow": ["foker-workflow", "write-tests"]
+  },
+  {
+    "t": "che quiero sacar las consultas de adentro de las pantallas y de paso pensemos bien los limites porque si despues meto app movil esto se me va a las manos",
+    "need": ["code-refactoring", "architecture-design"],
+    "allow": ["foker-workflow", "requirements-analysis", "project-planning"]
+  },
+  {
+    "t": "mi socio subio cosas anoche miralas antes de que las junte y despues armame vos el mensaje del commit de lo mio que yo no se que poner",
+    "need": ["code-review", "git-workflow"],
+    "allow": ["foker-workflow", "release-management"]
+  },
+  {
+    "t": "can you look over PR 42 from the intern and then write the description for mine too i gotta run to a meeting in ten",
+    "need": ["code-review", "git-workflow"],
+    "allow": ["secure-coding", "asvs-l2-review", "foker-workflow", "release-management", "technical-writing"]
+  },
+  {
+    "t": "necesito que cada cliente pueda tener varias direcciones guardadas y que el formulario de reserva no acepte fechas pasadas ni cualquier verdura que manden",
+    "need": ["database-design", "secure-form"],
+    "allow": ["backend-development", "foker-workflow", "secure-coding", "frontend-development"]
+  },
+  {
+    "t": "hay clientes repetidos en la base y eso no puede pasar arreglalo y despues armame preguntas para entrevistar a los dueños de restaurantes antes de seguir agregando cosas",
+    "need": ["database-design", "ux-research"],
+    "allow": ["foker-workflow", "backend-development", "requirements-analysis", "ui-design", "project-planning"]
+  },
+  {
+    "t": "two things from the client when you delete a user their bookings stay floating around and el pentest dice que hay un XSS en los comentarios fix both pls",
+    "need": ["database-design", "vulnerability-remediation"],
+    "allow": [
+      "foker-workflow",
+      "debugging",
+      "backend-development",
+      "secure-coding",
+      "asvs-l2-review",
+      "secrets-management"
+    ]
+  },
+  {
+    "t": "como guardo en la base productos con talle y color y despues hacete un componentito de estrellitas para que califiquen",
+    "need": ["database-design", "react-component"],
+    "allow": [
+      "foker-workflow",
+      "backend-development",
+      "architecture-design",
+      "frontend-development",
+      "ts-strict-change"
+    ]
+  },
+  {
+    "t": "al abrir el resumen me salta TypeError cannot read properties of undefined reading total arreglalo y despues pensemos que puede salir mal si ponemos login por link magico",
+    "need": ["debugging", "threat-modeling"],
+    "allow": [
+      "foker-workflow",
+      "backend-development",
+      "regression-testing",
+      "write-tests",
+      "secure-coding",
+      "asvs-l2-review",
+      "architecture-design"
+    ]
+  },
+  {
+    "t": "some clients get charged twice and i have no idea why find it and separately that timezone thing is fixed now lock it down so nobody brings it back",
+    "need": ["debugging", "regression-testing"],
+    "allow": ["foker-workflow", "backend-development", "write-tests"]
+  },
+  {
+    "t": "actualizá next a la ultima que creo que por eso la pagina de catalogo tarda una eternidad en aparecer y ojo que no se rompa nada",
+    "need": ["dependency-audit", "next-route", "performance-optimization"],
+    "allow": ["foker-workflow", "frontend-development"]
+  },
+  {
+    "t": "cada pantalla tiene un azul distinto y la de inicio parece del 2005 proponeme como deberia verse y dejemos una sola paleta para todo",
+    "need": ["design-system", "ui-design"],
+    "allow": ["frontend-development", "foker-workflow", "code-refactoring", "ux-research"]
+  },
+  {
+    "t": "make one button component with all the variants and use it everywhere and also that UserTable thing needs sortable columns thanks",
+    "need": ["design-system", "react-component"],
+    "allow": ["frontend-development", "foker-workflow", "ui-design", "code-refactoring"]
+  },
+  {
+    "t": "dale submit a la task y despues partime lo del chat en pedacitos chiquitos para que cada dev agarre uno",
+    "need": ["foker-workflow", "task-decomposition"],
+    "allow": ["project-planning"]
+  },
+  {
+    "t": "do foker budget status and if theres enough left run the tests with foker exec only show me what breaks",
+    "need": ["dev-commands"],
+    "allow": ["foker-workflow"]
+  },
+  {
+    "t": "open a new task for this keep it inside src billing and write down how to run the thing locally cause my new hire starts tomorrow",
+    "need": ["foker-workflow", "technical-writing"],
+    "allow": []
+  },
+  {
+    "t": "los unitarios pasan todos pero juntando login con la base explota agregá pruebas de eso y tambien una que se registre compre y vea la factura sola en el navegador",
+    "need": ["e2e-testing", "integration-testing"],
+    "allow": ["write-tests", "foker-workflow"]
+  },
+  {
+    "t": "playwright pls for invite a teammate accept and log in plus some api tests with a real token checking a normal user gets 403 on the admin stuff",
+    "need": ["e2e-testing", "integration-testing"],
+    "allow": ["write-tests", "foker-workflow"]
+  },
+  {
+    "t": "haceme un README que entienda el proximo dev y etiquetá la version con lo que cambió desde la ultima que mañana entrego",
+    "need": ["technical-writing", "release-management"],
+    "allow": ["foker-workflow", "git-workflow"]
+  },
+  {
+    "t": "ya ok escuchame voy manejando asi que va por audio el cliente quiere un formulario para reservar mesa con nombre telefono y cantidad de personas y que se pueda llenar con teclado y con lector de pantalla porque tienen una clienta que no ve y se quejó la semana pasada gracias",
+    "need": ["secure-form", "accessibility"],
+    "allow": ["secure-coding", "frontend-development", "foker-workflow"]
+  },
+  {
+    "t": "so um long one sorry the client sent me like four voice notes about a loyalty thing points stamps maybe coupons he doesnt know either can you turn that mess into what it actually has to do and then tell me what order to build it in because i only have two weekends before he wants to see something",
+    "need": ["requirements-analysis", "project-planning"],
+    "allow": ["task-decomposition", "ux-research", "foker-workflow"]
+  },
+  {
+    "t": "che desde que subimos lo nuevo el viernes hay gente que paga y el pedido queda como pendiente no pasa siempre pasa a veces y ya me escribieron tres clientes enojados miré los logs y no veo nada raro ayuda porfa",
+    "need": ["debugging"],
+    "allow": ["foker-workflow", "backend-development", "regression-testing"]
+  },
+  {
+    "t": "ok before i forget tomorrow i hand this to the client so write down what changed in this version the steps to deploy it how to go back if it blows up and something simple so his nephew can run it",
+    "need": ["release-management", "technical-writing"],
+    "allow": ["git-workflow", "foker-workflow"]
+  }
 ]

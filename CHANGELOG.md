@@ -25,9 +25,10 @@ Candidata. Estado, evidencias y requisitos pendientes: [docs/versions/0.1.6.md](
   verificables y tres preguntas como máximo, sin llamar a ningún modelo. Un producto completo se deriva a
   `foker autofoker --plan`; pregunta antes de destruir datos o cobrar, y avisa cuando no está seguro.
   `autofoker --tasks` asigna skills y criterios con el mismo motor, e ignora con un aviso las skills desconocidas.
-  La selección de skills parte cada petición en acto, acción, objeto y cualidad. Límite: en 60 peticiones nuevas de otro
-  autor acierta el 63 % de las skills que propone y encuentra el 43 % de las esperadas (antes, 54 % y 24 % en las mismas).
-  Es una sugerencia. No se ha medido con modelos reales.
+  Un clasificador local entrenado con peticiones etiquetadas elige las skills
+  ([ADR-063](docs/adr/ADR-063-trained-skill-classifier.md)): en 160 peticiones nuevas, medidas una sola vez, acierta el
+  84 % de las que propone y encuentra el 88 % de las esperadas (con las reglas anteriores, 60 % y 49 %). Es una
+  sugerencia. Las peticiones y sus etiquetas son de agentes de IA; no se ha medido con personas ni con modelos reales.
 - Issue #22 · Performance Engine ([ADR-059](docs/adr/ADR-059-performance-engine.md),
   [docs/performance.md](docs/performance.md)): `foker optimize` analiza siete áreas del producto, guarda una línea base y
   la compara, aplica umbrales y ejecuta las medidas configuradas solo con confianza vigente. Por defecto solo diagnostica.
