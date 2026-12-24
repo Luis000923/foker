@@ -101,10 +101,12 @@ export function runsFromProject(root: string): boolean {
 export interface Plan {
   pm: PackageManager;
   pmSource: string;
-  /** Direct devDependencies that are missing and will be added (exact version). */
+  /** Direct devDependencies that are missing or older and will be added (exact version). */
   add: string[];
   /** Declared already: kept at the version the project chose. */
   kept: string[];
+  /** Declared at an older registry version than this build: also in `add`. */
+  updated: string[];
   /**
    * Missing packages the project already overrides, with the literal override spec. They are written to
    * devDependencies as they are instead of being passed to the package manager (see `overriddenSpec`).
@@ -122,6 +124,50 @@ function spec(name: string, env: NodeJS.ProcessEnv): string {
   const dir = env['FOKER_INSTALL_SOURCE'];
   if (dir) return `${name}@file:${resolve(dir, `${name.replace('@', '').replace('/', '-')}-${OWN_VERSION}.tgz`)}`;
   return `${name}@${OWN_VERSION}`;
+}
+
+/** Negative if `a` precedes `b`. Covers what Foker publishes: x.y.z with an optional prerelease. */
+export function compareVersions(a: string, b: string): number {
+  const split = (version: string) => {
+    const [core = '', ...rest] = (version.split('+')[0] ?? '').split('-');
+    return { core: core.split('.').map(Number), pre: rest.join('-').split('.').filter(Boolean) };
+  };
+  const [x, y] = [split(a), split(b)];
+  for (let i = 0; i < 3; i++) {
+    const difference = (x.core[i] ?? 0) - (y.core[i] ?? 0);
+    if (difference) return difference;
+  }
+  // A release follows its prereleases.
+  if (!x.pre.length || !y.pre.length) return y.pre.length - x.pre.length;
+  for (let i = 0; i < Math.max(x.pre.length, y.pre.length); i++) {
+    const [p, q] = [x.pre[i], y.pre[i]];
+    if (p === q) continue;
+    if (p === undefined) return -1;
+    if (q === undefined) return 1;
+    const [m, n] = [/^\d+$/.test(p), /^\d+$/.test(q)];
+    if (m && n) return Number(p) - Number(q);
+    if (m !== n) return m ? -1 : 1;
+    return p < q ? -1 : 1;
+  }
+  return 0;
+}
+
+/** Version of the package that the project resolves, here or in a parent directory. */
+function installedVersion(root: string, name: string): string | undefined {
+  for (let dir = resolve(root); ; dir = dirname(dir)) {
+    const version = readJson(join(dir, 'node_modules', name, 'package.json'))?.['version'];
+    if (typeof version === 'string') return version;
+    if (dirname(dir) === dir) return undefined;
+  }
+}
+
+/**
+ * The CLI of the project, when it is older than this installer. It must stop there: the configuration written by
+ * this version can have keys that the older CLI rejects, and every later command would fail.
+ */
+export function outdatedCli(root: string): string | undefined {
+  const version = installedVersion(root, '@foker/cli');
+  return version !== undefined && compareVersions(version, OWN_VERSION) < 0 ? version : undefined;
 }
 
 type Manifest = Record<string, unknown>;
@@ -192,9 +238,18 @@ export function planProvision(root: string, env: NodeJS.ProcessEnv, explicitPm?:
   const manifest = readJson(join(root, 'package.json')) ?? {};
   const declared = (name: string) => DEPENDENCY_FIELDS.some((f) => name in record(manifest[f]));
   const wanted = ['@foker/install', '@foker/cli'];
-  const add = wanted.filter((n) => !declared(n));
-  const kept = wanted.filter((n) => declared(n));
   const pinned: Record<string, string> = {};
+  // Asking for this installer is asking for its version. Only a plain registry version is replaced: a tag, a wide
+  // range, a path, a peer dependency or an override is a choice of the project.
+  const own = env['FOKER_INSTALL_SOURCE'] ? {} : projectOverrides(root, pm, manifest);
+  const updated = wanted.filter((name) => {
+    if (overriddenSpec(own, manifest, name)) return false;
+    const text = record(manifest['devDependencies'])[name] ?? record(manifest['dependencies'])[name];
+    const version = typeof text === 'string' ? /^[~^]?(\d+\.\d+\.\d+(?:-[\w.-]+)?)$/.exec(text)?.[1] : undefined;
+    return version !== undefined && compareVersions(version, OWN_VERSION) < 0;
+  });
+  const add = wanted.filter((n) => !declared(n) || updated.includes(n));
+  const kept = wanted.filter((n) => !add.includes(n));
   // With a local bundle its tarballs decide; `provision` writes matching overrides.
   if (!env['FOKER_INSTALL_SOURCE']) {
     const overrides = projectOverrides(root, pm, manifest);
@@ -216,7 +271,7 @@ export function planProvision(root: string, env: NodeJS.ProcessEnv, explicitPm?:
           : pm === 'yarn'
             ? ['add', '--dev', '--exact', '--mode=skip-build', ...specs]
             : ['add', '--dev', '--exact', '--ignore-scripts', ...specs];
-  return { pm, pmSource: source, add, kept, pinned, args, createdPackageJson };
+  return { pm, pmSource: source, add, kept, updated, pinned, args, createdPackageJson };
 }
 
 /** Edits package.json in place, keeping its indentation and final newline. */
