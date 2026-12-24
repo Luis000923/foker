@@ -10,7 +10,8 @@ Included skills only, no project recognition.
 ## Trained classifier (current, ADR-063)
 
 **Final measurement.** `final-a` (100 requests) and `final-b` (60) were written and labelled by agents that wrote no
-training data, and sealed before the classifier existed. The model was frozen in a commit and then measured once.
+training data, and kept apart until the model was frozen in a commit. Then they were measured once. Git does not prove
+that they existed before: they were added after the measurement.
 
 | Selection | Set | Precision | Recall | F1 | No skill when none is needed |
 |---|---|---:|---:|---:|---:|
@@ -21,12 +22,15 @@ training data, and sealed before the classifier existed. The model was frozen in
 | **Classifier** | **both (160)** | **0.835** | **0.875** | **0.855** | 35/41 |
 | Rules (main) | both (160) | 0.600 | 0.493 | 0.541 | 36/41 |
 
-Goals: precision 0.85, recall 0.80, F1 0.82. **Recall and F1 are met; precision is 0.015 short.** The threshold was not
-moved afterwards. Bootstrap intervals at 95%: precision 0.78–0.89, recall 0.82–0.93, F1 0.81–0.90. English (80):
-0.79/0.84. Spanish (80): 0.88/0.91. A second reviewer who labelled `final-b` again agrees with the first at F1 0.95.
+Goals: precision 0.85, recall 0.80, F1 0.82. **Recall and F1 are met; precision is 0.015 short.** The model and its
+thresholds did not change afterwards. A review then found that code about refunds and billing had lost
+`secure-coding`; with that safety rule restored, **the version in this repository gives 0.831 / 0.875 / 0.852** on the
+same 160 requests. Bootstrap intervals at 95%: precision 0.78–0.89, recall 0.82–0.93, F1 0.81–0.90. English (80):
+0.79/0.84. Spanish (80): 0.88/0.91. These figures are of the frozen version. A second reviewer who labelled `final-b` again agrees with the first at F1 0.95.
 
-**By author.** Each author's requests measured with a model that did not see that author (2,580 requests): 0.80/0.81,
-F1 0.81. Without the two sets of very short requests: 0.81/0.83, F1 0.82; those two sets alone give about 0.74.
+**By author.** Each author measured with a model that did not see that author, 2,580 requests: precision 0.83, recall
+0.80, F1 0.82, from 0.79 to 0.86 (`node scripts/train-prompt-skills.ts --by-author`; the classifier alone). The whole
+engine, which also splits requests and applies the payments rule, gives 0.79 / 0.81 / 0.80 on them.
 
 What the figures do not say: the authors and the labels are AI agents with one labelling guide, so real requests may
 differ. Two requests of `final-a` (a goodbye and a definition) also appear in the training data; both need no skill
@@ -34,13 +38,13 @@ and do not change precision or recall. The final sets are published now: a new c
 
 | Cost | Rules | Classifier |
 |---|---:|---:|
-| Time per request, p50 / p95 | 2.5 / 9.9 ms | 1.2 / 5.9 ms |
-| Memory after loading | — | about 1 MB |
+| Time per request, p50 / p95 (one Linux machine, other work running) | 2.5 / 9.9 ms | 1.2 / 5.9 ms |
+| Memory after loading | — | 1 to 3 MB |
 | Size in the package | — | 0.99 MB |
 
 ### Alternatives
 
-Compared in isolated prototypes. F1 on blind set 5, left out of the training, with about 450 and then 1,250 examples.
+Compared in isolated prototypes that are not part of the repository. F1 on blind set 5, left out of the training, with about 450 and then 1,250 examples.
 
 | Method | F1 | Cost |
 |---|---|---|

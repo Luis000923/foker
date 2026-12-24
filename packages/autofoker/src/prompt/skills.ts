@@ -2,7 +2,7 @@ import { choose, type Prediction, predict, skillModel } from './classifier.js';
 import { conceptsOf, conceptsOfWord } from './concepts.js';
 import type { Facets } from './facets.js';
 import type { PromptAction } from './intent.js';
-import { wordSet, words } from './text.js';
+import { fold, wordSet, words } from './text.js';
 
 /** What the engine knows about a skill: taken from its SKILL.md frontmatter. */
 export interface SkillInfo {
@@ -94,6 +94,10 @@ function ownMatches(text: string, index: SkillIndex): SkillChoice[] {
 /** Skills of a request for a whole product: they decide what to build before anything is built. */
 const PRODUCT_SKILLS = ['requirements-analysis', 'project-planning', 'ux-research'];
 
+const SAFE = 'secure-coding';
+/** Score of a choice that a rule makes. */
+const SURE = 100;
+
 /** Skills whose work leaves no code behind. */
 const WITHOUT_CODE: ReadonlySet<string> = new Set([
   ...PRODUCT_SKILLS,
@@ -120,16 +124,13 @@ function blend(own: Prediction[], whole?: Prediction[]): Prediction[] {
 }
 
 /** The included skills of one task, likeliest first. */
-function includedMatches(
-  text: string,
-  whole: string,
-  profile: TaskProfile,
-  index: SkillIndex,
-  charges: boolean,
-): SkillChoice[] {
-  const sure = (name: string, reason: string): SkillChoice => ({ name, reason, score: 100 });
+function includedMatches(text: string, whole: string, profile: TaskProfile, index: SkillIndex): SkillChoice[] {
   if (profile.kind === 'product')
-    return PRODUCT_SKILLS.filter((n) => index.included.has(n)).map((n) => sure(n, 'new product'));
+    return PRODUCT_SKILLS.filter((n) => index.included.has(n)).map((name) => ({
+      name,
+      reason: 'new product',
+      score: SURE,
+    }));
   const model = skillModel();
   const ranked = blend(predict(text, model), whole === text ? undefined : predict(whole, model)).filter((p) =>
     index.included.has(p.name),
@@ -140,13 +141,15 @@ function includedMatches(
     score: Math.round(probability * 100),
     ...(probability < model.confident ? { weak: true } : {}),
   }));
-  // The one rule that does not depend on the weights: code that touches payments always gets the security rules.
-  const safe = 'secure-coding';
-  const code = profile.facets.has('payment') && found.some((s) => !WITHOUT_CODE.has(s.name));
-  if ((charges || code) && index.included.has(safe) && !found.some((s) => s.name === safe))
-    return [...found.slice(0, MAX_SKILLS_PER_TASK - 1), sure(safe, 'payments')];
   return found;
 }
+
+/** Money that is moved, charged or billed, in the words of any task. */
+const MONEY =
+  /\b(payments?|pay(ing|outs?)?|paid|checkouts?|deposits?|credits?|refund\w*|invoic\w*|bill(s|ed|ing)?|subscriptions?|charg(e|es|ed|ing)|pagos?|pag(a|ar|an|ue|uen|as|ues)|cobr\w+|cobros?|fianzas?|reembols\w+|factur\w+|suscripci\w+|saldos?)\b/;
+
+/** An order without an action verb. */
+const WANTED = /\b(quier[oe]n?|queremos|necesit(o|a|an|amos)|(i|we|they) (need|want))\b/;
 
 /**
  * Project skills that match, then the included skills; at most four. `whole` is the request the task was split from
@@ -159,8 +162,17 @@ export function selectSkills(
   index: SkillIndex,
   charges: boolean,
 ): SkillChoice[] {
-  return [...ownMatches(text, index), ...includedMatches(text, whole, profile, index, charges)].slice(
+  const found = [...ownMatches(text, index), ...includedMatches(text, whole, profile, index)].slice(
     0,
     MAX_SKILLS_PER_TASK,
   );
+  // The one rule that does not depend on the weights: code about money always gets the security rules, and no other
+  // skill takes their place.
+  const folded = fold(text);
+  const billing = MONEY.test(folded) && !['refactor', 'data', 'docs', 'test'].includes(profile.kind);
+  const money = profile.facets.has('payment') || billing;
+  const work = found.length ? found.some((s) => !WITHOUT_CODE.has(s.name)) : !profile.statement || WANTED.test(folded);
+  const code = money && (profile.kind === 'product' || work);
+  if (!(charges || code) || !index.included.has(SAFE) || found.some((s) => s.name === SAFE)) return found;
+  return [...found.slice(0, MAX_SKILLS_PER_TASK - 1), { name: SAFE, reason: 'payments', score: SURE }];
 }

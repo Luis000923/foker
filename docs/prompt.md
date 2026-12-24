@@ -56,7 +56,7 @@ runs on your computer, in about a millisecond, without a model call, a download 
 words that weighed most. A choice that is less certain is marked weak, and nothing is chosen when nothing is likely
 enough. At most four, best first.
 
-One rule does not depend on the weights: work that touches payments always gets `secure-coding`. To train again:
+One rule does not depend on the weights: code about payments, refunds or billing also gets `secure-coding`. To train again:
 `pnpm build && node scripts/train-prompt-skills.ts`, with the requests in `bench/prompt/train/`. A project skill takes
 part through its `name` and `description`, goes first and needs no code change. `foker autofoker --tasks` uses
 the same selection; skills and acceptance criteria that you write in a task file win.
@@ -70,8 +70,8 @@ points to `foker autofoker --plan`; `--tasks` creates nothing for it.
 
 - It is a deterministic first pass over words and patterns; the host model decides. A task with
   `skills_confident: false` or `kind_confident: false` tells the host to check.
-- On 160 requests by authors whose requests it was not trained on, 0.84 of the skills it chose were right and it found
-  0.88 of the expected ones (F1 0.86). Those authors are AI agents that followed one labelling guide, not real users.
+- On 160 requests by authors whose requests it was not trained on, 0.83 of the skills it chose were right and it found
+  0.88 of the expected ones (F1 0.85). Those authors are AI agents that followed one labelling guide, not real users.
 - Its weakest cases are factual questions about the project, which sometimes get a skill, and very short reports.
 - Figures measured on the author's own corpus are optimistic ([measurements](benchmarks/prompt-engine.md)).
 - Two things joined by "and" without a second verb ("a calendar page and a settings page") stay one task.

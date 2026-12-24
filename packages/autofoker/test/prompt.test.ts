@@ -378,6 +378,7 @@ describe('prompt engine: lay language', () => {
 
 describe('prompt engine: host fallback', () => {
   it('says so when no skill or only a weak one applies, in one short line', () => {
+    // "Add a calendar page" was here: the rules only guessed at it, and the classifier is sure of a page.
     for (const text of ['Translate the menu into French', 'Change the logo in the header']) {
       const out = run(text);
       expect(out.tasks[0]?.skills_confident).toBe(false);

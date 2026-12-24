@@ -3,6 +3,7 @@
 //   node scripts/train-prompt-skills.ts                 writes packages/autofoker/model/skills.bin
 //   node scripts/train-prompt-skills.ts --out FILE      writes somewhere else
 //   node scripts/train-prompt-skills.ts --without a,b   leaves those sets out (to measure on them)
+//   node scripts/train-prompt-skills.ts --by-author     measures each author with a model that did not see them
 //   node scripts/train-prompt-skills.ts --check         trains and compares the choices with the shipped model
 // Run after `pnpm build`.
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -41,13 +42,16 @@ const FEATURES = 45_000;
 const COST = 10;
 const FOLDS = 4;
 const MAX_SKILLS = 4;
+/** Sets written by the same author. `published` holds sets by the author of `d`, so it is left out with it. */
+const AUTHORS = [['a'], ['b'], ['c'], ['d', 'published'], ['e', 'j'], ['f'], ['g', 'k'], ['h'], ['i']];
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
-export function trainingRows(without: readonly string[] = []): Row[] {
+export function trainingRows(without: readonly string[] = [], only?: readonly string[]): Row[] {
   const folder = here('../bench/prompt/train/');
   const seen = new Set<string>();
   return readdirSync(folder)
     .filter((file) => file.endsWith('.json') && !without.includes(file.replace('.json', '')))
+    .filter((file) => !only || only.includes(file.replace('.json', '')))
     .sort()
     .flatMap((file) => JSON.parse(readFileSync(`${folder}${file}`, 'utf8')) as Example[])
     .filter(({ t }) => !seen.has(t) && seen.add(t))
@@ -229,7 +233,12 @@ function calibrate(rows: readonly Row[], skills: string[]) {
 
 function main() {
   const { values } = parseArgs({
-    options: { out: { type: 'string' }, without: { type: 'string' }, check: { type: 'boolean' } },
+    options: {
+      out: { type: 'string' },
+      without: { type: 'string' },
+      check: { type: 'boolean' },
+      'by-author': { type: 'boolean' },
+    },
   });
   const rows = trainingRows(values.without?.split(','));
   const skills = readdirSync(here('../skills/'), { withFileTypes: true })
@@ -239,6 +248,21 @@ function main() {
   for (const row of rows)
     for (const name of [...row.need, ...row.allow])
       if (!skills.includes(name)) throw new Error(`unknown skill in the training data: ${name}`);
+  if (values['by-author']) {
+    const all: Scored[] = [];
+    for (const author of AUTHORS) {
+      const seen = trainingRows(author);
+      const model = { ...train(seen, skills), ...calibrate(seen, skills) };
+      const mine = author.filter((set) => set !== 'published');
+      const chosen: Scored[] = trainingRows([], mine).map((row) => ({ row, predictions: predict(row.text, model) }));
+      // Each model has its own thresholds: keep only what it chooses.
+      for (const s of chosen) s.predictions = choose(s.predictions, model, MAX_SKILLS);
+      all.push(...chosen);
+      console.log(mine.join('+'), chosen.length, JSON.stringify(measure(chosen, { threshold: 0, share: 0 })));
+    }
+    console.log('all', all.length, JSON.stringify(measure(all, { threshold: 0, share: 0 })));
+    return;
+  }
   const model = { ...train(rows, skills), ...calibrate(rows, skills) };
   const shipped = here('../packages/autofoker/model/skills.bin');
   const { threshold, share, confident } = model;

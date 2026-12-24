@@ -26,8 +26,8 @@ Candidata. Estado, evidencias y requisitos pendientes: [docs/versions/0.1.6.md](
   `foker autofoker --plan`; pregunta antes de destruir datos o cobrar, y avisa cuando no está seguro.
   `autofoker --tasks` asigna skills y criterios con el mismo motor, e ignora con un aviso las skills desconocidas.
   Un clasificador local entrenado con peticiones etiquetadas elige las skills
-  ([ADR-063](docs/adr/ADR-063-trained-skill-classifier.md)): en 160 peticiones nuevas, medidas una sola vez, acierta el
-  84 % de las que propone y encuentra el 88 % de las esperadas (con las reglas anteriores, 60 % y 49 %). Es una
+  ([ADR-063](docs/adr/ADR-063-trained-skill-classifier.md)): en 160 peticiones nuevas acierta el
+  83 % de las que propone y encuentra el 88 % de las esperadas (con las reglas anteriores, 60 % y 49 %). Es una
   sugerencia. Las peticiones y sus etiquetas son de agentes de IA; no se ha medido con personas ni con modelos reales.
 - Issue #22 · Performance Engine ([ADR-059](docs/adr/ADR-059-performance-engine.md),
   [docs/performance.md](docs/performance.md)): `foker optimize` analiza siete áreas del producto, guarda una línea base y

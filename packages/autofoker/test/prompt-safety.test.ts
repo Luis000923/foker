@@ -62,6 +62,42 @@ describe('prompt engine: an order that mentions a failure is not a report', () =
   });
 });
 
+describe('prompt engine: code about money', () => {
+  it.each([
+    'add refunds',
+    'build the billing job',
+    'create invoices for the admin',
+    'fix the subscription price',
+    'agrega los reembolsos',
+    'necesito las facturas de cada mes',
+    'build an online store that charges cards',
+  ])('gets the security rules: "%s"', (text) => {
+    expect(names(text)).toContain('secure-coding');
+  });
+
+  it('keeps them when project skills fill the list', () => {
+    const own = ['refund-policy', 'payments-ledger', 'weekly-payments', 'refund-audit'].map((name) => ({
+      name,
+      description: 'Refund payments of last week',
+      source: 'project' as const,
+    }));
+    const text = 'refund all payments from last week';
+    const found = optimizePrompt({ text, language: 'en', recognition: null, skills: [...own, ...skills] });
+    expect(found.tasks[0]?.skills).toHaveLength(4);
+    expect(found.tasks[0]?.skills.map((s) => s.name)).toContain('secure-coding');
+  });
+
+  it('does not add them to a restructuring or a schema', () => {
+    for (const text of ['Refactor the billing module to remove duplicates', 'Design the database schema for invoices'])
+      expect(names(text)).not.toContain('secure-coding');
+  });
+
+  // Known limit: "charge" reads as an order to charge.
+  it.fails('does not add them to a question about salaries', () => {
+    expect(names('how much does a senior developer charge in Madrid?')).not.toContain('secure-coding');
+  });
+});
+
 interface Baseline {
   t: string;
   questions?: string[];

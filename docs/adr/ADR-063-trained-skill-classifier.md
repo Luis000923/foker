@@ -17,15 +17,16 @@ Spanish and English, with little memory and no paid service.
 3. One probability threshold and one share of the best choice, both calibrated by cross-validation on the training
    data. Below them nothing is chosen, and a text without a known word gets nothing. A second level marks weak choices.
 4. When a request is split into tasks, each task mixes its own probability with the one of the whole request.
-5. One safety rule stays outside the model: creating or changing a charge, or writing code about payments, always adds
-   `secure-coding`. The questions about payments and destruction do not depend on the model.
+5. One safety rule stays outside the model: creating or changing a charge, a new product that charges, or writing code
+   about payments, refunds or billing adds `secure-coding`, and no other skill takes its place. The words of that rule
+   are a list, so a payment told in other words depends on the model. The questions about payments and destruction do not depend on the model.
 6. Training, calibration and final evaluation use different requests. A set is used once for a final measurement and
    then published.
 
 ## Evidence
 
 Final measurement: 0.835 precision, 0.875 recall, F1 0.855, against 0.600, 0.493 and 0.541 for the rules on the same
-160 requests. Alternatives, intervals and limits: [measurements](../benchmarks/prompt-engine.md).
+160 requests. With the payments rule widened after review, 0.831, 0.875 and 0.852. Alternatives, intervals and limits: [measurements](../benchmarks/prompt-engine.md).
 
 ## Consequences
 
@@ -33,5 +34,5 @@ Final measurement: 0.835 precision, 0.875 recall, F1 0.855, against 0.600, 0.493
   included skills need examples: a test fails when the model and the skills differ.
 - The package grows by 1 MB. Embeddings would add 0.03 of F1 for 241 MB and 736 MB of memory; not worth it now.
 - Some reviewed phrases that the rules solved are wrong now. They stay in the tests as known limits.
-- Precision is 0.015 under its goal. Labels and requests come from AI agents: real use has to confirm them.
+- Precision is 0.015 to 0.02 under its goal. Labels and requests come from AI agents: real use has to confirm them.
 - Project skills keep their own matching by name and description.
