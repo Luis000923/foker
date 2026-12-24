@@ -42,7 +42,7 @@ It needs a person who decides to spend. Without `--run` the script only prints t
 ```sh
 pnpm build
 node scripts/bench-vision-models.ts                       # plan and budget, no calls
-node scripts/bench-vision-models.ts --run --max-usd 11 --log run.jsonl --out result.json
+node scripts/bench-vision-models.ts --run --max-usd 11 --log run.jsonl > result.json
 ```
 
 - `FOKER_BENCH_API_KEY` holds the key. `ANTHROPIC_API_KEY` is ignored on purpose. Use a key of a workspace with a

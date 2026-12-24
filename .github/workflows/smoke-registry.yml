@@ -12,6 +12,10 @@ on:
         description: Versión exacta o dist-tag de @foker/cli (p. ej. 0.1.6 o latest)
         required: true
         default: latest
+      repeat:
+        description: Instalaciones en frío y en caliente por gestor (mediana y p95)
+        required: false
+        default: '5'
 
 permissions:
   contents: read
@@ -26,7 +30,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     # REQ-SEC-001: en Linux, dentro del contenedor fijado (como release.yml); macOS y Windows, runner alojado.
     container: ${{ startsWith(matrix.os, 'ubuntu') && 'rust:1.98.0-bookworm' || '' }}
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -49,6 +53,7 @@ jobs:
       - name: Instalar con @foker/install desde npm (cuatro gestores)
         env:
           FOKER_SMOKE_VERSION: ${{ inputs.version }}
+          FOKER_SMOKE_REPEAT: ${{ inputs.repeat }}
           COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
-        run: node scripts/smoke-registry-installer.mjs "$FOKER_SMOKE_VERSION" --managers npm,pnpm,yarn,bun
+        run: node scripts/smoke-registry-installer.mjs "$FOKER_SMOKE_VERSION" --managers npm,pnpm,yarn,bun --repeat "$FOKER_SMOKE_REPEAT"
         shell: bash

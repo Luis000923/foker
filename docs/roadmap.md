@@ -33,8 +33,10 @@ Diseño y decisiones: [ftie-7.md](fsde/ftie-7.md), [handoff.md](fsde/handoff.md)
 
 ## Motores nuevos de 0.1.6
 
-- Medir `foker prompt` con modelos reales y mejorar la selección de skills en peticiones nuevas
-  ([prompt.md](prompt.md)).
+- Medir `foker prompt` con modelos reales. Dos rondas de reglas no alcanzan el objetivo de selección (0,85 de precisión y
+  0,80 de recall): hace falta otro enfoque ([medición](benchmarks/prompt-engine.md)).
+- Medir `foker vision` con modelos reales (#25): preparado, sin ejecutar. Cuesta unos 3,23 USD, 10,94 como máximo
+  ([metodología](benchmarks/vision-models.md)).
 - Efectos de presupuesto que hoy son consejos: delegación, reparto y handoff ([budget/README.md](budget/README.md)).
 
 ## Plataformas
@@ -46,5 +48,6 @@ Diseño y decisiones: [ftie-7.md](fsde/ftie-7.md), [handoff.md](fsde/handoff.md)
 
 - Verificar a mano la ejecución completa en Claude Code, Codex, OpenCode y Antigravity (FKR-070,
   [integrations/verification.md](integrations/verification.md)).
-- Comprobar Antigravity en una sesión real y decidir el soporte de Devin (issue #45).
+- Comprobar Antigravity y Devin en una sesión real (issue #45,
+  [procedimiento](integrations/checklist-fkr-070.md)).
 - No hay adaptador para Devin ([autofoker/README.md](autofoker/README.md)).

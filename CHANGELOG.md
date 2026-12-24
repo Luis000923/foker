@@ -25,12 +25,14 @@ Candidata. Estado, evidencias y requisitos pendientes: [docs/versions/0.1.6.md](
   verificables y tres preguntas como máximo, sin llamar a ningún modelo. Un producto completo se deriva a
   `foker autofoker --plan`; pregunta antes de destruir datos o cobrar, y avisa cuando no está seguro.
   `autofoker --tasks` asigna skills y criterios con el mismo motor, e ignora con un aviso las skills desconocidas.
-  Límite: en un conjunto ciego de peticiones nuevas acierta el 75 % de las skills que propone y encuentra el 46 % de las
-  esperadas. No se ha medido con modelos reales.
+  La selección de skills parte cada petición en acto, acción, objeto y cualidad. Límite: en 60 peticiones nuevas de otro
+  autor acierta el 63 % de las skills que propone y encuentra el 43 % de las esperadas (antes, 54 % y 24 % en las mismas).
+  Es una sugerencia. No se ha medido con modelos reales.
 - Issue #22 · Performance Engine ([ADR-059](docs/adr/ADR-059-performance-engine.md),
   [docs/performance.md](docs/performance.md)): `foker optimize` analiza siete áreas del producto, guarda una línea base y
-  la compara, aplica umbrales y ejecuta las medidas configuradas solo con confianza vigente. `--fix` solo añade
-  `<html lang>`. Autofoker suma `--optimize` y el paso `O01`, que falla por errores nuevos o umbrales
+  la compara, aplica umbrales y ejecuta las medidas configuradas solo con confianza vigente. Por defecto solo diagnostica.
+  `--dry-run` enseña los cambios, `--fix` aplica los seguros (`lang`, `rel="noopener"`), `--only` los que piden revisión
+  (`charset`, `viewport`, `.dockerignore`, quitar una dependencia sin uso) y `--restore` los deshace. Autofoker suma `--optimize` y el paso `O01`, que falla por errores nuevos o umbrales
   incumplidos; una medida parcial nunca aprueba.
 - Issue #25 · Vision Engine ([ADR-060](docs/adr/ADR-060-vision-engine.md), [docs/vision.md](docs/vision.md)):
   `foker vision scan|show|note|compare|list` guarda el conocimiento de cada imagen como texto reutilizable, ligado a su
@@ -116,6 +118,15 @@ Candidata. Estado, evidencias y requisitos pendientes: [docs/versions/0.1.6.md](
   diario `.foker/resolutions/`, integración en `autofoker` y herramienta MCP `foker_task_resolve`
   (`apply` para aplicar). Sin modelos ni red; no aplica en modo `enforced`. Diario *write-ahead* con
   recuperación tras interrupciones (`recoverResolutions`).
+- Issue #24 · `foker doctor` dice, por anfitrión, si cada protección de secretos está activa, inactiva, incompleta o sin
+  confirmar, por qué y cómo arreglarlo. La aprobación de un hook dentro del anfitrión no es visible para Foker: en ese
+  caso responde «sin confirmar», nunca «activo». Es un filtro heurístico, no aislamiento.
+- `foker context` busca las palabras de la petición también dentro de los archivos
+  ([ADR-061](docs/adr/ADR-061-full-text-lexical-evidence.md)). En 60 tareas apartadas de este repositorio, no
+  independientes de las usadas para ajustarlo, encuentra el
+  86 % de los archivos necesarios (antes, el 45 %) con un 6 % menos de tokens. En tres repositorios externos también encuentra más,
+  pero usa entre 1,1 y 2,1 veces los tokens de antes, siempre dentro del presupuesto.
+- `foker vision` y `foker optimize` responden en español cuando es el idioma del proyecto.
 - `foker env describe`: vista seudonimizada del entorno (`__FOKER_SECRET_<NOMBRE>__`); rechaza enlaces
   simbólicos que salen del proyecto.
 - Idioma del proyecto (`es`/`en`): `foker init --language`, selector bilingüe en la primera ejecución
@@ -147,6 +158,10 @@ Candidata. Estado, evidencias y requisitos pendientes: [docs/versions/0.1.6.md](
 
 ### Seguridad
 
+- El mapa y el contexto no leen un archivo secreto a través de un enlace con otro nombre: se comprueba cada enlace del
+  camino, también en `foker/rules.md`, los requisitos y las skills del proyecto. Un enlace duro no se puede distinguir.
+- Un `foker.config.yaml` en un subdirectorio ya no puede relajar la política para las sesiones abiertas allí: solo puede
+  añadir denegaciones. Un hook con una configuración inválida aplica los valores por defecto; antes dejaba pasar la llamada.
 - Los comandos que leen un archivo indicado por la persona o el agente (`prompt --file`, `autofoker --tasks-file` y
   `--answers`, `spec --answers`, `budget import`, `git-sanitizer test --path`, `--bundle @archivo`) rechazan las rutas de `policy.secret_globs`
   con `FKR-POL-001` antes de abrirlas, también a través de enlaces.
@@ -183,6 +198,11 @@ Candidata. Estado, evidencias y requisitos pendientes: [docs/versions/0.1.6.md](
 
 ### Corregido
 
+- Las pruebas automáticas usan un HOME temporal, también para los gestores de paquetes, y se niegan a empezar si no pueden
+  garantizarlo. Las que ejecutan un anfitrión real exigen un entorno aislado sin red. Vigilan los
+  archivos de configuración personal conocidos: un cambio falla en CI y avisa en local ([docs/development.md](docs/development.md)).
+- 18 enlaces rotos en la documentación. `pnpm check:docs` los detecta en CI, y otra comprobación revisa que los paquetes no
+  lleven rutas personales, credenciales ni herramientas privadas.
 - En Windows y macOS, un bloqueo abandonado ya no parece ocupado porque otro proceso haya recibido el mismo pid: se
   compara la hora en que nació cada proceso. Si no se puede saber, el bloqueo se respeta.
 - `foker autofoker` ejecutado en un subdirectorio usa la raíz del proyecto, como el resto de comandos; `--cwd` elige
