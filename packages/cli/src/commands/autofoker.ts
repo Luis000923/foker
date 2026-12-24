@@ -750,6 +750,12 @@ export const autofokerCommand: Command = {
     flag('note', 'string', 'pause/checkpoint: nota breve'),
     flag('refs', 'string', 'decide: referencias a archivos o tareas, separadas por comas'),
     flag('supersedes', 'string', 'decide: id de la decisión que reemplaza'),
+    flag(
+      'legacy',
+      'string',
+      'Mantiene código antiguo sin migrarlo: lo analiza, y añade registrar su comportamiento y el cambio pedido',
+    ),
+    flag('migrate', 'string', 'Plan de migración desde lenguaje natural: "PHP a Laravel" (igual que foker migrate)'),
     flag('apply', 'boolean', 'protect: reescribe los logs locales sin redactar (originales en .foker/backups/)'),
   ],
   async run(ctx) {
@@ -835,6 +841,15 @@ async function runAutofoker(ctx: Context): Promise<Result> {
       return action(ctx, root, verb, id);
     }
     const store = new StateStore(root);
+    if (text(ctx, 'legacy') || text(ctx, 'migrate')) {
+      if (
+        (chosen.length && !(chosen.length === 1 && chosen[0] === 'plan')) ||
+        (text(ctx, 'legacy') && text(ctx, 'migrate'))
+      )
+        throw new FokerError('FKR-INP-001', '--legacy y --migrate no se combinan entre sí ni con otro modo');
+      const { legacyCommand, planCommand } = await import('./migrate.js');
+      return text(ctx, 'migrate') ? planCommand(ctx, text(ctx, 'migrate')) : legacyCommand(ctx, text(ctx, 'legacy'));
+    }
     if (ctx.flags['optimize']) {
       if (chosen.length) throw new FokerError('FKR-INP-001', '--optimize no se combina con otro modo');
       return optimizeProject(ctx, root);

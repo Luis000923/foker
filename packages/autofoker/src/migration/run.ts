@@ -1,0 +1,712 @@
+import { createHash } from 'node:crypto';
+import { constants, existsSync } from 'node:fs';
+import { copyFile, lstat, mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import {
+  type ActionOrigin,
+  atomicJson,
+  FokerError,
+  gitDirtyFiles,
+  gitOptional,
+  gitText,
+  withLock,
+} from '@foker/engine';
+import { scanTree } from '../recognize.js';
+import { readInside, StateStore } from '../store.js';
+import { addTasks } from '../tasks.js';
+import { technologyProfile } from '../technology/index.js';
+import {
+  type Baseline,
+  compareWith,
+  localBase,
+  parseScenarios,
+  recordBaseline,
+  type ScenarioFile,
+  type ScenarioResult,
+  type Verdict,
+} from './equivalence.js';
+import { type Inventory, takeInventory } from './inventory.js';
+import { type MigrationPlan, planMigration, STRATEGIES, type Strategy } from './plan.js';
+import { type MigrationRequest, resolveRequest } from './request.js';
+
+/**
+ * A migration from the plan to the hand-over. The original project is read, never written, except for Foker's own
+ * folders. The work happens in another folder, with its own ledger, so a rollback has nothing to undo in the original.
+ */
+
+export const MIGRATIONS = '.foker/autofoker/migrations';
+/** Git would run the hooks of the project, which nobody has trusted for this. */
+const NO_HOOKS = ['-c', 'core.hooksPath=/dev/null'];
+const DOCS = 'foker/migrations';
+const MAX_FILES = 20_000;
+
+export type Stage = 'planned' | 'starting' | 'started' | 'rolled_back';
+
+export interface ComponentVerdict {
+  component: string;
+  verdict: Verdict;
+  scenarios: string[];
+}
+export interface Verification {
+  at: string;
+  overall: Verdict;
+  components: ComponentVerdict[];
+  scenarios: ScenarioResult[];
+  ignored: ScenarioFile['ignore'];
+  /** The files of the workspace when it was verified: a later change makes the result old. */
+  workspace_hash: string;
+}
+
+export interface Migration {
+  schema_version: 1;
+  id: string;
+  created_at: string;
+  updated_at: string;
+  stage: Stage;
+  request: MigrationRequest;
+  inventory: Inventory;
+  plan: MigrationPlan;
+  source: { root: string; commit: string | null; files: Record<string, string> };
+  workspace: {
+    path: string;
+    kind: 'worktree' | 'copy';
+    branch: string | null;
+    /** Increment to backlog item. */
+    items: Record<string, string>;
+    /** Files of the original that were not copied because they can hold secrets. */
+    not_copied: string[];
+  } | null;
+  baseline: { at: string; scenarios_hash: string } | null;
+  verification: Verification | null;
+}
+
+const bad = (message: string) => new FokerError('FKR-INP-001', message);
+const now = (clock?: () => number) => new Date((clock ?? Date.now)()).toISOString();
+const sha = (data: string | Uint8Array) => createHash('sha256').update(data).digest('hex');
+const ID = /^MIG-\d{4}$/;
+const dirOf = (id: string) => `${MIGRATIONS}/${id}`;
+export const scenariosPath = (id: string) => `${DOCS}/${id}/scenarios.yaml`;
+export const planPath = (id: string) => `${DOCS}/${id}/PLAN.md`;
+
+const own = (path: string) => /^(\.claude|\.codex|\.agents|\.opencode|foker)\//.test(path);
+
+async function hashTree(root: string): Promise<{ files: Record<string, string>; secrets: string[] }> {
+  const scan = await scanTree(root);
+  const paths = scan.files.filter((f) => !own(f));
+  if (paths.length > MAX_FILES || scan.truncated)
+    throw bad(`El proyecto tiene más de ${MAX_FILES} archivos: migra una carpeta cada vez`);
+  const files: Record<string, string> = {};
+  for (const path of paths) files[path] = sha(await readFile(join(root, path)));
+  return { files, secrets: scan.secrets };
+}
+
+async function readJson<T>(root: string, path: string): Promise<T | undefined> {
+  const text = await readInside(root, path, 64 * 1024 * 1024);
+  if (text === undefined) return undefined;
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    throw new FokerError('FKR-CFG-001', `${path}: JSON inválido`);
+  }
+}
+
+async function save(root: string, migration: Migration, clock?: () => number): Promise<void> {
+  migration.updated_at = now(clock);
+  await mkdir(join(root, dirOf(migration.id)), { recursive: true, mode: 0o700 });
+  await atomicJson(join(root, dirOf(migration.id), 'state.json'), migration);
+}
+
+const locked = <T>(root: string, body: () => Promise<T>): Promise<T> =>
+  mkdir(join(root, MIGRATIONS), { recursive: true, mode: 0o700 }).then(() =>
+    withLock(join(root, MIGRATIONS, 'lock'), body),
+  );
+
+async function ids(root: string): Promise<string[]> {
+  return (await readJson<string[]>(root, `${MIGRATIONS}/index.json`)) ?? [];
+}
+
+export interface Found {
+  migration: Migration;
+  /** Folder that holds the current state: the original until the work starts, then the workspace. */
+  home: string;
+  /** The workspace that the state names no longer exists. */
+  lost: boolean;
+}
+
+/** Finds a migration from the original project or from its workspace. */
+export async function findMigration(cwd: string, id?: string): Promise<Found> {
+  const root = resolve(cwd);
+  if (id !== undefined && !ID.test(id)) throw bad(`Identificador de migración no válido: ${id.slice(0, 40)}`);
+  const list = await ids(root);
+  const wanted = id ?? list.at(-1);
+  const local = wanted ? await readJson<Migration>(root, `${dirOf(wanted)}/state.json`) : undefined;
+  if (!wanted || !local) throw bad(id ? `No existe la migración ${id}` : 'No hay ninguna migración: usa --plan');
+  const place = local.workspace?.path;
+  if (!place || resolve(place) === (await realpath(root))) return { migration: local, home: root, lost: false };
+  if (!existsSync(place)) return { migration: local, home: root, lost: true };
+  const remote = await readJson<Migration>(place, `${dirOf(wanted)}/state.json`);
+  return remote ? { migration: remote, home: place, lost: false } : { migration: local, home: root, lost: false };
+}
+
+export interface PlanOptions {
+  clock?: () => number;
+  env?: NodeJS.ProcessEnv;
+  /** Shows the plan without writing anything. */
+  dryRun?: boolean;
+}
+
+export async function createPlan(
+  root: string,
+  wanted: MigrationRequest,
+  options: PlanOptions = {},
+): Promise<Migration> {
+  const { profile } = await technologyProfile(root, {
+    save: !options.dryRun,
+    ...(options.env ? { env: options.env } : {}),
+  });
+  const request = resolveRequest(wanted, profile);
+  const inventory = await takeInventory(root, profile);
+  const plan = planMigration(request, profile, inventory);
+  const { files } = await hashTree(root);
+  const build = (id: string): Migration => ({
+    schema_version: 1,
+    id,
+    created_at: now(options.clock),
+    updated_at: now(options.clock),
+    stage: 'planned',
+    request,
+    inventory,
+    plan,
+    source: { root: '', commit: null, files },
+    workspace: null,
+    baseline: null,
+    verification: null,
+  });
+  const real = await realpath(root);
+  const commit = await gitOptional(root, ['rev-parse', '--verify', '-q', 'HEAD']).catch(() => null);
+  if (options.dryRun) return { ...build('MIG-0000'), source: { root: real, commit, files } };
+  return locked(root, async () => {
+    const list = await ids(root);
+    const id = `MIG-${String(Number(list.at(-1)?.slice(4) ?? 0) + 1).padStart(4, '0')}`;
+    const migration = { ...build(id), source: { root: real, commit, files } };
+    await mkdir(join(root, DOCS, id), { recursive: true });
+    await writeFile(join(root, scenariosPath(id)), scenarioTemplate(migration), { flag: 'wx' });
+    await writeFile(join(root, planPath(id)), renderPlanDocument(migration), { flag: 'wx' });
+    await save(root, migration, options.clock);
+    await atomicJson(join(root, MIGRATIONS, 'index.json'), [...list, id]);
+    return migration;
+  });
+}
+
+const yamlText = (value: string) => JSON.stringify(value);
+
+/** One scenario for each address that can be visited without data; the rest is listed for the agent to write. */
+export function scenarioTemplate(m: Migration): string {
+  const pages = m.inventory.components.filter((c) => c.kind === 'page');
+  const endpoints = m.inventory.components.filter(
+    (c) => c.kind === 'endpoint' && /^(GET|ANY) \/[^{:<*]*$/.test(c.name),
+  );
+  const visits = [
+    ...pages.map((c) => [c, c.name] as const),
+    ...endpoints.map((c) => [c, c.name.replace(/^\w+ /, '')] as const),
+  ];
+  const visited = new Set(visits.map(([c]) => c.id));
+  const rest = m.inventory.components.filter(
+    (c) =>
+      !visited.has(c.id) &&
+      m.plan.mapping.find((r) => r.component === c.id)?.target !== 'unchanged' &&
+      c.kind !== 'assets',
+  );
+  return [
+    `# Requests sent to the original and to the migrated application (${m.id}). Both run on this computer with synthetic`,
+    '# data: never put real people, credentials or keys here. Steps of one scenario share the cookies, as one visitor.',
+    '# Step: path, target_path, method, form, json, headers, redirects: true, compare: [status, location, type, title,',
+    '# text, json, seo, forms]. A known difference needs `differences: [{step, field, reason}]` and a person accepts it.',
+    'schema_version: 1',
+    `migration: ${m.id}`,
+    'paths: []   # - { from: "/product.php?id={id}", to: "/products/{id}" }',
+    'ignore: []  # - { pattern: "\\\\d{2}:\\\\d{2}:\\\\d{2}", reason: "clock" }',
+    visits.length ? 'scenarios:' : 'scenarios: []',
+    ...visits.flatMap(([c, path]) => [
+      `  - id: visit-${c.id.toLowerCase()}`,
+      `    title: ${yamlText(`Visit ${path}`)}`,
+      `    covers: [${c.id}]`,
+      `    steps: [{ path: ${yamlText(path)}, compare: [status, location, type, title, text, json, seo] }]`,
+    ]),
+    ...(rest.length ? ['# Still without a scenario:'] : []),
+    ...rest.map((c) => `#   ${c.id} ${c.kind}: ${c.name.replace(/[\r\n]/g, ' ')}`),
+    '',
+  ].join('\n');
+}
+
+const cell = (text: string) => text.replace(/\|/g, '\\|').replace(/[\r\n]+/g, ' ');
+
+export function renderPlanDocument(m: Migration): string {
+  const names = new Map(m.inventory.components.map((c) => [c.id, c]));
+  const list = (items: string[]) => (items.length ? items : ['- None']);
+  return [
+    `# ${m.id} · Migration plan`,
+    '',
+    'Generated by `foker migrate --plan`. The original project is not modified.',
+    '',
+    `- From: ${m.request.from.map((f) => `${f.name}${f.version ? ` ${f.version}` : ''}`).join(', ') || 'not determined'}`,
+    `- Changes: ${m.plan.layers.map((l) => `${l}: ${m.request.to[l]?.name}${m.request.to[l]?.version ? ` ${m.request.to[l]?.version}` : ''}`).join('; ') || 'nothing'}`,
+    `- Stays: ${
+      Object.entries(m.request.to)
+        .filter(([, c]) => c.source === 'kept')
+        .map(([l, c]) => `${l}: ${c.name}`)
+        .join('; ') || 'nothing detected'
+    }`,
+    `- Scope: ${m.plan.scope}`,
+    `- Route proven by a test of Foker: ${m.plan.verified_route ?? 'no. The result depends on the verification of this project'}`,
+    '',
+    '## Issues',
+    '',
+    ...list(
+      m.plan.issues.map(
+        (i) =>
+          `- **${i.severity}** ${i.message}${i.alternatives.length ? ` Options: ${i.alternatives.join('; ')}.` : ''}`,
+      ),
+    ),
+    '',
+    '## Mapping',
+    '',
+    '| Component | Target | Strategy | Risk | Validation |',
+    '|---|---|---|---|---|',
+    ...m.plan.mapping.map((r) => {
+      const c = names.get(r.component);
+      const why = r.decided ? ` Decided: ${r.decided.reason}` : r.note ? ` ${r.note}` : '';
+      return `| ${r.component} ${c?.kind}: \`${cell(c?.name ?? '').replace(/`/g, "'")}\` | ${cell(r.target)} | ${r.strategy} | ${r.risk} | ${cell(r.validation)}.${cell(why)} |`;
+    }),
+    '',
+    '## Increments',
+    '',
+    ...list(
+      m.plan.increments.map(
+        (i) =>
+          `- **${i.id}** ${i.title} (${i.agent}${i.deps.length ? `, after ${i.deps.join(', ')}` : ''})${i.components.length ? `: ${i.components.join(', ')}` : ''}`,
+      ),
+    ),
+    '',
+    '## Limits of the reading',
+    '',
+    ...list(
+      [...m.inventory.limits, ...m.inventory.unassigned.map((f) => `Not assigned to a component: ${f}`)].map(
+        (l) => `- ${l}`,
+      ),
+    ),
+    '',
+  ].join('\n');
+}
+
+export async function decide(
+  cwd: string,
+  id: string | undefined,
+  component: string,
+  strategy: string,
+  reason: string,
+  origin: ActionOrigin,
+  clock?: () => number,
+): Promise<Migration> {
+  if (!STRATEGIES.includes(strategy as Strategy) || strategy === 'human_decision')
+    throw bad(
+      `Estrategia no válida: ${strategy.slice(0, 40)} (${STRATEGIES.filter((s) => s !== 'human_decision').join(', ')})`,
+    );
+  if (!reason.trim()) throw bad('--decide necesita --reason');
+  const found = await findMigration(cwd, id);
+  return locked(found.home, async () => {
+    const { migration } = await findMigration(found.home, found.migration.id);
+    const row = migration.plan.mapping.find((r) => r.component === component);
+    if (!row) throw bad(`${migration.id} no tiene el componente ${component.slice(0, 20)}`);
+    // What needs a person, and what is dropped, is never settled by an agent.
+    if (
+      (row.strategy === 'human_decision' || strategy === 'obsolete' || strategy === 'no_equivalent') &&
+      origin.kind !== 'terminal'
+    )
+      throw new FokerError(
+        'FKR-POL-010',
+        `${component} necesita la decisión de una persona: ejecuta esta orden en tu terminal y confírmala`,
+      );
+    row.strategy = strategy as Strategy;
+    if (origin.kind === 'terminal') row.decided = { by: 'user', reason: reason.trim().slice(0, 500), at: now(clock) };
+    else row.note = reason.trim().slice(0, 500);
+    migration.verification = null;
+    await save(found.home, migration, clock);
+    return migration;
+  });
+}
+
+export interface StartOptions {
+  targetDir?: string;
+  clock?: () => number;
+}
+export interface StartResult {
+  migration: Migration;
+  uncommitted: string[];
+  resumed: boolean;
+}
+
+const inside = (parent: string, child: string) => {
+  const path = relative(parent, child);
+  return path === '' || (!isAbsolute(path) && path.split(sep)[0] !== '..');
+};
+
+/** Creates the isolated workspace. Repeating it after an interruption finishes what is missing. */
+export async function startMigration(
+  cwd: string,
+  id: string | undefined,
+  options: StartOptions = {},
+): Promise<StartResult> {
+  const root = await realpath(resolve(cwd));
+  const first = await findMigration(root, id);
+  if (first.migration.source.root !== root) throw bad('Inicia la migración desde el proyecto original');
+  return locked(root, async () => {
+    const { migration, home, lost } = await findMigration(root, first.migration.id);
+    if (migration.stage === 'rolled_back') throw bad(`${migration.id} se revirtió: crea otro plan`);
+    const blockers = migration.plan.issues.filter((i) => i.severity === 'blocker');
+    if (blockers.length) throw bad(`${migration.id} tiene bloqueos: ${blockers.map((b) => b.message).join(' ')}`);
+    if (migration.stage === 'started' && !lost) return { migration, uncommitted: [], resumed: true };
+    const drift = await sourceDrift(migration);
+    if (drift.length)
+      throw bad(`El proyecto cambió desde el plan (${drift.slice(0, 5).join(', ')}): crea otro plan con --plan`);
+    const parent = dirname(root);
+    const chosen =
+      migration.workspace?.path ??
+      resolve(cwd, options.targetDir ?? join(parent, `${basename(root)}-${migration.id.toLowerCase()}`));
+    const target = existsSync(dirname(chosen)) ? join(await realpath(dirname(chosen)), basename(chosen)) : chosen;
+    if (inside(root, target) || inside(target, root))
+      throw bad('La carpeta de trabajo debe estar fuera del proyecto original (--target-dir)');
+    const resumed = migration.stage === 'starting';
+    if (!resumed && !lost && existsSync(target)) throw bad(`${target} ya existe: elige otra carpeta con --target-dir`);
+    const top = await gitOptional(root, ['rev-parse', '--show-toplevel']).catch(() => null);
+    const versioned = top !== null && migration.source.commit !== null && (await realpath(top)) === root;
+    const branch = versioned ? `foker/${migration.id.toLowerCase()}` : null;
+    const { secrets } = await scanTree(root);
+    migration.workspace = {
+      path: target,
+      kind: versioned ? 'worktree' : 'copy',
+      branch,
+      items: migration.workspace?.items ?? {},
+      not_copied: secrets,
+    };
+    migration.stage = 'starting';
+    await save(root, migration, options.clock);
+
+    let uncommitted: string[] = [];
+    if (versioned) {
+      uncommitted = (await gitDirtyFiles(root)).filter((p) => !own(p) && !p.startsWith('.foker'));
+      if (!existsSync(join(target, '.git'))) {
+        if (lost) await gitText(root, ['worktree', 'prune']);
+        const exists = await gitOptional(root, ['rev-parse', '--verify', '-q', `refs/heads/${branch}`]);
+        const from = exists
+          ? [target, branch as string]
+          : ['-b', branch as string, target, migration.source.commit as string];
+        await gitText(root, [...NO_HOOKS, 'worktree', 'add', '--quiet', ...from]);
+      }
+    } else {
+      for (const path of Object.keys(migration.source.files)) await copyMissing(root, target, path);
+    }
+    for (const path of (await scanTree(root)).files)
+      if (path === 'foker.config.yaml' || path.startsWith('foker/')) await copyMissing(root, target, path);
+    await mkdir(join(target, '.foker'), { recursive: true, mode: 0o700 });
+    // Foker's state never becomes part of the migrated project, whatever its .gitignore says.
+    await writeFile(join(target, '.foker', '.gitignore'), '*\n');
+    if (!versioned && !existsSync(join(target, '.git'))) await firstCommit(target);
+
+    if (!Object.keys(migration.workspace.items).length) {
+      const added = await addTasks(
+        target,
+        migration.plan.increments.map((i) => ({
+          title: `${migration.id} ${i.id}: ${i.title}`,
+          description: `Read ${planPath(migration.id)} and the skill technology-migration. Components: ${i.components.join(', ') || 'all'}.`,
+          agent: i.agent,
+          skills: i.skills,
+          acceptance: i.acceptance,
+          deps: i.deps.map((dep) => {
+            const other = migration.plan.increments.find((x) => x.id === dep);
+            return `${migration.id} ${dep}: ${other?.title ?? ''}`;
+          }),
+        })),
+        {
+          defaultScope: ['**'],
+          objective: `Migration ${migration.id}`,
+          ...(options.clock ? { clock: options.clock } : {}),
+        },
+      );
+      for (const item of added.added) {
+        const step = / (M\d+):/.exec(item.title)?.[1];
+        if (step) migration.workspace.items[step] = item.id;
+      }
+    }
+    migration.stage = 'started';
+    const baseline = await readJson<Baseline>(home, `${dirOf(migration.id)}/baseline.json`);
+    await save(target, migration, options.clock);
+    if (baseline) await atomicJson(join(target, dirOf(migration.id), 'baseline.json'), baseline);
+    await atomicJson(join(target, MIGRATIONS, 'index.json'), [migration.id]);
+    await save(root, migration, options.clock);
+    return { migration, uncommitted, resumed };
+  });
+}
+
+async function copyMissing(from: string, to: string, path: string): Promise<void> {
+  const target = join(to, path);
+  if (await lstat(target).catch(() => undefined)) return;
+  await mkdir(dirname(target), { recursive: true });
+  // Written aside first: an interrupted copy never looks finished.
+  await copyFile(join(from, path), `${target}.foker-part`, constants.COPYFILE_FICLONE);
+  const { rename } = await import('node:fs/promises');
+  await rename(`${target}.foker-part`, target);
+}
+
+/** The ledger compares each task with a commit, so a copy without history gets one. The original gets none. */
+async function firstCommit(target: string): Promise<void> {
+  const git = (...args: string[]) => gitText(target, [...NO_HOOKS, ...args]);
+  try {
+    await git('init', '--quiet');
+    await git('add', '--all');
+    await git(
+      '-c',
+      'user.name=Foker',
+      '-c',
+      'user.email=foker@localhost',
+      '-c',
+      'commit.gpgsign=false',
+      'commit',
+      '--quiet',
+      '--no-verify',
+      '-m',
+      'Copy of the original project',
+    );
+  } catch {
+    // Without Git the work goes on; the ledger will say what it needs.
+  }
+}
+
+/** Files of the original that are not as they were when the plan was made. */
+export async function sourceDrift(m: Migration): Promise<string[]> {
+  if (!existsSync(m.source.root)) return ['(the original folder is not there)'];
+  const { files } = await hashTree(m.source.root);
+  const paths = new Set([...Object.keys(files), ...Object.keys(m.source.files)]);
+  // `foker init` adds its lines to .gitignore and its configuration: that is not a change of the project.
+  return [...paths]
+    .filter(
+      (p) =>
+        files[p] !== m.source.files[p] &&
+        !/^(\.gitignore|foker\.config\.yaml|AGENTS\.md|CLAUDE\.md|opencode\.json|\.mcp\.json)$/.test(p),
+    )
+    .sort();
+}
+
+const scenariosHash = (file: ScenarioFile) =>
+  sha(
+    JSON.stringify([
+      file.paths,
+      file.ignore,
+      file.scenarios.map((s) => [
+        s.id,
+        s.steps.map(({ target_path: _t, compare: _c, redirects: _r, ...step }) => step),
+      ]),
+    ]),
+  );
+
+async function loadScenarios(home: string, id: string): Promise<ScenarioFile> {
+  const text = await readInside(home, scenariosPath(id), 4 * 1024 * 1024);
+  if (text === undefined) throw bad(`Falta ${scenariosPath(id)}`);
+  return parseScenarios(text);
+}
+
+export async function baselineMigration(cwd: string, id: string | undefined, sourceUrl: string, clock?: () => number) {
+  const found = await findMigration(cwd, id);
+  const url = localBase(sourceUrl, 'source-url');
+  const file = await loadScenarios(found.home, found.migration.id);
+  if (!file.scenarios.length) throw bad(`Escribe al menos un escenario en ${scenariosPath(found.migration.id)}`);
+  const baseline = await recordBaseline(file, url).catch((error: unknown) => {
+    if (error instanceof FokerError) throw error;
+    throw bad(`La aplicación original no responde en ${url.origin} (${(error as Error).name})`);
+  });
+  return locked(found.home, async () => {
+    const { migration } = await findMigration(found.home, found.migration.id);
+    await atomicJson(join(found.home, dirOf(migration.id), 'baseline.json'), baseline);
+    migration.baseline = { at: now(clock), scenarios_hash: scenariosHash(file) };
+    await save(found.home, migration, clock);
+    return { migration, baseline };
+  });
+}
+
+async function workspaceHash(path: string): Promise<{ hash: string; hashes: Set<string> }> {
+  const { files } = await hashTree(path);
+  return { hash: sha(JSON.stringify(Object.entries(files).sort())), hashes: new Set(Object.values(files)) };
+}
+
+export function componentVerdicts(
+  m: Migration,
+  results: readonly ScenarioResult[],
+  present: ReadonlySet<string>,
+): ComponentVerdict[] {
+  return m.plan.mapping
+    .filter((r) => r.strategy !== 'obsolete' && r.strategy !== 'no_equivalent')
+    .map((row) => {
+      const covering = results.filter((s) => s.covers.includes(row.component));
+      const c = m.inventory.components.find((x) => x.id === row.component);
+      let verdict: Verdict = 'NOT_TESTED';
+      if (row.strategy === 'human_decision') verdict = 'REQUIRES_HUMAN_REVIEW';
+      else if (covering.some((s) => s.verdict === 'FAILED')) verdict = 'FAILED';
+      else if (covering.some((s) => s.verdict === 'REQUIRES_HUMAN_REVIEW')) verdict = 'REQUIRES_HUMAN_REVIEW';
+      else if (covering.length) verdict = 'VERIFIED';
+      else if (c && (row.target === 'unchanged' || c.kind === 'assets')) {
+        // Nothing had to change: the same bytes are the proof.
+        const paths = c.sources.map((s) => s.replace(/:\d+$/, ''));
+        const files = Object.entries(m.source.files).filter(([p]) =>
+          paths.some((s) => s === '.' || p === s || p.startsWith(`${s}/`)),
+        );
+        if (files.length && files.every(([, hash]) => present.has(hash))) verdict = 'VERIFIED';
+      }
+      return { component: row.component, verdict, scenarios: covering.map((s) => s.id) };
+    });
+}
+
+export function overallVerdict(components: readonly ComponentVerdict[], scenarios: readonly ScenarioResult[]): Verdict {
+  const has = (v: Verdict) => components.some((c) => c.verdict === v);
+  if (has('FAILED') || scenarios.some((s) => s.verdict === 'FAILED')) return 'FAILED';
+  if (!components.length || !has('VERIFIED'))
+    return has('REQUIRES_HUMAN_REVIEW') ? 'REQUIRES_HUMAN_REVIEW' : 'NOT_TESTED';
+  if (has('NOT_TESTED')) return 'PARTIALLY_VERIFIED';
+  return has('REQUIRES_HUMAN_REVIEW') || scenarios.some((s) => s.verdict === 'REQUIRES_HUMAN_REVIEW')
+    ? 'REQUIRES_HUMAN_REVIEW'
+    : 'VERIFIED';
+}
+
+export async function verifyMigration(
+  cwd: string,
+  id: string | undefined,
+  options: { targetUrl: string; sourceUrl?: string; clock?: () => number },
+): Promise<Migration> {
+  const target = localBase(options.targetUrl, 'target-url');
+  let found = await findMigration(cwd, id);
+  const place = found.migration.workspace;
+  if (!place || found.lost || found.migration.stage !== 'started')
+    throw bad('La migración no se ha iniciado: usa --start');
+  if (options.sourceUrl) {
+    if (localBase(options.sourceUrl, 'source-url').origin === target.origin)
+      throw bad('El original y la migración no pueden ser la misma dirección');
+    await baselineMigration(found.home, found.migration.id, options.sourceUrl, options.clock);
+    found = await findMigration(found.home, found.migration.id);
+  }
+  const file = await loadScenarios(found.home, found.migration.id);
+  const baseline = await readJson<Baseline>(found.home, `${dirOf(found.migration.id)}/baseline.json`);
+  if (!baseline || !found.migration.baseline)
+    throw bad('Falta la línea base del original: usa --baseline --source-url');
+  if (found.migration.baseline.scenarios_hash !== scenariosHash(file))
+    throw bad('Los escenarios cambiaron desde la línea base: repite --baseline --source-url');
+  const known = new Set(found.migration.inventory.components.map((c) => c.id));
+  const wrong = file.scenarios.flatMap((s) => s.covers).filter((c) => !known.has(c));
+  if (wrong.length) throw bad(`Componentes desconocidos en covers: ${[...new Set(wrong)].slice(0, 5).join(', ')}`);
+  const scenarios = await compareWith(file, baseline, target, (path) => readInside(found.home, path, 16 * 1024 * 1024));
+  const { hash, hashes } = await workspaceHash(place.path);
+  return locked(found.home, async () => {
+    const { migration } = await findMigration(found.home, found.migration.id);
+    const components = componentVerdicts(migration, scenarios, hashes);
+    migration.verification = {
+      at: now(options.clock),
+      overall: overallVerdict(components, scenarios),
+      components,
+      scenarios,
+      ignored: file.ignore,
+      workspace_hash: hash,
+    };
+    await save(found.home, migration, options.clock);
+    return migration;
+  });
+}
+
+export interface MigrationStatus {
+  migration: Migration;
+  home: string;
+  workspace_missing: boolean;
+  source_changed: string[];
+  increments: { id: string; title: string; status: string; item: string | null }[];
+  /** The result belongs to other files than those in the workspace now. */
+  verification_stale: boolean;
+  decisions_needed: string[];
+  next: 'solve_blockers' | 'start' | 'restart' | 'baseline' | 'develop' | 'verify' | 'review' | 'none';
+}
+
+export async function migrationStatus(cwd: string, id?: string): Promise<MigrationStatus> {
+  const { migration, home, lost } = await findMigration(cwd, id);
+  const place = migration.workspace;
+  const active = Boolean(place && !lost && migration.stage === 'started');
+  const state = place && active ? await new StateStore(place.path).load().catch(() => undefined) : undefined;
+  const increments = migration.plan.increments.map((i) => {
+    const item = place?.items[i.id] ?? null;
+    return { id: i.id, title: i.title, item, status: state?.items.find((x) => x.id === item)?.status ?? 'pending' };
+  });
+  const v = migration.verification;
+  const stale = Boolean(v && place && active && (await workspaceHash(place.path)).hash !== v.workspace_hash);
+  const verifyStep = increments.find((i) => i.title === 'Verify equivalence')?.id;
+  const developed = increments
+    .filter((i) => i.id < (verifyStep ?? ''))
+    .every((i) => ['done', 'cancelled'].includes(i.status));
+  const next: MigrationStatus['next'] =
+    migration.stage === 'rolled_back'
+      ? 'none'
+      : migration.plan.issues.some((i) => i.severity === 'blocker')
+        ? 'solve_blockers'
+        : lost || migration.stage === 'starting'
+          ? 'restart'
+          : migration.stage === 'planned'
+            ? 'start'
+            : !migration.baseline
+              ? 'baseline'
+              : v && !stale && v.overall !== 'FAILED'
+                ? 'review'
+                : developed || v
+                  ? 'verify'
+                  : 'develop';
+  return {
+    migration,
+    home,
+    workspace_missing: lost,
+    source_changed: await sourceDrift(migration),
+    increments,
+    verification_stale: stale,
+    decisions_needed: migration.plan.mapping.filter((r) => r.strategy === 'human_decision').map((r) => r.component),
+    next,
+  };
+}
+
+export interface RollbackResult {
+  migration: Migration;
+  /** Files of the original that are not as they were. Foker did not write them and does not overwrite them. */
+  source_changed: string[];
+  /** The workspace is left where it is: removing it is a decision of the person. */
+  kept: string | null;
+  remove_with: string[];
+  already: boolean;
+}
+
+/** Closes the migration. The original was never written, so there is nothing to restore in it; the work is kept. */
+export async function rollbackMigration(cwd: string, id?: string, clock?: () => number): Promise<RollbackResult> {
+  const found = await findMigration(cwd, id);
+  const { migration, home, lost } = found;
+  const already = migration.stage === 'rolled_back';
+  const origin = migration.source.root;
+  if (!already) {
+    migration.stage = 'rolled_back';
+    for (const place of new Set([home, origin]))
+      if (existsSync(place)) await locked(place, () => save(place, migration, clock));
+  }
+  const place = migration.workspace;
+  const kept = place && !lost && existsSync(place.path) ? place.path : null;
+  return {
+    migration,
+    source_changed: await sourceDrift(migration),
+    kept,
+    remove_with:
+      !kept || !place
+        ? []
+        : place.kind === 'worktree'
+          ? [`git worktree remove --force ${JSON.stringify(kept)}`, `git branch -D ${place.branch}`]
+          : [`rm -r ${JSON.stringify(kept)}`],
+    already,
+  };
+}

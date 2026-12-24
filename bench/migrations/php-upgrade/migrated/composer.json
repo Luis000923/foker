@@ -1,0 +1,5 @@
+{
+  "name": "foker/demo-prices",
+  "description": "Synthetic price list on PHP 8.4",
+  "require": { "php": "^8.4" }
+}

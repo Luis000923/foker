@@ -1,0 +1,24 @@
+# The runner gives every component to these scenarios: the service is one file.
+paths: []
+ignore: []
+scenarios:
+  - id: read
+    title: Lists, filters and missing notes
+    covers: ALL
+    steps:
+      - { path: "/notes", compare: [status, type, json] }
+      - { path: "/notes?done=true", compare: [status, json] }
+      - { path: "/notes?done=maybe", compare: [status, json] }
+      - { path: "/notes/1", compare: [status, json] }
+      - { path: "/notes/9", compare: [status, json] }
+      - { path: "/notes/abc", compare: [status, json] }
+      - { path: "/old-notes", compare: [status, location] }
+  - id: write
+    title: Refused without a key, refused without a title, and stored
+    covers: ALL
+    steps:
+      - { path: "/notes", json: { title: "x" }, compare: [status, json] }
+      - { path: "/notes", json: { title: "  " }, headers: { x-api-key: demo-only }, compare: [status, json] }
+      - { path: "/notes", json: { title: " Ñandú <b> " }, headers: { x-api-key: demo-only }, compare: [status, json] }
+      - { path: "/notes/3", compare: [status, json] }
+      - { path: "/notes", compare: [status, json] }

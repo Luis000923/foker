@@ -14,6 +14,15 @@ Candidata. Estado, evidencias y requisitos pendientes: [docs/versions/0.1.6.md](
 
 ### Añadido
 
+- Proyectos en cualquier lenguaje ([docs/compatibility.md](docs/compatibility.md)): el mapa y el contexto dejan de
+  ser solo para TypeScript y Rust ([ADR-064](docs/adr/ADR-064-projects-in-any-language.md)); `foker detect` describe
+  la tecnología y calcula un nivel de compatibilidad ([ADR-065](docs/adr/ADR-065-technology-profile.md)); y
+  `npx @foker/install` no crea archivos de npm en proyectos de otros ecosistemas
+  ([ADR-066](docs/adr/ADR-066-foker-outside-the-project.md)).
+- Código antiguo y migraciones ([ADR-067](docs/adr/ADR-067-assisted-migration.md),
+  [docs/migration.md](docs/migration.md)): `/autofoker --legacy`, `/autofoker --migrate` y `foker migrate`, con carpeta
+  de trabajo aislada, comparación con el original y reanudación. Skills `legacy-maintenance` y `technology-migration`.
+  Cuatro rutas demostradas con aplicaciones sintéticas; ninguna medida con un modelo que migre solo.
 - Beta privada en un registro local: `scripts/private-beta.mjs` y `scripts/check-private-beta.mjs`
   ([docs/development.md](docs/development.md)).
 - Agentes para Opus 5.6, Sonnet 5.6 y Haiku 5.5 ([ADR-057](docs/adr/ADR-057-anthropic-5-6-agents.md)): comando

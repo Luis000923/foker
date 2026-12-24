@@ -117,6 +117,8 @@ Autofoker: de la idea al MVP con agentes especializados. Sin acción: descubre y
 | --note | string | "" | pause/checkpoint: nota breve |
 | --refs | string | "" | decide: referencias a archivos o tareas, separadas por comas |
 | --supersedes | string | "" | decide: id de la decisión que reemplaza |
+| --legacy | string | "" | Mantiene código antiguo sin migrarlo: lo analiza, y añade registrar su comportamiento y el cambio pedido |
+| --migrate | string | "" | Plan de migración desde lenguaje natural: "PHP a Laravel" (igual que foker migrate) |
 | --apply | boolean | false | protect: reescribe los logs locales sin redactar (originales en .foker/backups/) |
 
 ## foker prompt
@@ -358,6 +360,39 @@ Detecta lenguajes, tecnologías, rutas y comandos del proyecto sin ejecutarlo ni
 |---|---|---|---|
 | --refresh | boolean | false | Recalcula aunque el perfil guardado siga vigente |
 | --no-save | boolean | false | No guarda el perfil en .foker |
+
+## foker migrate
+
+Migra un proyecto a otra tecnología en una carpeta aislada: plan, trabajo, equivalencia y vuelta atrás. El original no se modifica
+
+| Flag | Tipo | Default | Descripción |
+|---|---|---|---|
+| --plan | boolean | false | Analiza el proyecto y crea el plan (por defecto si das una petición o un destino) |
+| --dry-run | boolean | false | --plan: muestra el plan sin guardarlo |
+| --start | boolean | false | Crea la carpeta de trabajo aislada y sus tareas; si se interrumpió, la termina |
+| --baseline | boolean | false | Registra las respuestas del original (con --source-url) |
+| --verify | boolean | false | Compara la aplicación migrada con el original (con --target-url) |
+| --status | boolean | false | Estado de la migración (por defecto) |
+| --resume | boolean | false | Estado y siguiente paso tras una interrupción |
+| --rollback | boolean | false | Cierra la migración: el original no cambió y el trabajo se conserva |
+| --decide | string | "" | Decisión sobre un componente: C05=adaptable (con --reason) |
+| --reason | string | "" | --decide: motivo |
+| --id | string | "" | Migración (MIG-0001); por defecto, la última |
+| --from | string | "" | Tecnología de origen; por defecto, la detectada |
+| --to | string | "" | Destino: laravel, react, postgresql, "php 8.4" |
+| --language | string | "" | Destino solo para esa capa (language) |
+| --frontend | string | "" | Destino solo para esa capa (frontend) |
+| --backend | string | "" | Destino solo para esa capa (backend) |
+| --db | string | "" | Destino solo para esa capa (db) |
+| --style | string | "" | Destino solo para esa capa (style) |
+| --auth | string | "" | Destino solo para esa capa (auth) |
+| --package-manager | string | "" | Destino solo para esa capa (package-manager) |
+| --infra | string | "" | Destino solo para esa capa (infra) |
+| --deploy | string | "" | Destino solo para esa capa (deploy) |
+| --architecture | string | "" | Destino solo para esa capa (architecture) |
+| --target-dir | string | "" | --start: carpeta de trabajo, fuera del proyecto |
+| --source-url | string | "" | Aplicación original en este equipo, con datos sintéticos |
+| --target-url | string | "" | Aplicación migrada en este equipo |
 
 ## foker dev
 

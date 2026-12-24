@@ -78,11 +78,26 @@ function summary(text: string, width = 64): string {
 }
 
 const SECTIONS: [string, string[]][] = [
-  ['Primeros pasos', ['init', 'doctor', 'trust', 'sync']],
+  ['Primeros pasos', ['init', 'doctor', 'trust', 'sync', 'detect', 'language', 'models']],
   ['Contexto para agentes', ['map', 'context', 'vision', 'skill']],
-  ['Tareas y validación', ['task', 'validate', 'exec', 'log', 'recover', 'snapshot', 'commit']],
-  ['Seguridad', ['check-security', 'check-deps', 'policy', 'auth', 'git-sanitizer']],
-  ['Integraciones', ['agent', 'mcp', 'spec', 'dev', 'prompt', 'autofoker', 'budget', 'attribution']],
+  ['Tareas y validación', ['task', 'validate', 'exec', 'log', 'recover', 'snapshot', 'commit', 'autonomy']],
+  ['Seguridad', ['check-security', 'check-deps', 'policy', 'auth', 'approvals', 'env', 'git-sanitizer']],
+  [
+    'Integraciones',
+    [
+      'agent',
+      'mcp',
+      'spec',
+      'requirements',
+      'dev',
+      'prompt',
+      'autofoker',
+      'migrate',
+      'optimize',
+      'budget',
+      'attribution',
+    ],
+  ],
 ];
 const GROUP_SUMMARIES: Record<string, string> = {
   task: 'Ciclo de vida de una tarea: begin, submit, status, list...',

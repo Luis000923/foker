@@ -1,0 +1,299 @@
+import {
+  addTasks,
+  baselineMigration,
+  buildRequest,
+  createPlan,
+  decide,
+  type LegacyBrief,
+  legacyBrief,
+  type Migration,
+  type MigrationStatus,
+  migrationStatus,
+  planPath,
+  REQUEST_FLAGS,
+  rollbackMigration,
+  scenariosPath,
+  startMigration,
+  type Verdict,
+  verifyMigration,
+} from '@foker/autofoker';
+import { FokerError } from '@foker/core';
+import { type Command, type Context, flag, type Result } from '../types.js';
+import { decisionOrigin } from './decision-origin.js';
+import { applyUiLanguage } from './ui-language.js';
+
+type Lang = 'es' | 'en';
+// biome-ignore lint/suspicious/noControlCharactersInRegex: names come from the project; control characters are removed.
+const clean = (value: string): string => value.replace(/[\u0000-\u001f\u007f-\u009f]/g, '?');
+
+const NEXT: Record<Lang, Record<MigrationStatus['next'], string>> = {
+  es: {
+    solve_blockers: 'resuelve los bloqueos y crea otro plan',
+    start: 'foker migrate --start',
+    restart: 'foker migrate --start (termina de crear la carpeta de trabajo)',
+    baseline: 'escribe los escenarios y ejecuta foker migrate --baseline --source-url http://127.0.0.1:<puerto>',
+    develop: 'foker autofoker next, dentro de la carpeta de trabajo',
+    verify: 'foker migrate --verify --target-url http://127.0.0.1:<puerto>',
+    review: 'una persona revisa las diferencias y decide la entrega',
+    none: 'nada: la migración se revirtió',
+  },
+  en: {
+    solve_blockers: 'solve the blockers and create another plan',
+    start: 'foker migrate --start',
+    restart: 'foker migrate --start (finishes the workspace)',
+    baseline: 'write the scenarios and run foker migrate --baseline --source-url http://127.0.0.1:<port>',
+    develop: 'foker autofoker next, inside the workspace',
+    verify: 'foker migrate --verify --target-url http://127.0.0.1:<port>',
+    review: 'a person reviews the differences and decides the hand-over',
+    none: 'nothing: the migration was rolled back',
+  },
+};
+const VERDICT: Record<Lang, Record<Verdict, string>> = {
+  es: {
+    VERIFIED: 'verificado',
+    PARTIALLY_VERIFIED: 'verificado en parte',
+    FAILED: 'falla',
+    NOT_TESTED: 'sin probar',
+    REQUIRES_HUMAN_REVIEW: 'necesita a una persona',
+  },
+  en: {
+    VERIFIED: 'verified',
+    PARTIALLY_VERIFIED: 'partially verified',
+    FAILED: 'fails',
+    NOT_TESTED: 'not tested',
+    REQUIRES_HUMAN_REVIEW: 'needs a person',
+  },
+};
+
+const changes = (m: Migration) =>
+  m.plan.layers
+    .map((l) => `${l}: ${m.request.to[l]?.name ?? ''}${m.request.to[l]?.version ? ` ${m.request.to[l]?.version}` : ''}`)
+    .join(', ') || '—';
+const count = <T extends string>(values: T[]) =>
+  [...new Set(values)].map((v) => `${values.filter((x) => x === v).length} ${v}`).join(', ') || '—';
+
+function renderPlan(m: Migration, es: boolean, dry: boolean): string {
+  const from = m.request.from.map((f) => `${f.name}${f.version ? ` ${f.version}` : ''}`).join(', ') || '—';
+  const lines = [
+    `${dry ? (es ? 'Plan (sin guardar)' : 'Plan (not saved)') : m.id}: ${from} → ${changes(m)} · ${m.plan.scope}`,
+    es
+      ? `Ruta comprobada por una prueba de Foker: ${m.plan.verified_route ?? 'no; depende de la verificación de este proyecto'}`
+      : `Route proven by a test of Foker: ${m.plan.verified_route ?? 'no; it depends on the verification of this project'}`,
+    `${es ? 'Componentes' : 'Components'}: ${m.inventory.components.length} (${count(m.plan.mapping.map((r) => r.strategy))})`,
+    `${es ? 'Incrementos' : 'Increments'}: ${m.plan.increments.length}`,
+  ];
+  for (const i of m.plan.issues)
+    lines.push(
+      `${i.severity === 'blocker' ? '✗' : '!'} ${i.message}${i.alternatives.length ? ` (${i.alternatives.join(' / ')})` : ''}`,
+    );
+  if (!dry)
+    lines.push(
+      `${es ? 'Plan' : 'Plan'}: ${planPath(m.id)}`,
+      `${es ? 'Escenarios' : 'Scenarios'}: ${scenariosPath(m.id)}`,
+      `${es ? 'Siguiente' : 'Next'}: foker migrate --start`,
+    );
+  return `${lines.map(clean).join('\n')}\n`;
+}
+
+function renderStatus(s: MigrationStatus, lang: Lang): string {
+  const es = lang === 'es';
+  const m = s.migration;
+  const lines = [
+    `${m.id} · ${m.stage} · ${changes(m)}`,
+    ...(m.workspace
+      ? [
+          `${es ? 'Carpeta de trabajo' : 'Workspace'}: ${m.workspace.path}${s.workspace_missing ? (es ? ' (NO EXISTE)' : ' (MISSING)') : ''}`,
+        ]
+      : []),
+    ...s.increments.map((i) => `  ${i.id} ${i.status.padEnd(9)} ${i.title}`),
+  ];
+  if (s.source_changed.length)
+    lines.push(
+      `! ${es ? 'El original cambió desde el plan' : 'The original changed since the plan'}: ${s.source_changed.slice(0, 5).join(', ')}`,
+    );
+  if (s.decisions_needed.length)
+    lines.push(
+      `! ${es ? 'Decide una persona' : 'A person decides'}: ${s.decisions_needed.join(', ')} (foker migrate --decide C00=adaptable --reason "…")`,
+    );
+  if (m.verification)
+    lines.push(
+      `${es ? 'Equivalencia' : 'Equivalence'}: ${m.verification.overall} (${VERDICT[lang][m.verification.overall]})${s.verification_stale ? (es ? '; el código cambió después' : '; the code changed later') : ''}`,
+    );
+  lines.push(`${es ? 'Siguiente' : 'Next'}: ${NEXT[lang][s.next]}`);
+  return `${lines.map(clean).join('\n')}\n`;
+}
+
+function renderVerification(m: Migration, lang: Lang): string {
+  const v = m.verification;
+  if (!v) return '';
+  const names = new Map(m.inventory.components.map((c) => [c.id, c.name]));
+  const lines = [`${m.id}: ${v.overall} (${VERDICT[lang][v.overall]})`];
+  for (const c of v.components) lines.push(`  ${c.verdict.padEnd(21)} ${c.component} ${names.get(c.component) ?? ''}`);
+  for (const s of v.scenarios)
+    for (const d of s.differences)
+      lines.push(
+        `  ✗ ${s.id} #${d.step} ${d.request} · ${d.field}: «${d.original}» → «${d.migrated}»${d.accepted ? ` · ${d.accepted}` : ''}`,
+      );
+  for (const i of v.ignored) lines.push(`  ~ ${i.pattern}: ${i.reason}`);
+  return `${lines.map(clean).join('\n')}\n`;
+}
+
+const text = (ctx: Context, name: string): string | undefined => {
+  const value = ctx.flags[name];
+  return typeof value === 'string' && value ? value : undefined;
+};
+const ok = (data: unknown, human: string, exitCode = 0): Result => ({ data, warnings: [], human, exitCode });
+
+/** `--plan` of `foker migrate` and `foker autofoker --migrate`. */
+export async function planCommand(ctx: Context, request: string | undefined): Promise<Result> {
+  const lang = await applyUiLanguage(ctx.cwd);
+  const names = ['from', 'to', ...REQUEST_FLAGS];
+  const wanted = buildRequest(request, Object.fromEntries(names.map((n) => [n, text(ctx, n)])));
+  const dryRun = Boolean(ctx.flags['dry-run']);
+  const migration = await createPlan(ctx.cwd, wanted, { dryRun, env: ctx.env });
+  const blocked = migration.plan.issues.some((i) => i.severity === 'blocker');
+  const { files: _files, ...source } = migration.source;
+  return ok({ ...migration, source }, renderPlan(migration, lang === 'es', dryRun), blocked ? 6 : 0);
+}
+
+/** `foker autofoker --legacy`: understand old code, then two tasks: record what it does, and the change asked for. */
+export async function legacyCommand(ctx: Context, request: string): Promise<Result> {
+  const es = (await applyUiLanguage(ctx.cwd)) === 'es';
+  const brief: LegacyBrief = await legacyBrief(ctx.cwd, request, ctx.env);
+  const added = brief.tasks.length
+    ? await addTasks(ctx.cwd, brief.tasks, { defaultScope: ['**'], objective: request })
+    : null;
+  const lines = [
+    `${es ? 'Componentes' : 'Components'}: ${count(brief.components.map((c) => c.kind))}`,
+    ...brief.shared.slice(0, 5).map((s) => `  ${s.path} · ${es ? `lo usan ${s.used_by}` : `used by ${s.used_by}`}`),
+    ...brief.findings.map((f) => `! ${f.message[es ? 'es' : 'en']} · ${f.evidence[0] ?? ''}`),
+    brief.has_tests
+      ? es
+        ? 'Hay una orden de pruebas: ejecútala antes de cambiar nada'
+        : 'There is a test command: run it before any change'
+      : es
+        ? 'No hay pruebas: registra primero el comportamiento actual'
+        : 'There are no tests: record the current behaviour first',
+    ...(added?.added ?? []).map((t) => `${t.id} ${t.title}`),
+    es ? 'No se propone migrar ni actualizar nada' : 'No migration or update is proposed',
+  ];
+  const { profile: _profile, ...rest } = brief;
+  return ok({ ...rest, added: added?.added ?? [] }, `${lines.map(clean).join('\n')}\n`);
+}
+
+const MODES = ['plan', 'start', 'baseline', 'verify', 'status', 'resume', 'rollback', 'decide'] as const;
+
+export const migrateCommand: Command = {
+  name: 'migrate',
+  description:
+    'Migra un proyecto a otra tecnología en una carpeta aislada: plan, trabajo, equivalencia y vuelta atrás. El original no se modifica',
+  maxArgs: 1,
+  flags: [
+    flag('plan', 'boolean', 'Analiza el proyecto y crea el plan (por defecto si das una petición o un destino)'),
+    flag('dry-run', 'boolean', '--plan: muestra el plan sin guardarlo'),
+    flag('start', 'boolean', 'Crea la carpeta de trabajo aislada y sus tareas; si se interrumpió, la termina'),
+    flag('baseline', 'boolean', 'Registra las respuestas del original (con --source-url)'),
+    flag('verify', 'boolean', 'Compara la aplicación migrada con el original (con --target-url)'),
+    flag('status', 'boolean', 'Estado de la migración (por defecto)'),
+    flag('resume', 'boolean', 'Estado y siguiente paso tras una interrupción'),
+    flag('rollback', 'boolean', 'Cierra la migración: el original no cambió y el trabajo se conserva'),
+    flag('decide', 'string', 'Decisión sobre un componente: C05=adaptable (con --reason)'),
+    flag('reason', 'string', '--decide: motivo'),
+    flag('id', 'string', 'Migración (MIG-0001); por defecto, la última'),
+    flag('from', 'string', 'Tecnología de origen; por defecto, la detectada'),
+    flag('to', 'string', 'Destino: laravel, react, postgresql, "php 8.4"'),
+    ...REQUEST_FLAGS.map((name) => flag(name, 'string', `Destino solo para esa capa (${name})`)),
+    flag('target-dir', 'string', '--start: carpeta de trabajo, fuera del proyecto'),
+    flag('source-url', 'string', 'Aplicación original en este equipo, con datos sintéticos'),
+    flag('target-url', 'string', 'Aplicación migrada en este equipo'),
+  ],
+  async run(ctx) {
+    const lang = await applyUiLanguage(ctx.cwd);
+    const es = lang === 'es';
+    const request = ctx.args[0];
+    const chosen = MODES.filter((m) => Boolean(ctx.flags[m]));
+    if (chosen.length > 1)
+      throw new FokerError('FKR-INP-001', `Usa un solo modo: ${chosen.map((m) => `--${m}`).join(' ')}`);
+    const wantsPlan = request !== undefined || ['from', 'to', ...REQUEST_FLAGS].some((f) => text(ctx, f));
+    const mode = chosen[0] ?? (wantsPlan ? 'plan' : 'status');
+    if (wantsPlan && mode !== 'plan')
+      throw new FokerError('FKR-INP-001', `--${mode} no admite una petición ni un destino: se fijan con --plan`);
+    const id = text(ctx, 'id');
+    if (mode === 'plan') return planCommand(ctx, request);
+    if (mode === 'start') {
+      const target = text(ctx, 'target-dir');
+      const result = await startMigration(ctx.cwd, id, target ? { targetDir: target } : {});
+      const place = result.migration.workspace;
+      const lines = [
+        `${result.migration.id}: ${place?.path} (${place?.kind}${place?.branch ? `, ${place.branch}` : ''})`,
+        `${es ? 'Tareas' : 'Tasks'}: ${Object.keys(place?.items ?? {}).length}`,
+        ...(result.uncommitted.length
+          ? [
+              `! ${es ? 'Cambios sin commit que NO se han copiado' : 'Uncommitted changes that were NOT copied'}: ${result.uncommitted.slice(0, 10).join(', ')}`,
+            ]
+          : []),
+        ...(place?.not_copied.length
+          ? [
+              `! ${es ? 'Archivos sensibles sin copiar; usa valores de prueba' : 'Sensitive files not copied; use test values'}: ${place.not_copied.slice(0, 10).join(', ')}`,
+            ]
+          : []),
+        `${es ? 'Siguiente' : 'Next'}: ${es ? 'abre el agente en esa carpeta y usa' : 'open the agent in that folder and run'} foker migrate --resume`,
+      ];
+      const { files: _files, ...source } = result.migration.source;
+      return ok({ ...result, migration: { ...result.migration, source } }, `${lines.map(clean).join('\n')}\n`);
+    }
+    if (mode === 'baseline') {
+      const url = text(ctx, 'source-url');
+      if (!url) throw new FokerError('FKR-INP-001', '--baseline necesita --source-url');
+      const { migration, baseline } = await baselineMigration(ctx.cwd, id, url);
+      const n = Object.keys(baseline).length;
+      return ok(
+        { id: migration.id, baseline: migration.baseline, scenarios: n },
+        `${migration.id}: ${es ? `${n} escenarios registrados` : `${n} scenarios recorded`}\n`,
+      );
+    }
+    if (mode === 'verify') {
+      const url = text(ctx, 'target-url');
+      if (!url) throw new FokerError('FKR-INP-001', '--verify necesita --target-url');
+      const source = text(ctx, 'source-url');
+      const migration = await verifyMigration(ctx.cwd, id, {
+        targetUrl: url,
+        ...(source ? { sourceUrl: source } : {}),
+      });
+      const overall = migration.verification?.overall;
+      return ok(
+        { id: migration.id, complete: overall === 'VERIFIED', ...migration.verification },
+        renderVerification(migration, lang),
+        overall === 'VERIFIED' ? 0 : overall === 'FAILED' ? 1 : 6,
+      );
+    }
+    if (mode === 'rollback') {
+      const result = await rollbackMigration(ctx.cwd, id);
+      const lines = [
+        `${result.migration.id}: ${es ? 'migración revertida' : 'migration rolled back'}`,
+        result.source_changed.length
+          ? `! ${es ? 'El original tiene cambios que no hizo Foker; no se tocan' : 'The original has changes that Foker did not make; they are left alone'}: ${result.source_changed.slice(0, 10).join(', ')}`
+          : es
+            ? 'El original está como antes del plan'
+            : 'The original is as it was before the plan',
+        ...(result.kept ? [`${es ? 'El trabajo se conserva en' : 'The work is kept in'} ${result.kept}`] : []),
+        ...result.remove_with.map((c) => `  ${es ? 'para borrarlo' : 'to remove it'}: ${c}`),
+        es
+          ? 'Foker no revierte bases de datos: recupera cualquier dato cambiado desde tu copia de seguridad'
+          : 'Foker does not roll back databases: recover any changed data from your backup',
+      ];
+      const { files: _files, ...source } = result.migration.source;
+      return ok({ ...result, migration: { ...result.migration, source } }, `${lines.map(clean).join('\n')}\n`);
+    }
+    if (mode === 'decide') {
+      const [component = '', strategy = ''] = (text(ctx, 'decide') ?? '').split('=');
+      const origin = await decisionOrigin(ctx, `¿Registrar ${component}=${strategy} como decisión tuya? [s/N] `);
+      const migration = await decide(ctx.cwd, id, component, strategy, text(ctx, 'reason') ?? '', origin);
+      const row = migration.plan.mapping.find((r) => r.component === component);
+      return ok({ id: migration.id, ...row }, `${migration.id}: ${component} = ${strategy}\n`);
+    }
+    const status = await migrationStatus(ctx.cwd, id);
+    const { files: _files, ...source } = status.migration.source;
+    return ok({ ...status, migration: { ...status.migration, source } }, renderStatus(status, lang));
+  },
+};

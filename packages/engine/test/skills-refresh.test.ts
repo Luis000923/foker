@@ -87,7 +87,7 @@ describe('included skills', () => {
     try {
       writeFileSync(join(root, 'foker.config.yaml'), 'version: 1\n');
       const entries = await listSkills(root);
-      expect(entries).toHaveLength(37);
+      expect(entries).toHaveLength(39);
       let listing = 0;
       for (const entry of entries) {
         const dir = join(catalog, entry.name);

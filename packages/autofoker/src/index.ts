@@ -12,6 +12,7 @@ export * from './evidence.js';
 export * from './lifecycle.js';
 export * from './messages.js';
 export * from './migrate.js';
+export * from './migration/index.js';
 export * from './models-preset.js';
 export * from './performance.js';
 export * from './planner.js';

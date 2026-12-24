@@ -1,9 +1,9 @@
 ---
 name: autofoker
-description: "Orchestrates Autofoker from idea to MVP, or on an existing project, with specialized agents. Use with /autofoker and its modes --full, --plan, --design, --tasks, --resume, --optimize, --audit, --fix, --status and --cost."
+description: "Orchestrates Autofoker from idea to MVP, or on an existing project, with specialized agents. Use with /autofoker and its modes --full, --plan, --design, --tasks, --resume, --legacy, --migrate, --optimize, --audit, --fix, --status and --cost."
 license: MIT
 metadata:
-  foker-skill-version: "1.3.0"
+  foker-skill-version: "1.4.0"
   foker-contract: "foker.skill.yaml"
   foker-category: "management"
 ---
@@ -16,6 +16,9 @@ Take the work to COMPLETED tasks in the Foker ledger. Nothing is done without th
 1. Run `npx foker autofoker --status --json`, then read only the file your case needs:
    - No run and no code yet, or `--full`, `--plan`, `--design`: [references/new-project.md](references/new-project.md).
    - Existing project, `--tasks`, `--resume`, or an interrupted run: [references/existing-project.md](references/existing-project.md).
+
+   - `--legacy "<request>"` (old code that keeps its technology): use the skill `legacy-maintenance`.
+   - `--migrate "<request>"` (another language, framework, version or database): use the skill `technology-migration`. Never start one that nobody asked for.
 
    If you cannot open it, run `npx foker skill show autofoker references/<file>.md`.
    For a vague or non-technical request, run `npx foker prompt "<request>"` first: it returns tasks, skills, criteria and the questions that block. Ask the person only those, then add the tasks with `--tasks`.

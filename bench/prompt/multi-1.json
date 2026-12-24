@@ -1,0 +1,250 @@
+[
+  {
+    "t": "Nuestra web está hecha con PHP a pelo y el equipo nuevo solo sabe Laravel: hay que cambiarla entera sin que el cliente note nada",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "please get us off jQuery, React is what the rest of the company uses",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "La base de datos tiene que terminar en PostgreSQL, hoy es MySQL",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "FastAPI instead of Express for this service, identical responses",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "El hosting quita PHP 7.4 en marzo; deja el proyecto listo en 8.4",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "We'd like the WordPress site as a Next.js app, same addresses",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "trasladar la aplicación de Vue 2 a Vue 3",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "Our Tcl scripts should become Python",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "saca la lógica de los .asp y dejala en Laravel, pantalla por pantalla",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "Go rewrite of the Node gateway, clients must not notice",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "hay que cambiar de Angular a Svelte solamente la parte del panel",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "Take the Java EE backend to Spring Boot and leave Oracle alone",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "Me pasaron un sistema de 2008 en PHP, sin tests ni manual, y piden sumar una moneda",
+    "need": ["legacy-maintenance"],
+    "allow": ["debugging", "regression-testing", "code-refactoring", "backend-development", "write-tests"]
+  },
+  {
+    "t": "Do not modernize it, just make the old Delphi-era report print the new logo",
+    "need": ["legacy-maintenance"],
+    "allow": ["debugging", "regression-testing", "code-refactoring", "backend-development", "write-tests"]
+  },
+  {
+    "t": "Antes de tocar el módulo viejo de nómina quiero saber qué hace exactamente y dejarlo fijado en pruebas",
+    "need": ["legacy-maintenance"],
+    "allow": ["debugging", "regression-testing", "code-refactoring", "backend-development", "write-tests"]
+  },
+  {
+    "t": "This inherited Zend app breaks if you look at it; add a phone field to customers",
+    "need": ["legacy-maintenance"],
+    "allow": ["debugging", "regression-testing", "code-refactoring", "backend-development", "write-tests"]
+  },
+  {
+    "t": "el código es de otra época y nadie lo mantiene, hay que cambiar el cálculo del interés sin efectos en lo demás",
+    "need": ["legacy-maintenance"],
+    "allow": ["debugging", "regression-testing", "code-refactoring", "backend-development", "write-tests"]
+  },
+  {
+    "t": "Explain how the pieces of this ancient CGI site call each other",
+    "need": ["legacy-maintenance"],
+    "allow": ["debugging", "regression-testing", "code-refactoring", "backend-development", "write-tests"]
+  },
+  {
+    "t": "Seguimos con PHP 5 por ahora. Corrige el listado de clientes y nada más",
+    "need": ["legacy-maintenance"],
+    "allow": ["debugging", "regression-testing", "code-refactoring", "backend-development", "write-tests"]
+  },
+  {
+    "t": "keep this outdated Rails 3 application alive with minimal changes",
+    "need": ["legacy-maintenance"],
+    "allow": ["debugging", "regression-testing", "code-refactoring", "backend-development", "write-tests"]
+  },
+  {
+    "t": "genera la migración de base de datos para guardar el teléfono del proveedor",
+    "need": ["database-design"],
+    "allow": ["backend-development"]
+  },
+  {
+    "t": "make a Rails migration with an index on email",
+    "need": ["database-design"],
+    "allow": ["backend-development"]
+  },
+  {
+    "t": "reparte en tareas el paso a Laravel",
+    "need": ["task-decomposition"],
+    "allow": ["project-planning", "technology-migration"]
+  },
+  { "t": "how long would it take to leave Angular?", "need": ["project-planning"], "allow": ["technology-migration"] },
+  {
+    "t": "the last migration broke the login",
+    "need": ["debugging"],
+    "allow": ["database-design", "backend-development", "regression-testing"]
+  },
+  { "t": "quita las funciones muertas de helpers.php", "need": ["code-refactoring"], "allow": ["legacy-maintenance"] },
+  {
+    "t": "Un formulario de alta de socios en PHP, con validación en el servidor",
+    "need": ["secure-form"],
+    "allow": ["backend-development", "frontend-development", "secure-coding"]
+  },
+  {
+    "t": "add a Django view that returns the open invoices as JSON",
+    "need": ["backend-development"],
+    "allow": ["api-design"]
+  },
+  {
+    "t": "mi script de Python se cuelga con archivos grandes",
+    "need": ["debugging"],
+    "allow": ["performance-optimization", "backend-development"]
+  },
+  { "t": "unit tests for the Go price parser", "need": ["write-tests"], "allow": [] },
+  {
+    "t": "la página de inicio en HTML se desborda en pantallas pequeñas",
+    "need": ["responsive-design"],
+    "allow": ["frontend-development", "debugging"]
+  },
+  {
+    "t": "SQL injection in search.php, close it",
+    "need": ["vulnerability-remediation"],
+    "allow": ["secure-coding", "backend-development", "regression-testing"]
+  },
+  {
+    "t": "the Spring report query takes a minute",
+    "need": ["performance-optimization"],
+    "allow": ["database-design", "debugging", "backend-development"]
+  },
+  { "t": "revisa este pull request de Laravel", "need": ["code-review"], "allow": [] },
+  { "t": "add a loans table to the MySQL schema", "need": ["database-design"], "allow": ["backend-development"] },
+  { "t": "en Symfony, manda un aviso cuando se cancele un pedido", "need": ["backend-development"], "allow": [] },
+  { "t": "split the 900-line Ruby class", "need": ["code-refactoring"], "allow": [] },
+  { "t": "claves de AWS dentro de settings.py, sácalas", "need": ["secrets-management"], "allow": ["secure-coding"] },
+  {
+    "t": "comprueba con el navegador que el carrito de WooCommerce llega al pago",
+    "need": ["e2e-testing"],
+    "allow": []
+  },
+  { "t": "The Vue table needs keyboard navigation", "need": ["accessibility"], "allow": ["frontend-development"] }
+]

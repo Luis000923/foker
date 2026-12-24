@@ -1,0 +1,11 @@
+paths: []
+ignore: []
+scenarios:
+  - id: prices
+    title: The list, an order, and quantities that are not numbers
+    covers: ALL
+    steps:
+      - { path: "/", compare: [status, type, title, text, seo, forms] }
+      - { path: "/", form: { client: "Ana <Prueba>", "q[A1]": "2", "q[C3]": "3" } }
+      - { path: "/", form: { client: "O'Brien", "q[B2]": "x", "q[ZZ]": "4" } }
+      - { path: "/", form: { client: "  ", "q[A1]": "1" } }

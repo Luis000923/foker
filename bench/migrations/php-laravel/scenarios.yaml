@@ -1,0 +1,65 @@
+# `covers` names components as kind:name; the runner writes the ids of the plan.
+paths:
+  - { from: "/libro.php?id={id}&ok=1", to: "/libros/{id}?ok=1" }
+  - { from: "/libro.php?id={id}", to: "/libros/{id}" }
+  - { from: "/login.php", to: "/entrar" }
+  - { from: "/logout.php", to: "/salir" }
+  - { from: "/admin.php", to: "/prestamos" }
+ignore: []
+scenarios:
+  - id: catalogue
+    title: List and search books
+    covers: ["page:/", "form:GET /", "table:books", "module:includes/db.php", "module:includes/header.php", "module:includes/footer.php"]
+    steps:
+      - { path: "/", compare: [status, type, title, text, seo, forms] }
+      - { path: "/?q=mapas", compare: [status, title, text, seo] }
+      - { path: "/?q=nada%3Cb%3E" }
+      - { path: "/?q=%25" }
+  - id: book
+    title: A book, a missing one, and an address that is not a number
+    covers: ["page:/libro.php"]
+    steps:
+      - { path: "/libro.php?id=1", redirects: true, compare: [status, type, title, text, seo, forms] }
+      - { path: "/libro.php?id=2", compare: [status, title, text, seo] }
+      - { path: "/libro.php?id=999", compare: [status, title, text, seo] }
+  - id: loan
+    title: Ask for a loan, with mistakes first, and until there are no copies left
+    covers: ["form:POST /libro.php?id=…", "page:/libro.php", "table:loans"]
+    steps:
+      - { path: "/libro.php?id=2" }
+      - { path: "/libro.php?id=2", form: { reader: "", email: "no" } }
+      - { path: "/libro.php?id=2", form: { reader: "Persona <Prueba>", email: "persona@example.test" } }
+      - { path: "/libro.php?id=2&ok=1" }
+      - { path: "/libro.php?id=2", form: { reader: "Otra", email: "otra@example.test" } }
+      - { path: "/libro.php?id=3" }
+      - { path: "/libro.php?id=3", form: { reader: "Otra", email: "otra@example.test" } }
+  - id: staff
+    title: Refused, accepted, and out again
+    covers: ["page:/login.php", "form:POST /login.php", "page:/admin.php", "page:/logout.php", "auth:session and access", "table:users", "table:loans"]
+    steps:
+      - { path: "/admin.php", redirects: true }
+      - { path: "/login.php", redirects: true, compare: [status, title, text, seo, forms] }
+      - { path: "/login.php", form: { username: "admin", password: "wrong" } }
+      - { path: "/login.php", form: { username: "admin", password: "demo-only" } }
+      - { path: "/admin.php", compare: [status, title, text, seo] }
+      - { path: "/logout.php" }
+      - { path: "/admin.php" }
+  - id: reader
+    title: An account without permission
+    covers: ["page:/admin.php", "auth:session and access"]
+    steps:
+      - { path: "/login.php" }
+      - { path: "/login.php", form: { username: "lector", password: "demo-only" } }
+      - { path: "/admin.php" }
+  - id: search-engines
+    title: Metadata, sitemap and style
+    covers: ["seo:search and sharing metadata"]
+    steps:
+      - { path: "/", compare: [seo] }
+      - { path: "/sitemap.xml", compare: [status, text] }
+      - { path: "/css/site.css", compare: [status, text] }
+  - id: robots
+    title: The private address changed, so robots.txt names the new one
+    covers: ["page:/admin.php"]
+    steps:
+      - { path: "/robots.txt", compare: [status] }
