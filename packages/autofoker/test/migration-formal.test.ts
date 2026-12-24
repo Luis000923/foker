@@ -272,10 +272,12 @@ describe('migration (formal/core/MigrationRun.tla)', () => {
       refused.push(basename(target));
       if (target.endsWith('index.php')) writeFileSync(target, 'of a person');
     };
+    await again();
+    expect(refused).toEqual([]); // what is there is not copied again
     rmSync(join(work, 'index.php'));
     rmSync(join(work, 'lib/db.php'));
     await again();
-    expect(refused).toEqual(expect.arrayContaining(['index.php', 'db.php']));
+    expect(refused.sort()).toEqual(['db.php', 'index.php']);
     expect(readFileSync(join(work, 'index.php'), 'utf8')).toBe('of a person');
     expect(readFileSync(join(work, 'lib/db.php'), 'utf8')).toBe(FILES['lib/db.php']);
     expect(left()).toEqual([]);

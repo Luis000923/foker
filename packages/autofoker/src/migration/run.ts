@@ -510,11 +510,12 @@ async function checkedOut(target: string): Promise<boolean> {
   return changed !== null && changed.trim() === '';
 }
 
+// Windows has neither flag. A link is not followed, and a pipe does not block.
+const PLAIN = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
+
 /** The bytes and the mode of a regular file, both from one handle. Nothing when it is not there or is something else. */
 async function readPlain(path: string): Promise<{ data: Buffer; mode: number } | undefined> {
-  // Windows has neither flag. A link is not followed, and a pipe does not block.
-  const flags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
-  const file = await open(path, flags).catch((error: NodeJS.ErrnoException) => {
+  const file = await open(path, PLAIN).catch((error: NodeJS.ErrnoException) => {
     if (['ENOENT', 'ENOTDIR', 'ELOOP', 'EISDIR'].includes(error.code ?? '')) return undefined;
     throw error;
   });
@@ -544,6 +545,12 @@ async function copyMissing(from: string, to: string, path: string): Promise<void
       );
     }
   }
+  // This only saves work and space for what is there already: the copy below decides by creating the file.
+  const there = await open(target, PLAIN).catch(() => undefined);
+  if (there) {
+    await there.close();
+    return await rm(part, { force: true });
+  }
   await mkdir(dirname(target), { recursive: true }).catch((error: NodeJS.ErrnoException) => {
     if (error.code !== 'EEXIST' && error.code !== 'ENOTDIR') throw error;
     throw bad(`Hay un archivo donde va la carpeta ${dirname(target)}: muévelo y repite --start`);
@@ -557,7 +564,7 @@ async function copyMissing(from: string, to: string, path: string): Promise<void
   };
   // The start checked the original for changes, so one that is gone is a file such as .gitignore: it is not needed.
   await copyFile(join(from, path), part, constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE).catch(failed('ENOENT'));
-  // Neither way replaces a file that is there. Nobody asks first: the answer could be old when it is used.
+  // Neither way replaces a file that is there, whatever was seen before.
   try {
     await link(part, target);
   } catch (error) {
