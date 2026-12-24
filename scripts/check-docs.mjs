@@ -89,7 +89,12 @@ export function brokenLinks(file, text, read) {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const root = dirname(dirname(fileURLToPath(import.meta.url)));
-  const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 })
+  // CI containers check the repository out as another user; the exception covers this one read of our own folder.
+  const tracked = execFileSync('git', ['-c', `safe.directory=${root}`, 'ls-files', '-z'], {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: 1 << 28,
+  })
     .split('\0')
     .filter((f) => f && existsSync(resolve(root, f)));
   /** @param {string} path */
