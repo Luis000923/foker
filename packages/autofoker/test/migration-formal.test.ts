@@ -266,8 +266,10 @@ describe('migration (formal/core/MigrationRun.tla)', () => {
 
   it('a file of the project that goes away while it is copied stops the start', async () => {
     const f = await planned();
+    // The start works with the long name of the folder; the temporary folder of Windows can have a short one.
+    const original = join(realpathSync.native(f.root), 'index.php');
     links.copying = (source) => {
-      if (source === join(f.root, 'index.php')) rmSync(source, { force: true });
+      if (source === original) rmSync(source, { force: true });
     };
     await expect(f.start()).rejects.toThrow(/ENOENT/);
     expect(f.read(f.root).stage).toBe('starting');
