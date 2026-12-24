@@ -292,5 +292,7 @@ desinstalación, la actualización desde 0.1.5 y la vuelta atrás, en un directo
 - `latest` de los paquetes ya publicados no cambia. `@foker/install` todavía no existe en npm, y un paquete nuevo recibe
   también `latest` con su primera versión.
 - `bunx` no lee la configuración del proyecto: usa `BUN_CONFIG_REGISTRY=http://127.0.0.1:4873/ bunx @foker/install@beta`.
+  Si recompilas la misma versión, `bunx` reutiliza la anterior, guardada en la carpeta temporal
+  (`bunx-<uid>-@foker`): bórrala o cambia el número de versión.
 - Para volver a una versión anterior recupera también `foker.config.yaml` (por ejemplo, desde Git): el CLI 0.1.5
   rechaza las claves que no conoce, como `integrations.language`.
