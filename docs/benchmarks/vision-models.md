@@ -19,7 +19,8 @@ the record answers as well as one that sees the picture.
 - **Models:** Claude Opus 5.6, Claude Sonnet 5.6 and Claude Haiku 5.5, effort `low`, two repetitions.
 - **Grading:** by program, exact match (16 of 255 per channel for colour values). No model grades another.
 - **Criterion, fixed in advance:** "record first" is *not worse* if the 95 % interval of the accuracy difference
-  excludes a loss of more than 5 points. The interval resamples pictures, not answers.
+  excludes a loss of more than 5 points. The interval resamples pictures, not answers. An unfinished run, or one with
+  fewer than 10 pictures, gives no verdict.
 
 ## Budget (ESTIMATED)
 
@@ -46,7 +47,8 @@ node scripts/bench-vision-models.ts --run --max-usd 11 --log run.jsonl --out res
 
 - `FOKER_BENCH_API_KEY` holds the key. `ANTHROPIC_API_KEY` is ignored on purpose. Use a key of a workspace with a
   spending limit of its own.
-- A call starts only if its worst case fits below `--max-usd`. A call without an answer counts as fully spent.
+- A call starts only if its worst case fits below `--max-usd`. A call without an answer counts as fully spent,
+  also when the run continues later.
 - `--log` keeps every paid answer. The same command continues from it.
 - `--base-url http://127.0.0.1:PORT` runs against a local server. The report then says `SIMULATED`, no key is
   sent, and a log cannot mix both kinds.
@@ -57,6 +59,6 @@ node scripts/bench-vision-models.ts --run --max-usd 11 --log run.jsonl --out res
 - Flat synthetic screens are the easy case. A good result does not carry over to photographs, dense designs or
   text that needs OCR.
 - Each question is a separate request, as in work across tasks and sessions. **Inside one conversation the picture
-  is usually cached**, and a cached token costs 2.5 % to 10 % of the input price: the saving there is much smaller.
+  is usually cached**, and a cached token of these models costs 5 % to 10 % of the input price: the saving there is much smaller.
 - Only Anthropic models. Other providers count image tokens in another way.
 - Requests go over HTTP without the provider's SDK, so the repository does not gain a dependency for a benchmark.

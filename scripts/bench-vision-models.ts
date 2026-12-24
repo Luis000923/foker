@@ -93,15 +93,19 @@ export function buildScenes(count = 12, seed = 25): Scene[] {
     const names = Object.keys(COLORS).sort(() => next() - 0.5);
     const [header, card, button, disc] = names as [string, string, string, string];
     const unit = Math.floor(Math.min(width, height) / 12);
-    const cards = 2 + Math.floor(next() * 3);
+    // A third of the scenes have a button larger than a card: the answer cannot be guessed from the question.
+    const large = n % 3 === 1;
+    const cards = (large ? 3 : 2) + Math.floor(next() * (large ? 2 : 3));
     const gap = Math.floor(width / 40);
     const cardWidth = Math.floor((width - gap * (cards + 1)) / cards);
     const right = pick([true, false]);
     const rects: Rect[] = [[0, 0, width, unit, COLORS[header] as Color]];
     for (let i = 0; i < cards; i++)
       rects.push([gap + i * (cardWidth + gap), unit * 2, cardWidth, unit * 3, COLORS[card] as Color]);
-    const buttonWidth = Math.floor(width / 5);
-    rects.push([right ? width - gap - buttonWidth : gap, unit * 9, buttonWidth, unit, COLORS[button] as Color]);
+    const buttonWidth = Math.floor(large ? width * 0.45 : width / 5);
+    const buttonHeight = large ? unit * 3 : unit;
+    const buttonX = right ? width - gap - buttonWidth : gap;
+    rects.push([buttonX, Math.floor(unit * 8.5), buttonWidth, buttonHeight, COLORS[button] as Color]);
     const round = n % 2 === 0;
     const centre = [Math.floor(width / 2), Math.floor(unit * 7)] as const;
     for (let dy = -unit; round && dy <= unit; dy++) {
@@ -131,7 +135,7 @@ export function buildScenes(count = 12, seed = 25): Scene[] {
         {
           id: 'larger',
           text: `Which covers more area: one ${card} rectangle, or the ${button} rectangle? Answer with the colour.`,
-          answers: [cardWidth * unit * 3 > buttonWidth * unit ? card : button],
+          answers: [cardWidth * unit * 3 > buttonWidth * buttonHeight ? card : button],
         },
         { id: 'circle', text: 'Is there a circle in the picture? "yes" or "no".', answers: [round ? 'yes' : 'no'] },
       ],
@@ -239,7 +243,11 @@ export interface RunOptions {
   apiKey: string;
   maxUsd: number;
   done: Answer[];
+  /** What earlier runs of the same log counted for calls without an answer. */
+  charged?: number;
   onAnswer: (answer: Answer) => void;
+  /** A call that may have been billed but gave no answer: keep it, or the limit is lost when the run continues. */
+  onCharge?: (usd: number) => void;
   /** Milliseconds before the first retry. */
   backoff?: number;
 }
@@ -250,7 +258,11 @@ export interface RunOptions {
  */
 export async function run(jobs: Job[], options: RunOptions): Promise<{ stopped: string | null; spent: number }> {
   const done = new Set(options.done.map((a) => a.key));
-  let spent = options.done.reduce((sum, a) => sum + a.usd, 0);
+  let spent = options.done.reduce((sum, a) => sum + a.usd, options.charged ?? 0);
+  const charge = (job: Job) => {
+    spent += worstCase(job);
+    options.onCharge?.(worstCase(job));
+  };
   let failures = 0;
   for (const job of jobs) {
     if (done.has(job.key)) continue;
@@ -273,7 +285,7 @@ export async function run(jobs: Job[], options: RunOptions): Promise<{ stopped: 
           signal: AbortSignal.timeout(120_000),
         });
       } catch {
-        spent += worstCase(job); // it may have been served and billed
+        charge(job); // it may have been served and billed
         continue;
       }
       if (response.status === 429 || response.status >= 500) continue; // not billed
@@ -281,14 +293,23 @@ export async function run(jobs: Job[], options: RunOptions): Promise<{ stopped: 
         const type = /"type"\s*:\s*"([a-z_]+_error)"/.exec(await response.text())?.[1] ?? 'unknown error';
         return { stopped: `HTTP ${response.status} (${type})`, spent };
       }
-      const message = (await response.json()) as {
+      let message: {
         content: { type: string; text?: string }[];
         stop_reason: string;
         usage: { input_tokens: number; output_tokens: number };
       };
-      const text = message.content.map((b) => (b.type === 'text' ? (b.text ?? '') : '')).join('');
+      let text: string;
+      let cost: number;
+      try {
+        message = (await response.json()) as typeof message;
+        text = message.content.map((b) => (b.type === 'text' ? (b.text ?? '') : '')).join('');
+        cost = usd(job.model, message.usage.input_tokens, message.usage.output_tokens);
+        if (!Number.isFinite(cost)) throw new Error('no usage');
+      } catch {
+        charge(job); // served, and the body was cut or is not what the API documents
+        continue;
+      }
       const { input_tokens, output_tokens } = message.usage;
-      const cost = usd(job.model, input_tokens, output_tokens);
       spent += cost;
       answered = true;
       options.onAnswer({
@@ -313,7 +334,7 @@ const round = (value: number, digits = 4) => Number(value.toFixed(digits));
  * Three ways of working, from two measured arms. `record+image` is the documented one: the record first, and the
  * picture only when the record does not say. It pays both calls in that case.
  */
-export function summarise(answers: Answer[], samples = 2000) {
+export function summarise(answers: Answer[], complete = true, samples = 2000) {
   const byKey = new Map(answers.map((a) => [a.key, a]));
   const models: Record<string, unknown> = {};
   for (const model of new Set(answers.map((a) => a.model))) {
@@ -367,8 +388,9 @@ export function summarise(answers: Answer[], samples = 2000) {
       unknown_rate: round(mean(pairs.map((p) => (p.record.unknown ? 1 : 0)))),
       accuracy_difference: round(mean([...difference.values()].flat())),
       accuracy_difference_95: interval.map((v) => round(v)),
-      // Fixed before any run: a loss of more than 5 points must be excluded.
-      not_worse: interval[0] >= -0.05,
+      // Fixed before any run: a loss of more than 5 points must be excluded. An unfinished run, or one with few
+      // pictures, has no verdict: the interval of a handful of scenes says nothing.
+      not_worse: complete && scenes.length >= 10 ? interval[0] >= -0.05 : null,
     };
   }
   return models;
@@ -445,16 +467,21 @@ async function main(): Promise<number> {
   if (!apiKey) throw new Error('set FOKER_BENCH_API_KEY to a key meant for this benchmark');
   const log = resolve(values.log);
   const known = new Set(jobs.map((j) => j.key));
-  const answers: Answer[] = existsSync(log)
+  type Charge = { charged_usd: number; simulated: boolean };
+  const lines: (Answer | Charge)[] = existsSync(log)
     ? readFileSync(log, 'utf8')
         .split('\n')
         .filter(Boolean)
-        .map((line) => JSON.parse(line) as Answer)
+        .map((line) => JSON.parse(line))
     : [];
-  if (answers.some((a) => !known.has(a.key) || a.simulated !== simulated))
+  const charges = lines.filter((l): l is Charge => 'charged_usd' in l);
+  const answers = lines.filter((l): l is Answer => !('charged_usd' in l));
+  if (answers.some((a) => !known.has(a.key)) || lines.some((l) => l.simulated !== simulated))
     throw new Error('the log belongs to another plan, or mixes real and simulated answers');
   const { stopped, spent } = await run(jobs, {
     ...{ baseUrl, apiKey, maxUsd, done: [...answers] },
+    charged: charges.reduce((sum, c) => sum + c.charged_usd, 0),
+    onCharge: (charged_usd) => appendFileSync(log, `${JSON.stringify({ charged_usd, simulated })}\n`),
     onAnswer: (answer) => {
       answers.push(answer);
       appendFileSync(log, `${JSON.stringify(answer)}\n`);
@@ -462,12 +489,14 @@ async function main(): Promise<number> {
   });
   const report = `${JSON.stringify(
     {
-      result: simulated ? 'SIMULATED: a local server answered, not a model' : 'MEASURED with real models',
+      result: `${stopped ? 'INCOMPLETE, no conclusion. ' : ''}${
+        simulated ? 'SIMULATED: a local server answered, not a model' : 'MEASURED with real models'
+      }`,
       complete: stopped === null,
       stopped,
       spent_usd: round(spent),
       ...outline,
-      models: summarise(answers),
+      models: summarise(answers, stopped === null),
     },
     null,
     2,

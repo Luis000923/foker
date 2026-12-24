@@ -22,7 +22,7 @@ let server: Server | undefined;
 afterEach(() => new Promise<void>((done) => (server ? server.close(() => done()) : done())));
 
 /** A local stand-in for the API. `reply` returns a status, or the text of the answer. */
-async function api(reply: (body: ReturnType<typeof JSON.parse>, n: number) => string | number) {
+async function api(reply: (body: ReturnType<typeof JSON.parse>, n: number) => string | number | null) {
   let calls = 0;
   server = createServer((request, response) => {
     let data = '';
@@ -33,6 +33,7 @@ async function api(reply: (body: ReturnType<typeof JSON.parse>, n: number) => st
       const result = reply(JSON.parse(data), ++calls);
       response.statusCode = typeof result === 'number' ? result : 200;
       response.setHeader('content-type', 'application/json');
+      if (result === null) return void response.end('{"content": [');
       response.end(
         typeof result === 'number'
           ? JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: 'private detail' } })
@@ -51,13 +52,15 @@ async function api(reply: (body: ReturnType<typeof JSON.parse>, n: number) => st
   return { baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, calls: () => calls };
 }
 
-async function ask(list: Job[], baseUrl: string, maxUsd: number, done: Answer[] = []) {
+async function ask(list: Job[], baseUrl: string, maxUsd: number, done: Answer[] = [], charged = 0) {
   const answers: Answer[] = [];
+  const charges: number[] = [];
   const end = await run(list, {
-    ...{ baseUrl, apiKey: 'simulated', maxUsd, done, backoff: 1 },
+    ...{ baseUrl, apiKey: 'simulated', maxUsd, done, charged, backoff: 1 },
+    onCharge: (usd) => charges.push(usd),
     onAnswer: (a) => answers.push(a),
   });
-  return { ...end, answers };
+  return { ...end, answers, charges };
 }
 
 describe('vision benchmark with models (simulated server)', () => {
@@ -122,10 +125,32 @@ describe('vision benchmark with models (simulated server)', () => {
     expect(result.spent).toBeGreaterThan(0);
   });
 
+  it('charges a cut answer and keeps the charge when the run continues', async () => {
+    const { baseUrl } = await api((_, n) => (n === 1 ? null : 'yes'));
+    const first = await ask(jobs.slice(0, 1), baseUrl, 1);
+    const worst = worstCase(jobs[0] as Job);
+    expect(first.charges).toEqual([worst]);
+    expect(first.spent).toBeCloseTo(worst + (first.answers[0]?.usd ?? 0));
+    expect((await ask(jobs, baseUrl, worst, [], worst)).stopped).toBe('spending limit');
+  });
+
+  it('gives no verdict for an unfinished run or a few pictures', async () => {
+    const { baseUrl } = await api(() => 'yes');
+    const { answers } = await ask(jobs, baseUrl, 1);
+    for (const complete of [true, false])
+      expect(summarise(answers, complete, 50)[MODEL]).toMatchObject({ not_worse: null });
+  });
+
+  it('has scenes where the button is the larger one', () => {
+    const larger = buildScenes().map((s) => s.questions.find((q) => q.id === 'larger') as Question);
+    const buttons = larger.filter((q) => q.text.includes(`the ${q.answers[0]} rectangle?`)).length;
+    expect(buttons).toBe(4);
+  });
+
   it('charges both calls when the record does not say', async () => {
     const { baseUrl } = await api((body) => (body.messages[0].content[0].type === 'text' ? 'UNKNOWN' : 'yes'));
     const { answers } = await ask(jobs, baseUrl, 1);
-    const summary = summarise(answers, 50)[MODEL] as {
+    const summary = summarise(answers, true, 50)[MODEL] as {
       unknown_rate: number;
       accuracy_difference: number;
       ways: Record<string, { usd_total: number; accuracy: number }>;
