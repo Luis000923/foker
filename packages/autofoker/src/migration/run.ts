@@ -532,7 +532,10 @@ async function copyMissing(from: string, to: string, path: string): Promise<void
   }
   // The start checked the original for changes, so one that is gone is a file such as .gitignore: it is not needed.
   if (!existsSync(join(from, path))) return await rm(part, { force: true });
-  await mkdir(dirname(target), { recursive: true });
+  await mkdir(dirname(target), { recursive: true }).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== 'EEXIST' && error.code !== 'ENOTDIR') throw error;
+    throw bad(`Hay un archivo donde va la carpeta ${dirname(target)}: muévelo y repite --start`);
+  });
   await mkdir(dirname(part), { recursive: true, mode: 0o700 });
   // The part of a cut start may be read-only, like its original: it is removed, not written again.
   await rm(part, { force: true });

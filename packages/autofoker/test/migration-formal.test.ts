@@ -304,6 +304,14 @@ describe('migration (formal/core/MigrationRun.tla)', () => {
     await f.start();
     expect(readFileSync(db, 'utf8')).toBe('<?p');
 
+    // A file in the place of a folder is named, and stays.
+    rmSync(join(work, 'lib'), { recursive: true });
+    writeFileSync(join(work, 'lib'), 'of a person');
+    await expect(again()).rejects.toThrow(/Hay un archivo donde va la carpeta .*lib/);
+    expect(readFileSync(join(work, 'lib'), 'utf8')).toBe('of a person');
+    rmSync(join(work, 'lib'));
+    await f.start();
+
     // A whole copy, or what a person wrote, stays.
     for (const text of [FILES['lib/db.php'], 'of a person']) {
       writeFileSync(db, text);
