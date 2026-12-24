@@ -87,8 +87,8 @@ El detalle está en el [CHANGELOG](CHANGELOG.md) y en [docs/versions/0.1.6.md](d
 - **Código antiguo y migraciones** (`/autofoker --legacy`, `foker migrate`): registra el comportamiento antes de
   cambiarlo, trabaja en una carpeta aislada y compara el resultado. Hay cinco rutas demostradas con aplicaciones
   sintéticas; en el resto solo cuenta la verificación de tu proyecto ([guía](docs/migration.md)).
-- **Verificación formal**: modelos TLA+ de presupuestos y autonomía comprobados con TLC
-  ([autonomía](docs/autonomy/formal-verification.md), [presupuestos](docs/budget/formal-verification.md)).
+- **Verificación formal**: modelos TLA+ de locks, transacciones, aprobaciones, migraciones, presupuestos y autonomía comprobados con TLC
+  ([resumen y límites](docs/formal/README.md), [autonomía](docs/autonomy/formal-verification.md), [presupuestos](docs/budget/formal-verification.md)).
 - **Inglés primero en el código**: instrucciones de agentes, skills y código nuevo en inglés; Foker responde en
   el idioma que elijas (`foker language`).
 

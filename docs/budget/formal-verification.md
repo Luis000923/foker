@@ -4,6 +4,9 @@ Results of bounded model checking of `formal/budget/Budget.tla`, `BudgetMulti.tl
 a finite model of the ledger, not a proof of the TypeScript code. How to run it and the mapping from
 model actions to code: [formal/budget/README.md](../../formal/budget/README.md).
 
+Profiles, runner and the models of the other mechanisms: [docs/formal/README.md](../formal/README.md). The profile that
+these results call DEEP was named `exhaustive` when they were measured.
+
 ## Tooling
 
 | Item | Value |
@@ -20,15 +23,15 @@ model actions to code: [formal/budget/README.md](../../formal/budget/README.md).
 
 | Profile | Command | Where | Checks | Wall time (16 cores) | Peak RSS of one TLC process |
 | --- | --- | --- | ---: | ---: | ---: |
-| FAST | `pnpm verify:formal:fast` | local development | 12 | 25 s | 2.2 GiB |
-| STANDARD | `pnpm verify:formal` | pull requests touching the models, ledger or runner | 17 | 156 s | 2.4 GiB |
-| EXHAUSTIVE | `pnpm verify:formal:full` | weekly schedule, manual dispatch, before releases | 16 | 1682 s | 5.4 GiB |
+| FAST | `pnpm verify:formal:fast` | pull requests, local development | 12 | 25 s | 2.2 GiB |
+| STANDARD | `pnpm verify:formal` | integrations into `main` | 17 | 156 s | 2.4 GiB |
+| DEEP | `pnpm verify:formal:deep` | weekly schedule, manual dispatch, before releases | 16 | 1682 s | 5.4 GiB |
 
 The profiles check the same invariants and properties per model; they differ in domain size (see
 [formal/budget/README.md](../../formal/budget/README.md)). A FAST or STANDARD result is a result for
-its smaller domain only and is not equivalent to the EXHAUSTIVE one.
+its smaller domain only and is not equivalent to the DEEP one.
 
-## Results, EXHAUSTIVE profile
+## Results, DEEP profile
 
 | Config | Expected | Result | States generated | Distinct | Depth | Time | Peak RSS |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
