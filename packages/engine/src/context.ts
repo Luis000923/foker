@@ -1,5 +1,5 @@
 import { type ContextRequest, FokerError } from '@foker/core';
-import { gitDirtyFiles } from './git.js';
+import { gitDirtyFiles, gitHistory } from './git.js';
 import { readRequirementsSections } from './requirements/index.js';
 import { gatherRequirements } from './requirements.js';
 import { readProjectDocument } from './secret-links.js';
@@ -21,7 +21,7 @@ async function optionalFile(root: string, id: string, configPath?: string): Prom
 export async function gatherContextInputs(
   root: string,
   options: { skill?: string; configPath?: string; task?: string; specSections?: string[] } = {},
-): Promise<Pick<ContextRequest, 'rules' | 'skill' | 'dirtyFiles' | 'requirements'>> {
+): Promise<Pick<ContextRequest, 'rules' | 'skill' | 'dirtyFiles' | 'history' | 'requirements'>> {
   let rules = await optionalFile(root, 'foker/rules.md', options.configPath);
   // Solo las secciones pedidas de REQUIREMENTS.md, como datos de producto bajo las reglas.
   if (options.specSections?.length) {
@@ -40,7 +40,7 @@ export async function gatherContextInputs(
       requiredSymbols: loaded.manifest.required_context?.symbols ?? [],
     };
   }
-  const dirtyFiles = await gitDirtyFiles(root);
+  const [dirtyFiles, history] = await Promise.all([gitDirtyFiles(root), gitHistory(root)]);
   // Solo las secciones de REQUIREMENTS.md/foker.md que toca la tarea (lectura segmentada).
   // Con `--spec` la selección explícita manda: no se añade además la sección automática.
   const requirements =
@@ -52,5 +52,6 @@ export async function gatherContextInputs(
     ...(skill ? { skill } : {}),
     ...(requirements ? { requirements } : {}),
     dirtyFiles,
+    ...(history.length ? { history } : {}),
   };
 }

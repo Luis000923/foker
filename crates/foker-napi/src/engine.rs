@@ -413,6 +413,14 @@ pub struct ContextParams {
     pub lexical_blend: Option<f64>,
     /// Internal (ADR-061): lowest relative lexical score that receives the blend.
     pub lexical_floor: Option<f64>,
+    /// Weight as a seed of the files of similar earlier changes.
+    pub history_weight: Option<f64>,
+    /// Share of the history score in the ranking.
+    pub history_blend: Option<f64>,
+    /// Lowest history score that counts.
+    pub history_floor: Option<f64>,
+    /// Most files that the history proposes.
+    pub history_top: Option<u32>,
     /// Interno: corte de related no vecino respecto al mejor opcional.
     pub related_min_relative: Option<f64>,
     /// Interno: franquicia de related antes del corte relativo.
@@ -456,6 +464,13 @@ impl TryFrom<ContextParams> for foker_context::ContextParams {
             symbol_weight: value.symbol_weight.unwrap_or(defaults.symbol_weight),
             lexical_blend: value.lexical_blend.unwrap_or(defaults.lexical_blend),
             lexical_floor: value.lexical_floor.unwrap_or(defaults.lexical_floor),
+            history_weight: value.history_weight.unwrap_or(defaults.history_weight),
+            history_blend: value.history_blend.unwrap_or(defaults.history_blend),
+            history_floor: value.history_floor.unwrap_or(defaults.history_floor),
+            history_top: value
+                .history_top
+                .map(|v| v as usize)
+                .unwrap_or(defaults.history_top),
             related_min_relative: value
                 .related_min_relative
                 .unwrap_or(defaults.related_min_relative),
@@ -499,10 +514,21 @@ pub struct ContextRequest {
     pub task_scope: Option<ContextTaskScope>,
     /// Campo dirty_files.
     pub dirty_files: Option<Vec<String>>,
+    /// Earlier changes of the repository, newest first: they only move the ranking.
+    pub history: Option<Vec<ContextChange>>,
     /// Entradas ya entregadas en la tarea (id → hash de PackFile); activa el contexto diferencial.
     pub delivered: Option<std::collections::HashMap<String, String>>,
     /// Secciones de requisitos elegidas para la tarea.
     pub requirements: Option<ContextRequirements>,
+}
+
+/// One earlier change of the repository.
+#[napi(object)]
+pub struct ContextChange {
+    /// First line of its message. It is not shown in the pack.
+    pub subject: String,
+    /// Files it touched, relative to the project.
+    pub files: Vec<String>,
 }
 
 /// Contrato de contexto: ContextRequirements.
@@ -762,6 +788,15 @@ impl FokerEngine {
                     .map(|v| v as usize)
                     .unwrap_or_else(|| foker_context::ContextInputs::default().core_files),
                 dirty_files: request.dirty_files.unwrap_or_default(),
+                history: request
+                    .history
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|c| foker_context::history::Change {
+                        subject: c.subject,
+                        files: c.files,
+                    })
+                    .collect(),
                 delivered: request.delivered.unwrap_or_default().into_iter().collect(),
                 requirements: request
                     .requirements

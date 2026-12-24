@@ -4,6 +4,7 @@ pub mod cache;
 pub mod compact;
 mod excerpt;
 pub mod focal;
+pub mod history;
 pub mod intent;
 pub mod lexical;
 pub mod normalize;

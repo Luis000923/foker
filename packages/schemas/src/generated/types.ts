@@ -536,6 +536,10 @@ path_weight?: number
 symbol_weight?: number
 lexical_blend?: number
 lexical_floor?: number
+history_weight?: number
+history_blend?: number
+history_floor?: number
+history_top?: number
 related_focal?: boolean
 anchor_overflow_focal?: boolean
 package_mentions?: boolean

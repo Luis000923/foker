@@ -87,6 +87,14 @@ export interface ContextBudget {
   estimator: string
 }
 
+/** One earlier change of the repository. */
+export interface ContextChange {
+  /** First line of its message. It is not shown in the pack. */
+  subject: string
+  /** Files it touched, relative to the project. */
+  files: Array<string>
+}
+
 /** Contrato de contexto: ContextExcluded. */
 export interface ContextExcluded {
   /** Campo id. */
@@ -189,6 +197,14 @@ export interface ContextParams {
   lexicalBlend?: number
   /** Internal (ADR-061): lowest relative lexical score that receives the blend. */
   lexicalFloor?: number
+  /** Weight as a seed of the files of similar earlier changes. */
+  historyWeight?: number
+  /** Share of the history score in the ranking. */
+  historyBlend?: number
+  /** Lowest history score that counts. */
+  historyFloor?: number
+  /** Most files that the history proposes. */
+  historyTop?: number
   /** Interno: corte de related no vecino respecto al mejor opcional. */
   relatedMinRelative?: number
   /** Interno: franquicia de related antes del corte relativo. */
@@ -219,6 +235,8 @@ export interface ContextRequest {
   taskScope?: ContextTaskScope
   /** Campo dirty_files. */
   dirtyFiles?: Array<string>
+  /** Earlier changes of the repository, newest first: they only move the ranking. */
+  history?: Array<ContextChange>
   /** Entradas ya entregadas en la tarea (id → hash de PackFile); activa el contexto diferencial. */
   delivered?: Record<string, string>
   /** Secciones de requisitos elegidas para la tarea. */

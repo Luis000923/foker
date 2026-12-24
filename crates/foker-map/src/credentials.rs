@@ -24,6 +24,11 @@ pattern!(
     r"(?i)(\b[a-z][a-z0-9+.-]*://[^\s:/@'\x22]+:)([^\s@/'\x22$\{]+)(@)"
 );
 pattern!(DSN, r#"(?i)(\b(?:password|pwd)=)([^;'"\s$\{&<>]+)(;)"#);
+// `<db.password>…</db.password>`, `<ApiKey>…</ApiKey>` in the build files of Java and .NET.
+pattern!(
+    ELEMENT,
+    r#"(?i)(<[\w.:-]*(?:passw(?:or)?d|passphrase|secret|token|api[._-]?key|access[._-]?key|private[._-]?key|pwd)[\w.:-]*>\s*)([^<\r\n]+?)(\s*</)"#
+);
 // Words of validation rules, types and form fields, which are not credentials.
 pattern!(
     HARMLESS,
@@ -59,6 +64,16 @@ pub fn hide<'t>(id: &str, text: &'t str) -> Cow<'t, str> {
             out = Cow::Owned(next);
         }
     }
+    let element = |c: &regex::Captures<'_>| {
+        if is_credential(&c[2]) {
+            format!("{}{HIDDEN}{}", &c[1], &c[3])
+        } else {
+            c[0].to_owned()
+        }
+    };
+    if let Cow::Owned(next) = ELEMENT.replace_all(&out, element) {
+        out = Cow::Owned(next);
+    }
     for pattern in [&URL, &DSN] {
         if let Cow::Owned(next) = pattern.replace_all(&out, format!("${{1}}{HIDDEN}${{3}}")) {
             out = Cow::Owned(next);
@@ -85,6 +100,8 @@ mod tests {
             "$db = new PDO($dsn, $user, 'k3y-value');",
             "DATABASE = 'mysql://root:k3y-value@localhost/shop'",
             "conn = \"Server=db;User=sa;Password=k3y-value;\"",
+            "<db.password>k3y-value</db.password>",
+            "<NuGetApiKey> k3y-value </NuGetApiKey>",
         ] {
             let shown = hide("a.php", text);
             assert!(!shown.contains("k3y-value"), "{shown}");
@@ -106,6 +123,8 @@ mod tests {
             "mysqli_connect($host, $user, $pass);",
             "passthru('ls');",
             "$compass = 'north';",
+            "<db.password>${env.DB_PASSWORD}</db.password>",
+            "<password></password>",
         ] {
             assert_eq!(hide("a.php", text), text);
         }

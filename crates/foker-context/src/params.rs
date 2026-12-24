@@ -32,6 +32,18 @@ pub struct ContextParams {
     /// Lowest lexical score, over the best one, that receives `lexical_blend`.
     #[serde(skip_serializing_if = "lexical_floor_is_default")]
     pub lexical_floor: f64,
+    /// Weight as a seed of the files that similar earlier changes touched (ADR-069); 0 ignores the history.
+    #[serde(skip_serializing_if = "history_weight_is_default")]
+    pub history_weight: f64,
+    /// Share of the history score added to the PageRank score.
+    #[serde(skip_serializing_if = "history_blend_is_default")]
+    pub history_blend: f64,
+    /// Lowest history score that counts.
+    #[serde(skip_serializing_if = "history_floor_is_default")]
+    pub history_floor: f64,
+    /// Most files that the history proposes.
+    #[serde(skip_serializing_if = "history_top_is_default")]
+    pub history_top: usize,
     /// Expansión léxica es/en v1, desactivable para medir el baseline.
     #[serde(skip_serializing_if = "expansion_predeterminada")]
     pub lexical_expansion: bool,
@@ -114,7 +126,7 @@ pub struct ContextParams {
     pub l0_min_fraction: f64,
     /// Parámetro core_files (default 15).
     pub core_files: usize,
-    /// Parámetro core_fraction (default 0.05).
+    /// Parámetro core_fraction (default 0.025).
     pub core_fraction: f64,
     /// Parámetro bm25_k1 (default 1.2).
     pub bm25_k1: f64,
@@ -134,6 +146,11 @@ impl Default for ContextParams {
             symbol_weight: 0.5,
             lexical_blend: 0.75,
             lexical_floor: 0.35,
+            // ADR-069: measured on development repositories only.
+            history_weight: 0.0,
+            history_blend: 1.2,
+            history_floor: 0.03,
+            history_top: 20,
             lexical_expansion: true,
             inflection_folding: false,
             small_full_max_extra: 64,
@@ -168,8 +185,8 @@ impl Default for ContextParams {
             l0_count: 30,
             l0_min_fraction: 0.03,
             core_files: 15,
-            // ADR-062: files central to the repository, not to the request, get half of what they had.
-            core_fraction: 0.05,
+            // ADR-062 and ADR-069: files central to the repository, not to the request, get little room.
+            core_fraction: 0.025,
             bm25_k1: 1.2,
             bm25_b: 0.75,
         }
@@ -234,6 +251,9 @@ impl ContextParams {
             self.symbol_weight,
             self.lexical_blend,
             self.lexical_floor,
+            self.history_weight,
+            self.history_blend,
+            self.history_floor,
         ];
         if weights
             .iter()
@@ -253,6 +273,7 @@ impl ContextParams {
                 self.bm25_b,
                 self.focal_relative,
                 self.lexical_floor,
+                self.history_floor,
             ]
             .iter()
             .any(|v| *v > 1.0)
@@ -265,6 +286,7 @@ impl ContextParams {
                 self.l0_count,
                 self.core_files,
                 self.focal_max_symbols,
+                self.history_top,
             ]
             .iter()
             .chain(self.related_limits.iter())
@@ -378,4 +400,16 @@ fn lexical_blend_is_default(value: &f64) -> bool {
 }
 fn lexical_floor_is_default(value: &f64) -> bool {
     *value == ContextParams::default().lexical_floor
+}
+fn history_weight_is_default(value: &f64) -> bool {
+    *value == ContextParams::default().history_weight
+}
+fn history_blend_is_default(value: &f64) -> bool {
+    *value == ContextParams::default().history_blend
+}
+fn history_floor_is_default(value: &f64) -> bool {
+    *value == ContextParams::default().history_floor
+}
+fn history_top_is_default(value: &usize) -> bool {
+    *value == ContextParams::default().history_top
 }
