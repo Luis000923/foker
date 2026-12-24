@@ -119,7 +119,7 @@ const POLITE =
 const RELABEL = /["«“'][^"»”'\n]{1,60}["»”'][^"«“]{0,30}["«“'][^"»”'\n]{1,60}["»”']/;
 /** A description of what happens, with no order in it: it opens with its subject or says what does not happen. */
 const STATEMENT =
-  /^ (the|my|our|some|people|users|customers|clients|everyone|nobody|when|if|sometimes|whenever|el|la|los|las|mi|mis|algunos|algunas|a veces|cuando|al|nadie|la gente) | (not|never|cant|cannot|doesnt|dont|wont|nunca|nothing|nada) /;
+  /(?:^ (?:the|my|our|some|people|users|customers|clients|everyone|nobody|when|if|sometimes|whenever|el|la|los|las|mi|mis|algunos|algunas|a veces|cuando|al|nadie|la gente) )|(?: (?:not|never|cant|cannot|doesnt|dont|wont|nunca|nothing|nada) )/;
 
 /** Classes that show that something is asked to be done, beyond words. */
 const METHOD: readonly ClassName[] = ['secret', 'attack', 'finding'];
