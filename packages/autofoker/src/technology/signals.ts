@@ -69,7 +69,7 @@ export const SIGNALS: readonly Signal[] = [
     languages: php,
     deps: ['composer:johnpbloch/wordpress', 'composer:roots/wordpress'],
     files: /(^|\/)(wp-config(-sample)?\.php|wp-includes\/version\.php|wp-load\.php)$/,
-    content: /^\s*\*?\s*(Theme|Plugin) Name:\s*\S|\badd_(action|filter|shortcode)\s*\(\s*['"]/m,
+    content: /^[ \t]{0,20}\*?[ \t]{0,20}(Theme|Plugin) Name:[ \t]{0,20}\S|\badd_(action|filter|shortcode)\s*\(\s*['"]/m,
     within: /\.(php|css)$/i,
     version: { file: /(^|\/)wp-includes\/version\.php$/, pattern: /\$wp_version\s*=\s*'([\d.]+)/ },
   }),
@@ -113,14 +113,14 @@ export const SIGNALS: readonly Signal[] = [
   // Styles
   s('bootstrap', 'Bootstrap', 'style', {
     deps: ['npm:bootstrap'],
-    files: /(^|\/)bootstrap(([.-]\d[\d.]*)?(\.bundle)?(\.min)?\.css|([.-]\d[\d.]*|\.bundle|\.min)+\.js)$/i,
+    files: /(^|\/)bootstrap([.-]\d[\d.]{0,12})?(\.bundle)?(\.min)?\.(css|js)$/i,
     content: /(href|src)=["'][^"']*bootstrap[^"']*\.(css|js)/i,
     within: PAGE,
   }),
   s('tailwind', 'Tailwind CSS', 'style', {
     deps: ['npm:tailwindcss'],
     files: /(^|\/)tailwind\.config\.\w+$/,
-    content: /cdn\.tailwindcss\.com/,
+    content: /(?:https?:)?\/\/cdn\.tailwindcss\.com[/"'@]/,
     within: PAGE,
   }),
   // Python
@@ -285,10 +285,14 @@ export const SIGNALS: readonly Signal[] = [
   s('flask-login', 'Flask-Login', 'auth', { languages: py, deps: ['pip:flask-login'] }),
   s('stripe', 'Stripe', 'service', {
     deps: ['npm:stripe', 'pip:stripe', 'composer:stripe/stripe-php'],
-    content: /js\.stripe\.com/,
+    content: /(?:https?:)?\/\/js\.stripe\.com\//,
     within: PAGE,
   }),
-  s('paypal', 'PayPal', 'service', { deps: ['npm:@paypal/*'], content: /paypal\.com\/(sdk|cgi-bin)/, within: PAGE }),
+  s('paypal', 'PayPal', 'service', {
+    deps: ['npm:@paypal/*'],
+    content: /(?:https?:)?\/\/(?:www\.)?(?:sandbox\.)?paypal\.com\/(sdk|cgi-bin)\//,
+    within: PAGE,
+  }),
   s('php-mail', 'PHP mail()', 'service', { languages: php, content: /(?<![\w>:$])mail\s*\(/, within: PHP }),
   s('phpmailer', 'PHPMailer', 'service', {
     languages: php,
