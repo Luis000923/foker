@@ -192,7 +192,9 @@ la aplicación generada.
   revierte con el mecanismo transaccional de `foker sync`.
 - **Concurrencia:** cerrojo por generaciones (`lock.<n>`, creado de forma atómica); una segunda ejecución
   espera. Un cerrojo liberado o de un proceso muerto se supera con la generación siguiente; el de un proceso vivo
-  nunca se toca. Límite: si el sistema reutiliza el PID de un proceso caído, borra `.foker/install/lock.*` a mano.
+  nunca se toca. Un PID que el sistema dio a otro programa cuenta
+  como proceso terminado. Límite: un cerrojo escrito por una versión anterior solo guarda el PID; si quedó
+  abandonado y otro programa lo reutiliza, borra `.foker/install/lock.*` a mano.
 - **Archivos editados a mano:** se conservan y se informan (código de salida 1). Para regenerarlos:
   `npx foker sync --force`.
 - **Desinstalación:** `foker sync` sin anfitriones retira bloques y claves gestionadas cuyo hash coincide con el

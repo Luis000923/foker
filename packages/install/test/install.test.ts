@@ -3,7 +3,7 @@ import Module, { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { approveLegacyTrust, loadConfig } from '@foker/engine';
+import { approveLegacyTrust, loadConfig, processStartTime } from '@foker/engine';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   acquireLock,
@@ -118,6 +118,21 @@ describe('project root', () => {
 });
 
 describe('lock', () => {
+  it('an abandoned installer lock whose pid was reused is recovered', async (ctx) => {
+    const start = processStartTime(process.pid);
+    if (start === null) return ctx.skip();
+    const root = project();
+    const dir = join(root, '.foker/install');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'lock.1'), JSON.stringify({ pid: process.pid, start_time: `${start}0` }));
+    const release = await acquireLock(root, 200);
+    expect(existsSync(join(dir, 'lock.1'))).toBe(false);
+    const owner = JSON.parse(readFileSync(join(dir, 'lock.2'), 'utf8'));
+    expect(owner.start_time).toBe(start);
+    expect(owner).toHaveProperty('boot_id');
+    await release();
+  });
+
   it('serializes concurrent runs and takes over a stale lock', async () => {
     const root = project();
     const release = await acquireLock(root);
