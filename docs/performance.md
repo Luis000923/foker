@@ -107,7 +107,8 @@ Anything refused is listed with its reason.
 
 `package.json` keeps its formatting and key order. The search covers every file of the whole Git repository
 (tracked, or untracked and not ignored), text or not: build output, `vendor/`, sibling packages and excluded
-files included; lockfiles are skipped. It is refused when any of this is true: a file could not be read (more
+files included; lockfiles are skipped. Git-ignored files outside `node_modules` and build or cache folders are
+searched too (up to 2000; secret files are never opened) and a mention refuses, naming the file. It is refused when any of this is true: a file could not be read (more
 than 8 MiB, 256 MiB or 20000 files in all, UTF-32, a link); any file mentions the package; a source file loads
 a module by a computed name; compilers or bundlers inject it (`@babel/runtime`, `@swc/helpers`,
 `regenerator-runtime`, `core-js`, `tslib`, `react`, `vue`, `svelte` and the like); any installed package,
@@ -115,7 +116,7 @@ direct or not, declares it as a peer, or the peers cannot be read; the package o
 manifest is not installed; it installs a command; its name is that of a plugin or preset; it is also declared
 as peer, optional, bundled or override; the manifest is the root of a workspace with other packages.
 
-It is `review` because it cannot see files ignored by Git, other repositories, tools outside the project,
+It is `review` because it cannot see ignored build output and secret files, other repositories, tools outside the project,
 runtime configuration (environment variables such as `NODE_OPTIONS` set outside the repository) or names built
 at run time in other languages. No package manager is run: the report names the install command that updates
 the lockfile.

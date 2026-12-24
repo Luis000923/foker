@@ -365,7 +365,7 @@ const RESTORABLE = /(\.html?|(^|\/)package\.json|^\.dockerignore)$/i;
 
 /** A manifest or backup that came with the repository was not written by this checkout: it is not trusted. */
 async function local(root: string, id: string): Promise<boolean> {
-  const tracked = await gitRead(root, ['ls-files', '-z', '--', `${FIXES_DIR}/${id}`]);
+  const tracked = await gitRead(root, ['ls-files', '-z', '--', `:(literal)${FIXES_DIR}/${id}`]);
   return tracked === '' && (await direct(root, manifestPath(id)));
 }
 
@@ -455,7 +455,8 @@ export async function restoreFixes(
       if (backup && sha256(backup) === entry.before_sha256) original = backup.toString('utf8');
     }
     // Only the fix creates untracked files: anything else it could have edited is tracked.
-    const tracked = entry.created || (await gitRead(real, ['ls-files', '-z', '--', entry.path])) === `${entry.path}\0`;
+    const tracked =
+      entry.created || (await gitRead(real, ['ls-files', '-z', '--', `:(literal)${entry.path}`])) === `${entry.path}\0`;
     if (
       !tracked ||
       forbidden(entry.path, options) ||

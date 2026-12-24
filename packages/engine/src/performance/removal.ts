@@ -4,6 +4,8 @@
  */
 import { lstat, readdir, readFile, realpath } from 'node:fs/promises';
 import { isAbsolute, join, posix, relative } from 'node:path';
+import { matchGlobs } from '@foker/core';
+import { DEFAULT_POLICY } from '@foker/policy';
 import { gitRead } from '../git.js';
 import { references } from './dependencies.js';
 import { type Collection, LIMITS, readBytes } from './files.js';
@@ -31,6 +33,58 @@ const OTHER_FIELDS = [
   'pnpm',
 ];
 const PACKAGE_NAME = /^(@[\w-][\w.-]*\/)?[\w-][\w.-]*$/;
+
+/**
+ * `createRequire` gives a loader any name: only `const require = createRequire(…)`, whose calls `COMPUTED`
+ * reads, is followed. Imports of the function itself are not uses.
+ */
+function aliasedRequire(code: string): boolean {
+  const rest = code
+    .replace(/\bimport\s*\{[^{}]*\}\s*from\b|\b(?:const|let|var)\s*\{[^{}]*\}\s*=/g, (clause) =>
+      /createRequire\s*(?:as\b|:)/.test(clause) ? clause : '',
+    )
+    .replace(/\brequire\s*=\s*createRequire\s*\(/g, '');
+  return /\bcreateRequire\b/.test(rest);
+}
+
+/** Directories of ignored content that is built or cached, never written by a person. */
+const GENERATED_DIRS =
+  /(^|\/)(node_modules|\.git|\.foker|dist|build|out|target|coverage|\.next|\.nuxt|\.turbo|\.cache)$/;
+const IGNORED_CAP = 2000;
+
+/**
+ * Git-ignored files written by hand (local scripts) can load the package too. Bounded: what cannot be searched
+ * within the cap is doubt. Secret files are never opened.
+ */
+async function ignoredMention(top: string, mention: RegExp): Promise<Text | null> {
+  const list = await gitRead(top, [
+    'ls-files',
+    '-z',
+    '--others',
+    '--ignored',
+    '--exclude-per-directory=.gitignore',
+    '--directory',
+  ]);
+  if (list === null) return ['ignored files cannot be listed', 'no se pueden listar los archivos ignorados'];
+  const queue = list.split('\0').filter(Boolean);
+  let seen = 0;
+  while (queue.length) {
+    const entry = (queue.pop() as string).replace(/\/$/, '');
+    if (GENERATED_DIRS.test(entry) || matchGlobs(entry, [...DEFAULT_POLICY.secret_globs])) continue;
+    if (++seen > IGNORED_CAP)
+      return ['there are too many ignored files to search', 'hay demasiados archivos ignorados para buscar'];
+    const info = await lstat(join(top, entry)).catch(() => null);
+    if (info?.isDirectory()) queue.push(...(await readdir(join(top, entry))).map((name) => `${entry}/${name}`));
+    else if (info?.isFile()) {
+      const bytes = await readBytes(top, entry, SEARCH.fileBytes);
+      const text = bytes ? decode(bytes) : null;
+      if (text === null) return incomplete(entry);
+      if (mention.test(text))
+        return [`${entry}, ignored by Git, mentions it`, `${entry}, ignorado por Git, la menciona`];
+    }
+  }
+  return null;
+}
 
 type Manifest = Record<string, unknown>;
 
@@ -250,10 +304,13 @@ export async function removalBlocker(c: Collection, manifestPath: string, name: 
   }
   for (const { path, text } of repository.sources) {
     if (mention.test(text)) return [`${path} mentions it`, `${path} la menciona`];
-    if (/\.([mc]?[jt]sx?|vue|svelte|astro)$/i.test(path) && COMPUTED.test(mask(text, false)))
+    if (!/\.([mc]?[jt]sx?|vue|svelte|astro)$/i.test(path)) continue;
+    const code = mask(text, false);
+    if (COMPUTED.test(code) || aliasedRequire(code))
       return [`${path} loads modules by a computed name`, `${path} carga módulos por un nombre calculado`];
   }
-  return null;
+  const root = (await gitRead(c.root, ['rev-parse', '--show-toplevel']))?.trim();
+  return root ? ignoredMention(await realpath(root), mention) : null;
 }
 
 /** The command that brings the lockfile up to date; Foker never runs it. */

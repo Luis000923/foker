@@ -487,3 +487,58 @@ describe('review regressions', () => {
     expect(p.read(`${FIXES_DIR}/.gitignore`)).toBe('*\n');
   });
 });
+
+describe('second review regressions', () => {
+  const PKG = `${JSON.stringify({ name: 'a', dependencies: { 'left-pad': '1.0.0' } }, null, 2)}\n`;
+  const base = (extra: Record<string, string> = {}) => ({
+    '.gitignore': 'node_modules\nlocal\ndist\n',
+    'package.json': PKG,
+    'node_modules/left-pad/package.json': '{"name":"left-pad"}',
+    ...extra,
+  });
+  const attempt = async (p: ReturnType<typeof project>) => fix(p.root, { only: ['PERF-DEP-001'] });
+
+  it('restores a page whose name is a Git glob', async () => {
+    // As a glob, `[id].html` also matches `d.html`.
+    const p = project({ 'foker.config.yaml': LANG, '[id].html': PAGE, 'd.html': '<html lang="en"></html>\n' });
+    await fix(p.root);
+    expect((await restorePerformance(p.root)).restored).toEqual(['[id].html']);
+    expect(p.read('[id].html')).toBe(PAGE);
+  });
+
+  it('does not take a version or help query for an install', () => {
+    for (const run of ['yarn --version', 'yarn -v', 'yarn --help', 'npm ci --help', 'pnpm install -h'])
+      expect(dockerignore(`FROM x\nRUN ${run}\n`), run).toMatchObject({ content: '.git\n.env\n.env.*\n' });
+  });
+
+  it.each([
+    "import { createRequire } from 'node:module';\nconst load = createRequire(import.meta.url);\nload(process.env.M);\n",
+    "const { createRequire: make } = require('module');\nmake(__filename)(process.env.M);\n",
+    "import module from 'node:module';\nmodule.createRequire(import.meta.url)(process.env.M);\n",
+  ])('treats an aliased createRequire as a computed load', async (source) => {
+    expect((await attempt(project(base({ 'load.mjs': source })))).applied).toEqual([]);
+  });
+
+  it('accepts createRequire kept under the name require', async () => {
+    const source =
+      "import { createRequire } from 'node:module';\nconst require = createRequire(import.meta.url);\nrequire('node:fs');\n";
+    expect((await attempt(project(base({ 'load.mjs': source })))).applied).toHaveLength(1);
+  });
+
+  it('refuses, naming the file, when an ignored file needs the package', async () => {
+    for (const path of ['local/run.js', 'local/deep/run.js']) {
+      const p = project(base());
+      p.write(path, "require('left-pad');\n");
+      const result = await attempt(p);
+      expect(result.applied).toEqual([]);
+      expect(result.skipped[0]?.reason).toContain(path);
+    }
+  });
+
+  it('does not look into ignored build output or secret files', async () => {
+    const p = project(base({ '.gitignore': 'node_modules\ndist\n.env\n' }));
+    p.write('dist/bundle.js', "require('left-pad');\n");
+    p.write('.env', 'NAME=left-pad\n');
+    expect((await attempt(p)).applied).toHaveLength(1);
+  });
+});

@@ -137,6 +137,8 @@ function installsProject(dockerfile: string): boolean {
       const bare = manager === 'yarn' && (verb === undefined || verb.startsWith('-'));
       const verbs = manager === 'npm' ? /^(ci|install|i)$/ : /^(install|i|fetch)$/;
       const args = bare ? words.slice(at + 1) : rest;
+      // A query about the tool installs nothing.
+      if (args.some((a) => /^(-v|-h|--version|--help)$/.test(a))) continue;
       if (!bare && !verbs.test(verb ?? '')) continue;
       // An argument that is not a flag names a package (or a flag's value: not sure, so it does not count).
       if (args.every((a) => a.startsWith('-') && !/^(-g|--global|--location=global)$/.test(a))) return true;
