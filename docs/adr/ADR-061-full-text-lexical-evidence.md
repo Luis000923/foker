@@ -41,16 +41,24 @@ to 0.891, 16k 0.581 to 0.905.
 
 1. Per request, three BM25 fields over every eligible file of the map: full content, path, and names,
    signatures and docs of **all** symbols. Each is normalized to its own maximum and they are summed
-   with weights 1, 0.5 and 0.5 (`content_weight`, `path_weight`, `symbol_weight`). Terms are split as
-   identifiers, folded (accents, plural) and expanded with the existing es/en lexicon (alternatives
-   weigh 0.6).
-2. The best 20 files are the lexical seeds, replacing the exports-only index.
-3. The final score is `ppr + lexical_blend × lexical × max(ppr)`, `lexical_blend` = 0.75.
+   with weights 1, 0.5 and 0.5 (`content_weight`, `path_weight`, `symbol_weight`). Text is composed to
+   NFC and split into identifier subterms, folded (accents, plural) and expanded with the existing
+   es/en lexicon (alternatives weigh 0.6). A compound identifier (`fromNative`, `normalize_lexical`) is
+   also indexed and queried whole, so its author file beats files that only hold its parts.
+2. A file whose lines average more than 500 bytes (minified or packed) speaks only through its path.
+3. The best 20 files are the lexical seeds, replacing the exports-only index.
+4. The final score is `ppr + lexical_blend × lexical × max(ppr)`, `lexical_blend` = 0.75, only for
+   files whose lexical score is at least `lexical_floor` = 0.35 of the best one.
 
-`content_weight: 0` restores the previous behaviour. No rule names a file, directory or word of this
-repository. Selection, budgets, representation levels and the pack format do not change.
+`content_weight: 0` restores the previous behaviour. The five parameters are internal calibration: they
+are part of the native contract and of the pack schema, and no CLI or MCP option sets them. No rule
+names a file, directory or word of this repository. Selection, budgets, representation levels and the
+pack format do not otherwise change.
 
 ## Ablation (development set, default budget)
+
+Measured on the first version, before whole identifiers, minified files and `lexical_floor`; the
+adopted row of that version is followed by the final one.
 
 | Variant | Recall | Recall L1+ | File precision | F1 | Tokens | Files |
 |---|---:|---:|---:|---:|---:|---:|
@@ -63,10 +71,19 @@ repository. Selection, budgets, representation levels and the pack format do not
 | three fields + blend 0.5 | 0.877 | 0.875 | 0.092 | 0.158 | 5736 | 22.8 |
 | **three fields + blend 0.75 (adopted)** | **0.891** | **0.889** | **0.087** | **0.150** | **5837** | **25.1** |
 | three fields + blend 1 | 0.889 | 0.884 | 0.079 | 0.140 | 5940 | 26.8 |
+| **final: identifiers + floor 0.35** | **0.898** | **0.889** | **0.089** | **0.153** | **5558** | **25.2** |
 
 Content indexing and keeping a lexical share after PageRank are both needed. Path and symbol fields
 add little to recall (0.874 to 0.891) but reach it with fewer tokens. Results between blend 0.5 and 1
 are a plateau, so the exact value matters little.
+
+Cuts for the long tail, tried on the development set and three external repositories:
+
+- A floor of 0.5 or 0.6, or blending only the best 20, saves more tokens but loses up to 0.06 recall.
+- `related_min_relative` 0.55 brings tokens near the baseline and loses 0.06 to 0.09 recall.
+- Floor 0.35 with `related_max_fraction` 0.15 saves more (development 5052 tokens, zod 2923, vite
+  4018, recall within 0.02 of the first version), but file precision on this repository drops to 0.077,
+  packs cite more files and one retrieval-v2 case is lost at 1k. Not adopted.
 
 Tried and not adopted:
 
@@ -77,30 +94,66 @@ Tried and not adopted:
   query-term coverage, global rank and size priors, bigrams. None improved recall@16 by more than
   0.006. Extra L0 references (`outline_limits`) did not change recall.
 
-## Reserved set
+## Held-out half
 
-<!-- reserved-set: filled in by the coordinator -->
+The odd half was measured once by an independent reviewer, on the first version of this change. It is
+**held out, not independent**: it shares gold files with the development half in 47 of 64 tasks.
+
+| Odd half (60 tasks with gold) | Recall | File precision | F1 | Tokens | Files |
+|---|---:|---:|---:|---:|---:|
+| baseline | 0.446 | 0.066 | 0.110 | 6259 | 17.0 |
+| first version | 0.858 | 0.082 | 0.145 | 6168 | 26.2 |
+| final (regression check only) | <!-- odd-final --> | | | | |
+
+34 tasks improve and none gets worse; the 95% interval of the recall difference is +0.309 to +0.518.
+The official 40-commit run goes from 0.50 to 0.85 at 6460 to 6439 tokens (first version). Without the
+conventional commit prefix of the subject, closer to a normal request, recall goes from 0.342 to 0.753
+(first version, measured by the reviewer).
+
+The odd half is spent: the final version was tuned only on the even half and the external
+repositories.
 
 ```sh
 pnpm build && pnpm build:native
 node scripts/bench-selfdev.ts --ref fdc16b5 --commits 220 --hash-parity odd --jobs 8 --json odd-new.json
 ```
 
-The baseline for the same tasks is the odd half of a 220-commit run of the unmodified `fdc16b5`.
+## Other repositories
+
+Same oracle on the last 150 commits of public clones of three projects. They were used to choose
+`lexical_floor`, so they are not held out either.
+
+| Repository (tasks) | Variant | Recall | Recall L1+ | File precision | Tokens | Files |
+|---|---|---:|---:|---:|---:|---:|
+| `query` (108) | baseline | 0.595 | 0.254 | 0.057 | 2201 | 15.5 |
+| | first version | 0.816 | 0.804 | 0.032 | 4810 | 46.0 |
+| | final | 0.822 | 0.812 | 0.034 | 4618 | 45.4 |
+| `zod` (89) | baseline | 0.386 | 0.364 | 0.047 | 3438 | 15.2 |
+| | first version | 0.636 | 0.625 | 0.053 | 4240 | 25.0 |
+| | final | 0.653 | 0.644 | 0.054 | 3870 | 24.6 |
+| `vite` (90) | baseline | 0.299 | 0.195 | 0.028 | 3001 | 21.9 |
+| | first version | 0.656 | 0.631 | 0.038 | 4994 | 37.3 |
+| | final | 0.652 | 0.628 | 0.039 | 4733 | 36.9 |
+
+**Outside this repository the gain is paid with more tokens and files** (1.1 to 2.1 times the tokens of
+the baseline). The floor trims 4 to 9% of it; no cut tried brought tokens back to the baseline without
+losing the recall. Packs stay within the budget: the baseline simply left much of it unused.
 
 ## Limits and costs
 
-- **retrieval-v2 (arm F, 7 queries)** keeps recall@3, recall, definition and fragment recall, but one
-  Spanish multi-word query drops a relevant file from rank 1 to 2 (MRR 1.000 to 0.929, nDCG 0.896 to
-  0.853) and two packs grow (mean tokens at 8k: 1293 to 1565). The content index causes it; no blend
-  value removes it.
-- The development set and both guard corpora are this repository. The mechanisms are general, but no
-  external repository was measured.
-- Recall counts a file as found at any level; file precision stays low (0.087) because a pack cites
-  about 25 files for one to six changed ones.
+- The smaller token count holds for this repository only (see above).
+- File precision stays low (0.089) because a pack cites about 25 files for one to six changed ones,
+  and on `query` it falls from 0.057 to 0.034.
+- Recall counts a file as found at any level.
 - Every request reads all eligible files from disk. `foker context` p50 on this repository went from
-  392 to 400 ms (36 serial runs each). Cost grows with repository size; a persisted term index would be
-  the next step if it matters.
+  384 to 391 ms (36 serial runs each). On a project of 6,000 files with a map the reviewer measured
+  1975 to 2502 ms on the first version; the final one was not measured at that size. A persisted term
+  index would be the next step if it matters.
+- retrieval-v2 (arm F, 7 queries) no longer regresses: at 8k, baseline / first version / final: MRR
+  1.000 / 0.929 / 1.000, nDCG 0.896 / 0.853 / 0.926, precision 0.748 / 0.745 / 0.769, tokens 1293 /
+  1565 / 1210. The first version ranked `native-pack.mjs` over the file that writes `fromNative`.
+- On the older `6efda28` corpus (even half, 35 tasks) the final version gives 0.776 recall at 5497
+  tokens; the first gave 0.791 at 5787 and the baseline 0.492 at 5957.
 - The content index always folds inflections, unlike the exports-only index (`inflection_folding`,
   ADR-032), which was not re-measured on Fixture B.
 - A stale map plus changed files on disk already affected rendered bodies; it now affects ranking too.

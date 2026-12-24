@@ -8,14 +8,13 @@ these tasks, so the figures are optimistic for unseen ones; see the reserved set
 | Corpus | Variant | Recall | Recall L1+ | File precision | F1 | Tokens | Files |
 |---|---|---:|---:|---:|---:|---:|---:|
 | `fdc16b5`, 220 commits, 76 tasks | before | 0.520 | 0.472 | 0.075 | 0.125 | 5997 | 16.2 |
-| | after | 0.891 | 0.889 | 0.087 | 0.150 | 5837 | 25.1 |
+| | after | 0.898 | 0.889 | 0.089 | 0.153 | 5558 | 25.2 |
 | `6efda28`, 200 commits, 35 tasks | before | 0.492 | 0.451 | 0.050 | 0.087 | 5957 | 19.5 |
-| | after | 0.791 | 0.752 | 0.072 | 0.124 | 5787 | 26.5 |
+| | after | 0.776 | 0.744 | 0.067 | 0.117 | 5497 | 26.3 |
 
-Recall by budget on the first corpus: 1k 0.468 to 0.788, 2k 0.542 to 0.850, 4k 0.530 to 0.870, 8k
-0.520 to 0.891, 16k 0.581 to 0.905.
-
-The two corpora overlap in history, so they are not independent evidence.
+The two corpora overlap in history, so they are not independent evidence. The held-out half and three
+external repositories are reported in ADR-061: **outside this repository packs spend more tokens and
+cite more files than before**; the smaller token count holds for Foker only.
 
 Reproduce (CLI and addon built; `--cache DIR` keeps the parent trees between runs):
 
@@ -23,5 +22,4 @@ Reproduce (CLI and addon built; `--cache DIR` keeps the parent trees between run
 node scripts/bench-selfdev.ts --ref fdc16b5 --commits 220 --hash-parity even --jobs 8 --json dev.json
 node scripts/bench-selfdev.ts --ref 6efda28 --commits 200 --hash-parity even --jobs 8 --json v1.json
 python3 scripts/bench-retrieval.py --arms F --out v2.json
-node scripts/bench-selfdev-causes.ts --ref fdc16b5 --commits 220 --hash-parity even --json causes.json
 ```

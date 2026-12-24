@@ -14,8 +14,11 @@ alcance y archivos modificados; Rust no ejecuta git ni checks.
   (contenido completo, ruta, y nombres, firmas y docs de todos los símbolos), normalizados por
   separado y sumados con `content_weight` 1, `path_weight` 0,5 y `symbol_weight` 0,5. Lee del disco
   solo archivos elegibles del mapa, en cada petición; los 20 mejores son las semillas léxicas y
-  `lexical_blend` (0,75) suma esa puntuación a la de PPR para que los concentradores no sepulten a
-  los archivos que coinciden. Los términos se pliegan siempre (plural, tildes).
+  `lexical_blend` (0,75) suma esa puntuación a la de PPR, solo a partir de `lexical_floor` (0,35) de la
+  mejor, para que los concentradores no sepulten a los archivos que coinciden. Los identificadores
+  compuestos se buscan enteros y por partes; los términos se pliegan siempre (plural, tildes); un
+  archivo minificado (líneas de más de 500 bytes de media) solo aporta su ruta. Fuera de este
+  repositorio los packs gastan más tokens y citan más archivos que antes (ADR-061).
 - `bm25`: índice anterior de rutas y símbolos exportados; solo se usa con `content_weight` 0 (ahí
   aplica `inflection_folding`).
 - `seeds` y `rank`: pesos normativos, required_context débil (0,5), PPR y razones.

@@ -14,7 +14,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     path::Path,
 };
-use unicode_normalization::UnicodeNormalization;
+use unicode_normalization::{IsNormalized, UnicodeNormalization, is_nfc_quick};
 
 /// A file whose lines average more bytes than this is minified or packed data.
 const MINIFIED_LINE_BYTES: usize = 500;
@@ -71,7 +71,7 @@ impl<'q> Field<'q> {
     fn read(&mut self, text: &str, query: &'q Query, seen: &mut Words<'q>) {
         // A decomposed accent is not alphanumeric and would cut the word in two.
         let composed;
-        let text = if text.is_ascii() {
+        let text = if text.is_ascii() || is_nfc_quick(text.chars()) == IsNormalized::Yes {
             text
         } else {
             composed = text.nfc().collect::<String>();
