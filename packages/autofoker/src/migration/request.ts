@@ -261,10 +261,13 @@ function unknownTechnology(value: string, flag: string): FokerError {
 }
 
 const named = (value: string, flag: string): { target: Destination; version: string | null } => {
-  const match = /^\s*(.+?)(?:[@\s]v?(\d+(?:\.\d+){0,2}))?\s*$/.exec(value);
-  const target = destination(match?.[1] ?? '');
+  // The version is the last word, or what follows the last "@": split by hand, so the time stays linear.
+  const text = value.trim();
+  const at = Math.max(text.lastIndexOf('@'), text.lastIndexOf(' '), text.lastIndexOf('\t'));
+  const version = at > 0 ? /^v?(\d+(?:\.\d+){0,2})$/.exec(text.slice(at + 1))?.[1] : undefined;
+  const target = destination((version ? text.slice(0, at) : text).trim());
   if (!target) throw unknownTechnology(value, flag);
-  return { target, version: match?.[2] ?? null };
+  return { target, version: version ?? null };
 };
 
 /** `--from php --to laravel`, `--frontend react --backend nestjs --db mysql`. Flags win over the text. */

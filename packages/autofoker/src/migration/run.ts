@@ -239,7 +239,7 @@ export function scenarioTemplate(m: Migration): string {
   ].join('\n');
 }
 
-const cell = (text: string) => text.replace(/\|/g, '\\|').replace(/[\r\n]+/g, ' ');
+const cell = (text: string) => text.replace(/[\\|]/g, '\\$&').replace(/[\r\n]+/g, ' ');
 
 export function renderPlanDocument(m: Migration): string {
   const names = new Map(m.inventory.components.map((c) => [c.id, c]));
