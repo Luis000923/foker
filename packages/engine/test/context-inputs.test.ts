@@ -20,7 +20,7 @@ test.skipIf(process.platform === 'win32')('a document that links to a secret fil
   const root = await mkdtemp(join(tmpdir(), 'foker-ctx-'));
   try {
     for (const dir of ['foker', 'vault', 'docs']) await mkdir(join(root, dir));
-    await writeFile(join(root, 'foker.config.yaml'), "version: 1\npolicy:\n  secret_globs: ['vault/**']\n");
+    await writeFile(join(root, 'foker.config.yaml'), "version: 1\npolicy:\n  secret_globs: ['vault/**', 'SAFE/**']\n");
     await writeFile(join(root, 'vault/data.md'), 'canary');
     await writeFile(join(root, 'docs/shared.md'), 'shared rules');
     const rules = join(root, 'foker/rules.md');
@@ -34,6 +34,18 @@ test.skipIf(process.platform === 'win32')('a document that links to a secret fil
       await assert.rejects(gatherContextInputs(root), /FKR-POL-001|secreto/);
     }
     await rm(rules);
+    // Case does not matter, neither in the glob nor on disk.
+    await mkdir(join(root, 'Safe'));
+    await writeFile(join(root, 'Safe/data.md'), 'canary');
+    await symlink('../Safe/data.md', rules);
+    await assert.rejects(gatherContextInputs(root), /FKR-POL-001|secreto/);
+    await rm(rules);
+    // A linked parent folder of the skills.
+    await mkdir(join(root, 'vault/skills/demo'), { recursive: true });
+    await writeFile(join(root, 'vault/skills/demo/SKILL.md'), 'canary');
+    await symlink('../vault/skills', join(root, 'foker/skills'));
+    await assert.rejects(gatherContextInputs(root, { skill: 'demo' }), /FKR-POL-001|secreto/);
+    await rm(join(root, 'foker/skills'));
     await symlink('vault/data.md', join(root, 'REQUIREMENTS.md'));
     await assert.rejects(gatherContextInputs(root, { task: 'canary' }), /FKR-POL-001|secreto/);
   } finally {

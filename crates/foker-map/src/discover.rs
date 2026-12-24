@@ -147,10 +147,10 @@ fn mtime_ns(meta: &fs::Metadata) -> u64 {
         .unwrap_or(0)
 }
 
-/// Compilado de los filtros de una configuración.
 /// Links followed before giving up, as the kernel does.
 const MAX_LINKS: usize = 40;
 
+/// Compilado de los filtros de una configuración.
 struct Filters {
     include: GlobMatcher,
     exclude: GlobMatcher,
