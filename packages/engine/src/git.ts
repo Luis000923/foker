@@ -121,9 +121,12 @@ export function assertSafeGitArgs(args: readonly string[]): void {
   if (!subcommand || !READ_ONLY_SUBCOMMANDS.has(subcommand)) throw refuse(subcommand ?? '(none)');
   for (const arg of args.slice(1)) {
     if (arg === '--') return;
+    // Its value would be the next argument, which is not looked at as a format.
+    if (arg === '--format') throw refuse(arg);
     if (arg.startsWith('-') && !isAllowedOption(arg)) throw refuse(arg);
-    // `%G…` in a format verifies signatures, which runs the program that the configuration names.
-    if (/^--format=.*%G/s.test(arg)) throw refuse(arg);
+    // `%G…`, also as `%+G…`, verifies signatures, which runs the program that the configuration names. A format
+    // without `%` can be the name of one that the configuration defines.
+    if (/^--format=(?:.*%[-+ ]?G|[^%]+$)/s.test(arg)) throw refuse(arg);
   }
 }
 

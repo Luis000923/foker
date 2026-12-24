@@ -20,6 +20,8 @@ El detalle de cada versión, con evidencias y límites, está en [docs/versions/
 - Autofoker: un claim interrumpido ya no deja el elemento bloqueado para siempre ni le asigna una tarea cancelada.
 - `foker sync`: un proceso vivo conserva su cerrojo aunque pase una hora. El instalador recupera un cerrojo abandonado
   cuyo PID usa ahora otro programa.
+- Migraciones de un proyecto con Git: un archivo sensible que alguien confirmó, como `.env`, aparecía en la carpeta de
+  trabajo aunque el informe decía que no se copiaba. Ahora no está, y ningún commit de la migración lo borra.
 - Una captura que falta ya no cuenta como fallo ni como prueba: es `NOT_TESTED`.
 
 ### Añadido

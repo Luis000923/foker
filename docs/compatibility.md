@@ -54,6 +54,9 @@ Una validación omitida nunca cuenta como aprobada. `foker validate` y el envío
 | `TOOLCHAIN_MISSING` | Falta el compilador o el SDK; el informe dice cuál |
 | `NOT_EXECUTED` | Había con qué comprobarlo, pero nada leyó esos archivos |
 
+En un proyecto con varios lenguajes web, que pase `npm test` no dice cuáles leyó: cuentan la comprobación de sintaxis y
+los compiladores que la orden nombra (`tsc`, `vue-tsc`, `svelte-check`, `astro check`); el resto queda `NOT_EXECUTED`.
+
 Comprobado el 2026-12-24 con proyectos sintéticos, uno correcto y otro con un error de sintaxis:
 
 | Lenguaje | Herramienta | Correcto | Con error | Sin la herramienta |

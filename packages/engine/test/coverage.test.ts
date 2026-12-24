@@ -79,6 +79,26 @@ describe('state of the validation of each language', () => {
     ]);
   });
 
+  it('does not take tests that pass as proof for every language of a mixed project', async () => {
+    const files = { 'a.js': 'let a = 1;\n', 'b.tsx': 'export const B = () => <b/>;\n', 'c.vue': '<template/>\n' };
+    const scripts = { test: 'node --test', types: 'npm run clean && vue-tsc --noEmit' };
+    const root = project({ ...files, 'package.json': JSON.stringify({ scripts }) });
+    const state = async (run: string[], changed?: string[]) =>
+      (await languageCoverage(root, { x: { run } }, [result('x')], changed ? { files: changed } : {})).map(
+        (r) => `${r.language} ${r.state}`,
+      );
+    expect(await state(['npm', 'test'], ['b.tsx'])).toEqual(['typescript NOT_EXECUTED']);
+    expect(await state(['./check-all'])).not.toContainEqual(expect.stringContaining('PASSED'));
+    expect(await state(['npm', 'run', 'types'])).toEqual([
+      'javascript NOT_EXECUTED',
+      'typescript PASSED',
+      'vue PASSED',
+    ]);
+    const only = project({ 'a.ts': 'let a = 1;\n' });
+    const rows = await languageCoverage(only, { x: { run: ['npm', 'test'] } }, [result('x')]);
+    expect(rows.map((r) => r.state)).toEqual(['PASSED']);
+  });
+
   it('tells a missing SDK from code that fails', async () => {
     const run = ['dotnet', 'build'];
     const noSdk = result('build', { status: 'fail', exit_code: 145, output_tail: 'No .NET SDKs were found.' });

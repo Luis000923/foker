@@ -3,6 +3,7 @@
  * did not read, so those are listed with the reason. Only `PASSED` means that something accepted the files.
  */
 import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import type { CheckResult } from '@foker/schemas';
 import { findInterpreter, SYNTAX_CHECKERS, type SyntaxReport, sourceFiles } from './syntax.js';
@@ -102,6 +103,30 @@ const JUDGES: Record<string, readonly string[]> = {
   eslint: SCRIPTS,
   biome: SCRIPTS,
 };
+/** Compilers of the web languages that a script can name. Any other script says nothing about which files it reads. */
+const COMPILERS: readonly [RegExp, readonly string[]][] = [
+  [/(^|[\s/;&|])vue-tsc(\s|$)/, ['typescript', 'vue']],
+  [/(^|[\s/;&|])tsc(\s|$)/, ['typescript']],
+  [/(^|[\s/;&|])svelte-check(\s|$)/, ['typescript', 'svelte']],
+  [/(^|[\s/;&|])astro\s+check(\s|$)/, ['typescript', 'astro']],
+];
+
+/** The words of a command, with the script of `package.json` that it runs. */
+async function wordsOf(root: string, run: readonly string[]): Promise<string> {
+  const words = run.join(' ');
+  if (!['npm', 'pnpm', 'yarn', 'bun'].includes(programOf(run))) return words;
+  try {
+    const { scripts } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8')) as {
+      scripts?: Record<string, unknown>;
+    };
+    const name = run.slice(1).find((w) => !w.startsWith('-') && w !== 'run');
+    const script = name ? scripts?.[name] : undefined;
+    return typeof script === 'string' ? `${words} ; ${script}` : words;
+  } catch {
+    return words;
+  }
+}
+
 const TOOLCHAIN: Record<string, string> = {
   csharp: 'SDK de .NET',
   rust: 'cargo',
@@ -151,6 +176,21 @@ export async function languageCoverage(
     const language = /\.blade\.php$/i.test(path) ? undefined : LANGUAGE_OF.get(extname(path).toLowerCase());
     if (language) groups.set(language, [...(groups.get(language) ?? []), path]);
   }
+  // A test command that passes in a project with several languages of its kind does not say which ones it read.
+  const present = options.files
+    ? new Set((await sourceFiles(root)).files.flatMap((f) => LANGUAGE_OF.get(extname(f).toLowerCase()) ?? []))
+    : new Set(groups.keys());
+  const words = new Map<string, string>();
+  for (const { check } of results) {
+    const run = definitions[check]?.run;
+    if (run) words.set(check, await wordsOf(root, run));
+  }
+  const says = (check: string, run: readonly string[], language: string): boolean => {
+    const judges = JUDGES[programOf(run)];
+    if (judges && judges !== SCRIPTS) return true;
+    if (COMPILERS.some(([name, langs]) => langs.includes(language) && name.test(words.get(check) ?? ''))) return true;
+    return [...present].every((l) => l === language || (judges && !judges.includes(l)));
+  };
   const rows: LanguageCoverage[] = [];
   const add = (language: string, files: string[], state: ValidationState, by: string[], needs?: string) => {
     if (files.length)
@@ -179,7 +219,9 @@ export async function languageCoverage(
     const failed = new Set(report?.findings.filter((f) => f.rule === `syntax/${language}`).map((f) => f.file));
     const broken = files.filter((f) => failed.has(f));
     const wrong = judged.filter((j) => j.state === 'FAILED').map((j) => j.name);
-    const right = judged.filter((j) => j.state === 'PASSED').map((j) => j.name);
+    const passed = judged.filter((j) => j.state === 'PASSED');
+    const right = passed.filter((j) => says(j.name, j.run, language)).map((j) => j.name);
+    const silent = passed.filter((j) => !right.includes(j.name)).map((j) => j.name);
     if (broken.length || wrong.length) {
       add(language, broken.length && !wrong.length ? broken : files, 'FAILED', [
         ...(broken.length ? [syntaxName] : []),
@@ -208,6 +250,16 @@ export async function languageCoverage(
         'TOOLCHAIN_MISSING',
         [absent.name],
         toolchainMissing(absent.run, absent.result) ?? absent.run[0],
+      );
+      continue;
+    }
+    if (silent.length) {
+      add(
+        language,
+        files,
+        'NOT_EXECUTED',
+        silent,
+        `una orden que lea ${language}: la que pasó no dice qué archivos leyó`,
       );
       continue;
     }

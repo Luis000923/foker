@@ -79,7 +79,17 @@ describe('gitHistory', () => {
 
   it('refuses a format that verifies signatures and options that write or show contents', () => {
     expect(() => assertSafeGitArgs(['log', '--format=%s'])).not.toThrow();
-    for (const arg of ['--format=%G?', '--format=%s%n%GK', '--output=x', '--show-signature', '-p', '--ext-diff'])
+    for (const arg of [
+      '--format=%G?',
+      '--format=%+G?',
+      '--format=named',
+      '--format',
+      '--format=%s%n%GK',
+      '--output=x',
+      '--show-signature',
+      '-p',
+      '--ext-diff',
+    ])
       expect(() => assertSafeGitArgs(['log', arg]), arg).toThrow();
   });
 });
