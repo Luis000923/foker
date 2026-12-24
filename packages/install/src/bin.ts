@@ -123,19 +123,39 @@ async function sessionCommand(): Promise<number> {
  * manager, then hand over to the project's own copy so hooks and later runs use the pinned version.
  */
 async function provisionAndHandOver(root: string): Promise<number | undefined> {
-  const { localBin, nodeSupported, planProvision, provision, runsFromProject } = await import('./provision.js');
+  const {
+    localBin,
+    nodeSupported,
+    declaresCurrentCli,
+    outdatedCli,
+    OWN_VERSION,
+    planProvision,
+    provision,
+    runsFromProject,
+  } = await import('./provision.js');
   if (runsFromProject(root) || process.env['FOKER_INSTALL_CHILD'] === '1') return undefined;
   if (!nodeSupported()) throw new Error(`Node.js ${process.versions.node} is not supported: Foker needs >= 22.14`);
   const plan = planProvision(root, process.env, typeof values.pm === 'string' ? values.pm : undefined);
+  const refuse = () => {
+    const old = outdatedCli(root);
+    if (old)
+      throw new Error(
+        `the project keeps @foker/cli ${old}, older than this installer (${OWN_VERSION}); its configuration was not changed. Update @foker/cli in package.json, or run the installer of that version`,
+      );
+  };
+  // Known before anything is written, also in a dry run. An install brings a declared current version.
+  if (plan.kept.includes('@foker/cli') && !(plan.add.length && declaresCurrentCli(root))) refuse();
   if (values['dry-run']) {
     if (!json)
       err(`would run: ${plan.add.length ? `${plan.pm} ${plan.args.join(' ')}` : 'nothing (already declared)'}`);
     return undefined;
   }
   if (plan.kept.length && !json) err(`kept as declared: ${plan.kept.join(', ')}`);
+  if (plan.updated.length && !json) err(`updated to this version: ${plan.updated.join(', ')}`);
   await provision(root, plan, process.env, (line) => {
     if (!json) err(`> ${line}`);
   });
+  refuse();
   const bin = localBin(root);
   if (!bin) {
     // Yarn Plug'n'Play and similar layouts have no node_modules entry: continue with this copy.

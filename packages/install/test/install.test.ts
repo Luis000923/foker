@@ -26,7 +26,14 @@ import {
   trustStatus,
   uninstall,
 } from '../src/index.js';
-import { localBin, OWN_VERSION, runsFromProject } from '../src/provision.js';
+import {
+  compareVersions,
+  declaresCurrentCli,
+  localBin,
+  OWN_VERSION,
+  outdatedCli,
+  runsFromProject,
+} from '../src/provision.js';
 
 const dirs: string[] = [];
 function project(files: Record<string, string> = {}): string {
@@ -312,6 +319,65 @@ describe('provisioning commands and rollback', () => {
     expect(planProvision(root, {}, 'pnpm').args).toContain('--workspace-root');
     writeFileSync(join(root, 'package.json'), JSON.stringify({ peerDependencies: { '@foker/cli': '0.1.0' } }));
     expect(planProvision(root, {}, 'npm').kept).toContain('@foker/cli');
+  });
+  it('updates an older registry version and leaves every other declaration alone', () => {
+    const plan = (spec: string, field = 'devDependencies', extra: Record<string, unknown> = {}) =>
+      planProvision(
+        project({ 'package.json': JSON.stringify({ [field]: { '@foker/cli': spec }, ...extra }) }),
+        {},
+        'npm',
+      );
+    for (const old of ['0.1.5', '^0.1.5', '~0.1.0-beta.0']) {
+      expect(plan(old).updated).toEqual(['@foker/cli']);
+      expect(plan(old).args).toContain(`@foker/cli@${OWN_VERSION}`);
+    }
+    // Adding it to devDependencies would take it out of the field that the project chose.
+    for (const field of ['dependencies', 'optionalDependencies']) expect(plan('0.1.5', field).updated).toEqual([]);
+    expect(plan('0.0.1', 'devDependencies', { dependencies: { '@foker/cli': '99.0.0' } }).updated).toEqual([]);
+    const later = project({
+      'package.json': JSON.stringify({ devDependencies: { '@foker/cli': '^0.1.0' } }),
+      'node_modules/@foker/cli/package.json': '{ "version": "99.0.0" }',
+    });
+    expect(planProvision(later, {}, 'npm').kept).toEqual(['@foker/cli']);
+    for (const spec of [OWN_VERSION, '99.0.0', 'latest', '>=0.1.0', '0.1.x', 'file:../cli.tgz', 'workspace:*'])
+      expect(plan(spec).kept, spec).toEqual(['@foker/cli']);
+    expect(plan('0.1.5', 'peerDependencies').kept).toEqual(['@foker/cli']);
+    expect(plan('0.1.5', 'devDependencies', { overrides: { '@foker/cli': '0.1.5' } }).kept).toEqual(['@foker/cli']);
+  });
+  it('orders versions with their prereleases', () => {
+    const order = [
+      '0.1.5',
+      '0.1.6-alpha.9',
+      '0.1.6-beta.1',
+      '0.1.6-beta.2',
+      '0.1.6-beta.10',
+      '0.1.6',
+      '0.2.0',
+      '0.10.0',
+    ];
+    for (const [i, a] of order.entries())
+      for (const [j, b] of order.entries())
+        expect(Math.sign(compareVersions(a, b)), `${a} ${b}`).toBe(Math.sign(i - j));
+  });
+  it('finds a CLI older than itself, also in a parent directory', () => {
+    const root = project({
+      'package.json': '{}',
+      'node_modules/@foker/cli/package.json': '{ "version": "0.1.5" }',
+      'packages/a/package.json': '{}',
+    });
+    expect(outdatedCli(join(root, 'packages', 'a'))).toBe('0.1.5');
+    writeFileSync(join(root, 'node_modules/@foker/cli/package.json'), `{ "version": "${OWN_VERSION}" }`);
+    expect(outdatedCli(root)).toBeUndefined();
+    expect(outdatedCli(project({ 'package.json': '{}' }))).toBeUndefined();
+    // Plug'n'Play: only package.json says it.
+    const declared = (spec: string) =>
+      outdatedCli(project({ 'package.json': JSON.stringify({ dependencies: { '@foker/cli': spec } }) }));
+    expect(declared('0.1.5')).toBe('0.1.5');
+    expect(declared('^0.1.5')).toBeUndefined();
+    // After a pull: package.json is current and node_modules is not yet, so an install solves it.
+    const asks = (spec: string) =>
+      declaresCurrentCli(project({ 'package.json': JSON.stringify({ devDependencies: { '@foker/cli': spec } }) }));
+    expect([OWN_VERSION, `^${OWN_VERSION}`, '0.1.5', 'latest'].map(asks)).toEqual([true, true, false, false]);
   });
   it('declares the literal override spec instead of requesting its own version (npm EOVERRIDE)', () => {
     const tarball = 'file:/bundle/foker-install-0.1.5.tgz';
