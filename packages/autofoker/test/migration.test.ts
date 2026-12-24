@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   baselineMigration,
   buildRequest,
+  crashed,
   createPlan,
   decide,
   findMigration,
@@ -15,6 +16,7 @@ import {
   localBase,
   mapPath,
   migrationStatus,
+  type Observed,
   parseMigrationText,
   parseScenarios,
   planMigration,
@@ -458,6 +460,36 @@ describe('a migration from the plan to the rollback', () => {
     expect((await migrationStatus(work)).verification_stale).toBe(true);
     servers[0]?.close();
     await expect(baselineMigration(work, undefined, 'http://127.0.0.1:9')).rejects.toThrow(/no responde/);
+  }, 60_000);
+
+  it('does not take two applications that crash for two that behave the same', async () => {
+    const root = project(PHP);
+    const m = await createPlan(root, request());
+    const work = (await startMigration(root, undefined)).migration.workspace?.path ?? '';
+    const home = m.inventory.components.find((c) => c.name === '/')?.id ?? '';
+    const serve = async (healthy: string) => {
+      const server = createServer((req, res) => {
+        const ok = req.url === healthy;
+        res.writeHead(ok ? 200 : 500, { 'content-type': 'text/html' }).end(ok ? '<p>Hello</p>' : '');
+      });
+      servers.push(server);
+      await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+      return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    };
+    writeFileSync(
+      join(work, scenariosPath(m.id)),
+      `schema_version: 1\nmigration: ${m.id}\nscenarios:\n  - id: home\n    covers: [${home}]\n    steps: [{ path: "/" }, { path: "/list" }]\n`,
+    );
+    await expect(baselineMigration(work, undefined, await serve('/none'))).rejects.toThrow(/falla en todos los pasos/);
+    expect((await baselineMigration(work, undefined, await serve('/'))).failed).toEqual(['home #2']);
+    const { verification } = await verifyMigration(work, undefined, { targetUrl: await serve('/') });
+    expect(verification?.scenarios[0]).toMatchObject({
+      verdict: 'REQUIRES_HUMAN_REVIEW',
+      differences: [{ step: 2, field: 'status', original: '500', migrated: '500' }],
+    });
+    // Page errors that PHP sends with a 200 are failures too.
+    expect(crashed({ status: 200, text: 'Fatal error: Uncaught Error in /a.php on line 3' } as Observed)).toBe(true);
+    expect(crashed({ status: 404, text: 'No page' } as Observed)).toBe(false);
   }, 60_000);
 
   it('only a person drops a component or settles what was left to a person', async () => {

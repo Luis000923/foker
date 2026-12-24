@@ -18,6 +18,7 @@ import { technologyProfile } from '../technology/index.js';
 import {
   type Baseline,
   compareWith,
+  crashes,
   localBase,
   parseScenarios,
   recordBaseline,
@@ -534,12 +535,17 @@ export async function baselineMigration(cwd: string, id: string | undefined, sou
     if (error instanceof FokerError) throw error;
     throw bad(`La aplicación original no responde en ${url.origin} (${(error as Error).name})`);
   });
+  const { failed, total } = crashes(baseline);
+  if (total && failed.length === total)
+    throw bad(
+      `La aplicación original falla en todos los pasos (error del servidor): revisa su base de datos y sus extensiones antes de registrar nada`,
+    );
   return locked(found.home, async () => {
     const { migration } = await findMigration(found.home, found.migration.id);
     await atomicJson(join(found.home, dirOf(migration.id), 'baseline.json'), baseline);
     migration.baseline = { at: now(clock), scenarios_hash: scenariosHash(file) };
     await save(found.home, migration, clock);
-    return { migration, baseline };
+    return { migration, baseline, failed };
   });
 }
 

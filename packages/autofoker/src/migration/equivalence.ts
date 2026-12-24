@@ -391,6 +391,16 @@ export async function recordBaseline(file: ScenarioFile, source: URL): Promise<B
   return baseline;
 }
 
+/** The application failed instead of answering: a page of errors that both share is not the same behaviour. */
+export const crashed = (seen: Observed): boolean =>
+  seen.status >= 500 || /\b(?:Fatal|Parse) error: .* on line \d+/.test(seen.text ?? '');
+
+/** Steps of the original that failed on the server, as `scenario #step`. */
+export function crashes(baseline: Baseline): { failed: string[]; total: number } {
+  const steps = Object.entries(baseline).flatMap(([id, seen]) => seen.map((s, i) => ({ at: `${id} #${i + 1}`, s })));
+  return { failed: steps.filter((x) => crashed(x.s)).map((x) => x.at), total: steps.length };
+}
+
 const canonicalText = (text: string | undefined): string => {
   if (text === undefined) return '(no file)';
   try {
@@ -468,6 +478,16 @@ export async function compareWith(
           const b = String(after[field] ?? '');
           if (a !== b) report(field, a, b);
         }
+        // Equal or not, nothing is known of what this step does when it works.
+        if (crashed(before) && !differences.some((d) => d.step === i + 1))
+          differences.push({
+            step: i + 1,
+            request,
+            field: 'status',
+            original: String(before.status),
+            migrated: String(after.status),
+            accepted: 'the original failed on the server: this step proves nothing',
+          });
       }
     }
     results.push({

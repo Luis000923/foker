@@ -258,11 +258,15 @@ export const migrateCommand: Command = {
     if (mode === 'baseline') {
       const url = text(ctx, 'source-url');
       if (!url) throw new FokerError('FKR-INP-001', '--baseline necesita --source-url');
-      const { migration, baseline } = await baselineMigration(ctx.cwd, id, url);
+      const { migration, baseline, failed } = await baselineMigration(ctx.cwd, id, url);
       const n = Object.keys(baseline).length;
       return ok(
-        { id: migration.id, baseline: migration.baseline, scenarios: n },
-        `${migration.id}: ${es ? `${n} escenarios registrados` : `${n} scenarios recorded`}\n`,
+        { id: migration.id, baseline: migration.baseline, scenarios: n, server_errors: failed },
+        `${migration.id}: ${es ? `${n} escenarios registrados` : `${n} scenarios recorded`}\n${
+          failed.length
+            ? `! ${es ? 'El original falló en el servidor; estos pasos no demuestran nada' : 'The original failed on the server; these steps prove nothing'}: ${clean(failed.slice(0, 10).join(', '))}\n`
+            : ''
+        }`,
       );
     }
     if (mode === 'verify') {
