@@ -7,6 +7,7 @@ import {
   atomicJson,
   FokerError,
   gitDirtyFiles,
+  gitIgnoredPaths,
   gitOptional,
   gitText,
   withLock,
@@ -642,11 +643,18 @@ export async function sourceDrift(m: Migration): Promise<string[]> {
   if (!existsSync(m.source.root)) return ['(the original folder is not there)'];
   const { files } = await hashTree(m.source.root);
   const paths = new Set([...Object.keys(files), ...Object.keys(m.source.files)]);
+  // Caches and logs change on their own: in a repository, what Git ignores is not a change of the project.
+  const ignored = m.source.commit === null ? null : await gitIgnoredPaths(m.source.root);
+  const skipped = (path: string) =>
+    ignored !== null &&
+    (ignored.files.has(path) ||
+      path.split('/').some((_, n, parts) => ignored.directories.has(parts.slice(0, n).join('/'))));
   // `foker init` adds its lines to .gitignore and its configuration: that is not a change of the project.
   return [...paths]
     .filter(
       (p) =>
         files[p] !== m.source.files[p] &&
+        !skipped(p) &&
         !/^(\.gitignore|foker\.config\.yaml|AGENTS\.md|CLAUDE\.md|opencode\.json|\.mcp\.json)$/.test(p),
     )
     .sort();

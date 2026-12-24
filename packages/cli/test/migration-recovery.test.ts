@@ -401,6 +401,23 @@ describe('recovering the workspace', () => {
     expect(await status()).toMatchObject({ next: 'repair', phase: 'execute' });
   }, 120_000);
 
+  it('does not take what Git ignores for a change of the project', async () => {
+    const p = await planned(true);
+    // A cache that a package manager writes on its own, planned with some of its files and without others.
+    put(p.root, { '.gitignore': 'cache/\n*.log\n', 'cache/a': '1', 'cache/b': '1' });
+    const plan = await cli(p.root, ['migrate', 'PHP a Laravel']);
+    expect(plan.code, plan.out).toBe(0);
+    rmSync(join(p.root, 'cache/a'));
+    put(p.root, { 'cache/b': '2', 'cache/c': '1', 'run.log': 'x' });
+    put(p.root, { 'index.php': '<?php // changed' });
+    const changed = await cli(p.root, ['migrate', '--start']);
+    expect(changed.code).not.toBe(0);
+    expect(changed.out).toContain('(index.php)');
+    writeFileSync(join(p.root, 'index.php'), FILES['index.php'] ?? '');
+    const start = await cli(p.root, ['migrate', '--start']);
+    expect(start.code, start.out).toBe(0);
+  }, 120_000);
+
   it('knows the workspace also when its folder is written in another way', async () => {
     const p = await started();
     // A link here; in Windows the short name of a folder (`RUNNER~1`) does the same.
