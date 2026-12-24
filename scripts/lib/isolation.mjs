@@ -15,7 +15,9 @@ import { spawnSync } from 'node:child_process';
 import {
   accessSync,
   constants,
+  copyFileSync,
   existsSync,
+  linkSync,
   lstatSync,
   mkdirSync,
   readdirSync,
@@ -23,7 +25,6 @@ import {
   readlinkSync,
   realpathSync,
   statSync,
-  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { homedir, networkInterfaces, userInfo } from 'node:os';
@@ -187,7 +188,7 @@ const clientOf = (file) => CLIENTS.find((name) => EXTENSIONS.some((ext) => file.
 
 /**
  * A PATH without the clients: a directory that holds one is replaced by `<into>/<n>`, with every other program of it
- * (a link, or a wrapper on Windows). Directories without clients are kept as they are.
+ * (a wrapper, or a hard link to an .exe on Windows). Directories without clients are kept as they are.
  * @param {string} path @param {string} into
  */
 export function hideClients(path, into) {
@@ -208,9 +209,20 @@ export function hideClients(path, into) {
       for (const name of names) {
         const program = resolve(dir, name);
         if (clientOf(name) || !runnable(program)) continue;
-        if (process.platform !== 'win32') symlinkSync(program, join(clean, name));
-        else if (/\.(?:exe|cmd|bat|com)$/i.test(name))
-          // Links need a privilege there, and a copied .cmd loses the files next to it.
+        // Wrappers and not links to scripts: a program that looks for the files next to it (`dirname "$0"`) must
+        // still start from its own path.
+        if (process.platform !== 'win32')
+          writeFileSync(join(clean, name), `#!/bin/sh\nexec '${program.replaceAll("'", `'\\''`)}' "$@"\n`, {
+            mode: 0o700,
+          });
+        else if (/\.exe$/i.test(name)) {
+          // Started without a shell, Windows finds only an .exe. A symbolic link needs a privilege there.
+          try {
+            linkSync(program, join(clean, name));
+          } catch {
+            copyFileSync(program, join(clean, name));
+          }
+        } else if (/\.(?:cmd|bat|com)$/i.test(name))
           writeFileSync(
             join(clean, `${name.replace(/\.[^.]+$/, '')}.cmd`),
             `@"${program.replaceAll('%', '%%')}" %*\r\n`,
