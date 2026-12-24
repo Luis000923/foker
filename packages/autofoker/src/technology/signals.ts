@@ -120,7 +120,7 @@ export const SIGNALS: readonly Signal[] = [
   s('tailwind', 'Tailwind CSS', 'style', {
     deps: ['npm:tailwindcss'],
     files: /(^|\/)tailwind\.config\.\w+$/,
-    content: /(?:https?:)?\/\/cdn\.tailwindcss\.com[/"'@]/,
+    content: /["'](?:https?:)?\/\/cdn\.tailwindcss\.com[/"'@?]/,
     within: PAGE,
   }),
   // Python
@@ -285,12 +285,12 @@ export const SIGNALS: readonly Signal[] = [
   s('flask-login', 'Flask-Login', 'auth', { languages: py, deps: ['pip:flask-login'] }),
   s('stripe', 'Stripe', 'service', {
     deps: ['npm:stripe', 'pip:stripe', 'composer:stripe/stripe-php'],
-    content: /(?:https?:)?\/\/js\.stripe\.com\//,
+    content: /["'](?:https?:)?\/\/js\.stripe\.com[/"']/,
     within: PAGE,
   }),
   s('paypal', 'PayPal', 'service', {
     deps: ['npm:@paypal/*'],
-    content: /(?:https?:)?\/\/(?:www\.)?(?:sandbox\.)?paypal\.com\/(sdk|cgi-bin)\//,
+    content: /["'](?:https?:)?\/\/(?:www\.)?(?:sandbox\.)?paypal\.com[/](?:sdk|cgi-bin)[/"']/,
     within: PAGE,
   }),
   s('php-mail', 'PHP mail()', 'service', { languages: php, content: /(?<![\w>:$])mail\s*\(/, within: PHP }),
