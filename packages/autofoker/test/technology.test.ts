@@ -143,6 +143,14 @@ describe('technology profile of mixed and unknown projects', () => {
     expect(language(profile, 'javascript')?.level).toBe(3);
   });
 
+  it('finds services by the address in an attribute, not by any text with that host', async () => {
+    const page = (src: string) => detect({ 'index.html': `<script src="${src}"></script>` });
+    expect(technologyIds(await page('https://js.stripe.com/v3/')).has('stripe')).toBe(true);
+    expect(technologyIds(await page('https://www.paypal.com/sdk/js?client-id=x')).has('paypal')).toBe(true);
+    expect(technologyIds(await page('https://cdn.tailwindcss.com')).has('tailwind')).toBe(true);
+    expect(technologyIds(await page('https://example.com/?u=//js.stripe.com/')).has('stripe')).toBe(false);
+  });
+
   it('counts every language of a mixed repository', async () => {
     const profile = await detect({
       'svc/main.go': 'package main',
