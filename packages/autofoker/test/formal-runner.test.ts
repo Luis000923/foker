@@ -52,6 +52,13 @@ describe('verify-formal runner', () => {
     expect(help.stdout).not.toContain('Profile ');
   });
 
+  it('the weekly job checks apart what it skips', () => {
+    const workflow = readFileSync(resolve(__dirname, '../../../.github/workflows/formal.yml'), 'utf8');
+    const skipped = [...workflow.matchAll(/--skip ([\w.]+)/g)].map((m) => m[1]);
+    expect(skipped).toEqual(['Autonomy.cfg']);
+    for (const cfg of skipped) expect(workflow).toContain(`--profile deep --only ${cfg}`);
+  });
+
   it('rejects an unknown profile', () => {
     const r = run({ TLA2TOOLS_JAR: join(tmpdir(), 'absent.jar') }, ['--profile', 'nope', '--optional']);
     expect(r.status).toBe(0);

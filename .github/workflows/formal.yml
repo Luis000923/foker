@@ -96,6 +96,7 @@ jobs:
           PROFILE: ${{ steps.profile.outputs.name }}
         run: >-
           node scripts/verify-formal.mjs --fetch --profile "$PROFILE"
+          $([ "$PROFILE" = deep ] && echo "--skip Autonomy.cfg")
           --json "$RUNNER_TEMP/formal.json" --traces "$RUNNER_TEMP/formal-traces"
       - name: Results
         if: always()
@@ -103,3 +104,30 @@ jobs:
           cat "$RUNNER_TEMP/formal.json" || true
           # The trace of an unexpected violation: decide first whether the model or the code is wrong.
           if [ -d "$RUNNER_TEMP/formal-traces" ]; then tail -n 400 "$RUNNER_TEMP"/formal-traces/*; fi
+
+  # 209 million states: with the rest of the deep profile it does not fit in the time of one job.
+  autonomy:
+    name: tlc (deep, Autonomy.cfg)
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.event.inputs.profile == 'deep')
+    runs-on: ubuntu-24.04
+    container:
+      image: rust:1.98.0-bookworm
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22.14.0
+      # Java for TLC from the signed Debian bookworm archive (dev tool only, not a product dependency).
+      - name: Java 17 (Debian bookworm)
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends openjdk-17-jre-headless curl ca-certificates
+          java -version
+      - name: TLC (pinned, sha256-verified)
+        env:
+          TLA2TOOLS_JAR: ${{ runner.temp }}/tla/tla2tools.jar
+          FOKER_TLC_XMX: 5g
+        run: node scripts/verify-formal.mjs --fetch --profile deep --only Autonomy.cfg

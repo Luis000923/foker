@@ -9,7 +9,7 @@
   },
   "deep": {
     "about": "weekly and on demand: the largest domains that complete for each model",
-    "check_timeout_s": 15000
+    "check_timeout_s": 20000
   },
   "release": {
     "about": "before publishing: standard plus the wide domains of the critical models",
