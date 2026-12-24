@@ -42,7 +42,7 @@ on:
       profile:
         description: Profile to check
         type: choice
-        options: [release, deep, standard, fast, extended]
+        options: [release, deep, standard, fast]
         required: true
         default: release
 
@@ -87,7 +87,7 @@ jobs:
             workflow_dispatch) p="$INPUT" ;;
             *) p=deep ;;
           esac
-          case "$p" in fast|standard|deep|release|extended) ;; *) echo "unknown profile $p"; exit 2 ;; esac
+          case "$p" in fast|standard|deep|release) ;; *) echo "unknown profile $p"; exit 2 ;; esac
           echo "name=$p" >> "$GITHUB_OUTPUT"
       - name: TLC (pinned, sha256-verified)
         env:

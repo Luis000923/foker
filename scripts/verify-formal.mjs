@@ -280,6 +280,8 @@ async function verify(check) {
   else if (p.errorText) verdict = 'MODEL_ERROR';
   else if (check.expect === 'pass')
     verdict = p.completed && run.code === 0 ? 'OK' : `UNEXPECTED_VIOLATION ${p.violated ?? `exit ${run.code}`}`;
+  // TLC ends with 12 (safety) or 13 (temporal) when a property fails; any other code is a run that broke.
+  else if (p.violated && run.code !== 12 && run.code !== 13) verdict = `MODEL_ERROR exit ${run.code}`;
   else if (!p.violated) verdict = check.kind === 'witness' ? 'UNREACHABLE' : 'MISSED_VIOLATION';
   else if (check.property && p.violated !== check.property && !(p.violated === 'temporal' && check.temporal))
     verdict = `OTHER_VIOLATION ${p.violated}`;

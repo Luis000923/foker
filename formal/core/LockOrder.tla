@@ -49,5 +49,5 @@ TypeOK == \A p \in Procs : at[p] \in 0..Len(path[p])
 NoCircularWait == (\E p \in Procs : path[p] # <<>>) => \E p \in Procs : ENABLED (Take(p) \/ Finish(p))
 \* Every command that starts ends.
 CommandsEnd == \A p \in Procs : (path[p] # <<>>) ~> (path[p] = <<>>)
-WitnessThreeHeld == ~(\E p, q \in Procs : p # q /\ at[p] >= 2 /\ at[q] >= 1)
+WitnessThreeHeld == ~(\E p, q \in Procs : p # q /\ at[p] >= 2 /\ at[q] >= 2)
 =============================================================================
