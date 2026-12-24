@@ -3,7 +3,7 @@
 // number of calls and what they would cost. Method, budget and limits: docs/benchmarks/vision-models.md.
 //
 //   pnpm build && node scripts/bench-vision-models.ts                                  plan and budget only
-//   FOKER_BENCH_API_KEY=... node scripts/bench-vision-models.ts --run --max-usd 8 --log run.jsonl --out result.json
+//   FOKER_BENCH_API_KEY=... node scripts/bench-vision-models.ts --run --max-usd 8 --log run.jsonl > result.json
 //   node scripts/bench-vision-models.ts --run --max-usd 1 --base-url http://127.0.0.1:PORT --log x.jsonl   SIMULATED
 //
 // The key has a name of its own: a key that is already in the environment for other work is never spent.
@@ -406,7 +406,6 @@ async function main(): Promise<number> {
       scenes: { type: 'string', default: '12' },
       repetitions: { type: 'string', default: '2' },
       log: { type: 'string' },
-      out: { type: 'string' },
     },
   });
   const models = values.models.split(',');
@@ -502,7 +501,6 @@ async function main(): Promise<number> {
     2,
   )}\n`;
   process.stdout.write(report);
-  if (values.out) writeFileSync(resolve(values.out), report);
   return stopped === null ? 0 : 1;
 }
 
