@@ -122,7 +122,8 @@ Candidata. Estado, evidencias y requisitos pendientes: [docs/versions/0.1.6.md](
   confirmar, por qué y cómo arreglarlo. La aprobación de un hook dentro del anfitrión no es visible para Foker: en ese
   caso responde «sin confirmar», nunca «activo». Es un filtro heurístico, no aislamiento.
 - `foker context` busca las palabras de la petición también dentro de los archivos
-  ([ADR-061](docs/adr/ADR-061-full-text-lexical-evidence.md)). En 60 tareas apartadas de este repositorio encuentra el
+  ([ADR-061](docs/adr/ADR-061-full-text-lexical-evidence.md)). En 60 tareas apartadas de este repositorio, no
+  independientes de las usadas para ajustarlo, encuentra el
   86 % de los archivos necesarios (antes, el 45 %) con un 6 % menos de tokens. En tres repositorios externos también encuentra más,
   pero usa entre 1,1 y 2,1 veces los tokens de antes, siempre dentro del presupuesto.
 - `foker vision` y `foker optimize` responden en español cuando es el idioma del proyecto.
@@ -198,8 +199,8 @@ Candidata. Estado, evidencias y requisitos pendientes: [docs/versions/0.1.6.md](
 ### Corregido
 
 - Las pruebas automáticas usan un HOME temporal, también para los gestores de paquetes, y se niegan a empezar si no pueden
-  garantizarlo. Las que ejecutan un anfitrión real exigen un entorno aislado sin red. Al acabar comprueban que la
-  configuración personal no ha cambiado ([docs/development.md](docs/development.md)).
+  garantizarlo. Las que ejecutan un anfitrión real exigen un entorno aislado sin red. Vigilan los
+  archivos de configuración personal conocidos: un cambio falla en CI y avisa en local ([docs/development.md](docs/development.md)).
 - 18 enlaces rotos en la documentación. `pnpm check:docs` los detecta en CI, y otra comprobación revisa que los paquetes no
   lleven rutas personales, credenciales ni herramientas privadas.
 - En Windows y macOS, un bloqueo abandonado ya no parece ocupado porque otro proceso haya recibido el mismo pid: se
