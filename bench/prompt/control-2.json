@@ -1,82 +1,392 @@
 [
-  {"t": "the barcode reader beeps twice and registers the parcel two times", "use": "control", "need": ["debugging"], "allow": ["backend-development", "database-design"]},
-  {"t": "el termostato del invernadero marca una temperatura imposible", "use": "control", "need": ["debugging"], "allow": ["backend-development"]},
-  {"t": "when a librarian renews a loan the due date stays the same", "use": "control", "need": ["debugging"], "allow": ["backend-development", "database-design", "regression-testing"]},
-  {"t": "los socios que pagan en ventanilla siguen figurando como morosos", "use": "control", "need": ["debugging"], "allow": ["backend-development", "database-design"]},
-  {"t": "the seat map freezes on a spinning wheel after picking a row", "use": "control", "need": ["debugging"], "allow": ["frontend-development", "performance-optimization", "backend-development"]},
-  {"t": "la báscula envía el peso y la etiqueta se imprime en blanco", "use": "control", "need": ["debugging"], "allow": ["backend-development", "integration-testing"]},
-  {"t": "grades vanish whenever a teacher switches to another class", "use": "control", "need": ["debugging"], "allow": ["frontend-development", "database-design", "backend-development"]},
-  {"t": "el kiosco se reinicia solo cuando alguien escanea su entrada", "use": "control", "need": ["debugging"], "allow": ["backend-development", "frontend-development"]},
-  {"t": "opening the harvest report takes forever on the farm laptop", "use": "control", "need": ["performance-optimization"], "allow": ["debugging", "database-design", "backend-development", "frontend-development"]},
-  {"t": "las reservas de pista se quedan pensando varios minutos en hora punta", "use": "control", "need": ["performance-optimization"], "allow": ["debugging", "database-design", "backend-development"]},
-  {"t": "dos socios no deberían poder alquilar la misma barca a la vez", "use": "control", "need": ["backend-development"], "allow": ["database-design", "write-tests", "secure-coding"]},
-  {"t": "when a volunteer cancels a shift, offer it to the next one on the waiting list", "use": "control", "need": ["backend-development"], "allow": ["database-design", "integration-testing"]},
-  {"t": "queremos que al devolver un libro tarde se calcule la multa sola", "use": "control", "need": ["backend-development"], "allow": ["database-design", "write-tests"]},
-  {"t": "keep a log of every time a vet edits an animal's record", "use": "control", "need": ["database-design"], "allow": ["backend-development", "secure-coding"]},
-  {"t": "cada colmena debe tener anotadas sus revisiones anteriores", "use": "control", "need": ["database-design"], "allow": ["backend-development", "frontend-development"]},
-  {"t": "let drivers see their past deliveries, the sketch is attached", "use": "control", "need": ["frontend-development"], "allow": ["ui-design", "backend-development", "database-design", "accessibility"]},
-  {"t": "según el boceto, una pantalla con el historial de riegos de cada parcela", "use": "control", "need": ["frontend-development"], "allow": ["ui-design", "backend-development", "database-design", "responsive-design", "accessibility"]},
-  {"t": "refund the deposit automatically if the room is cancelled in time", "use": "control", "need": ["backend-development"], "allow": ["secure-coding", "database-design", "write-tests"]},
-  {"t": "avisar por mensaje a los padres cuando el autobús escolar salga", "use": "control", "need": ["backend-development"], "allow": ["integration-testing", "api-design"]},
-  {"t": "let the accounting program pull our ticket sales by itself", "use": "control", "need": ["api-design"], "allow": ["backend-development", "secure-coding", "integration-testing"]},
-  {"t": "have a look at what my colleague pushed for the booking module", "use": "control", "need": ["code-review"], "allow": ["write-tests", "secure-coding"]},
-  {"t": "échale un ojo a la rama de Marta antes de que entre en main", "use": "control", "need": ["code-review"], "allow": ["git-workflow", "write-tests", "secure-coding"]},
-  {"t": "give me a title and description for this pull request", "use": "control", "need": ["git-workflow"], "allow": ["technical-writing"]},
-  {"t": "redacta el texto del commit con lo que acabo de tocar", "use": "control", "need": ["git-workflow"], "allow": ["technical-writing"]},
-  {"t": "the loyalty card feature is huge, chop it into pieces we can ship one by one", "use": "control", "need": ["task-decomposition"], "allow": ["project-planning", "requirements-analysis"]},
-  {"t": "reparte el trabajo del módulo de matrículas en tareas pequeñas", "use": "control", "need": ["task-decomposition"], "allow": ["project-planning"]},
-  {"t": "I only have a rough idea about a tool for beekeepers, help me pin down what it has to do", "use": "control", "need": ["requirements-analysis"], "allow": ["ux-research", "project-planning"]},
-  {"t": "no tengo claro quién lo va a usar ni para qué, ayúdame a averiguarlo", "use": "control", "need": ["ux-research"], "allow": ["requirements-analysis"]},
-  {"t": "get everything ready to deliver the kiosk software to the museum on Monday", "use": "control", "need": ["release-management"], "allow": ["technical-writing"]},
-  {"t": "deja preparada la entrega de la nueva versión al hotel", "use": "control", "need": ["release-management"], "allow": ["technical-writing", "git-workflow"]},
-  {"t": "we need a library to read QR codes, pick one and add it", "use": "control", "need": ["dependency-audit"], "allow": ["secure-coding", "backend-development"]},
-  {"t": "pasa el proyecto a la versión nueva del ORM", "use": "control", "need": ["dependency-audit"], "allow": ["database-design", "write-tests", "debugging"]},
-  {"t": "what could an ill-intentioned member do with the gate access system?", "use": "control", "need": ["threat-modeling"], "allow": ["secure-coding", "asvs-l2-review"]},
-  {"t": "antes de abrir la app a proveedores externos, analiza qué podría salir mal en seguridad", "use": "control", "need": ["threat-modeling"], "allow": ["secure-coding", "asvs-l2-review", "architecture-design"]},
-  {"t": "check that the billing service and the ledger agree when run together", "use": "control", "need": ["integration-testing"], "allow": ["write-tests"]},
-  {"t": "comprueba desde el navegador todo el recorrido de comprar un abono", "use": "control", "need": ["e2e-testing"], "allow": ["write-tests"]},
-  {"t": "we broke the seating algorithm last month, add a guard so it cannot break that way again", "use": "control", "need": ["regression-testing"], "allow": ["write-tests"]},
-  {"t": "el compilador se queja de tipos flojos en el módulo de rutas, apriétalos", "use": "control", "need": ["ts-strict-change"], "allow": ["code-refactoring"]},
-  {"t": "pull the shipping cost rules out into their own module", "use": "control", "need": ["code-refactoring"], "allow": ["write-tests", "backend-development"]},
-  {"t": "junta en un solo sitio las tres copias del cálculo de horas", "use": "control", "need": ["code-refactoring"], "allow": ["write-tests"]},
-  {"t": "a tenant managed to open another tenant's lease", "use": "control", "need": ["secure-coding"], "allow": ["debugging", "vulnerability-remediation", "regression-testing", "threat-modeling"]},
-  {"t": "que un monitor no pueda cambiar las cuotas, solo el gerente", "use": "control", "need": ["secure-coding"], "allow": ["backend-development", "write-tests"]},
-  {"t": "the printer password is sitting in the source code", "use": "control", "need": ["secrets-management"], "allow": ["secure-coding", "vulnerability-remediation"]},
-  {"t": "write down how the night staff should restart the gate controller", "use": "control", "need": ["technical-writing"], "allow": []},
-  {"t": "explícale por escrito a un nuevo voluntario cómo dar de alta una adopción", "use": "control", "need": ["technical-writing"], "allow": ["ux-research"]},
-  {"t": "the map is unusable with one thumb on a small handset", "use": "control", "need": ["responsive-design"], "allow": ["accessibility", "ui-design", "frontend-development", "debugging"]},
-  {"t": "los usuarios que solo usan el teclado no llegan al botón de reservar", "use": "control", "need": ["accessibility"], "allow": ["frontend-development", "debugging"]},
-  {"t": "the museum guide screen looks dated, give it a fresher appearance", "use": "control", "need": ["ui-design"], "allow": ["design-system", "frontend-development", "accessibility"]},
-  {"t": "cada pantalla usa un verde distinto, déjalos todos iguales", "use": "control", "need": ["design-system"], "allow": ["ui-design", "code-refactoring", "frontend-development"]},
-  {"t": "add a sign-up sheet where parents enter their child's allergies", "use": "control", "need": ["secure-form"], "allow": ["frontend-development", "accessibility", "secure-coding", "database-design", "backend-development"]},
-  {"t": "should the sensor readings go through a broker or straight into the server?", "use": "control", "need": ["architecture-design"], "allow": ["backend-development", "database-design", "performance-optimization"]},
-  {"t": "decide cuál de los dos proveedores de mapas encaja mejor con nuestra estructura", "use": "control", "need": ["architecture-design"], "allow": ["dependency-audit", "backend-development"]},
-  {"t": "what gets built first if we only have until the harvest?", "use": "control", "need": ["project-planning"], "allow": ["requirements-analysis", "task-decomposition"]},
-  {"t": "haz un calendario de fases para abrir la segunda sede", "use": "control", "need": ["project-planning"], "allow": ["requirements-analysis", "task-decomposition"]},
-  {"t": "rename the menu entry \"Crops\" to \"Fields\"", "use": "control", "need": [], "allow": ["frontend-development"]},
-  {"t": "cambia el horario que aparece en la portada a 9–18", "use": "control", "need": [], "allow": ["frontend-development"]},
-  {"t": "swap the sponsor's name in the banner for the new one", "use": "control", "need": [], "allow": ["frontend-development"]},
-  {"t": "corrige la tilde que falta en «Inscripcion»", "use": "control", "need": [], "allow": []},
-  {"t": "the address at the bottom of the receipt is old, put the new one", "use": "control", "need": [], "allow": ["frontend-development"]},
-  {"t": "pon «Socios» donde dice «Clientes» en la barra", "use": "control", "need": [], "allow": ["frontend-development", "code-refactoring"]},
-  {"t": "update the opening season shown on the splash screen to summer", "use": "control", "need": [], "allow": ["frontend-development"]},
-  {"t": "quita el signo de exclamación del saludo", "use": "control", "need": [], "allow": ["frontend-development"]},
-  {"t": "which printer model did we configure?", "use": "control", "need": [], "allow": []},
-  {"t": "¿cuántas aulas puede tener un centro?", "use": "control", "need": [], "allow": []},
-  {"t": "is the backup running on Sundays?", "use": "control", "need": [], "allow": []},
-  {"t": "¿quién puede aprobar un préstamo ahora mismo?", "use": "control", "need": [], "allow": []},
-  {"t": "tell me where the tide tables come from", "use": "control", "need": [], "allow": []},
-  {"t": "¿esto funciona sin conexión?", "use": "control", "need": [], "allow": []},
-  {"t": "thanks, the kiosk is behaving now", "use": "control", "need": [], "allow": []},
-  {"t": "perfecto, muchas gracias por la ayuda", "use": "control", "need": [], "allow": []},
-  {"t": "great job, that's all for today", "use": "control", "need": [], "allow": []},
-  {"t": "vale, luego lo miro", "use": "control", "need": [], "allow": []},
-  {"t": "nothing else for now", "use": "control", "need": [], "allow": []},
-  {"t": "buenísimo, así se queda", "use": "control", "need": [], "allow": []},
-  {"t": "show me the last five commits", "use": "control", "need": [], "allow": ["git-workflow"]},
-  {"t": "abre el archivo de configuración", "use": "control", "need": [], "allow": []},
-  {"t": "count how many rooms are listed", "use": "control", "need": [], "allow": []},
-  {"t": "start the local server", "use": "control", "need": [], "allow": []},
-  {"t": "the irrigation valves open twice every night", "use": "control", "need": ["debugging"], "allow": ["backend-development"]},
-  {"t": "warn the chef when an ingredient drops below the minimum", "use": "control", "need": ["backend-development"], "allow": ["database-design", "integration-testing"]}
+  {
+    "t": "the barcode reader beeps twice and registers the parcel two times",
+    "use": "control",
+    "need": ["debugging"],
+    "allow": ["backend-development", "database-design"]
+  },
+  {
+    "t": "el termostato del invernadero marca una temperatura imposible",
+    "use": "control",
+    "need": ["debugging"],
+    "allow": ["backend-development"]
+  },
+  {
+    "t": "when a librarian renews a loan the due date stays the same",
+    "use": "control",
+    "need": ["debugging"],
+    "allow": ["backend-development", "database-design", "regression-testing"]
+  },
+  {
+    "t": "los socios que pagan en ventanilla siguen figurando como morosos",
+    "use": "control",
+    "need": ["debugging"],
+    "allow": ["backend-development", "database-design"]
+  },
+  {
+    "t": "the seat map freezes on a spinning wheel after picking a row",
+    "use": "control",
+    "need": ["debugging"],
+    "allow": ["frontend-development", "performance-optimization", "backend-development"]
+  },
+  {
+    "t": "la báscula envía el peso y la etiqueta se imprime en blanco",
+    "use": "control",
+    "need": ["debugging"],
+    "allow": ["backend-development", "integration-testing"]
+  },
+  {
+    "t": "grades vanish whenever a teacher switches to another class",
+    "use": "control",
+    "need": ["debugging"],
+    "allow": ["frontend-development", "database-design", "backend-development"]
+  },
+  {
+    "t": "el kiosco se reinicia solo cuando alguien escanea su entrada",
+    "use": "control",
+    "need": ["debugging"],
+    "allow": ["backend-development", "frontend-development"]
+  },
+  {
+    "t": "opening the harvest report takes forever on the farm laptop",
+    "use": "control",
+    "need": ["performance-optimization"],
+    "allow": ["debugging", "database-design", "backend-development", "frontend-development"]
+  },
+  {
+    "t": "las reservas de pista se quedan pensando varios minutos en hora punta",
+    "use": "control",
+    "need": ["performance-optimization"],
+    "allow": ["debugging", "database-design", "backend-development"]
+  },
+  {
+    "t": "dos socios no deberían poder alquilar la misma barca a la vez",
+    "use": "control",
+    "need": ["backend-development"],
+    "allow": ["database-design", "write-tests", "secure-coding"]
+  },
+  {
+    "t": "when a volunteer cancels a shift, offer it to the next one on the waiting list",
+    "use": "control",
+    "need": ["backend-development"],
+    "allow": ["database-design", "integration-testing"]
+  },
+  {
+    "t": "queremos que al devolver un libro tarde se calcule la multa sola",
+    "use": "control",
+    "need": ["backend-development"],
+    "allow": ["database-design", "write-tests"]
+  },
+  {
+    "t": "keep a log of every time a vet edits an animal's record",
+    "use": "control",
+    "need": ["database-design"],
+    "allow": ["backend-development", "secure-coding"]
+  },
+  {
+    "t": "cada colmena debe tener anotadas sus revisiones anteriores",
+    "use": "control",
+    "need": ["database-design"],
+    "allow": ["backend-development", "frontend-development"]
+  },
+  {
+    "t": "let drivers see their past deliveries, the sketch is attached",
+    "use": "control",
+    "need": ["frontend-development"],
+    "allow": ["ui-design", "backend-development", "database-design", "accessibility"]
+  },
+  {
+    "t": "según el boceto, una pantalla con el historial de riegos de cada parcela",
+    "use": "control",
+    "need": ["frontend-development"],
+    "allow": ["ui-design", "backend-development", "database-design", "responsive-design", "accessibility"]
+  },
+  {
+    "t": "refund the deposit automatically if the room is cancelled in time",
+    "use": "control",
+    "need": ["backend-development"],
+    "allow": ["secure-coding", "database-design", "write-tests"]
+  },
+  {
+    "t": "avisar por mensaje a los padres cuando el autobús escolar salga",
+    "use": "control",
+    "need": ["backend-development"],
+    "allow": ["integration-testing", "api-design"]
+  },
+  {
+    "t": "let the accounting program pull our ticket sales by itself",
+    "use": "control",
+    "need": ["api-design"],
+    "allow": ["backend-development", "secure-coding", "integration-testing"]
+  },
+  {
+    "t": "have a look at what my colleague pushed for the booking module",
+    "use": "control",
+    "need": ["code-review"],
+    "allow": ["write-tests", "secure-coding"]
+  },
+  {
+    "t": "échale un ojo a la rama de Marta antes de que entre en main",
+    "use": "control",
+    "need": ["code-review"],
+    "allow": ["git-workflow", "write-tests", "secure-coding"]
+  },
+  {
+    "t": "give me a title and description for this pull request",
+    "use": "control",
+    "need": ["git-workflow"],
+    "allow": ["technical-writing"]
+  },
+  {
+    "t": "redacta el texto del commit con lo que acabo de tocar",
+    "use": "control",
+    "need": ["git-workflow"],
+    "allow": ["technical-writing"]
+  },
+  {
+    "t": "the loyalty card feature is huge, chop it into pieces we can ship one by one",
+    "use": "control",
+    "need": ["task-decomposition"],
+    "allow": ["project-planning", "requirements-analysis"]
+  },
+  {
+    "t": "reparte el trabajo del módulo de matrículas en tareas pequeñas",
+    "use": "control",
+    "need": ["task-decomposition"],
+    "allow": ["project-planning"]
+  },
+  {
+    "t": "I only have a rough idea about a tool for beekeepers, help me pin down what it has to do",
+    "use": "control",
+    "need": ["requirements-analysis"],
+    "allow": ["ux-research", "project-planning"]
+  },
+  {
+    "t": "no tengo claro quién lo va a usar ni para qué, ayúdame a averiguarlo",
+    "use": "control",
+    "need": ["ux-research"],
+    "allow": ["requirements-analysis"]
+  },
+  {
+    "t": "get everything ready to deliver the kiosk software to the museum on Monday",
+    "use": "control",
+    "need": ["release-management"],
+    "allow": ["technical-writing"]
+  },
+  {
+    "t": "deja preparada la entrega de la nueva versión al hotel",
+    "use": "control",
+    "need": ["release-management"],
+    "allow": ["technical-writing", "git-workflow"]
+  },
+  {
+    "t": "we need a library to read QR codes, pick one and add it",
+    "use": "control",
+    "need": ["dependency-audit"],
+    "allow": ["secure-coding", "backend-development"]
+  },
+  {
+    "t": "pasa el proyecto a la versión nueva del ORM",
+    "use": "control",
+    "need": ["dependency-audit"],
+    "allow": ["database-design", "write-tests", "debugging"]
+  },
+  {
+    "t": "what could an ill-intentioned member do with the gate access system?",
+    "use": "control",
+    "need": ["threat-modeling"],
+    "allow": ["secure-coding", "asvs-l2-review"]
+  },
+  {
+    "t": "antes de abrir la app a proveedores externos, analiza qué podría salir mal en seguridad",
+    "use": "control",
+    "need": ["threat-modeling"],
+    "allow": ["secure-coding", "asvs-l2-review", "architecture-design"]
+  },
+  {
+    "t": "check that the billing service and the ledger agree when run together",
+    "use": "control",
+    "need": ["integration-testing"],
+    "allow": ["write-tests"]
+  },
+  {
+    "t": "comprueba desde el navegador todo el recorrido de comprar un abono",
+    "use": "control",
+    "need": ["e2e-testing"],
+    "allow": ["write-tests"]
+  },
+  {
+    "t": "we broke the seating algorithm last month, add a guard so it cannot break that way again",
+    "use": "control",
+    "need": ["regression-testing"],
+    "allow": ["write-tests"]
+  },
+  {
+    "t": "el compilador se queja de tipos flojos en el módulo de rutas, apriétalos",
+    "use": "control",
+    "need": ["ts-strict-change"],
+    "allow": ["code-refactoring"]
+  },
+  {
+    "t": "pull the shipping cost rules out into their own module",
+    "use": "control",
+    "need": ["code-refactoring"],
+    "allow": ["write-tests", "backend-development"]
+  },
+  {
+    "t": "junta en un solo sitio las tres copias del cálculo de horas",
+    "use": "control",
+    "need": ["code-refactoring"],
+    "allow": ["write-tests"]
+  },
+  {
+    "t": "a tenant managed to open another tenant's lease",
+    "use": "control",
+    "need": ["secure-coding"],
+    "allow": ["debugging", "vulnerability-remediation", "regression-testing", "threat-modeling"]
+  },
+  {
+    "t": "que un monitor no pueda cambiar las cuotas, solo el gerente",
+    "use": "control",
+    "need": ["secure-coding"],
+    "allow": ["backend-development", "write-tests"]
+  },
+  {
+    "t": "the printer password is sitting in the source code",
+    "use": "control",
+    "need": ["secrets-management"],
+    "allow": ["secure-coding", "vulnerability-remediation"]
+  },
+  {
+    "t": "write down how the night staff should restart the gate controller",
+    "use": "control",
+    "need": ["technical-writing"],
+    "allow": []
+  },
+  {
+    "t": "explícale por escrito a un nuevo voluntario cómo dar de alta una adopción",
+    "use": "control",
+    "need": ["technical-writing"],
+    "allow": ["ux-research"]
+  },
+  {
+    "t": "the map is unusable with one thumb on a small handset",
+    "use": "control",
+    "need": ["responsive-design"],
+    "allow": ["accessibility", "ui-design", "frontend-development", "debugging"]
+  },
+  {
+    "t": "los usuarios que solo usan el teclado no llegan al botón de reservar",
+    "use": "control",
+    "need": ["accessibility"],
+    "allow": ["frontend-development", "debugging"]
+  },
+  {
+    "t": "the museum guide screen looks dated, give it a fresher appearance",
+    "use": "control",
+    "need": ["ui-design"],
+    "allow": ["design-system", "frontend-development", "accessibility"]
+  },
+  {
+    "t": "cada pantalla usa un verde distinto, déjalos todos iguales",
+    "use": "control",
+    "need": ["design-system"],
+    "allow": ["ui-design", "code-refactoring", "frontend-development"]
+  },
+  {
+    "t": "add a sign-up sheet where parents enter their child's allergies",
+    "use": "control",
+    "need": ["secure-form"],
+    "allow": ["frontend-development", "accessibility", "secure-coding", "database-design", "backend-development"]
+  },
+  {
+    "t": "should the sensor readings go through a broker or straight into the server?",
+    "use": "control",
+    "need": ["architecture-design"],
+    "allow": ["backend-development", "database-design", "performance-optimization"]
+  },
+  {
+    "t": "decide cuál de los dos proveedores de mapas encaja mejor con nuestra estructura",
+    "use": "control",
+    "need": ["architecture-design"],
+    "allow": ["dependency-audit", "backend-development"]
+  },
+  {
+    "t": "what gets built first if we only have until the harvest?",
+    "use": "control",
+    "need": ["project-planning"],
+    "allow": ["requirements-analysis", "task-decomposition"]
+  },
+  {
+    "t": "haz un calendario de fases para abrir la segunda sede",
+    "use": "control",
+    "need": ["project-planning"],
+    "allow": ["requirements-analysis", "task-decomposition"]
+  },
+  {
+    "t": "rename the menu entry \"Crops\" to \"Fields\"",
+    "use": "control",
+    "need": [],
+    "allow": ["frontend-development"]
+  },
+  {
+    "t": "cambia el horario que aparece en la portada a 9–18",
+    "use": "control",
+    "need": [],
+    "allow": ["frontend-development"]
+  },
+  {
+    "t": "swap the sponsor's name in the banner for the new one",
+    "use": "control",
+    "need": [],
+    "allow": ["frontend-development"]
+  },
+  { "t": "corrige la tilde que falta en «Inscripcion»", "use": "control", "need": [], "allow": [] },
+  {
+    "t": "the address at the bottom of the receipt is old, put the new one",
+    "use": "control",
+    "need": [],
+    "allow": ["frontend-development"]
+  },
+  {
+    "t": "pon «Socios» donde dice «Clientes» en la barra",
+    "use": "control",
+    "need": [],
+    "allow": ["frontend-development", "code-refactoring"]
+  },
+  {
+    "t": "update the opening season shown on the splash screen to summer",
+    "use": "control",
+    "need": [],
+    "allow": ["frontend-development"]
+  },
+  { "t": "quita el signo de exclamación del saludo", "use": "control", "need": [], "allow": ["frontend-development"] },
+  { "t": "which printer model did we configure?", "use": "control", "need": [], "allow": [] },
+  { "t": "¿cuántas aulas puede tener un centro?", "use": "control", "need": [], "allow": [] },
+  { "t": "is the backup running on Sundays?", "use": "control", "need": [], "allow": [] },
+  { "t": "¿quién puede aprobar un préstamo ahora mismo?", "use": "control", "need": [], "allow": [] },
+  { "t": "tell me where the tide tables come from", "use": "control", "need": [], "allow": [] },
+  { "t": "¿esto funciona sin conexión?", "use": "control", "need": [], "allow": [] },
+  { "t": "thanks, the kiosk is behaving now", "use": "control", "need": [], "allow": [] },
+  { "t": "perfecto, muchas gracias por la ayuda", "use": "control", "need": [], "allow": [] },
+  { "t": "great job, that's all for today", "use": "control", "need": [], "allow": [] },
+  { "t": "vale, luego lo miro", "use": "control", "need": [], "allow": [] },
+  { "t": "nothing else for now", "use": "control", "need": [], "allow": [] },
+  { "t": "buenísimo, así se queda", "use": "control", "need": [], "allow": [] },
+  { "t": "show me the last five commits", "use": "control", "need": [], "allow": ["git-workflow"] },
+  { "t": "abre el archivo de configuración", "use": "control", "need": [], "allow": [] },
+  { "t": "count how many rooms are listed", "use": "control", "need": [], "allow": [] },
+  { "t": "start the local server", "use": "control", "need": [], "allow": [] },
+  {
+    "t": "the irrigation valves open twice every night",
+    "use": "control",
+    "need": ["debugging"],
+    "allow": ["backend-development"]
+  },
+  {
+    "t": "warn the chef when an ingredient drops below the minimum",
+    "use": "control",
+    "need": ["backend-development"],
+    "allow": ["database-design", "integration-testing"]
+  }
 ]
