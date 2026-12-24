@@ -4,14 +4,14 @@
 //
 //   node scripts/check-docs.mjs
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, statSync } from 'node:fs';
-import { dirname, normalize, posix, resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { dirname, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /** Home directories that stand for anyone: documentation examples, CI runners, and a hidden folder (`/github/home/.x`). */
 const ANYONE =
   /^(?:runner|runneradmin|user|users|usuario|you|me|name|dev|foker-[a-z]+|x|u|\..*|<.*|\$.*|%.*|\{.*|\*.*)$/i;
-const HOME = /(?:\/(?:home|Users)\/|[A-Z]:\\+Users\\+)([^\s/\\"'`)\]]+)/g;
+const HOME = /(?:\/(?:home|Users)\/|[A-Za-z]:\\+[Uu]sers\\+)([^\s/\\"'`)\]]+)/g;
 
 /** Name of a person's home directory in `line`, if there is one. @param {string} line */
 export function personalPath(line) {
@@ -19,10 +19,9 @@ export function personalPath(line) {
   return false;
 }
 
-/** GitHub anchor of a heading. @param {string} heading */
+/** GitHub anchor of a heading (HTML inside headings is not supported). @param {string} heading */
 export const slug = (heading) =>
   heading
-    .replace(/<[^>]+>/g, '')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/[`*]/g, '')
     .trim()
@@ -71,16 +70,25 @@ export function brokenLinks(file, text, read) {
   const out = [];
   for (const [raw, line] of prose(text)) {
     const plain = raw.replace(/`[^`]*`/g, '');
-    for (const m of plain.matchAll(/\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\)|^\s*\[[^\]]+\]:\s*<?([^\s>]+)/g)) {
-      const link = m[1] ?? m[2] ?? '';
+    // Destinations may hold one level of parentheses; `[^1]:` is a footnote, not a link definition.
+    const markdown = plain.matchAll(
+      /\]\(\s*<?((?:[^()\s>]|\([^()\s]*\))+)>?(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)|^\s*\[(?!\^)[^\]]+\]:\s*<?([^\s>]+)/g,
+    );
+    const html = plain.matchAll(/<(?:a|img)\s[^>]*?(?:href|src)="([^"]+)"/g);
+    for (const m of [...markdown, ...html]) {
+      let link = m[1] ?? m[2] ?? '';
       if (/^[a-z][a-z0-9+.-]*:|^\/\//i.test(link)) continue;
+      try {
+        link = decodeURIComponent(link);
+      } catch {
+        out.push({ line, link, why: 'badly encoded link' });
+        continue;
+      }
       const [path = '', anchor] = link.split('#');
-      const target = path
-        ? posix.join(path.startsWith('/') ? '.' : posix.dirname(file), decodeURIComponent(path))
-        : file;
+      const target = path ? posix.join(path.startsWith('/') ? '.' : posix.dirname(file), path) : file;
       const body = path ? read(target) : text;
       if (body === undefined) out.push({ line, link, why: 'missing file' });
-      else if (anchor && body !== null && !anchors(body).has(decodeURIComponent(anchor).toLowerCase()))
+      else if (anchor && body !== null && !anchors(body).has(anchor.toLowerCase()))
         out.push({ line, link, why: 'missing heading' });
     }
   }
@@ -96,18 +104,33 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     maxBuffer: 1 << 28,
   })
     .split('\0')
-    .filter((f) => f && existsSync(resolve(root, f)));
+    .filter(Boolean);
+  // Tracked files only: a link to an ignored file works on one computer and nowhere else.
+  const files = new Set(tracked);
+  const folders = new Set(['.']);
+  for (const file of tracked)
+    for (let dir = posix.dirname(file); !folders.has(dir); dir = posix.dirname(dir)) folders.add(dir);
+  /** Undefined for a tracked file deleted in the working tree. @param {string} file */
+  const content = (file) => {
+    try {
+      return readFileSync(resolve(root, file), 'utf8');
+    } catch {
+      return undefined;
+    }
+  };
   /** @param {string} path */
   const read = (path) => {
-    const full = resolve(root, normalize(path));
-    if (!existsSync(full)) return undefined;
-    return statSync(full).isFile() && full.endsWith('.md') ? readFileSync(full, 'utf8') : null;
+    const clean = path.replace(/\/+$/, '') || '.';
+    if (folders.has(clean)) return null;
+    if (!files.has(clean)) return undefined;
+    return clean.endsWith('.md') ? content(clean) : null;
   };
   let bad = 0;
   for (const file of tracked) {
     const document = file.endsWith('.md');
     if (!document && !/^(?:docs|bench)\/.*\.(?:json|csv|ya?ml)$/.test(file)) continue;
-    const text = readFileSync(resolve(root, file), 'utf8');
+    const text = content(file);
+    if (text === undefined) continue;
     text.split('\n').forEach((line, i) => {
       if (!personalPath(line)) return;
       bad++;

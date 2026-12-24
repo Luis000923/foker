@@ -2,6 +2,7 @@ import { gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { anchors, brokenLinks, personalPath } from '../../../scripts/check-docs.mjs';
 import { inspect, readTarball } from '../../../scripts/check-packages.mjs';
+import { LEGAL_FILES } from '../../../scripts/native-pack.mjs';
 
 const home = (name: string) => `/${'home'}/${name}/work`;
 
@@ -23,6 +24,16 @@ describe('check-docs', () => {
     ]);
   });
 
+  it('reads titles, parentheses, HTML links and footnotes, and survives a bad encoding', () => {
+    const text = '[a](x(1).md) [b](gone.md \'T\') [d](100%.md) <a href="html.md">c</a>\n[^1]: Some text';
+    const found = brokenLinks('a.md', text, (path) => (path === 'x(1).md' ? '' : undefined));
+    expect(found.map((f) => `${f.link}: ${f.why}`)).toEqual([
+      'gone.md: missing file',
+      '100%.md: badly encoded link',
+      'html.md: missing file',
+    ]);
+  });
+
   it('numbers repeated headings like GitHub', () => {
     expect([...anchors('# Uso · ñ\n## Same\n## Same')]).toEqual(['uso--ñ', 'same', 'same-1']);
   });
@@ -30,6 +41,7 @@ describe('check-docs', () => {
   it('tells a person from an example or a runner', () => {
     expect(personalPath(home('maria'))).toBe(true);
     expect(personalPath('C:\\\\Users\\\\Maria\\\\x')).toBe(true);
+    expect(personalPath(String.raw`c:\users\maria`)).toBe(true);
     for (const name of ['runner', 'user', '<name>', '.napi-rs']) expect(personalPath(home(name))).toBe(false);
   });
 });
@@ -45,7 +57,7 @@ function entry(path: string, body: string, type = '0'): Buffer {
   return Buffer.concat([header, data]);
 }
 const tarball = (...entries: Buffer[]) => gzipSync(Buffer.concat([...entries, Buffer.alloc(1024)]));
-const legal = [entry('package/LICENSE', 'x'), entry('package/NOTICE', 'x')];
+const legal = LEGAL_FILES.map((file) => entry(`package/${file}`, 'x'));
 
 describe('check-packages', () => {
   it('accepts a clean package', () => {
@@ -55,7 +67,8 @@ describe('check-packages', () => {
   it('finds personal paths inside binaries, private files, links and a missing licence', () => {
     const files = readTarball(
       tarball(
-        entry('package/LICENSE', 'x'),
+        ...legal.slice(1),
+        entry('package/.netrc', 'x'),
         entry('package/a.node', `\0\x01${home('maria')}\0`),
         entry('package/.env', 'A=1'),
         entry('package/.env.example', 'A='),
@@ -63,6 +76,7 @@ describe('check-packages', () => {
       ),
     );
     expect(inspect(files).map((f) => f.kind)).toEqual([
+      'unexpected file',
       'personal path',
       'unexpected file',
       'unexpected file',

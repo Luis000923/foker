@@ -11,13 +11,13 @@ import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { personalPath } from './check-docs.mjs';
 import { scanText } from './check-privacy.mjs';
+import { LEGAL_FILES } from './native-pack.mjs';
 
 /** Built from parts so that this file does not match itself. */
 const PRIVATE = new RegExp(['auto' + 'devfoker', 'foker-' + 'dev-'].join('|'), 'i');
 /** Files that never belong in a package. `.env.example` and the like are templates. */
 const UNWANTED =
-  /(?:^|\/)(?:\.env(?:\.(?!example|sample|template)[^/]*)?|\.npmrc|\.git|\.foker|\.claude\.json|id_rsa[^/]*|[^/]+\.(?:pem|p12|key|tgz|log))(?:$|\/)/i;
-const LEGAL = ['LICENSE', 'NOTICE'];
+  /(?:^|\/)(?:\.env(?:\.(?!example|sample|template)[^/]*)?|\.npmrc|\.netrc|\.pypirc|\.git|\.foker|\.claude\.json|credentials(?:\.json)?|id_(?:rsa|dsa|ecdsa|ed25519)[^/]*|[^/]+\.(?:pem|p12|key|tgz|log))(?:$|\/)/i;
 
 /**
  * Regular files of an npm tarball (ustar with pax headers, as npm writes it).
@@ -62,7 +62,8 @@ export function inspect(files) {
     if (PRIVATE.test(text) || PRIVATE.test(path)) out.push({ path, kind: 'private tool' });
     for (const kind of new Set(scanText(text).map((f) => f.kind))) out.push({ path, kind });
   }
-  for (const legal of LEGAL) if (!files.some((f) => f.path === legal)) out.push({ path: legal, kind: 'missing file' });
+  for (const legal of LEGAL_FILES)
+    if (!files.some((f) => f.path === legal)) out.push({ path: legal, kind: 'missing file' });
   return out;
 }
 

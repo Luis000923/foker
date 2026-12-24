@@ -120,6 +120,13 @@ jobs:
       - name: Instalación limpia del CLI empaquetado
         if: matrix.os == 'ubuntu-24.04'
         run: node scripts/smoke-install.mjs
+      # Rutas personales, credenciales, herramientas privadas y licencias en lo que se publicaría.
+      - name: Empaquetar para comprobar el contenido
+        if: matrix.os == 'ubuntu-24.04'
+        run: node scripts/pack-local.mjs --out target/check-packages
+      - name: Contenido de los paquetes
+        if: matrix.os == 'ubuntu-24.04'
+        run: node scripts/check-packages.mjs target/check-packages
       # Issue #23: `npx @foker/install` empaquetado, ejecutado desde fuera del proyecto, en los cuatro sistemas.
       - name: Instalador zero-config empaquetado
         run: node scripts/smoke-zero-config.mjs
