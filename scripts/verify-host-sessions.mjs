@@ -8,20 +8,11 @@
 // so nothing is downloaded. A host that is not installed is "skipped". Exits 1 if an installed host does not behave
 // as documented in docs/install.md.
 import { spawn, spawnSync } from 'node:child_process';
-import {
-  chmodSync,
-  cpSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  realpathSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
-import { delimiter, dirname, join, sep } from 'node:path';
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { assertInsideSandbox, runInSandbox, which } from './lib/isolation.mjs';
 import { startMockModel } from './lib/mock-model.mjs';
 
 const SCRIPT = fileURLToPath(import.meta.url);
@@ -37,14 +28,6 @@ const option = (/** @type {string} */ name) => {
   const i = args.indexOf(name);
   return i >= 0 ? args[i + 1] : undefined;
 };
-
-/** @param {string} name */
-function which(name) {
-  const exts = process.platform === 'win32' ? ['.exe', '.cmd', ''] : [''];
-  for (const dir of (process.env['PATH'] ?? '').split(delimiter).filter(Boolean))
-    for (const ext of exts) if (existsSync(join(dir, name + ext))) return realpathSync(join(dir, name + ext));
-  return undefined;
-}
 
 /** Links the built packages of this checkout into a temporary project and prepares the four hosts. Offline. */
 function prepare(/** @type {string} */ work) {
@@ -95,35 +78,20 @@ function prepare(/** @type {string} */ work) {
 
 /** Runs this script again inside bubblewrap, or returns undefined where bubblewrap does not work. */
 function sandbox(/** @type {string} */ work) {
-  const bwrap = process.platform === 'linux' ? which('bwrap') : undefined;
-  if (!bwrap) return undefined;
   // Not under /tmp: Claude Code 2.1.357 did not load CLAUDE.md for a project there.
   const inside = '/home/foker-verify';
-  const home = homedir();
-  const binds = new Set([REPO]);
   const binaries = /** @type {Record<string, string>} */ ({});
   for (const [host, name] of Object.entries(BINARIES)) {
     const path = which(name);
-    if (!path) continue;
-    binaries[host] = path;
-    // A packaged host needs its tree; a single executable needs only the file (its directory may hold secrets).
-    const tree = /^(.*[\\/](?:node_modules|packages))[\\/]/.exec(path)?.[1];
-    binds.add(tree ?? path);
+    if (path) binaries[host] = path;
   }
-  if (process.execPath.startsWith(home + sep)) binds.add(dirname(dirname(process.execPath)));
-  const flags = ['--unshare-net', '--unshare-pid', '--unshare-ipc', '--die-with-parent', '--new-session'];
-  flags.push('--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc', '--tmpfs', '/tmp', '--tmpfs', '/run');
-  flags.push('--tmpfs', '/home', '--tmpfs', '/root');
-  if (!home.startsWith('/home/') && home !== '/root') flags.push('--tmpfs', home);
-  for (const path of binds) flags.push('--ro-bind', path, path);
-  flags.push('--bind', work, inside);
-  if (spawnSync(bwrap, [...flags, 'true']).status !== 0) return undefined;
-  const env = {
-    PATH: process.env['PATH'] ?? '',
-    FOKER_VERIFY_WORK: inside,
-    FOKER_VERIFY_BINARIES: JSON.stringify(binaries),
-  };
-  return spawnSync(bwrap, [...flags, '--', process.execPath, SCRIPT, ...args], { stdio: 'inherit', env });
+  return runInSandbox({
+    args: [SCRIPT, ...args],
+    binaries: Object.values(binaries),
+    readonly: [REPO],
+    writable: [[work, inside]],
+    env: { FOKER_VERIFY_WORK: inside, FOKER_VERIFY_BINARIES: JSON.stringify(binaries) },
+  });
 }
 
 /**
@@ -318,6 +286,8 @@ async function matrix(/** @type {string} */ work, /** @type {Record<string, stri
 }
 
 if (process.env['FOKER_VERIFY_WORK']) {
+  // Before anything else: the variable alone must not be enough to run the installer and the clients.
+  assertInsideSandbox();
   const work = process.env['FOKER_VERIFY_WORK'];
   prepare(work);
   process.exitCode = await matrix(work, JSON.parse(process.env['FOKER_VERIFY_BINARIES'] ?? '{}'));

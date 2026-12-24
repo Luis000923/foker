@@ -11,6 +11,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { isolateProcess } from './lib/isolation.mjs';
 
 const args = process.argv.slice(2);
 const at = args.indexOf('--managers');
@@ -31,6 +32,8 @@ if (!version || !/^[\w.+-]+$/.test(version) || version.startsWith('-') || named?
 const shell = process.platform === 'win32';
 const work = mkdtempSync(join(tmpdir(), 'foker-registry-installer-'));
 let failed = false;
+// Temporary HOME and configuration for everything this script starts (scripts/lib/isolation.mjs).
+isolateProcess(work);
 
 /** @param {string} manager @param {string} name */
 function project(manager, name) {

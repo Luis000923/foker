@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isolateProcess } from './lib/isolation.mjs';
 
 const cli = fileURLToPath(new URL('../packages/cli/dist/bin.js', import.meta.url));
 const temp = mkdtempSync(join(tmpdir(), 'foker-isolation-'));
@@ -13,6 +14,8 @@ const linked = join(root, 'checkout');
 const nested = join(root, 'anidado');
 const upstream = join(temp, 'origen');
 const sub = join(root, 'modulo');
+// Temporary HOME and configuration for everything this script starts (scripts/lib/isolation.mjs).
+isolateProcess(temp);
 const env = { ...process.env };
 for (const key of Object.keys(env)) {
   if (key.startsWith('GIT_')) delete env[key];

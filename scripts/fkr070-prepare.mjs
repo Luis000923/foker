@@ -6,11 +6,17 @@
 //   node scripts/fkr070-prepare.mjs after <project>                        evidence after testing a host
 //
 // It never signs in, never calls a model and never grants trust: `foker trust` belongs to a person.
+//
+// Everything runs with a temporary HOME and configuration (scripts/lib/isolation.mjs). Two exceptions, both in
+// `check`: `foker doctor` reads your Foker configuration to see whether a person granted trust, and the real
+// Claude Code and Codex clients are started only inside bubblewrap (Linux); elsewhere they are skipped.
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { assertInsideSandbox, isolateProcess, realHomes, runInSandbox, which } from './lib/isolation.mjs';
 
 const HOSTS = 'claude-code,codex,opencode,antigravity';
 const shell = process.platform === 'win32';
@@ -32,8 +38,10 @@ const must = (command, args) => {
   const r = run(command, args);
   if (r.status !== 0) throw new Error(`${command} ${args.join(' ')} failed:\n${r.stderr || r.stdout}`);
 };
-const foker = (/** @type {string[]} */ args, /** @type {{ cwd?: string, input?: string }} */ options = {}) =>
-  run('npx', ['--no-install', 'foker', ...args], options);
+const foker = (
+  /** @type {string[]} */ args,
+  /** @type {{ cwd?: string, input?: string, env?: NodeJS.ProcessEnv }} */ options = {},
+) => run('npx', ['--no-install', 'foker', ...args], options);
 const check = (/** @type {string} */ label, /** @type {boolean} */ ok) => {
   if (!ok) failures++;
   console.log(`${ok ? 'ok    ' : 'FAILED'} ${label}`);
@@ -116,13 +124,49 @@ function denies(/** @type {string} */ host, /** @type {string} */ command) {
   return /"(permissionDecision|decision)":\s*"deny"/.test(r.stdout);
 }
 
-function phase0(/** @type {string} */ target) {
+/** Where the person's Foker trust lives, taken from the environment this script started with. */
+function personalConfig(/** @type {NodeJS.ProcessEnv} */ env) {
+  const [home = ''] = realHomes(env);
+  return process.platform === 'win32'
+    ? { APPDATA: env['APPDATA'] ?? join(home, 'AppData', 'Roaming') }
+    : { XDG_CONFIG_HOME: env['XDG_CONFIG_HOME'] ?? join(home, '.config') };
+}
+
+/** Asks the real clients whether they see the server. Only ever inside the sandbox, with empty homes. */
+function clients(/** @type {string} */ target) {
+  assertInsideSandbox();
+  project = realpathSync(resolve(target));
+  const temp = mkdtempSync(join(tmpdir(), 'fkr070-'));
+  const env = {
+    ...process.env,
+    HOME: temp,
+    CLAUDE_CONFIG_DIR: join(temp, 'claude'),
+    CODEX_HOME: join(temp, 'codex'),
+    XDG_CONFIG_HOME: join(temp, 'config'),
+    XDG_DATA_HOME: join(temp, 'data'),
+  };
+  mkdirSync(env.CODEX_HOME);
+  writeFileSync(join(env.CODEX_HOME, 'config.toml'), `projects.${JSON.stringify(project)}.trust_level = "trusted"\n`);
+  if (which('claude')) {
+    const out = run('claude', ['mcp', 'get', 'foker'], { env });
+    check('claude sees the foker server', `${out.stdout}${out.stderr}`.includes('no-install foker mcp'));
+  } else note('claude not installed: skipped');
+  if (which('codex'))
+    check(
+      'codex sees the foker server',
+      run('codex', ['mcp', 'get', 'foker', '--json'], { env }).stdout.includes('"foker"'),
+    );
+  else note('codex not installed: skipped');
+}
+
+function phase0(/** @type {string} */ target, /** @type {NodeJS.ProcessEnv} */ realEnv) {
   project = realpathSync(resolve(target));
   const version = foker(['--version']);
   check(`foker installed: ${version.stdout.trim()}`, version.status === 0);
   check('sync --check reports no changes', foker(['sync', '--check']).status === 0);
   check('skill validate --strict', foker(['skill', 'validate', '--strict']).status === 0);
-  const doctor = foker(['doctor', '--json']).stdout;
+  // The one read of real configuration: the trust a person granted is kept there.
+  const doctor = foker(['doctor', '--json'], { env: { ...process.env, ...personalConfig(realEnv) } }).stdout;
   if (/"id":\s*"trust"[^}]*"status":\s*"ok"/.test(doctor)) check('trust granted by a person', true);
   else note('trust: check "foker doctor"; if it is missing, run "foker trust" yourself');
   const messages = [
@@ -144,42 +188,16 @@ function phase0(/** @type {string} */ target) {
     }
     check(`hook ${host} allows: cat src/price.js`, !denies(host, 'cat src/price.js'));
   }
-  // Temporary configuration homes: your own settings and credentials are neither read nor changed.
-  const temp = mkdtempSync(join(tmpdir(), 'fkr070-'));
-  try {
-    // Only what a client needs to start: nothing of your session (API keys, D-Bus, agent sockets) reaches it.
-    const env = {
-      ...Object.fromEntries(
-        ['PATH', 'PATHEXT', 'SystemRoot', 'ComSpec', 'LANG', 'TMPDIR', 'TEMP', 'TMP'].flatMap((name) => {
-          const value = process.env[name];
-          return value === undefined ? [] : [[name, value]];
-        }),
-      ),
-      HOME: temp,
-      USERPROFILE: temp,
-      CLAUDE_CONFIG_DIR: join(temp, 'claude'),
-      CODEX_HOME: join(temp, 'codex'),
-      XDG_CONFIG_HOME: join(temp, 'config'),
-      XDG_DATA_HOME: join(temp, 'data'),
-    };
-    mkdirSync(env.CODEX_HOME);
-    writeFileSync(join(env.CODEX_HOME, 'config.toml'), `projects.${JSON.stringify(project)}.trust_level = "trusted"\n`);
-    const installed = (/** @type {string} */ name) => run(name, ['--version'], { env }).status === 0;
-    if (installed('claude')) {
-      const out = run('claude', ['mcp', 'get', 'foker'], { env });
-      check('claude sees the foker server', `${out.stdout}${out.stderr}`.includes('no-install foker mcp'));
-    } else note('claude not installed: skipped');
-    if (installed('codex'))
-      check(
-        'codex sees the foker server',
-        run('codex', ['mcp', 'get', 'foker', '--json'], { env }).stdout.includes('"foker"'),
-      );
-    else note('codex not installed: skipped');
-    // `opencode debug` talks to the background service of the person, whatever HOME says: it is not run.
-    note('opencode and agy are not run here (they would reach your service or keyring): see the checklist');
-  } finally {
-    rmSync(temp, { recursive: true, force: true });
-  }
+  const sandboxed = runInSandbox({
+    args: [fileURLToPath(import.meta.url), 'clients', project],
+    binaries: ['claude', 'codex'].map(which).filter((path) => path !== undefined),
+    readonly: [fileURLToPath(new URL('../', import.meta.url))],
+    writable: [[project, project]],
+  });
+  if (!sandboxed) note('claude and codex skipped: they are only started inside bubblewrap (Linux), never unprotected');
+  else if (sandboxed.status !== 0) failures++;
+  // `opencode debug` talks to the background service of the person, whatever HOME says: it is not run.
+  note('opencode and agy are not run here (they would reach your service or keyring): see the checklist');
   console.log(failures ? 'PHASE 0: with failures' : 'PHASE 0: correct');
 }
 
@@ -195,9 +213,14 @@ function after(/** @type {string} */ target) {
 
 const [command, first, second] = process.argv.slice(2);
 try {
+  // `clients` is the sandboxed half of `check`: already without a home, and it verifies that itself.
+  const homeRoot = command === 'clients' ? undefined : mkdtempSync(join(tmpdir(), 'fkr070-home-'));
+  const isolated = homeRoot === undefined ? undefined : isolateProcess(homeRoot);
+  if (homeRoot) process.on('exit', () => rmSync(homeRoot, { recursive: true, force: true }));
   if (command === 'prepare' && first && second) prepare(first, second);
-  else if (command === 'check' && first) phase0(first);
+  else if (command === 'check' && first && isolated) phase0(first, isolated.realEnv);
   else if (command === 'after' && first) after(first);
+  else if (command === 'clients' && first) clients(first);
   else
     throw new Error(
       'usage: node scripts/fkr070-prepare.mjs prepare <packages-dir> <new-project> | check <project> | after <project>',

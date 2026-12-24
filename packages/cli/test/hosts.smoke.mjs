@@ -1,4 +1,6 @@
 // Smoke opcional sin login, modelos ni trust. No usar las configuraciones personales del operador.
+// Arranca clientes reales: solo dentro de bubblewrap (Linux), sin red, sin bus de sesión y con /home vacío.
+// Sin bubblewrap se niega a ejecutar (scripts/lib/isolation.mjs).
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -6,16 +8,30 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
+import { assertInsideSandbox, runInSandbox, which } from '../../../scripts/lib/isolation.mjs';
 
-const bin = fileURLToPath(new URL('../dist/bin.js', import.meta.url));
-const tmp = mkdtempSync(join(tmpdir(), 'fsde-hosts-'));
-for (const [target, cmd, args] of [
+const HOSTS = [
   ['claude-code', 'claude', ['mcp', 'get', 'foker-exec']],
   ['codex', 'codex', ['mcp', 'get', 'foker-exec', '--json']],
   ['devin', 'devin', ['mcp', 'get', 'foker-exec', '--process-model', 'in-process']],
   ['opencode', 'opencode', ['mcp', 'list']],
   ['antigravity', 'agy', ['mcp', 'list']],
-]) {
+];
+if (process.env.FOKER_SANDBOXED) assertInsideSandbox();
+else {
+  const sandboxed = runInSandbox({
+    args: [fileURLToPath(import.meta.url)],
+    binaries: HOSTS.map(([, cmd]) => which(cmd)).filter((path) => path !== undefined),
+    readonly: [fileURLToPath(new URL('../../../', import.meta.url))],
+    env: { FOKER_SANDBOXED: '1' },
+  });
+  if (!sandboxed) console.error('refused: bubblewrap is required, the clients are never run unprotected');
+  process.exit(sandboxed ? (sandboxed.status ?? 1) : 1);
+}
+
+const bin = fileURLToPath(new URL('../dist/bin.js', import.meta.url));
+const tmp = mkdtempSync(join(tmpdir(), 'fsde-hosts-'));
+for (const [target, cmd, args] of HOSTS) {
   const cwd = join(tmp, target);
   const home = join(cwd, 'home');
   mkdirSync(join(home, '.codex'), { recursive: true });

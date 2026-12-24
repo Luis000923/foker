@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { isolateProcess } from './lib/isolation.mjs';
 import { BUILD_PLATFORMS, corePkgDir, pack, prepareNative, run } from './native-pack.mjs';
 
 export { BUILD_PLATFORMS, PLATFORMS } from './native-pack.mjs';
@@ -25,10 +26,11 @@ function smoke(target, binariesDir) {
 
   if (!existsSync(join(corePkgDir, 'dist', 'index.js')))
     throw new Error('falta packages/core/dist: ejecuta pnpm build');
-  const platformDir = prepareNative(corePkgDir, platform, binariesDir);
-
   const work = mkdtempSync(join(tmpdir(), 'foker-smoke-'));
   try {
+    // Temporary HOME and configuration for everything this script starts (scripts/lib/isolation.mjs).
+    isolateProcess(work);
+    const platformDir = prepareNative(corePkgDir, platform, binariesDir);
     const coreTgz = pack(corePkgDir, work);
     const platformTgz = pack(platformDir, work);
 
