@@ -19,7 +19,7 @@ export interface GeneratedScenario {
 }
 
 const clip = (text: string, field: FieldSeen) =>
-  field.maxlength && Number(field.maxlength) > 0 ? text.slice(0, Number(field.maxlength)) : text;
+  field.maxlength && /^[1-9]\d*$/.test(field.maxlength) ? text.slice(0, Number(field.maxlength)) : text;
 
 /** A value that the declared limits accept. Addresses and names are reserved for examples. */
 export function acceptable(field: FieldSeen): string {
@@ -55,7 +55,8 @@ export function beyond(field: FieldSeen): string[] {
   const max = number(field.max);
   if (min !== null) out.push(String(min - 1));
   if (max !== null) out.push(String(max + 1));
-  if (field.maxlength && Number(field.maxlength) < 2000) out.push('x'.repeat(Number(field.maxlength) + 1));
+  if (field.maxlength && /^\d{1,4}$/.test(field.maxlength) && Number(field.maxlength) < 2000)
+    out.push('x'.repeat(Number(field.maxlength) + 1));
   if (/^(number|date|email)$/.test(field.type)) out.push('no-valid');
   if (field.type === 'select') out.push('not-an-option');
   return out.slice(0, 3);

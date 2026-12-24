@@ -70,6 +70,17 @@ describe('state of the validation of each language', () => {
     ]);
   });
 
+  it('still lists the files of a language when another one of them is broken', async () => {
+    const root = project({ 'bad.js': 'let = ;\n', 'good.js': 'let a = 1;\n', 'view.jsx': '<b/>\n' });
+    const syntax = await checkSyntax(root);
+    const rows = await languageCoverage(root, { syntax: { builtin: 'syntax' } }, [], { syntax });
+    expect(rows.map((r) => [r.state, r.files])).toEqual([
+      ['FAILED', 1],
+      ['PASSED', 1],
+      ['NOT_EXECUTED', 1],
+    ]);
+  });
+
   it('a command that passes for one language says nothing about another one', async () => {
     const root = project({ 'src/lib.rs': 'fn a() {}\n', 'tool.pl': 'print 1;\n' });
     const rows = await languageCoverage(root, { test: { run: ['cargo', 'test'] } }, [result('test')]);

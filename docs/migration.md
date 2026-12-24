@@ -106,7 +106,7 @@ resultados con `snapshot: { original: a.json, migrated: b.json }`.
 
 | Estado | Significa |
 |---|---|
-| `VERIFIED` | Todos sus escenarios coinciden |
+| `VERIFIED` | Todos sus escenarios coinciden. Se decide por componente: las reglas del código sin escenario salen aparte (`rules_untested`) y hay que revisarlas |
 | `PARTIALLY_VERIFIED` | Coincide lo probado, pero falta algo por probar |
 | `FAILED` | Hay una diferencia sin aceptar |
 | `NOT_TESTED` | Ningún escenario lo cubre |

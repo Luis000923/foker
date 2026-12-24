@@ -13,7 +13,7 @@ import { dirOf, hashTree, type Migration, readJson, save, type Verification, wit
  * compared. The original project is never touched, and no database is: only files of the workspace.
  */
 
-const CHECKPOINT = /^CP-\d{3}$/;
+const CHECKPOINT = /^CP-\d{3,9}$/;
 /** The newest ones, plus the last one that was verified and the one that an unfinished restore needs. */
 export const KEEP_CHECKPOINTS = 12;
 
@@ -24,6 +24,8 @@ export interface Checkpoint {
   label: string;
   reason: 'start' | 'manual' | 'verified' | 'before_restore';
   files: Record<string, string>;
+  /** Files that could be run. Missing in Windows and in older checkpoints: then a file keeps the permission it has. */
+  executable?: string[];
   /** Hash of `files`: a list that was cut or edited is not used. */
   tree: string;
   /** Increments that were finished then. */
@@ -116,9 +118,9 @@ async function copyDurable(from: string, to: string, expected: string, temporary
 async function names(home: string, id: string): Promise<string[]> {
   const list = await readdir(join(home, store(id))).catch(() => [] as string[]);
   return list
-    .filter((n) => /^CP-\d{3}\.json$/.test(n))
+    .filter((n) => n.endsWith('.json') && CHECKPOINT.test(n.slice(0, -5)))
     .map((n) => n.slice(0, -5))
-    .sort();
+    .sort((a, b) => Number(a.slice(3)) - Number(b.slice(3)));
 }
 
 /** The checkpoint, or the reason why it cannot be used. Only the list is read here; the content, before a restore. */
@@ -146,6 +148,8 @@ async function damaged(home: string, id: string, checkpoint: Checkpoint): Promis
   return wrong;
 }
 
+const canRun = async (path: string) => (((await stat(path).catch(() => undefined))?.mode ?? 0) & 0o100) !== 0;
+
 function workspaceOf(found: { migration: Migration; home: string; lost: boolean }): string {
   const place = found.migration.workspace;
   if (!place || found.lost || found.home !== place.path)
@@ -172,6 +176,9 @@ async function write(
     if (existsSync(target) && (await hashFile(target)) === hash) continue;
     await copyDurable(join(home, path), target, hash, join(home, store(id), 'content', 'tmp'));
   }
+  const executable: string[] = [];
+  if (process.platform !== 'win32')
+    for (const path of Object.keys(files)) if (await canRun(join(home, path))) executable.push(path);
   const last = (await names(home, id)).at(-1);
   const state = await new StateStore(home).load().catch(() => undefined);
   const finished = new Set(state?.items.filter((i) => i.status === 'done').map((i) => i.id));
@@ -183,6 +190,7 @@ async function write(
     label: label.replace(/\s+/g, ' ').trim().slice(0, 120),
     reason,
     files,
+    ...(process.platform === 'win32' ? {} : { executable }),
     tree,
     done: Object.entries(migration.workspace?.items ?? {}).flatMap(([increment, item]) =>
       finished.has(item) ? [increment] : [],
@@ -343,6 +351,16 @@ export async function restoreCheckpoint(
           ))
         )
           break;
+    }
+    // The same content can belong to a file that runs and to one that does not, so the permission is not in the hash.
+    if (wanted.executable && process.platform !== 'win32') {
+      const run = new Set(wanted.executable);
+      for (const path of Object.keys(wanted.files)) {
+        const full = join(home, path);
+        if (conflicts.includes(path) || (await canRun(full)) === run.has(path)) continue;
+        const mode = (await stat(full)).mode & 0o777;
+        await chmod(full, run.has(path) ? mode | ((mode & 0o444) >> 2) : mode & 0o666);
+      }
     }
     const { files } = await hashTree(home);
     const different = [...new Set([...Object.keys(files), ...Object.keys(wanted.files)])].filter(

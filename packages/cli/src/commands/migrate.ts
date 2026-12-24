@@ -421,6 +421,7 @@ export const migrateCommand: Command = {
         {
           id: migration.id,
           complete: overall === 'VERIFIED',
+          rules_untested: migration.verification?.rules?.filter((r) => r.verdict === 'NOT_TESTED').length ?? 0,
           ...migration.verification,
           repairs,
           checkpoint: point?.id ?? null,

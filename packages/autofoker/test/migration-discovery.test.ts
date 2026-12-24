@@ -171,6 +171,14 @@ describe('characterization tests', () => {
     expect(parsed.scenarios.map((s) => s.id)).toEqual(expect.arrayContaining([form?.id]));
   });
 
+  it('takes a limit that is not a length as no limit', () => {
+    for (const max of ['-2', '1.5', 'abc', '99999999999', '']) {
+      const [field] = fieldsOf(`<input name="x" maxlength="${max}">`);
+      if (!field) throw new Error('no field');
+      expect(beyond(field).join('').length, max).toBeLessThan(3000);
+    }
+  });
+
   it('reads the fields as a browser does', () => {
     const fields = fieldsOf(
       `<input name=a><input type=radio name=r value=x><input type=radio name=r value=y><textarea name="t" maxlength="3"></textarea><input type="submit" name="s">`,

@@ -262,6 +262,40 @@ describe('recovering the workspace', () => {
     120_000,
   );
 
+  it.skipIf(process.platform === 'win32')(
+    'gives back which files can be run, also with the same content',
+    async () => {
+      const p = await started(true);
+      const at = (name: string) => join(p.work, name);
+      const runs = (name: string) => (lstatSync(at(name)).mode & 0o100) !== 0;
+      writeFileSync(at('plain.sh'), 'echo 1\n', { mode: 0o644 });
+      writeFileSync(at('run.sh'), 'echo 1\n', { mode: 0o755 });
+      const saved = JSON.parse((await cli(p.work, ['migrate', '--checkpoint', 'x', '--json'])).out).data;
+      rmSync(at('plain.sh'));
+      rmSync(at('run.sh'));
+      const back = JSON.parse((await cli(p.work, ['migrate', '--restore', saved.id ?? 'CP-002', '--json'])).out).data;
+      expect(back.complete).toBe(true);
+      expect([runs('run.sh'), runs('plain.sh')]).toEqual([true, false]);
+    },
+    120_000,
+  );
+
+  it.skipIf(process.platform === 'win32')(
+    'goes on after the checkpoint 999',
+    async () => {
+      const p = await started(true);
+      const store = join(p.work, '.foker/autofoker/migrations/MIG-0001/checkpoints');
+      const first = JSON.parse(readFileSync(join(store, 'CP-001.json'), 'utf8'));
+      writeFileSync(join(store, 'CP-999.json'), JSON.stringify({ ...first, id: 'CP-999' }));
+      develop(p.work);
+      expect((await cli(p.work, ['migrate', '--checkpoint', 'a'])).code).toBe(0);
+      expect((await cli(p.work, ['migrate', '--checkpoint', 'b'])).code).toBe(0);
+      const back = JSON.parse((await cli(p.work, ['migrate', '--restore', 'CP-1001', '--json'])).out).data;
+      expect(back).toMatchObject({ checkpoint: 'CP-1001', saved: 'CP-1002', complete: true });
+    },
+    120_000,
+  );
+
   it('refuses a checkpoint whose list or content is damaged, and changes nothing', async () => {
     const p = await started();
     const developed = develop(p.work);

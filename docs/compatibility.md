@@ -57,6 +57,9 @@ Una validación omitida nunca cuenta como aprobada. `foker validate` y el envío
 En un proyecto con varios lenguajes web, que pase `npm test` no dice cuáles leyó: cuentan la comprobación de sintaxis y
 los compiladores que la orden nombra (`tsc`, `vue-tsc`, `svelte-check`, `astro check`); el resto queda `NOT_EXECUTED`.
 
+`PASSED` se fía de la orden que configuras: Foker no puede ver qué archivos leyó. Una orden que no comprueba nada
+(`python -c ""`) daría `PASSED`; por eso las órdenes las aprueba una persona con `foker trust`.
+
 Comprobado el 2026-12-24 con proyectos sintéticos, uno correcto y otro con un error de sintaxis:
 
 | Lenguaje | Herramienta | Correcto | Con error | Sin la herramienta |

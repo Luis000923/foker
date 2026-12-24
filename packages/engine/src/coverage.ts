@@ -227,6 +227,22 @@ export async function languageCoverage(
         ...(broken.length ? [syntaxName] : []),
         ...wrong,
       ]);
+      if (broken.length && !wrong.length) {
+        // The rest of the language is not left out of the report: it was read and accepted, or nobody read it.
+        const unread = new Set(report?.unchecked);
+        const others = files.filter((f) => !failed.has(f));
+        const read = report?.truncated
+          ? []
+          : others.filter((f) => checker?.extensions.some((e) => e === extname(f).toLowerCase()) && !unread.has(f));
+        add(language, read, 'PASSED', [syntaxName]);
+        add(
+          language,
+          others.filter((f) => !read.includes(f)),
+          'NOT_EXECUTED',
+          [syntaxName],
+          'una orden del proyecto que lea estos archivos',
+        );
+      }
       continue;
     }
     if (right.length) {
