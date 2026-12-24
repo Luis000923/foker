@@ -252,7 +252,10 @@ describe('doctor: secret protection', () => {
     expect((await p.host('codex'))?.state).toBe('inactive');
     expect((await p.general('secret_globs'))?.state).toBe('unknown');
     await p.install();
-    expect(await p.host('codex')).toMatchObject({ state: 'incomplete', reason: expect.stringContaining('foker.config.yaml') });
+    expect(await p.host('codex')).toMatchObject({
+      state: 'incomplete',
+      reason: expect.stringContaining('foker.config.yaml'),
+    });
   });
 
   it.skipIf(win)('state and approval files open to other users', async () => {
