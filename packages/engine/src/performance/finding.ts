@@ -469,7 +469,7 @@ export const RULES = {
   noCharset: r(
     'seo',
     7,
-    'warning',
+    'info',
     'high',
     ['Page without charset declaration', 'Página sin declaración de charset'],
     [

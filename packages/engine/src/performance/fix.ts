@@ -298,6 +298,8 @@ export async function applyFixes(root: string, findings: Finding[], options: Fix
   } else if (files.length) {
     const id = `${new Date().toISOString().replace(/[-:.]/g, '')}-${randomBytes(3).toString('hex')}`;
     const manifest: Manifest = { schema: SCHEMA, id, status: 'pending', files: [], fixes: [] };
+    // The backups hold project content: they never belong in a commit.
+    await writeFileAtomic(c.root, `${FIXES_DIR}/.gitignore`, '*\n');
     for (const [i, file] of files.entries()) {
       const mode = file.before === null ? 0o644 : (await lstat(join(c.root, file.path))).mode & 0o777;
       const backup = file.before === null ? null : String(i);
@@ -361,7 +363,17 @@ const ID = /^[\w-]{1,64}$/;
 /** Only what a fixer can write: an edited manifest must not turn `--restore` into a way to write anything. */
 const RESTORABLE = /(\.html?|(^|\/)package\.json|^\.dockerignore)$/i;
 
+/** A manifest or backup that came with the repository was not written by this checkout: it is not trusted. */
+async function local(root: string, id: string): Promise<boolean> {
+  const tracked = await gitRead(root, ['ls-files', '-z', '--', `${FIXES_DIR}/${id}`]);
+  return tracked === '' && (await direct(root, manifestPath(id)));
+}
+
+/** Paths `--restore` never writes, whatever a manifest says. */
+const FOREIGN = /(^|\/)(node_modules|\.git|vendor|vendors|bower_components|third[_-]party)(\/|$)/i;
+
 async function loadManifest(root: string, id: string): Promise<Manifest | null> {
+  if (!(await local(root, id))) return null;
   const bytes = await readBytes(root, manifestPath(id), LIMITS.textBytes);
   if (!bytes) return null;
   try {
@@ -377,6 +389,8 @@ async function loadManifest(root: string, id: string): Promise<Manifest | null> 
           !f.path.startsWith('..') &&
           !f.path.startsWith('/') &&
           RESTORABLE.test(f.path) &&
+          !FOREIGN.test(f.path) &&
+          (!f.created || f.path === '.dockerignore') &&
           typeof f.after_sha256 === 'string' &&
           Number.isInteger(f.mode) &&
           (f.created ? f.backup === null : /^\d{1,6}$/.test(String(f.backup))),
@@ -440,7 +454,14 @@ export async function restoreFixes(
       const backup = await readBytes(real, `${FIXES_DIR}/${manifest.id}/${entry.backup}`, LIMITS.textBytes);
       if (backup && sha256(backup) === entry.before_sha256) original = backup.toString('utf8');
     }
-    if (forbidden(entry.path, options) || hash !== entry.after_sha256 || (!entry.created && original === null))
+    // Only the fix creates untracked files: anything else it could have edited is tracked.
+    const tracked = entry.created || (await gitRead(real, ['ls-files', '-z', '--', entry.path])) === `${entry.path}\0`;
+    if (
+      !tracked ||
+      forbidden(entry.path, options) ||
+      hash !== entry.after_sha256 ||
+      (!entry.created && original === null)
+    )
       result.conflicts.push(entry.path);
     else pending.push({ entry, current: (bytes as Buffer).toString('utf8'), original });
   }
@@ -450,9 +471,8 @@ export async function restoreFixes(
     else {
       await options.beforeWrite?.(entry.path);
       if (original === null) await rm(join(real, entry.path));
-      else if (await writeIfUnchanged(real, entry.path, current, original))
-        await chmod(join(real, entry.path), entry.mode & 0o777);
-      else {
+      // The mode stays as the file has it: a fix never changes it, so a manifest must not either.
+      else if (!(await writeIfUnchanged(real, entry.path, current, original))) {
         result.conflicts.push(entry.path);
         return result;
       }

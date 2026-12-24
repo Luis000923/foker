@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import {
   chmodSync,
   existsSync,
@@ -305,7 +306,7 @@ describe('restore', () => {
   it('refuses a manifest pointing outside what a fixer writes', async () => {
     const p = project(files);
     await fix(p.root);
-    const [id] = readdirSync(join(p.root, FIXES_DIR));
+    const [id] = readdirSync(join(p.root, FIXES_DIR)).filter((n) => !n.startsWith('.'));
     const path = `${FIXES_DIR}/${id}/manifest.json`;
     const original = p.read(path);
     for (const bad of ['../x.html', 'foker.config.yaml', '.git/config']) {
@@ -337,5 +338,152 @@ describe('Spanish report', () => {
     expect(es.findings.find((f) => f.id === 'PERF-INF-003')?.evidence).toBe('no existe .dockerignore');
     const result = await fixPerformance(p.root, es, { language: 'es' });
     expect(result.skipped.map((s) => s.reason).join()).toContain('requiere revisión');
+  });
+});
+
+describe('review regressions', () => {
+  const pkg = (deps: Record<string, string>) => `${JSON.stringify({ name: 'a', dependencies: deps }, null, 2)}\n`;
+  const PKG = pkg({ 'left-pad': '1.0.0' });
+  const installed = (name: string, more: Record<string, unknown> = {}) => ({
+    [`node_modules/${name}/package.json`]: JSON.stringify({ name, ...more }),
+  });
+  const base = (extra: Record<string, string> = {}) => ({
+    '.gitignore': 'node_modules\n',
+    'package.json': PKG,
+    ...installed('left-pad'),
+    ...extra,
+  });
+  const removed = async (p: ReturnType<typeof project>, cwd = p.root) =>
+    (await fix(cwd, { only: ['PERF-DEP-001'] })).applied.map((f) => f.change);
+
+  it.each(['build/icons.js', 'dist/a.js', 'out/a.js', 'vendor/a.js', 'coverage/a.js', 'target/a.js'])(
+    'keeps a dependency used by the tracked %s',
+    async (path) => {
+      const p = project(base({ [path]: "require('left-pad');\n" }));
+      expect(await removed(p)).toEqual([]);
+    },
+  );
+
+  it('searches binary and UTF-16 files, and refuses what it cannot read', async () => {
+    const binary = project(base({ 'a.bin': '\u0000\u0001 left-pad \u0000' }));
+    expect(await removed(binary)).toEqual([]);
+    const wide = project(base());
+    writeFileSync(join(wide.root, 'a.ps1'), Buffer.from('\uFEFFnode -r left-pad', 'utf16le'));
+    wide.save();
+    expect(await removed(wide)).toEqual([]);
+    const huge = project(base({ 'build/big.js': 'x'.repeat(9 * 1024 * 1024) }));
+    expect(await removed(huge)).toEqual([]);
+  });
+
+  it.each([
+    '@babel/runtime',
+    '@babel/runtime-corejs3',
+    '@swc/helpers',
+    'regenerator-runtime',
+    'core-js',
+    'tslib',
+    'react',
+  ])('keeps %s, which tools inject', async (name) => {
+    const p = project({ '.gitignore': 'node_modules\n', 'package.json': pkg({ [name]: '1' }), ...installed(name) });
+    expect(await removed(p)).toEqual([]);
+  });
+
+  it('keeps a peer of any installed package, optional or transitive', async () => {
+    const meta = { peerDependenciesMeta: { 'left-pad': { optional: true } } };
+    for (const path of [
+      'node_modules/deep',
+      'node_modules/x/node_modules/deep',
+      'node_modules/.pnpm/d@1/node_modules/deep',
+    ]) {
+      const p = project(base({ [`${path}/package.json`]: JSON.stringify({ name: 'deep', ...meta }) }));
+      expect(await removed(p), path).toEqual([]);
+    }
+    const broken = project(base({ 'node_modules/broken/package.json': '{' }));
+    expect(await removed(broken)).toEqual([]);
+  });
+
+  it('searches the whole repository, whichever directory declares or uses the dependency', async () => {
+    const files = {
+      '.gitignore': 'node_modules\n',
+      'packages/a/package.json': PKG,
+      'packages/b/index.js': "require('left-pad');\n",
+      ...installed('left-pad'),
+    };
+    const sibling = project(files);
+    expect(await removed(sibling)).toEqual([]);
+    const inside = project({
+      ...files,
+      'packages/a/node_modules/left-pad/package.json': '{"name":"left-pad"}',
+    });
+    expect(await removed(inside, join(inside.root, 'packages/a'))).toEqual([]);
+  });
+
+  it('does not take `<script />` as closed in HTML', async () => {
+    const page =
+      '<html lang="en"><head><script type="module"/>\nconst t = \'<a href="/" target="_blank">x</a>\';\n</script></head></html>\n';
+    const p = project({ 'index.html': page });
+    await fix(p.root);
+    expect(p.read('index.html')).toBe(page);
+  });
+
+  it('counts only an install of the project before excluding node_modules', () => {
+    for (const run of ['npm install -g serve', 'npm install serve', 'npm i --global x', 'pnpm add x', 'yarn build'])
+      expect(dockerignore(`FROM x\nRUN ${run}\nCOPY . .\n`), run).toMatchObject({ content: '.git\n.env\n.env.*\n' });
+    for (const run of ['npm ci', 'npm install --omit=dev', 'cd app && pnpm install', 'yarn', '["npm", "ci"]'])
+      expect(dockerignore(`FROM x\nRUN ${run}\n`), run).toMatchObject({
+        content: expect.stringContaining('node_modules'),
+      });
+  });
+
+  it('a missing charset does not fail max_warnings: 0', async () => {
+    const report = await runPerformance(project({ 'index.html': PAGE }).root);
+    expect(report.findings.find((f) => f.id === 'PERF-SEO-007')?.severity).toBe('info');
+  });
+
+  const sha = (text: string) => createHash('sha256').update(text).digest('hex');
+  /** A manifest written by someone else that "restores" `path` to `content`. */
+  const plant = (p: ReturnType<typeof project>, path: string, content: string, mode = 0o755) => {
+    const current = p.read(path);
+    p.write(`${FIXES_DIR}/zz/0`, content);
+    const entry = { path, created: false, mode, before_sha256: sha(content), after_sha256: sha(current), backup: '0' };
+    const manifest = { schema: 'foker.performance-fix/1', id: 'zz', status: 'applied', files: [entry], fixes: [] };
+    p.write(`${FIXES_DIR}/zz/manifest.json`, JSON.stringify(manifest));
+  };
+  const attempt = async (p: ReturnType<typeof project>) =>
+    restorePerformance(p.root, { id: 'zz' }).then(
+      (r) => r.restored,
+      () => [],
+    );
+
+  it('refuses a manifest that is tracked by Git', async () => {
+    const p = project({ 'index.html': PAGE });
+    plant(p, 'index.html', 'evil\n');
+    p.save();
+    expect(await attempt(p)).toEqual([]);
+    expect(p.read('index.html')).toBe(PAGE);
+  });
+
+  it('never restores node_modules, vendored or untracked files', async () => {
+    for (const path of ['node_modules/evil/package.json', 'vendor/package.json', 'local/package.json']) {
+      const p = project({ '.gitignore': 'node_modules\nlocal\n' });
+      p.write(path, '{}\n');
+      if (path.startsWith('vendor')) p.save();
+      plant(p, path, '{"evil":1}\n');
+      expect(await attempt(p), path).toEqual([]);
+      expect(p.read(path)).toBe('{}\n');
+    }
+  });
+
+  it('does not take an executable bit from the manifest', async () => {
+    const p = project({ 'index.html': PAGE });
+    plant(p, 'index.html', 'old\n');
+    expect(await attempt(p)).toEqual(['index.html']);
+    expect(statSync(join(p.root, 'index.html')).mode & 0o111).toBe(0);
+  });
+
+  it('keeps the backups out of Git', async () => {
+    const p = project({ 'foker.config.yaml': LANG, 'index.html': PAGE });
+    await fix(p.root);
+    expect(p.read(`${FIXES_DIR}/.gitignore`)).toBe('*\n');
   });
 });

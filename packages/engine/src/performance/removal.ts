@@ -2,16 +2,22 @@
  * Whether a dependency that nothing references can be removed with high confidence. Every doubt is a reason
  * to refuse: the analysis says "not referenced", this has to show that nothing else can load it.
  */
-import { posix } from 'node:path';
+import { lstat, readdir, readFile, realpath } from 'node:fs/promises';
+import { isAbsolute, join, posix, relative } from 'node:path';
+import { gitRead } from '../git.js';
 import { references } from './dependencies.js';
 import { type Collection, LIMITS, readBytes } from './files.js';
 import type { Text } from './finding.js';
 import { mask } from './scan.js';
 
-const BINARY = /\.(png|jpe?g|gif|webp|avif|ico|bmp|tiff?|woff2?|ttf|otf|eot|pdf|mp[34]|webm|zip|gz|wasm)$/i;
 const LOCKS = /(^|\/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lock|bun\.lockb|npm-shrinkwrap\.json)$/;
 const CONVENTION =
   /(^|[-/.@])(plugin|preset|loader|config|transformer|transform|reporter|adapter|resolver|addon|polyfill|register|types)([-/.]|$)|^@types\/|^(babel|eslint|prettier|postcss|rollup|webpack|vite|jest|karma|grunt|gulp|stylelint|remark|rehype|tailwind)/i;
+/** Runtimes and helpers that compilers and bundlers import on their own: no source file has to name them. */
+const INJECTED =
+  /^(@babel\/runtime.*|babel-runtime|babel-polyfill|@swc\/helpers|@oxc-project\/runtime|regenerator-runtime|core-js.*|tslib|react|react-dom|preact|solid-js|vue|svelte|@emotion\/react)$/;
+/** Caps of the repository search and of the walk over installed packages: beyond them nothing is removed. */
+const SEARCH = { files: 20_000, fileBytes: 8 * 1024 * 1024, totalBytes: 256 * 1024 * 1024, packages: 20_000 };
 /** `require(x)`, `import(x)` or a template with a hole: any package could be loaded. */
 const COMPUTED = /\b(?:require(?:\.resolve)?|import)\s*\(\s*(?!(["'`])(?:(?!\1|\$\{)[^\\\n])*\1\s*[),])/;
 const OTHER_FIELDS = [
@@ -46,11 +52,138 @@ async function installed(root: string, dir: string, name: string): Promise<Manif
   }
 }
 
+interface Repository {
+  /** Decoded text of every tracked (or untracked and not ignored) file, `package.json` and lockfiles aside. */
+  sources: { path: string; text: string }[];
+  manifests: { path: string; text: string }[];
+  /** Why the search is not complete. */
+  unread: Text | null;
+}
+
+const incomplete = (path: string): Text => [`${path} could not be read`, `no se pudo leer ${path}`];
+const TOO_LARGE: Text = ['the repository is too large to search', 'el repositorio es demasiado grande para buscar'];
+
+/** Text of any file: UTF-16 by its mark, otherwise byte per byte, which keeps every ASCII package name. */
+function decode(bytes: Buffer): string | null {
+  const mark = bytes.subarray(0, 4).toString('hex');
+  if (mark === 'fffe0000' || mark === '0000feff') return null;
+  if (mark.startsWith('fffe')) return bytes.toString('utf16le');
+  if (mark.startsWith('feff'))
+    return Buffer.from(bytes.subarray(0, bytes.length & ~1))
+      .swap16()
+      .toString('utf16le');
+  return bytes.toString('latin1');
+}
+
 /**
- * `null` when `name` can be removed from `manifestPath`. `c` must be collected without exclusions: a file
- * that was not read can hold the reference.
+ * The whole Git repository, not the analysed project: build output, vendored code and sibling packages can
+ * load a dependency too.
  */
+async function readRepository(root: string): Promise<Repository> {
+  const out: Repository = { sources: [], manifests: [], unread: null };
+  const top = (await gitRead(root, ['rev-parse', '--show-toplevel']))?.trim();
+  const tracked = top ? await gitRead(top, ['ls-files', '-z']) : null;
+  const untracked =
+    top && tracked !== null
+      ? await gitRead(top, ['ls-files', '-z', '--others', '--exclude-per-directory=.gitignore'])
+      : null;
+  if (!top || tracked === null || untracked === null)
+    return { ...out, unread: ['Git cannot list the files', 'Git no puede listar los archivos'] };
+  const paths = [...new Set(`${tracked}${untracked}`.split('\0').filter((p) => p && !p.startsWith('.foker/')))];
+  if (paths.length > SEARCH.files) return { ...out, unread: TOO_LARGE };
+  const real = await realpath(top);
+  let total = 0;
+  for (const path of paths) {
+    if (LOCKS.test(path)) continue;
+    const bytes = await readBytes(real, path, SEARCH.fileBytes);
+    const text = bytes ? decode(bytes) : null;
+    if (!bytes || text === null) return { ...out, unread: incomplete(path) };
+    total += bytes.length;
+    if (total > SEARCH.totalBytes) return { ...out, unread: TOO_LARGE };
+    (posix.basename(path) === 'package.json' ? out.manifests : out.sources).push({ path, text });
+  }
+  return out;
+}
+
+/** Peer dependencies of every installed package, direct or not; a string says why they cannot be known. */
+async function installedPeers(root: string, dirs: readonly string[]): Promise<Set<string> | Text> {
+  const peers = new Set<string>();
+  const real = await realpath(root);
+  const seen = new Set<string>();
+  const queue = [...new Set(dirs.map((dir) => join(real, dir, 'node_modules')))];
+  const entries = async (dir: string): Promise<string[]> =>
+    (await readdir(dir).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return [];
+      throw error;
+    })) as string[];
+  const unknown = (at: string): Text => {
+    const path = relative(real, at);
+    return [
+      `peer dependencies cannot be determined: ${path}`,
+      `no se pueden determinar las dependencias pares: ${path}`,
+    ];
+  };
+  try {
+    while (queue.length) {
+      const modules = queue.pop() as string;
+      const packages: string[] = [];
+      for (const name of await entries(modules)) {
+        if (name === '.pnpm') {
+          for (const stored of await entries(join(modules, name)))
+            queue.push(join(modules, name, stored, 'node_modules'));
+        } else if (name.startsWith('.')) continue;
+        else if (name.startsWith('@'))
+          for (const scoped of await entries(join(modules, name))) packages.push(join(modules, name, scoped));
+        else packages.push(join(modules, name));
+      }
+      for (const linked of packages) {
+        const dir = await realpath(linked);
+        if (seen.has(dir)) continue;
+        seen.add(dir);
+        const inside = relative(real, dir);
+        if (inside.startsWith('..') || isAbsolute(inside) || seen.size > SEARCH.packages) return unknown(linked);
+        const manifest = join(dir, 'package.json');
+        const info = await lstat(manifest).catch(() => null);
+        if (info) {
+          if (!info.isFile() || info.size > LIMITS.textBytes) return unknown(manifest);
+          const data = object(JSON.parse((await readFile(manifest, 'utf8')).replace(/^\uFEFF/, '')));
+          for (const field of ['peerDependencies', 'peerDependenciesMeta'])
+            for (const peer of Object.keys(object(data[field]))) peers.add(peer);
+        }
+        queue.push(join(dir, 'node_modules'));
+      }
+    }
+  } catch {
+    return ['peer dependencies cannot be determined', 'no se pueden determinar las dependencias pares'];
+  }
+  return peers;
+}
+
+interface Context {
+  repository: Repository;
+  peers: Set<string> | Text;
+}
+const contexts = new WeakMap<Collection, Promise<Context>>();
+
+/** Read once per run, whatever the number of dependencies asked about. */
+function contextOf(c: Collection): Promise<Context> {
+  let context = contexts.get(c);
+  if (!context) {
+    context = (async () => {
+      const repository = await readRepository(c.root);
+      const top = (await gitRead(c.root, ['rev-parse', '--show-prefix']))?.trim() ?? '';
+      const dirs = repository.manifests.map((m) => posix.relative(top || '.', posix.dirname(m.path)) || '.');
+      return { repository, peers: await installedPeers(c.root, ['.', ...dirs.filter((d) => !d.startsWith('..'))]) };
+    })();
+    contexts.set(c, context);
+  }
+  return context;
+}
+
+/** `null` when `name` can be removed from `manifestPath`. */
 export async function removalBlocker(c: Collection, manifestPath: string, name: string): Promise<Text | null> {
+  if (INJECTED.test(name))
+    return ['compilers or bundlers inject it on their own', 'compiladores o empaquetadores la inyectan solos'];
   if (CONVENTION.test(name))
     return ['its name is that of a plugin loaded by convention', 'su nombre es el de un plugin cargado por convención'];
   const dir = posix.dirname(manifestPath);
@@ -93,20 +226,34 @@ export async function removalBlocker(c: Collection, manifestPath: string, name: 
     if (['peerDependencies', 'peerDependenciesMeta', 'optionalDependencies'].some((f) => name in object(found[f])))
       return [`${other} uses it as a peer or optional dependency`, `${other} la usa como dependencia par u opcional`];
   }
-  const unscoped = name.replace(/^@[^/]+\//, '');
-  for (const file of c.files) {
-    if (dir !== '.' && !file.path.startsWith(`${dir}/`)) continue;
-    if (BINARY.test(file.path) || LOCKS.test(file.path) || posix.basename(file.path) === 'package.json') continue;
-    const source = await c.read(file.path);
-    if (source === null) return [`${file.path} could not be read`, `no se pudo leer ${file.path}`];
-    const used = references(source);
-    if (used.has(name) || used.has(unscoped)) return [`${file.path} mentions it`, `${file.path} la menciona`];
-    if (/\.([mc]?[jt]sx?|vue|svelte|astro)$/i.test(file.path) && COMPUTED.test(mask(source, false)))
-      return [`${file.path} loads modules by a computed name`, `${file.path} carga módulos por un nombre calculado`];
+  const { repository, peers } = await contextOf(c);
+  if (repository.unread) return repository.unread;
+  if (!(peers instanceof Set)) return peers;
+  if (peers.has(name)) return ['an installed package needs it as a peer', 'un paquete instalado la necesita como par'];
+  const names = [name, name.replace(/^@[^/]+\//, '')].map((n) => n.replace(/[.]/g, '\\.'));
+  const mention = new RegExp(`(?<![\\w-])(?:${names.join('|')})(?![\\w-])`);
+  const top = (await gitRead(c.root, ['rev-parse', '--show-prefix']))?.trim() ?? '';
+  for (const other of repository.manifests) {
+    let data: Manifest;
+    try {
+      data = object(JSON.parse(other.text.replace(/^(\uFEFF|\xEF\xBB\xBF)/, '')));
+    } catch {
+      return incomplete(other.path);
+    }
+    // Its own declaration is what is being removed; everything else in any manifest counts.
+    const own = other.path === `${top}${manifestPath}`;
+    const fields = Object.entries(data).filter(
+      ([key]) => !own || (key !== 'dependencies' && key !== 'devDependencies'),
+    );
+    if (mention.test(JSON.stringify(Object.fromEntries(fields))))
+      return [`${other.path} mentions it`, `${other.path} la menciona`];
   }
-  return c.truncated.some((t) => t.startsWith('only the first'))
-    ? ['the project was not read completely', 'no se leyó el proyecto completo']
-    : null;
+  for (const { path, text } of repository.sources) {
+    if (mention.test(text)) return [`${path} mentions it`, `${path} la menciona`];
+    if (/\.([mc]?[jt]sx?|vue|svelte|astro)$/i.test(path) && COMPUTED.test(mask(text, false)))
+      return [`${path} loads modules by a computed name`, `${path} carga módulos por un nombre calculado`];
+  }
+  return null;
 }
 
 /** The command that brings the lockfile up to date; Foker never runs it. */

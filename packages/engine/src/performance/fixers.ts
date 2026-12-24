@@ -122,6 +122,29 @@ export const MARKUP_FIXERS: readonly MarkupFixer[] = [
 export const DOCKERIGNORE_ID = 'PERF-INF-003';
 export const DEPENDENCY_ID = 'PERF-DEP-001';
 
+/** Whether a `RUN` installs the dependencies of the project: not one package, not a global tool. */
+function installsProject(dockerfile: string): boolean {
+  const joined = dockerfile.replace(/\\\r?\n/g, ' ');
+  for (const [, run] of joined.matchAll(/^\s*RUN\s+(.*)$/gim)) {
+    for (const command of (run as string).split(/&&|\|\||;|\|/)) {
+      const words = command
+        .replace(/[[\]"',]/g, ' ')
+        .split(/\s+/)
+        .filter(Boolean);
+      const at = words.findIndex((w) => /^(npm|pnpm|yarn|bun)$/.test(w));
+      if (at < 0) continue;
+      const [manager, verb, ...rest] = words.slice(at);
+      const bare = manager === 'yarn' && (verb === undefined || verb.startsWith('-'));
+      const verbs = manager === 'npm' ? /^(ci|install|i)$/ : /^(install|i|fetch)$/;
+      const args = bare ? words.slice(at + 1) : rest;
+      if (!bare && !verbs.test(verb ?? '')) continue;
+      // An argument that is not a flag names a package (or a flag's value: not sure, so it does not count).
+      if (args.every((a) => a.startsWith('-') && !/^(-g|--global|--location=global)$/.test(a))) return true;
+    }
+  }
+  return false;
+}
+
 /**
  * A new `.dockerignore` for a root Dockerfile. It changes the build context, so it is `review`, and each line
  * is only written when the Dockerfile cannot be shown to need what it excludes.
@@ -137,8 +160,7 @@ export function dockerignore(dockerfile: string): Outcome {
   // Without `git` in a build step nothing in the image can need the repository.
   if (!/\bgit\b/.test(code)) lines.unshift('.git');
   // The host's node_modules is only redundant when the image installs its own.
-  if (/\b(npm\s+(ci|install)|pnpm\s+(i|install|fetch)|yarn(\s+install)?\b|bun\s+install)/.test(code))
-    lines.push('node_modules', 'npm-debug.log');
+  if (installsProject(code)) lines.push('node_modules', 'npm-debug.log');
   return { content: `${lines.join('\n')}\n`, change: lines.join(', ') };
 }
 

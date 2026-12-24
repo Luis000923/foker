@@ -99,9 +99,9 @@ Thresholds: FAILED
   max_errors: exceeded 2 (limit 0)
   Metric                           Before      After
   findings.error                        2          2
-  findings.info                         6          6
-  findings.warning                     17         13
+  findings.info                         7          6
+  findings.warning                     16         13
   images.total_bytes                 2048       2048
 Resolved: 4 · new: 0 · regressions: 0
-To undo: foker optimize --restore 20261224T005951357Z-eb097f
+To undo: foker optimize --restore 20261224T010632478Z-ce61a2
 The project has no configured checks: run its tests and build before committing the change

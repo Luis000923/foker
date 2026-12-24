@@ -88,7 +88,7 @@ them counts as a pass. Projects without `performance.measures` keep the same com
 | `PERF-FE-010` | `rel="noopener"` on `target="_blank"` links without any `rel` | safe | the link already has a `rel` |
 | `PERF-SEO-007` | `<meta charset="utf-8">` first in `<head>` | review | no single `<head>` |
 | `PERF-SEO-005` | viewport meta | review | no single `<head>` |
-| `PERF-INF-003` | new `.dockerignore` next to a root `Dockerfile` | review | the file exists, or the Dockerfile copies `.git`, `node_modules` or `.env` by name |
+| `PERF-INF-003` | new `.dockerignore` next to a root `Dockerfile` | review | the file exists, or the Dockerfile copies `.git`, `node_modules` or `.env` by name; `node_modules` is excluded only when a `RUN` installs the project |
 | `PERF-DEP-001` | the dependency is removed from `package.json` | review | see below |
 
 `safe` means the change cannot alter behaviour and that can be seen in the file. `review` changes are
@@ -105,21 +105,30 @@ Anything refused is listed with its reason.
 
 ### Removing a dependency
 
-`package.json` keeps its formatting and key order. It is refused when any of this is true: the package or one
-of the other dependencies is not installed; it installs a command; another dependency uses it as a peer or
-optional dependency; it is also declared as peer, optional, bundled or override; its name is that of a plugin
-or preset; any file mentions it (also files excluded from the analysis); a source file loads a module by a
-computed name; the manifest is the root of a workspace with other packages. Files ignored by Git, `vendor/`
-and tools outside the project are not seen: that is why it is `review`. No package manager is run: the report
-names the install command that updates the lockfile.
+`package.json` keeps its formatting and key order. The search covers every file of the whole Git repository
+(tracked, or untracked and not ignored), text or not: build output, `vendor/`, sibling packages and excluded
+files included; lockfiles are skipped. It is refused when any of this is true: a file could not be read (more
+than 8 MiB, 256 MiB or 20000 files in all, UTF-32, a link); any file mentions the package; a source file loads
+a module by a computed name; compilers or bundlers inject it (`@babel/runtime`, `@swc/helpers`,
+`regenerator-runtime`, `core-js`, `tslib`, `react`, `vue`, `svelte` and the like); any installed package,
+direct or not, declares it as a peer, or the peers cannot be read; the package or another dependency of the
+manifest is not installed; it installs a command; its name is that of a plugin or preset; it is also declared
+as peer, optional, bundled or override; the manifest is the root of a workspace with other packages.
+
+It is `review` because it cannot see files ignored by Git, other repositories, tools outside the project,
+runtime configuration (environment variables such as `NODE_OPTIONS` set outside the repository) or names built
+at run time in other languages. No package manager is run: the report names the install command that updates
+the lockfile.
 
 ### Undo
 
 Before anything is written, `.foker/performance/fixes/<id>/` gets the original bytes of each file and a
 manifest with modes and hashes before and after. `--restore` puts back the latest application (or `id`) only
 when every file still holds exactly what `--fix` wrote; otherwise it names the conflicts, changes nothing and
-exits 1. An interrupted `--fix` or `--restore` is completed by running `--restore`. Backups may hold project
-content: keep `.foker/` out of version control.
+exits 1. An interrupted `--fix` or `--restore` is completed by running `--restore`. A manifest or backup that
+is tracked by Git is ignored, and `--restore` never writes under `node_modules`, `vendor/` or `.git`, nor a
+file that is not tracked (except the `.dockerignore` it created). File modes are left as they are. The fixes
+folder has its own `.gitignore`, because backups hold project content.
 
 After applying, the report shows the findings before and after and names what to run (`foker validate` when the
 project has checks). Foker does not run it for you. `--dry-run` writes nothing, also with `--baseline` or

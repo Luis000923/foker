@@ -157,9 +157,11 @@ export function scanTags(text: string, options: TagOptions = {}): { tags: Tag[];
       }
       next = Math.max(i + 1, p);
       if (closed >= 0) {
+        const lower = name.toLowerCase();
+        // In HTML `<script />` is an open tag: what follows is its content.
+        if (options.raw === HTML_RAW && HTML_RAW.has(lower)) selfClosing = false;
         out.push({ name, attrs, spread, index: i, end: closed + 1, selfClosing });
         next = closed + 1;
-        const lower = name.toLowerCase();
         if (!selfClosing && options.raw?.has(lower)) next = rawEnd(text, lower, next);
       } else broken = true;
     }

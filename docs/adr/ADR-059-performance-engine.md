@@ -25,8 +25,8 @@ must be reproducible, and measuring usually means executing project commands.
    (`lang`, `rel="noopener"` where no `rel` exists); `--fix` applies only these. `review` is deterministic but
    needs a person (charset, viewport, `.dockerignore`, removal of an unused dependency) and runs only when named
    with `--only`. A fixer that cannot show its precondition refuses and says why. Dependency removal requires
-   high confidence (installed, no command, no peer use, no mention, no computed load, no workspace root) and
-   never runs a package manager.
+   high confidence (installed, no command, not injected by tools, no peer of any installed package, no mention
+   in any file of the repository, no computed load, no workspace root) and never runs a package manager.
 6. Fixes are reversible. Original bytes, modes and hashes are stored before the first write; `--restore` is all
    or nothing and refuses files changed since. Secret files and content the secret scanner flags are neither
    edited nor copied. `--dry-run` prints the diff and writes nothing.
