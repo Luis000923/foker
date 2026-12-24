@@ -1,7 +1,7 @@
-import { realpathSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
-import { FokerError, loadConfig, matchGlobs, normalizePath, TaskStore } from '@foker/engine';
-import { findProjectRoot } from '../root.js';
+import { FokerError, loadConfig, matchGlobs, normalizePath, resolveConfig, TaskStore } from '@foker/engine';
+import { findProjectRoot, PROJECT_MARKER } from '../root.js';
 import { type Command, flag } from '../types.js';
 import { judgeSearch, SAFE_FORMS } from './search-guard.js';
 
@@ -333,6 +333,73 @@ interface HookInput {
   stop_hook_active?: boolean;
 }
 
+interface PolicyScope {
+  /** The paths of this policy are relative to this directory. */
+  root: string;
+  protectedPaths: string[];
+  secretGlobs: string[];
+}
+
+/** Directories with a `foker.config.yaml` from `start` up to the Git root (or the file system root without Git). */
+function configRoots(start: string): string[] {
+  const found: string[] = [];
+  for (let dir = resolve(start); ; dir = dirname(dir)) {
+    if (existsSync(join(dir, PROJECT_MARKER))) found.push(dir);
+    if (existsSync(join(dir, '.git')) || dirname(dir) === dir) return found;
+  }
+}
+
+/**
+ * The policies a call must satisfy: the project's and those of every configuration above the session, so that a
+ * configuration in a subfolder can tighten the filter but never relax it. With several of them, an invalid one
+ * counts as the defaults; a single invalid one is an error, as for every other command.
+ */
+export async function policyScopes(root: string, base: string): Promise<PolicyScope[]> {
+  const roots = [...new Set([resolve(root), ...configRoots(base), ...configRoots(root)])];
+  const alone = roots.every((dir) => dir === resolve(root) || !existsSync(join(dir, PROJECT_MARKER)));
+  return Promise.all(
+    roots.map(async (dir) => {
+      let policy: { protected_paths: string[]; secret_globs: string[] };
+      try {
+        policy = (await loadConfig(dir)).policy;
+      } catch (error) {
+        if (alone) throw error;
+        policy = resolveConfig({ version: 1 }).policy;
+      }
+      return { root: dir, protectedPaths: policy.protected_paths, secretGlobs: policy.secret_globs };
+    }),
+  );
+}
+
+/** The decision on one tool call: the first objection of any scope. */
+export async function decide(
+  scopes: PolicyScope[],
+  base: string,
+  action: (root: string) => ToolAction,
+): Promise<Decision> {
+  for (const { root, protectedPaths, secretGlobs } of scopes) {
+    const call = action(root);
+    const searched = call.search ? await evaluateSearch(root, call.search, secretGlobs, base) : undefined;
+    const checks: (() => Decision)[] = [
+      ...(call.unclear ? [() => ({ allowed: false, reason: call.unclear as string })] : []),
+      ...(searched ? [() => searched] : []),
+      ...call.writes.map((p) => () => evaluatePath(root, p, protectedPaths, base)),
+      ...call.reads.map((p) => () => evaluateSecretPath(root, p, secretGlobs, base)),
+      ...(call.command
+        ? [
+            () => evaluateCommand(call.command as string, protectedPaths),
+            () => evaluateSecretRead(root, call.command as string, secretGlobs),
+          ]
+        : []),
+    ];
+    for (const check of checks) {
+      const decision = check();
+      if (!decision.allowed) return decision;
+    }
+  }
+  return { allowed: true };
+}
+
 export const policyCheckCommand: Command = {
   name: 'policy check',
   description: 'Evalúa una acción contra la política (lo usan los hooks generados por sync)',
@@ -361,12 +428,9 @@ export const policyCheckCommand: Command = {
     }
     // El anfitrión informa su directorio actual, que puede ser un subdirectorio del proyecto.
     const root = ctx.flags['cwd'] ? ctx.cwd : input.cwd ? findProjectRoot(input.cwd) : ctx.cwd;
-    const loaded = await loadConfig(root);
-    const { config } = loaded;
     // The paths of a tool call are relative to the directory of the session; those of --path, to the project.
     const base = hook && input.cwd ? resolve(root, input.cwd) : root;
-    const protectedPaths = config.policy.protected_paths ?? [];
-    const secretGlobs = loaded.policy.secret_globs;
+    const scopes = await policyScopes(root, base);
 
     if (hook && (ctx.flags['event'] === 'stop' || input.hook_event_name === 'Stop')) {
       if (input.stop_hook_active) return { data: { allowed: true }, warnings: [], human: '', exitCode: 0 };
@@ -383,27 +447,11 @@ export const policyCheckCommand: Command = {
 
     const flagged = (name: string) => (ctx.flags[name] as string | undefined) || undefined;
     const path = flagged('path');
-    const action: ToolAction = hook
-      ? toolAction(hook, root, input, base)
-      : { command: flagged('command'), writes: path ? [path] : [], reads: [] };
-    const searched = action.search ? await evaluateSearch(root, action.search, secretGlobs, base) : undefined;
-    const checks: (() => Decision)[] = [
-      ...(action.unclear ? [() => ({ allowed: false, reason: action.unclear as string })] : []),
-      ...(searched ? [() => searched] : []),
-      ...action.writes.map((p) => () => evaluatePath(root, p, protectedPaths, base)),
-      ...action.reads.map((p) => () => evaluateSecretPath(root, p, secretGlobs, base)),
-      ...(action.command
-        ? [
-            () => evaluateCommand(action.command as string, protectedPaths),
-            () => evaluateSecretRead(root, action.command as string, secretGlobs),
-          ]
-        : []),
-    ];
-    let decision: Decision = { allowed: true };
-    for (const check of checks) {
-      decision = check();
-      if (!decision.allowed) break;
-    }
+    const decision = await decide(scopes, base, (scope) =>
+      hook
+        ? toolAction(hook, scope, input, base)
+        : { command: flagged('command'), writes: path ? [path] : [], reads: [] },
+    );
 
     if (hook) return { data: decision, warnings: [], human: hookAnswer(hook, decision), exitCode: 0 };
     return { data: decision, warnings: [], exitCode: decision.allowed ? 0 : 5 };
