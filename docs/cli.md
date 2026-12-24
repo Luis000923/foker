@@ -71,7 +71,7 @@ Optional requirements template: foker requirements init [--lang en|es] [--file R
 
 ## foker autofoker
 
-Autofoker: de la idea al MVP con agentes especializados. Sin acción: descubre y planifica o reanuda. Acciones: next, claim <id>, brief <id>, route, reconcile, approve-design, model-error <modelo>, usage, bench, pause [id], unpause <id>, cancel <id>, checkpoint, checkpoints, decide <texto>, continuity, verify <id>
+Autofoker: de la idea al MVP con agentes especializados. Con una frase ("Quiero migrar mi página a Laravel") elige el flujo. Sin acción: descubre y planifica o reanuda. Acciones: next, claim <id>, brief <id>, route, reconcile, approve-design, model-error <modelo>, usage, bench, pause [id], unpause <id>, cancel <id>, checkpoint, checkpoints, decide <texto>, continuity, verify <id>
 
 | Flag | Tipo | Default | Descripción |
 |---|---|---|---|
@@ -374,6 +374,9 @@ Migra un proyecto a otra tecnología en una carpeta aislada: plan, trabajo, equi
 | --verify | boolean | false | Compara la aplicación migrada con el original (con --target-url) |
 | --status | boolean | false | Estado de la migración (por defecto) |
 | --resume | boolean | false | Estado y siguiente paso tras una interrupción |
+| --trace | boolean | false | Qué archivos nuevos sustituyen a cada parte del original, y qué falta |
+| --checkpoint | string | "" | Guarda un estado recuperable de la carpeta de trabajo, con una nota |
+| --restore | string | "" | Vuelve a un estado guardado (CP-001); antes guarda el actual |
 | --rollback | boolean | false | Cierra la migración: el original no cambió y el trabajo se conserva |
 | --decide | string | "" | Decisión sobre un componente: C05=adaptable (con --reason) |
 | --reason | string | "" | --decide: motivo |

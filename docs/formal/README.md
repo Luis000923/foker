@@ -19,6 +19,8 @@ failed. It does not prove the TypeScript code. The code is joined to the models 
 | [`TaskTxn`](../../formal/core/TaskTxn.tla) | transaction journal and signed approvals | kill, failed write, torn last line, edit, expiry, revocation, withdrawal, replay |
 | [`SyncTx`](../../formal/core/SyncTx.tla) | journaled `foker sync` and `foker init` | kill, failed write, an edit by a person during the run, simultaneous runs |
 | [`MigrationRun`](../../formal/core/MigrationRun.tla) | `foker migrate`: start, decide, rollback | kill at any step, deleted workspace, simultaneous commands |
+| [`MigrationRestore`](../../formal/core/MigrationRestore.tla) | checkpoints and `foker migrate --restore` | kill or full disk at any write, a content that is lost, an edit by somebody else, repeated restores |
+| [`Trust`](../../formal/core/Trust.tla) | trust in the commands of a workspace | a change while the person answers, a change after the copy, an unreadable definition, withdrawal |
 | [`RunControl`](../../formal/core/RunControl.tla) | Autofoker queue: claim, budget hold, pause, cancel, takeover | kill, change of host or provider, exhausted budget, a person acting at any moment |
 | [`Budget*`](../../formal/budget/README.md) | token ledger, import, adaptive claims | see [its results](../budget/formal-verification.md) |
 | [`Autonomy*`](../autonomy/formal-verification.md) | leases, grants, recovery | see its document |

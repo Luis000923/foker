@@ -12,7 +12,9 @@ next command. A `--start` that was interrupted finishes with `--start`. Do not r
 Three different things:
 - **Files.** The original never changed. `npx foker migrate --rollback` closes the migration and keeps the workspace;
   it prints how to delete it. A person decides that.
-- **Code.** Inside the workspace, go back to the commit of the last good increment.
+- **Code.** `npx foker migrate --checkpoint "<note>"` before a risky step; `npx foker migrate --restore CP-002` to go back.
+  It saves what there is first and checks every file. Files listed as conflicts were changed by somebody else: ask.
+  Repeat a restore that was cut. Its lost work returns as tasks.
 - **Data.** Foker does not restore databases. It takes a backup that was tested before the change.
 
 Do not promise to undo something that nobody tried to undo.
