@@ -1,0 +1,32 @@
+schema_version: 1
+migration: MIG-0001
+paths: []
+ignore: []
+scenarios:
+  - id: list
+    covers: [ALL]
+    steps:
+      - { path: "/index.php" }
+      - { path: "/index.php?q=l%C3%A1ser" }
+      - { path: "/index.php?q=sierra" }
+      - { path: "/index.php?q=%3Cb%3E" }
+  - id: tool
+    covers: [ALL]
+    steps:
+      - { path: "/tool.php?id=2" }
+      - { path: "/tool.php?id=3", compare: [status, title] }
+      - { path: "/tool.php?id=99", compare: [status, title] }
+      - { path: "/tool.php", compare: [status, title] }
+  - id: refused
+    covers: [ALL]
+    steps:
+      - { path: "/tool.php?id=1", form: { member: "SOC-12", days: "15" } }
+      - { path: "/tool.php?id=1", form: { member: "", days: "0" } }
+      - { path: "/tool.php?id=4", form: { member: "SOC-0001", days: "2" } }
+  - id: borrowed
+    covers: [ALL]
+    steps:
+      - { path: "/tool.php?id=2", form: { member: " soc-0042 ", days: "8" } }
+      - { path: "/tool.php?id=2", form: { member: "SOC-0043", days: "1" } }
+      - { path: "/tool.php?id=1", form: { member: "SOC-0043", days: "7" } }
+      - { path: "/index.php" }

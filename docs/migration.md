@@ -40,6 +40,20 @@ npx foker migrate --from mysql --to postgresql --plan
 Lo que no nombras se queda como está. Si Foker no conoce una tecnología, o pides dos para la misma capa, lo dice y se
 detiene: nunca la cambia por otra. Todos los modos aceptan `--json` y no hacen preguntas.
 
+### Con tus palabras
+
+`foker autofoker "…"` entiende peticiones como estas y hace sin preguntar lo que no puede dañar nada:
+
+| Petición | Qué hace |
+|---|---|
+| «Quiero mejorar mi página PHP sin cambiar de tecnología» | Prepara el mantenimiento; no migra |
+| «Quiero migrar mi página a Laravel y React conservando el diseño y la base de datos» | Crea el plan y la carpeta de trabajo |
+| «Quiero actualizar únicamente el frontend» | Limita el alcance a la interfaz |
+| «Quiero continuar una migración interrumpida» | Termina lo que se cortó y dice el siguiente paso |
+| «Quiero comprobar que ninguna funcionalidad se perdió» | Dice qué está demostrado y qué no |
+
+Pregunta solo por lo que nadie más puede decidir, como el destino cuando no lo nombras.
+
 ### Etapas
 
 1. **Plan.** `foker/migrations/MIG-0001/PLAN.md` contiene los componentes, la estrategia, el riesgo y la validación de
@@ -49,9 +63,11 @@ detiene: nunca la cambia por otra. Todos los modos aceptan `--json` y no hacen p
 3. **Carpeta de trabajo.** `--start` crea `<proyecto>-mig-0001` junto al original: un worktree si hay Git o una copia si
    no. No copia archivos que puedan contener secretos.
 4. **Línea base.** Completa `scenarios.yaml`, arranca el original en tu equipo con datos sintéticos y ejecuta
-   `foker migrate --baseline --source-url http://127.0.0.1:8080`.
+   `foker migrate --baseline --source-url http://127.0.0.1:8080`. El plan trae reglas encontradas en el código (`R01`…) y
+   escenarios generados a partir de los formularios: revísalos, no sustituyen a leer el original.
 5. **Desarrollo.** Los incrementos son tareas de Foker: `foker autofoker next`, dentro de la carpeta de trabajo.
-6. **Verificación.** `foker migrate --verify --target-url http://127.0.0.1:8000`.
+6. **Verificación.** `foker migrate --verify --target-url http://127.0.0.1:8000`. Cada diferencia crea una tarea de
+   corrección. `foker migrate --trace` comprueba que cada componente del original tiene su archivo en el destino.
 7. **Entrega.** Una persona revisa las diferencias y decide el despliegue. Foker no despliega.
 
 `--status` y `--resume` muestran la etapa y el siguiente comando desde cualquiera de las dos carpetas; no cambian nada.
@@ -90,7 +106,7 @@ resultados con `snapshot: { original: a.json, migrated: b.json }`.
 
 | Estado | Significa |
 |---|---|
-| `VERIFIED` | Todos sus escenarios coinciden |
+| `VERIFIED` | Todos sus escenarios coinciden. Se decide por componente: las reglas del código sin escenario salen aparte (`rules_untested`) y hay que revisarlas |
 | `PARTIALLY_VERIFIED` | Coincide lo probado, pero falta algo por probar |
 | `FAILED` | Hay una diferencia sin aceptar |
 | `NOT_TESTED` | Ningún escenario lo cubre |
@@ -103,7 +119,10 @@ antiguo.
 
 - **Archivos:** el original no se modifica. `foker migrate --rollback` cierra la migración y conserva la carpeta de
   trabajo; muestra los comandos para borrarla.
-- **Código:** vuelve al último commit bueno dentro de la carpeta de trabajo.
+- **Código:** `foker migrate --checkpoint "nota"` guarda un punto y `--restore CP-002` vuelve a él. Antes guarda lo que
+  hay, así que también se deshace; comprueba el contenido de cada archivo y no dice «completo» sin haberlo leído. No
+  toca lo que otra persona cambió entretanto. El trabajo terminado que se pierde vuelve a la cola como tarea. Si se
+  interrumpe, repítelo. Foker crea un punto al iniciar y tras cada verificación correcta, y conserva los 12 últimos.
 - **Datos:** Foker no se conecta a bases de datos ni las restaura. Necesitas una copia de seguridad cuya restauración
   hayas probado.
 

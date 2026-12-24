@@ -19,6 +19,9 @@ alcance y archivos modificados; Rust no ejecuta git ni checks.
   compuestos se buscan enteros y por partes; los términos se pliegan siempre (plural, tildes); un
   archivo minificado (líneas de más de 500 bytes de media) solo aporta su ruta. Fuera de este
   repositorio los packs citan más archivos que antes (ADR-061); el coste de los menos relevantes lo limita ADR-062.
+- `history` ([ADR-069](adr/ADR-069-history-as-evidence.md)): los asuntos de los últimos 500 commits se comparan con la
+  petición y votan por los archivos que tocaron (razón `HISTORY`). El asunto solo puntúa; nunca aparece en el pack. Sin
+  Git, o con menos de 12 cambios, no interviene.
 - `bm25`: índice anterior de rutas y símbolos exportados; solo se usa con `content_weight` 0 (ahí
   aplica `inflection_folding`).
 - `seeds` y `rank`: pesos normativos, required_context débil (0,5), PPR y razones.

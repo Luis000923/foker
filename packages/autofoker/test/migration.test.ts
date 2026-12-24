@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -369,6 +369,29 @@ describe('a migration from the plan to the rollback', () => {
     expect(existsSync(join(root, '.git'))).toBe(false);
   }, 60_000);
 
+  it('leaves out of a worktree the sensitive files that somebody committed, without a commit deleting them', async () => {
+    const secrets = { '.env': 'KEY=synthetic', 'app/.env.production': 'KEY=synthetic' };
+    const root = project({ ...PHP, ...secrets }, true);
+    await createPlan(root, request());
+    const { migration } = await startMigration(root, undefined);
+    const work = migration.workspace?.path ?? '';
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: work, encoding: 'utf8' });
+    expect(migration.workspace?.kind).toBe('worktree');
+    expect(migration.workspace?.not_copied).toEqual(Object.keys(secrets));
+    for (const path of Object.keys(secrets)) {
+      expect(existsSync(join(work, path)), path).toBe(false);
+      expect(readFileSync(join(root, path), 'utf8')).toBe('KEY=synthetic');
+    }
+    expect(git('status', '--porcelain')).not.toMatch(/\.env/);
+    git('add', '-A');
+    git('-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-qm', 'work', '--allow-empty');
+    expect(git('ls-tree', '-r', '--name-only', 'HEAD')).toContain('app/.env.production');
+    // A test value that a person writes there stays, and starting again does not remove it.
+    writeFileSync(join(work, '.env'), 'KEY=test');
+    await startMigration(root, undefined);
+    expect(readFileSync(join(work, '.env'), 'utf8')).toBe('KEY=test');
+  }, 60_000);
+
   it('finishes a start that was interrupted, and recovers when the folder is gone', async () => {
     const root = project(PHP);
     const m = await createPlan(root, request());
@@ -460,6 +483,30 @@ describe('a migration from the plan to the rollback', () => {
     expect((await migrationStatus(work)).verification_stale).toBe(true);
     servers[0]?.close();
     await expect(baselineMigration(work, undefined, 'http://127.0.0.1:9')).rejects.toThrow(/no responde/);
+  }, 60_000);
+
+  it('needs every equal file of the original, not only one of them', async () => {
+    const root = project({ ...PHP, 'img/logo.svg': '<svg id="one"/>', 'icons/logo.svg': '<svg id="one"/>' });
+    const m = await createPlan(root, request());
+    const work = (await startMigration(root, undefined)).migration.workspace?.path ?? '';
+    const home = m.inventory.components.find((c) => c.name === '/')?.id ?? '';
+    mkdirSync(join(work, `foker/migrations/${m.id}`), { recursive: true });
+    writeFileSync(join(work, `foker/migrations/${m.id}/scenarios.yaml`), scenarios(m.id, [home]));
+    const url = await app();
+    const verdictOf = async (folder: string) => {
+      const done = await verifyMigration(work, undefined, { sourceUrl: url, targetUrl: target });
+      const c = m.inventory.components.find((x) => x.sources.some((s) => s.startsWith(folder)));
+      return done.verification?.components.find((v) => v.component === c?.id)?.verdict;
+    };
+    const target = await app({ token: true, base: '/books/1' });
+    // Another folder is not a loss.
+    mkdirSync(join(work, 'public'));
+    renameSync(join(work, 'img/logo.svg'), join(work, 'public/logo.svg'));
+    expect(await verdictOf('img')).toBe('VERIFIED');
+    rmSync(join(work, 'public/logo.svg'));
+    expect(await verdictOf('img')).toBe('NOT_TESTED');
+    // The other one is still in its place.
+    expect(await verdictOf('icons')).toBe('VERIFIED');
   }, 60_000);
 
   it('does not take two applications that crash for two that behave the same', async () => {

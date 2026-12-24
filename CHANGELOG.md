@@ -20,9 +20,22 @@ El detalle de cada versión, con evidencias y límites, está en [docs/versions/
 - Autofoker: un claim interrumpido ya no deja el elemento bloqueado para siempre ni le asigna una tarea cancelada.
 - `foker sync`: un proceso vivo conserva su cerrojo aunque pase una hora. El instalador recupera un cerrojo abandonado
   cuyo PID usa ahora otro programa.
+- Migraciones de un proyecto con Git: un archivo sensible que alguien confirmó, como `.env`, aparecía en la carpeta de
+  trabajo aunque el informe decía que no se copiaba. Ahora no está, y ningún commit de la migración lo borra.
+- Una captura que falta ya no cuenta como fallo ni como prueba: es `NOT_TESTED`.
 
 ### Añadido
 
+- El contexto usa el historial de Git y los manifiestos de compilación
+  ([ADR-069](docs/adr/ADR-069-history-as-evidence.md)): en diez repositorios no vistos, el recall pasa de 0,855 a 0,883
+  con un 1,5 % menos de tokens.
+- Migraciones: reglas y dependencias encontradas en el código, escenarios generados, `--trace`, `--checkpoint` y
+  `--restore`, y tareas de corrección tras `--verify`. Peticiones con tus palabras: `foker autofoker "…"`.
+- Estado de validación por lenguaje, que nunca da por aprobado lo que no se ejecutó, y sintaxis de COBOL con GnuCOBOL
+  ([compatibilidad](docs/compatibility.md)).
+- jQuery a React se compara en un navegador real. Tres casos para evaluar migraciones hechas por un modelo
+  (`scripts/eval-migration.mjs`), todavía sin ejecutar.
+- Modelos TLA+ de la restauración de migraciones y de la confianza en las órdenes.
 - Verificación formal interna de los mecanismos críticos ([ADR-068](docs/adr/ADR-068-formal-verification.md),
   [resultados y límites](docs/formal/README.md)): ocho modelos TLA+ nuevos, mutantes, testigos, trazabilidad y los
   perfiles `fast`, `standard`, `deep` y `release`. Foker sigue sin necesitar Java ni TLC.

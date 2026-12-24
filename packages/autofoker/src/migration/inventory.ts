@@ -1,6 +1,7 @@
 import { scanTree } from '../recognize.js';
 import { readInside } from '../store.js';
 import { languageOf, type TechnologyProfile } from '../technology/index.js';
+import { type Discovery, discover, markup } from './discovery.js';
 
 /**
  * Discovery: the parts of an application that a migration has to account for. It reads the source and runs nothing.
@@ -41,6 +42,12 @@ export interface Inventory {
   /** Files with code that no component holds. */
   unassigned: string[];
   limits: string[];
+  /** Plans made before 0.1.6-beta.4 do not have what follows. */
+  rules?: Discovery['rules'];
+  links?: Discovery['links'];
+  needs?: Discovery['needs'];
+  forms?: Discovery['forms'];
+  parameters?: Discovery['parameters'];
 }
 
 const MAX_SOURCES = 1500;
@@ -146,7 +153,7 @@ export async function takeInventory(root: string, profile: TechnologyProfile): P
     for (const match of text.matchAll(/["'`][^"'`\n]*\b(?:FROM|INTO|UPDATE|JOIN)\s+[`"]?(\w{2,64})[`"]?/g))
       if (!/^(the|this|that|your|select|set|where|dual)$/i.test(match[1] ?? '')) table(match[1] ?? '', at(match.index));
     // Code inside a tag is not part of its address; its line breaks stay, so the lines still match.
-    const page = text.replace(/<\?[\s\S]*?(?:\?>|$)/g, (code) => `…${code.replace(/[^\n]/g, '')}`);
+    const page = markup(text);
     for (const match of page.matchAll(/<form\b([^>]*)>/gi)) {
       const attributes = match[1] ?? '';
       const attribute = (name: string) => new RegExp(`\\b${name}\\s*=\\s*["']([^"']*)`, 'i').exec(attributes)?.[1];
@@ -229,5 +236,25 @@ export async function takeInventory(root: string, profile: TechnologyProfile): P
     };
   });
   const unassigned = readable.filter((f) => SERVER.has(languageOf(f)?.id ?? '') && !covered.has(f));
-  return { components, unassigned, limits };
+  const found = discover(texts, components, new Set(own), await manifests(root, own));
+  if (found.rules.length >= 400) limits.push('Only the first 400 rules are listed.');
+  return { components, unassigned, limits, ...found };
+}
+
+/** Packages that the manifests of the project declare, to tell a dependency that is used and not declared. */
+async function manifests(root: string, files: readonly string[]): Promise<{ npm?: ReadonlySet<string> }> {
+  const npm = new Set<string>();
+  const paths = files.filter((f) => /(^|\/)package\.json$/.test(f)).slice(0, 50);
+  for (const path of paths) {
+    try {
+      const data = JSON.parse((await readInside(root, path, MAX_TEXT)) ?? '{}') as Record<string, unknown>;
+      if (typeof data['name'] === 'string') npm.add(data['name']);
+      for (const key of ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'])
+        for (const name of Object.keys((data[key] as Record<string, unknown> | undefined) ?? {})) npm.add(name);
+    } catch {
+      // A manifest that cannot be read proves nothing about what is missing.
+      return {};
+    }
+  }
+  return paths.length ? { npm } : {};
 }

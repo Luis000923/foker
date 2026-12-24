@@ -10,6 +10,7 @@ requests to this computer.
 
 Steps of a scenario share cookies and send the hidden fields of the last form, so a CSRF token needs no work.
 
+- A visitor who sends data without having seen a form: `without_form: true`. The permission answers, not the missing token.
 - A changed address goes in `paths`, and its scenario uses `redirects: true` once: the old address must redirect.
 - `seo` compares title, description, canonical address, robots and structured data.
 - A date or a number that always changes goes in `ignore`, with a reason that appears in the report.

@@ -63,6 +63,7 @@ const READ_ONLY_SUBCOMMANDS = new Set([
   '--version',
   'cat-file',
   'diff',
+  'log',
   'ls-files',
   'merge-base',
   'rev-list',
@@ -82,16 +83,20 @@ const ALLOWED_OPTIONS = new Set([
   '--directory',
   '--exclude-per-directory',
   '--exclude-standard',
+  '--format',
   '--git-dir',
   '--ignored',
   '--is-ancestor',
+  '--max-count',
   '--max-parents',
   '--name-only',
   '--name-status',
   '--no-color',
+  '--no-merges',
   '--others',
   '--porcelain',
   '--quiet',
+  '--relative',
   '--show-prefix',
   '--show-toplevel',
   '--stage',
@@ -116,7 +121,12 @@ export function assertSafeGitArgs(args: readonly string[]): void {
   if (!subcommand || !READ_ONLY_SUBCOMMANDS.has(subcommand)) throw refuse(subcommand ?? '(none)');
   for (const arg of args.slice(1)) {
     if (arg === '--') return;
+    // Its value would be the next argument, which is not looked at as a format.
+    if (arg === '--format') throw refuse(arg);
     if (arg.startsWith('-') && !isAllowedOption(arg)) throw refuse(arg);
+    // `%G…`, also as `%+G…`, verifies signatures, which runs the program that the configuration names. A format
+    // without `%` can be the name of one that the configuration defines.
+    if (/^--format=(?:.*%[-+ ]?G|[^%]+$)/s.test(arg)) throw refuse(arg);
   }
 }
 
@@ -128,14 +138,18 @@ export async function gitRead(
   assertSafeGitArgs(args);
   try {
     // GIT_OPTIONAL_LOCKS=0: `git status` y similares no reescriben el índice de la persona (FTIE-2).
-    const env = gitEnv(root) ?? { ...process.env, GIT_OPTIONAL_LOCKS: '0' };
+    // GIT_NO_LAZY_FETCH=1: reading a partial clone never goes to the network.
+    const env = { ...(gitEnv(root) ?? { ...process.env, GIT_OPTIONAL_LOCKS: '0' }), GIT_NO_LAZY_FETCH: '1' };
     // diff/show never run an external diff or a textconv driver configured in the repository or environment.
     const [sub, ...rest] = args;
     // status/diff never start a file-system monitor configured in the repository (core.fsmonitor).
     const argv = [
       '-c',
       'core.fsmonitor=false',
-      ...(sub === 'diff' || sub === 'show' ? [sub, '--no-ext-diff', '--no-textconv', ...rest] : args),
+      ...(sub === 'diff' || sub === 'show' || sub === 'log'
+        ? // log.showSignature would run the program that verifies signatures.
+          ['-c', 'log.showSignature=false', sub, '--no-ext-diff', '--no-textconv', ...rest]
+        : args),
     ];
     return (await exec('git', argv, { cwd: root, timeout: limits.timeoutMs, maxBuffer: limits.maxBufferBytes, env }))
       .stdout;
@@ -220,4 +234,38 @@ export async function gitDirtyFiles(root: string, includeRenameSource = false): 
     }
   }
   return [...new Set(files)].sort();
+}
+
+/** Earlier changes that the Context Engine compares with a request. */
+const HISTORY_COMMITS = 500;
+
+/**
+ * Subject and files of the last changes, newest first (ADR-069). It only helps to order files: without Git, or
+ * when it takes too long, there is no history and the request goes on.
+ */
+export async function gitHistory(root: string): Promise<{ subject: string; files: string[] }[]> {
+  const output = await gitRead(
+    root,
+    [
+      'log',
+      '--no-merges',
+      `--max-count=${HISTORY_COMMITS}`,
+      '--format=%x01%s%x00',
+      '--name-only',
+      '--relative',
+      '-z',
+      '--',
+      '.',
+    ],
+    { timeoutMs: 2000, maxBufferBytes: 8 * 1024 * 1024 },
+  ).catch(() => null);
+  if (!output) return [];
+  const changes: { subject: string; files: string[] }[] = [];
+  for (const record of output.split('\x01').slice(1)) {
+    const [subject = '', ...paths] = record.split('\0');
+    const files = paths.map((p) => separators(p.replace(/^\n/, ''))).filter(Boolean);
+    // A sweep over the project says nothing of one request, and its list may be very long.
+    if (files.length && files.length <= 20) changes.push({ subject: subject.slice(0, 200), files });
+  }
+  return changes;
 }

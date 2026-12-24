@@ -27,6 +27,7 @@ import {
   getMessageLanguage,
   type HostTarget,
   HUMAN_SESSION_KIND,
+  isSentence,
   loadModels,
   loadProject,
   loadPromptProject,
@@ -47,6 +48,7 @@ import {
   readBrief,
   readCheckpoints,
   readInside,
+  readIntent,
   recognizeProject,
   reconcile,
   recordDecision,
@@ -677,8 +679,8 @@ async function action(ctx: Context, root: string, name: string, id: string | und
 export const autofokerCommand: Command = {
   name: 'autofoker',
   description:
-    'Autofoker: de la idea al MVP con agentes especializados. Sin acción: descubre y planifica o reanuda. Acciones: next, claim <id>, brief <id>, route, reconcile, approve-design, model-error <modelo>, usage, bench, pause [id], unpause <id>, cancel <id>, checkpoint, checkpoints, decide <texto>, continuity, verify <id>',
-  maxArgs: 2,
+    'Autofoker: de la idea al MVP con agentes especializados. Con una frase ("Quiero migrar mi página a Laravel") elige el flujo. Sin acción: descubre y planifica o reanuda. Acciones: next, claim <id>, brief <id>, route, reconcile, approve-design, model-error <modelo>, usage, bench, pause [id], unpause <id>, cancel <id>, checkpoint, checkpoints, decide <texto>, continuity, verify <id>',
+  maxArgs: 60,
   flags: [
     flag('full', 'boolean', 'Modo autónomo: descubrimiento reducido; solo para ante acciones críticas'),
     flag('plan', 'boolean', 'Genera requisitos, arquitectura, plan y backlog sin desarrollar'),
@@ -788,8 +790,12 @@ export const autofokerCommand: Command = {
       'optimize',
     ].some((f) => Boolean(ctx.flags[f]));
     const stateExists = existsSync(join(resolve(ctx.cwd), PATHS.state));
-    const readOnly =
-      verb !== undefined
+    const sentence = naturalRequest(ctx);
+    // Continuing or checking a migration has its own locks and must work while another session is open.
+    const intent = sentence ? readIntent(sentence).kind : null;
+    const readOnly = sentence
+      ? intent === 'continue' || intent === 'verify' || intent === 'migrate_unnamed'
+      : verb !== undefined
         ? // An unknown action (a stray positional such as a trailing '.') writes nothing: it reaches the
           // input error of the dispatch instead of being fenced as a writer.
           (READ_ACTIONS as readonly string[]).includes(verb) ||
@@ -829,10 +835,24 @@ function sessionOf(ctx: Context): string | null {
 
 const READ_ACTIONS = ['next', 'brief', 'route', 'bench', 'checkpoints', 'continuity'] as const;
 
+/** `foker autofoker "I want…"`: a request in words, not an action. Other modes keep their own meaning. */
+function naturalRequest(ctx: Context): string | null {
+  const words = ctx.args.join(' ');
+  if (!isSentence(words) || (ACTIONS as readonly string[]).includes(ctx.args[0] ?? '')) return null;
+  return MODES.some((m) => m !== 'plan' && m !== 'cost' && ctx.flags[m] === true) ? null : words;
+}
+
 async function runAutofoker(ctx: Context): Promise<Result> {
   {
     const root = resolve(ctx.cwd);
     await applyUiLanguage(root);
+    const sentence = naturalRequest(ctx);
+    if (sentence) {
+      const { naturalCommand } = await import('./natural.js');
+      return naturalCommand(ctx, sentence, (flags) =>
+        runAutofoker({ ...ctx, args: [], flags: { ...ctx.flags, plan: false, ...flags } }),
+      );
+    }
     const [verb, id] = ctx.args;
     const chosen = MODES.filter((m) => m !== 'cost' && ctx.flags[m] === true);
     if (verb !== undefined) {

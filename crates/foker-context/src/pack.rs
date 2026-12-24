@@ -125,6 +125,9 @@ pub struct ContextInputs {
     pub requirements: Option<RequirementsInput>,
     /// Ids modificados.
     pub dirty_files: Vec<String>,
+    /// Earlier changes of the repository, newest first (ADR-069). Empty without Git.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub history: Vec<crate::history::Change>,
     /// Tamaño del núcleo (15 por defecto).
     pub core_files: usize,
     /// Entradas ya entregadas en esta tarea (id → [`PackFile::hash`]). Una entrada idéntica se
@@ -140,6 +143,7 @@ impl Default for ContextInputs {
             task_scope: None,
             requirements: None,
             dirty_files: Vec::new(),
+            history: Vec::new(),
             core_files: crate::ContextParams::default().core_files,
             delivered: std::collections::BTreeMap::new(),
         }

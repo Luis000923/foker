@@ -19,6 +19,8 @@ failed. It does not prove the TypeScript code. The code is joined to the models 
 | [`TaskTxn`](../../formal/core/TaskTxn.tla) | transaction journal and signed approvals | kill, failed write, torn last line, edit, expiry, revocation, withdrawal, replay |
 | [`SyncTx`](../../formal/core/SyncTx.tla) | journaled `foker sync` and `foker init` | kill, failed write, an edit by a person during the run, simultaneous runs |
 | [`MigrationRun`](../../formal/core/MigrationRun.tla) | `foker migrate`: start, decide, rollback | kill at any step, deleted workspace, simultaneous commands |
+| [`MigrationRestore`](../../formal/core/MigrationRestore.tla) | checkpoints and `foker migrate --restore` | kill or full disk at any write, a content that is lost, an edit by somebody else, repeated restores |
+| [`Trust`](../../formal/core/Trust.tla) | trust in the commands of a workspace | a change while the person answers, a change after the copy, an unreadable definition, withdrawal |
 | [`RunControl`](../../formal/core/RunControl.tla) | Autofoker queue: claim, budget hold, pause, cancel, takeover | kill, change of host or provider, exhausted budget, a person acting at any moment |
 | [`Budget*`](../../formal/budget/README.md) | token ledger, import, adaptive claims | see [its results](../budget/formal-verification.md) |
 | [`Autonomy*`](../autonomy/formal-verification.md) | leases, grants, recovery | see its document |
@@ -140,6 +142,20 @@ A 4 vCPU runner of CI took under 5 minutes for FAST, with the setup. The weekly 
 | `TaskTxnLive.cfg` | 199,800 | 76,682 | 42 | 23.2 s | 827 MiB |
 | `TaskTxnStandard.cfg` | 4,480,112 | 1,296,054 | 49 | 64.2 s | 847 MiB |
 
+`MigrationRestore` and `Trust` were added after those runs, so the tables above do not include them. Run alone on the same
+computer, without a violation:
+
+| Configuration | Distinct |
+| --- | ---: |
+| `MigrationRestoreFast.cfg` | 136,740 |
+| `MigrationRestoreLive.cfg` | 20,561 |
+| `MigrationRestoreStandard.cfg` | 1,415,329 |
+| `MigrationRestoreDeep.cfg` | 10,922,775 |
+| `TrustFast.cfg` | 96,573 |
+| `TrustLive.cfg` | 8,445 |
+| `TrustStandard.cfg` | 1,327,845 |
+| `TrustDeep.cfg` | 5,153,054 |
+
 ## Real defects found
 
 Each one was reproduced by a test that failed, then fixed, and stays as a mutant.
@@ -155,6 +171,9 @@ Each one was reproduced by a test that failed, then fixed, and stays as a mutant
 | The tasks of a cut start were not linked | `MigrationRun:losttasks` | `migration-formal.test.ts` |
 | A workspace created again kept links to tasks that were gone | `MigrationRun:staleitems` | `migration-formal.test.ts` |
 | A decision that waited for a start was saved in the wrong folder | `MigrationRun:wronghome` | `migration-formal.test.ts` |
+| The work that a cut restore took away was still called finished | `MigrationRestore:latetasks` | `migration-restore-formal.test.ts` |
+| A repeated restore did not check the state that leads back | `MigrationRestore:noheal` | `migration-restore-formal.test.ts` |
+| A repeated restore replaced a file whose saved content was lost | `MigrationRestore:noheal` | `migration-restore-formal.test.ts` |
 | A claim took a task that a cut claim had cancelled | `RunControl:deadtask` | `claim-formal.test.ts` |
 | The reservation of a cut claim blocked its item for ever | `RunControl:sticky` | `claim-formal.test.ts` |
 | A sync older than one hour lost its lock while it was alive | `SyncTx:agelock` | `sync-transaction.test.ts` |

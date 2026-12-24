@@ -164,6 +164,9 @@ impl Language {
         if name.ends_with(".blade.php") {
             return Some(Language::Html);
         }
+        if is_build_manifest(name) {
+            return Some(Language::Config);
+        }
         let ext = name.rsplit_once('.')?.1;
         // JavaScript, TypeScript and Rust extensions are case sensitive, as before; the rest are not, because
         // projects that come from Windows have `INDEX.PHP`.
@@ -282,6 +285,23 @@ impl Language {
     }
 }
 
+/// Files that declare how a project is built and what it depends on, by the fixed names of the official tools. The
+/// ones of npm and Cargo have their own handling. Free configuration (`*.properties`, `*.yml`) stays out: its values
+/// have no form that tells a credential from anything else.
+fn is_build_manifest(name: &str) -> bool {
+    matches!(
+        name,
+        "pom.xml"
+            | "go.mod"
+            | "composer.json"
+            | "pyproject.toml"
+            | "Directory.Build.props"
+            | "Directory.Packages.props"
+    ) || [".csproj", ".fsproj", ".vbproj"]
+        .iter()
+        .any(|end| name.len() > end.len() && name.ends_with(end))
+}
+
 /// Test files by the convention of their language (the configurable globs cover the npm ones).
 pub(crate) fn is_test(id: &str, language: Language) -> bool {
     let name = id.rsplit('/').next().unwrap_or(id);
@@ -367,6 +387,11 @@ mod tests {
             ("resources/views/a.blade.php", Some(Language::Html)),
             (".htaccess", Some(Language::Config)),
             ("a/.htaccess", Some(Language::Config)),
+            ("api/pom.xml", Some(Language::Config)),
+            ("src/Shop.csproj", Some(Language::Config)),
+            ("go.mod", Some(Language::Config)),
+            ("layout.xml", None),
+            ("application.properties", None),
             ("README", None),
             ("a.cbl", None),
             ("a.TS", None),

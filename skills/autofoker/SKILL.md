@@ -3,7 +3,7 @@ name: autofoker
 description: "Orchestrates Autofoker from idea to MVP, or on an existing project, with specialized agents. Use with /autofoker and its modes --full, --plan, --design, --tasks, --resume, --legacy, --migrate, --optimize, --audit, --fix, --status and --cost."
 license: MIT
 metadata:
-  foker-skill-version: "1.4.0"
+  foker-skill-version: "1.5.0"
   foker-contract: "foker.skill.yaml"
   foker-category: "management"
 ---
@@ -21,6 +21,7 @@ Take the work to COMPLETED tasks in the Foker ledger. Nothing is done without th
    - `--migrate "<request>"` (another language, framework, version or database): use the skill `technology-migration`. Never start one that nobody asked for.
 
    If you cannot open it, run `npx foker skill show autofoker references/<file>.md`.
+   A person who does not know Foker: pass their sentence, `npx foker autofoker "<sentence>"`. It chooses the work and says what it understood.
    For a vague or non-technical request, run `npx foker prompt "<request>"` first: it returns tasks, skills, criteria and the questions that block. Ask the person only those, then add the tasks with `--tasks`.
 2. Commit the plan before the first `claim`, and each COMPLETED task before the next: validation compares against the task's initial commit. Review `git status` first; never commit secrets.
 3. Loop until `next` returns no items:

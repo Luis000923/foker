@@ -42,14 +42,14 @@ const PATTERNS: readonly RoutePattern[] = [
   {
     via: 'rails',
     within: /(^|\/)config\/routes\.rb$/,
-    pattern: /^\s*(get|post|put|patch|delete|resources?)\s+[:'"]([\w/:-]+)/gm,
+    pattern: /^[ \t]*(get|post|put|patch|delete|resources?)\s+[:'"]([\w/:-]+)/gm,
   },
   {
     via: 'wordpress',
     within: /\.php$/,
     pattern: /\b(register_rest_route)\s*\(\s*['"]([^'"]+)['"]/g,
   },
-  { via: 'apache', within: /(^|\/)\.htaccess$/, pattern: /^\s*(RewriteRule)\s+(\S+)/gm },
+  { via: 'apache', within: /(^|\/)\.htaccess$/, pattern: /^[ \t]*(RewriteRule)\s+(\S+)/gm },
 ];
 
 const lineAt = (text: string, index: number): number => {

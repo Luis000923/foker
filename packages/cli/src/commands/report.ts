@@ -1,4 +1,5 @@
 import { stripVTControlCharacters } from 'node:util';
+import { type LanguageCoverage, summarizeCoverage } from '@foker/engine';
 import type { CheckResult, Finding } from '@foker/schemas';
 
 /** Hallazgos con ubicación que se listan por check antes de remitir a `--json`. */
@@ -49,13 +50,18 @@ export function usefulTail(output: string, max = MAX_TAIL_LINES): string[] {
  * Salida humana de validate y check-security. En éxito, una línea (estado, checks, tiempo). En
  * fallo, por check: `archivo:línea:col regla mensaje`, o la cola útil si no hay ubicación.
  */
-export function formatValidation(command: string, data: { status: string; checks?: CheckResult[] | null }): string {
+export function formatValidation(
+  command: string,
+  data: { status: string; checks?: CheckResult[] | null; coverage?: LanguageCoverage[] },
+): string {
+  // A pass says nothing about the files that no check read.
+  const open = summarizeCoverage(data.coverage ?? []);
   const checks = data.checks ?? [];
   const total = checks.reduce((sum, c) => sum + c.duration_ms, 0);
   const failing = checks.filter((c) => c.status !== 'pass' && c.status !== 'skipped');
   const passed = checks.filter((c) => c.status === 'pass').length;
   if (failing.length === 0)
-    return `${command}: ${data.status} (${passed}/${checks.length} checks, ${seconds(total)})\n`;
+    return `${command}: ${data.status} (${passed}/${checks.length} checks, ${seconds(total)})\n${open ? `${open}\n` : ''}`;
   const out = [`${command}: ${data.status} (${failing.length}/${checks.length} checks fallan, ${seconds(total)})`];
   for (const check of failing) {
     out.push(`- ${check.check}: ${check.status}${check.exit_code === null ? '' : ` (exit ${check.exit_code})`}`);
@@ -69,5 +75,6 @@ export function formatValidation(command: string, data: { status: string; checks
       for (const line of usefulTail(check.output_tail)) out.push(`  ${line}`);
     }
   }
+  if (open) out.push(open);
   return `${out.join('\n')}\n`;
 }

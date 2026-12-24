@@ -5,6 +5,7 @@ import {
   VERIFIED_ROUTES,
   type VerifiedRoute,
 } from '../technology/index.js';
+import { dependencyOrder } from './discovery.js';
 import type { Component, Inventory } from './inventory.js';
 import { destination, type Layer, type MigrationRequest } from './request.js';
 
@@ -166,6 +167,18 @@ function issuesOf(
       'php-version',
       'warning',
       `Laravel needs a current PHP version on the server${php?.version.value ? ` (the code suggests ${php.version.value})` : ''}. Check it before choosing the version of the framework.`,
+    );
+  const missing = (inv.needs ?? []).filter((n) => n.present === false);
+  if (missing.length)
+    add(
+      'missing-dependencies',
+      'warning',
+      `The project names what it does not have: ${missing
+        .slice(0, 8)
+        .map((n) => `${n.kind} ${n.name} (${n.source})`)
+        .join(
+          ', ',
+        )}${missing.length > 8 ? ` and ${missing.length - 8} more` : ''}. Find it, or confirm that nothing uses it.`,
     );
   if (profile.unknown.some((u) => u.id === 'tests'))
     add('no-tests', 'warning', 'The project has no tests: the current behaviour has to be recorded before any change.');
@@ -390,13 +403,25 @@ function incrementsOf(
     ],
     ['browser code', 'foker-frontend', ['technology-migration', 'frontend-development'], of('client')],
   ];
+  // What others need goes first, and an increment waits only for those that hold what it needs: the rest can be done
+  // at the same time by other agents.
+  const links = inv.links ?? [];
+  const placed = new Map<string, string>();
   for (const [what, agent, skills, components] of work)
-    chunk(components, 8).forEach((part, i, all) => {
-      groups.push(
-        push(`Move ${what}${all.length > 1 ? ` (${i + 1} of ${all.length})` : ''}`, agent, skills, [access], part, [
-          'The scenarios of these components pass against the baseline',
-        ]),
+    chunk(dependencyOrder(components, links), 8).forEach((part, i, all) => {
+      const waits = new Set(
+        links.filter((l) => part.includes(l.from) && l.kind !== 'form').flatMap((l) => placed.get(l.to) ?? []),
       );
+      const id = push(
+        `Move ${what}${all.length > 1 ? ` (${i + 1} of ${all.length})` : ''}`,
+        agent,
+        skills,
+        [access, ...[...waits].sort()],
+        part,
+        ['The scenarios of these components pass against the baseline'],
+      );
+      for (const component of part) placed.set(component, id);
+      groups.push(id);
     });
   const seo = push(
     'Keep addresses, metadata and static files',

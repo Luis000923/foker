@@ -116,7 +116,7 @@ export const MANIFEST: ManifestEntry[] = [
   {
     name: 'autofoker',
     description:
-      'Autofoker: de la idea al MVP con agentes especializados. Sin acción: descubre y planifica o reanuda. Acciones: next, claim <id>, brief <id>, route, reconcile, approve-design, model-error <modelo>, usage, bench, pause [id], unpause <id>, cancel <id>, checkpoint, checkpoints, decide <texto>, continuity, verify <id>',
+      'Autofoker: de la idea al MVP con agentes especializados. Con una frase ("Quiero migrar mi página a Laravel") elige el flujo. Sin acción: descubre y planifica o reanuda. Acciones: next, claim <id>, brief <id>, route, reconcile, approve-design, model-error <modelo>, usage, bench, pause [id], unpause <id>, cancel <id>, checkpoint, checkpoints, decide <texto>, continuity, verify <id>',
     flags: [
       {
         name: 'full',
@@ -333,7 +333,7 @@ export const MANIFEST: ManifestEntry[] = [
         default: false,
       },
     ],
-    maxArgs: 2,
+    maxArgs: 60,
     exportName: 'autofokerCommand',
     load: () => import('./commands/autofoker.js'),
   },
@@ -739,6 +739,24 @@ export const MANIFEST: ManifestEntry[] = [
       },
       { name: 'status', type: 'boolean', description: 'Estado de la migración (por defecto)', default: false },
       { name: 'resume', type: 'boolean', description: 'Estado y siguiente paso tras una interrupción', default: false },
+      {
+        name: 'trace',
+        type: 'boolean',
+        description: 'Qué archivos nuevos sustituyen a cada parte del original, y qué falta',
+        default: false,
+      },
+      {
+        name: 'checkpoint',
+        type: 'string',
+        description: 'Guarda un estado recuperable de la carpeta de trabajo, con una nota',
+        default: '',
+      },
+      {
+        name: 'restore',
+        type: 'string',
+        description: 'Vuelve a un estado guardado (CP-001); antes guarda el actual',
+        default: '',
+      },
       {
         name: 'rollback',
         type: 'boolean',

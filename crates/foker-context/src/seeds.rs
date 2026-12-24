@@ -19,6 +19,8 @@ pub struct Seeds {
     pub diagnostics: Vec<Diagnostic>,
     /// Full-text score of each matching file, over the best one (ADR-061).
     pub lexical: BTreeMap<String, f64>,
+    /// Score of the files that similar earlier changes touched (ADR-069).
+    pub history: BTreeMap<String, f64>,
 }
 impl Seeds {
     /// Número de archivos-semilla por fuente, independientemente de la selección final.
@@ -117,6 +119,7 @@ pub fn build(
         reasons: BTreeMap::new(),
         diagnostics: Vec::new(),
         lexical: BTreeMap::new(),
+        history: BTreeMap::new(),
     };
     for id in &req.anchors.files {
         if !seeds.add(map, id, params.w_anchor, "ANCHOR") {
@@ -245,6 +248,18 @@ pub fn build(
         .filter(|(_, hit)| hit.score >= params.lexical_floor)
         .map(|(id, hit)| (id, hit.score))
         .collect();
+    if params.history_weight > 0.0 || params.history_blend > 0.0 {
+        let mut found: Vec<_> = crate::history::search(map, tokens, &inputs.history)
+            .into_iter()
+            .filter(|(_, score)| *score >= params.history_floor)
+            .collect();
+        found.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+        found.truncate(params.history_top);
+        for (id, score) in &found {
+            seeds.add(map, id, params.history_weight * score, "HISTORY");
+        }
+        seeds.history = found.into_iter().collect();
+    }
     if req.dirty_files {
         let ids: BTreeSet<_> = inputs
             .dirty_files

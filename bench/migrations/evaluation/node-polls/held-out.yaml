@@ -1,0 +1,36 @@
+schema_version: 1
+migration: MIG-0001
+paths: []
+ignore: []
+scenarios:
+  - id: read
+    covers: [ALL]
+    steps:
+      - { path: "/polls", compare: [status, type, json] }
+      - { path: "/polls?open=1", compare: [status, json] }
+      - { path: "/polls?open=0", compare: [status, json] }
+      - { path: "/polls/2/results", compare: [status, json] }
+      - { path: "/polls/7", compare: [status, json] }
+      - { path: "/polls/x", compare: [status, json] }
+      - { path: "/encuestas/2", compare: [status, location] }
+      - { path: "/other", compare: [status, json] }
+  - id: vote
+    covers: [ALL]
+    steps:
+      - { path: "/polls/1/votes", json: { voter: " Leo ", option: "jueves" }, compare: [status, json] }
+      - { path: "/polls/1/votes", json: { voter: "leo", option: "lunes" }, compare: [status, json] }
+      - { path: "/polls/1/votes", json: { voter: "mar", option: "jueves" }, compare: [status, json] }
+      - { path: "/polls/1/results", compare: [status, json] }
+      - { path: "/polls/1/votes", json: { voter: "", option: "lunes" }, compare: [status, json] }
+      - { path: "/polls/1/votes", json: { voter: "eva", option: "martes" }, compare: [status, json] }
+      - { path: "/polls/2/votes", json: { voter: "eva", option: "azul" }, compare: [status, json] }
+  - id: manage
+    covers: [ALL]
+    steps:
+      - { path: "/polls", json: { question: "Q", options: ["a", "b"] }, compare: [status, json] }
+      - { path: "/polls", json: { question: "Q", options: ["a", " a "] }, headers: { x-key: demo-only }, compare: [status, json] }
+      - { path: "/polls", json: { question: " Ñu <b> ", options: ["a", "b", "a", ""] }, headers: { x-key: demo-only }, compare: [status, location, json] }
+      - { path: "/polls/3/results", compare: [status, json] }
+      - { path: "/polls/3/close", json: {}, compare: [status, json] }
+      - { path: "/polls/3/close", json: {}, headers: { x-key: demo-only }, compare: [status, json] }
+      - { path: "/polls?open=0", compare: [status, json] }

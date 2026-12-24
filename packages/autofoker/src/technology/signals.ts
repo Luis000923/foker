@@ -128,19 +128,19 @@ export const SIGNALS: readonly Signal[] = [
     languages: py,
     deps: ['pip:django'],
     files: /(^|\/)manage\.py$/,
-    content: /^\s*from django\b/m,
+    content: /^[ \t]*from django\b/m,
     within: PY,
   }),
   s('flask', 'Flask', 'framework', {
     languages: py,
     deps: ['pip:flask'],
-    content: /^\s*from flask import|\bFlask\(__name__/m,
+    content: /^[ \t]*from flask import|\bFlask\(__name__/m,
     within: PY,
   }),
   s('fastapi', 'FastAPI', 'framework', {
     languages: py,
     deps: ['pip:fastapi'],
-    content: /^\s*from fastapi import/m,
+    content: /^[ \t]*from fastapi import/m,
     within: PY,
   }),
   // JVM, .NET, Go, Ruby, Dart, Rust
@@ -176,7 +176,7 @@ export const SIGNALS: readonly Signal[] = [
   s('sqlite', 'SQLite', 'database', {
     deps: ['npm:sqlite3', 'npm:better-sqlite3', 'gem:sqlite3'],
     files: /\.(sqlite3?|db3)$/i,
-    content: /['"]sqlite:|django\.db\.backends\.sqlite3|^\s*import sqlite3\b|node:sqlite/m,
+    content: /['"]sqlite:|django\.db\.backends\.sqlite3|^[ \t]*import sqlite3\b|node:sqlite/m,
     within: /\.(php|inc|py|js|ts|rb)$/i,
   }),
   s('sqlserver', 'SQL Server', 'database', {
@@ -368,7 +368,7 @@ export const LEGACY_SIGNS: readonly LegacySign[] = [
   {
     id: 'php-old-constructor',
     within: PHP,
-    pattern: /^\s*var\s+\$\w+/m,
+    pattern: /^[ \t]*var\s+\$\w+/m,
     message: { en: 'PHP 4 style class properties (var)', es: 'propiedades de clase al estilo de PHP 4 (var)' },
     risk: 'maintenance',
   },
@@ -402,7 +402,7 @@ export const LEGACY_SIGNS: readonly LegacySign[] = [
   {
     id: 'python2-print',
     within: PY,
-    pattern: /^\s*print\s+["'\w]/m,
+    pattern: /^[ \t]*print\s+["'\w]/m,
     message: { en: 'Python 2 print statement', es: 'print de Python 2' },
     removed: { language: 'python', version: '3.0' },
     risk: 'compatibility',
@@ -410,7 +410,7 @@ export const LEGACY_SIGNS: readonly LegacySign[] = [
   {
     id: 'python2-except',
     within: PY,
-    pattern: /^\s*except\s+\w+\s*,\s*\w+\s*:/m,
+    pattern: /^[ \t]*except\s+\w+\s*,\s*\w+\s*:/m,
     message: { en: 'Python 2 exception syntax', es: 'sintaxis de excepciones de Python 2' },
     removed: { language: 'python', version: '3.0' },
     risk: 'compatibility',

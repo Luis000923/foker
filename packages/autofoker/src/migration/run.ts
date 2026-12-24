@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { constants, existsSync } from 'node:fs';
 import {
   copyFile,
@@ -18,6 +18,7 @@ import {
   atomicJson,
   FokerError,
   gitDirtyFiles,
+  gitIgnoredPaths,
   gitOptional,
   gitText,
   withLock,
@@ -26,6 +27,7 @@ import { scanTree } from '../recognize.js';
 import { readInside, StateStore } from '../store.js';
 import { addTasks } from '../tasks.js';
 import { technologyProfile } from '../technology/index.js';
+import { characterize } from './characterize.js';
 import {
   type Baseline,
   compareWith,
@@ -39,7 +41,9 @@ import {
 } from './equivalence.js';
 import { type Inventory, takeInventory } from './inventory.js';
 import { type MigrationPlan, planMigration, STRATEGIES, type Strategy } from './plan.js';
+import { type CheckpointInfo, listCheckpoints } from './recover.js';
 import { type MigrationRequest, resolveRequest } from './request.js';
+import { tracePath, traceTemplate } from './trace.js';
 
 /**
  * A migration from the plan to the hand-over. The original project is read, never written, except for Foker's own
@@ -64,6 +68,8 @@ export interface Verification {
   overall: Verdict;
   components: ComponentVerdict[];
   scenarios: ScenarioResult[];
+  /** What a scenario says about each rule of the plan that some scenario names. The others are not tested. */
+  rules?: { id: string; verdict: Verdict }[];
   ignored: ScenarioFile['ignore'];
   /** The files of the workspace when it was verified: a later change makes the result old. */
   workspace_hash: string;
@@ -96,15 +102,16 @@ const bad = (message: string) => new FokerError('FKR-INP-001', message);
 const now = (clock?: () => number) => new Date((clock ?? Date.now)()).toISOString();
 const sha = (data: string | Uint8Array) => createHash('sha256').update(data).digest('hex');
 const ID = /^MIG-\d{4}$/;
-const dirOf = (id: string) => `${MIGRATIONS}/${id}`;
+export const dirOf = (id: string) => `${MIGRATIONS}/${id}`;
 export const scenariosPath = (id: string) => `${DOCS}/${id}/scenarios.yaml`;
 export const planPath = (id: string) => `${DOCS}/${id}/PLAN.md`;
 
 const own = (path: string) => /^(\.claude|\.codex|\.agents|\.opencode|foker)\//.test(path);
 
-async function hashTree(root: string): Promise<{ files: Record<string, string>; secrets: string[] }> {
+export async function hashTree(root: string): Promise<{ files: Record<string, string>; secrets: string[] }> {
   const scan = await scanTree(root);
-  const paths = scan.files.filter((f) => !own(f));
+  // In a worktree `.git` is a file that says where its history is: it belongs to Git and not to the project.
+  const paths = scan.files.filter((f) => !own(f) && f !== '.git');
   if (paths.length > MAX_FILES || scan.truncated)
     throw bad(`El proyecto tiene más de ${MAX_FILES} archivos: migra una carpeta cada vez`);
   const files: Record<string, string> = {};
@@ -112,7 +119,7 @@ async function hashTree(root: string): Promise<{ files: Record<string, string>; 
   return { files, secrets: scan.secrets };
 }
 
-async function readJson<T>(root: string, path: string): Promise<T | undefined> {
+export async function readJson<T>(root: string, path: string): Promise<T | undefined> {
   const text = await readInside(root, path, 64 * 1024 * 1024);
   if (text === undefined) return undefined;
   try {
@@ -122,7 +129,7 @@ async function readJson<T>(root: string, path: string): Promise<T | undefined> {
   }
 }
 
-async function save(root: string, migration: Migration, clock?: () => number): Promise<void> {
+export async function save(root: string, migration: Migration, clock?: () => number): Promise<void> {
   migration.updated_at = now(clock);
   await mkdir(join(root, dirOf(migration.id)), { recursive: true, mode: 0o700 });
   await atomicJson(join(root, dirOf(migration.id), 'state.json'), migration);
@@ -145,6 +152,15 @@ export interface Found {
   lost: boolean;
 }
 
+/** A newer Foker may have written what this one would lose or misread: it stops before changing anything. */
+function readable(m: Migration): void {
+  if (m.schema_version !== 1 || !m.plan || !m.source)
+    throw new FokerError(
+      'FKR-CFG-001',
+      `La migración usa el formato ${String(m.schema_version).slice(0, 20)} y esta versión de Foker lee el 1: actualiza Foker en las dos carpetas. No se ha cambiado nada`,
+    );
+}
+
 /** Finds a migration from the original project or from its workspace. */
 export async function findMigration(cwd: string, id?: string): Promise<Found> {
   const root = resolve(cwd);
@@ -153,6 +169,7 @@ export async function findMigration(cwd: string, id?: string): Promise<Found> {
   const wanted = id ?? list.at(-1);
   const local = wanted ? await readJson<Migration>(root, `${dirOf(wanted)}/state.json`) : undefined;
   if (!wanted || !local) throw bad(id ? `No existe la migración ${id}` : 'No hay ninguna migración: usa --plan');
+  readable(local);
   const place = local.workspace?.path;
   if (!place) return { migration: local, home: root, lost: false };
   if (resolve(place) === (await realpath(root))) {
@@ -160,10 +177,12 @@ export async function findMigration(cwd: string, id?: string): Promise<Found> {
     const original = existsSync(origin)
       ? await readJson<Migration>(origin, `${dirOf(wanted)}/state.json`).catch(() => undefined)
       : undefined;
-    return { migration: closed(local, original), home: root, lost: false };
+    // The saved path, not the one that was typed: one folder has several names (a link, a short name in Windows).
+    return { migration: closed(local, original), home: place, lost: false };
   }
   if (!existsSync(place)) return { migration: local, home: root, lost: true };
   const remote = await readJson<Migration>(place, `${dirOf(wanted)}/state.json`);
+  if (remote) readable(remote);
   return remote
     ? { migration: closed(remote, local), home: place, lost: false }
     : { migration: local, home: root, lost: false };
@@ -177,7 +196,11 @@ const closed = (current: Migration, other: Migration | undefined): Migration =>
  * Runs `body` with the current copy, holding the lock of its folder. The copy moves to the workspace when the work
  * starts: a command that waited for that start looks again instead of writing the copy that is no longer current.
  */
-async function withCurrent<T>(cwd: string, id: string | undefined, body: (found: Found) => Promise<T>): Promise<T> {
+export async function withCurrent<T>(
+  cwd: string,
+  id: string | undefined,
+  body: (found: Found) => Promise<T>,
+): Promise<T> {
   for (;;) {
     const before = await findMigration(cwd, id);
     const done = await locked(before.home, async () => {
@@ -232,6 +255,7 @@ export async function createPlan(
     await mkdir(join(root, DOCS, id), { recursive: true });
     await writeFile(join(root, scenariosPath(id)), scenarioTemplate(migration), { flag: 'wx' });
     await writeFile(join(root, planPath(id)), renderPlanDocument(migration), { flag: 'wx' });
+    await writeFile(join(root, tracePath(id)), traceTemplate(id, migration.inventory.components), { flag: 'wx' });
     await save(root, migration, options.clock);
     await atomicJson(join(root, MIGRATIONS, 'index.json'), [...list, id]);
     return migration;
@@ -250,13 +274,10 @@ export function scenarioTemplate(m: Migration): string {
     ...pages.map((c) => [c, c.name] as const),
     ...endpoints.map((c) => [c, c.name.replace(/^\w+ /, '')] as const),
   ];
-  const visited = new Set(visits.map(([c]) => c.id));
-  const rest = m.inventory.components.filter(
-    (c) =>
-      !visited.has(c.id) &&
-      m.plan.mapping.find((r) => r.component === c.id)?.target !== 'unchanged' &&
-      c.kind !== 'assets',
-  );
+  const changes = (id: string) => m.plan.mapping.find((r) => r.component === id)?.target !== 'unchanged';
+  const generated = characterize(m.inventory, changes);
+  const visited = new Set([...visits.map(([c]) => c.id), ...generated.flatMap((s) => s.covers)]);
+  const rest = m.inventory.components.filter((c) => !visited.has(c.id) && changes(c.id) && c.kind !== 'assets');
   return [
     `# Requests sent to the original and to the migrated application (${m.id}). Both run on this computer with synthetic`,
     '# data: never put real people, credentials or keys here. Steps of one scenario share the cookies, as one visitor.',
@@ -266,12 +287,27 @@ export function scenarioTemplate(m: Migration): string {
     `migration: ${m.id}`,
     'paths: []   # - { from: "/product.php?id={id}", to: "/products/{id}" }',
     'ignore: []  # - { pattern: "\\\\d{2}:\\\\d{2}:\\\\d{2}", reason: "clock" }',
-    visits.length ? 'scenarios:' : 'scenarios: []',
+    visits.length || generated.length ? 'scenarios:' : 'scenarios: []',
     ...visits.flatMap(([c, path]) => [
       `  - id: visit-${c.id.toLowerCase()}`,
       `    title: ${yamlText(`Visit ${path}`)}`,
       `    covers: [${c.id}]`,
       `    steps: [{ path: ${yamlText(path)}, compare: [status, location, type, title, text, json, seo] }]`,
+    ]),
+    ...(generated.length
+      ? [
+          '  # Made from the forms and the queries of the code. The accepted values are guesses: check them, add the',
+          '  # cases that only a person knows (a right password, a product that exists) and write in `covers` the rules (R01).',
+        ]
+      : []),
+    ...generated.flatMap((s) => [
+      `  - id: ${s.id}`,
+      `    title: ${yamlText(s.title)}`,
+      `    covers: [${s.covers.join(', ')}]`,
+      '    steps:',
+      ...s.steps.map(
+        (step) => `      - { path: ${yamlText(step.path)}${step.form ? `, form: ${JSON.stringify(step.form)}` : ''} }`,
+      ),
     ]),
     ...(rest.length ? ['# Still without a scenario:'] : []),
     ...rest.map((c) => `#   ${c.id} ${c.kind}: ${c.name.replace(/[\r\n]/g, ' ')}`),
@@ -318,6 +354,25 @@ export function renderPlanDocument(m: Migration): string {
       const why = r.decided ? ` Decided: ${r.decided.reason}` : r.note ? ` ${r.note}` : '';
       return `| ${r.component} ${c?.kind}: \`${cell(c?.name ?? '').replace(/`/g, "'")}\` | ${cell(r.target)} | ${r.strategy} | ${r.risk} | ${cell(r.validation)}.${cell(why)} |`;
     }),
+    '',
+    '## Rules found in the code',
+    '',
+    'Each one has to be true in the new application too. Name the scenario that proves it in its `covers`.',
+    '',
+    ...list(
+      (m.inventory.rules ?? []).map(
+        (r) => `- **${r.id}** ${r.component} ${r.kind} \`${cell(r.text).replace(/`/g, "'")}\` (${r.source})`,
+      ),
+    ),
+    '',
+    '## Needed from outside',
+    '',
+    ...list(
+      (m.inventory.needs ?? []).map(
+        (n) =>
+          `- ${n.kind} \`${cell(n.name)}\` (${n.source})${n.present === false ? ': the project does not have it' : ''}`,
+      ),
+    ),
     '',
     '## Increments',
     '',
@@ -421,8 +476,7 @@ export async function startMigration(
     const resumed = migration.stage !== 'planned';
     const cut = migration.stage === 'starting';
     if (!resumed && !lost && existsSync(target)) throw bad(`${target} ya existe: elige otra carpeta con --target-dir`);
-    const top = await gitOptional(root, ['rev-parse', '--show-toplevel']).catch(() => null);
-    const versioned = top !== null && migration.source.commit !== null && (await realpath(top)) === root;
+    const versioned = await worktreeFits(migration);
     const branch = versioned ? `foker/${migration.id.toLowerCase()}` : null;
     const { secrets } = await scanTree(root);
     migration.workspace = {
@@ -457,6 +511,8 @@ export async function startMigration(
         const force = cut ? ['--force', '--force'] : lost ? ['--force'] : [];
         await gitText(root, [...NO_HOOKS, 'worktree', 'add', '--quiet', ...force, ...from]);
       }
+      migration.workspace.not_copied = [...new Set([...secrets, ...(await leaveOutSecrets(target))])].sort();
+      await save(root, migration, options.clock);
     } else {
       for (const path of Object.keys(migration.source.files)) await copyMissing(root, target, path);
     }
@@ -519,6 +575,26 @@ async function checkedOut(target: string): Promise<boolean> {
   if (await new StateStore(target).exists()) return true;
   const changed = await gitOptional(target, ['diff', '--name-only', 'HEAD']).catch(() => null);
   return changed !== null && changed.trim() === '';
+}
+
+/**
+ * Git checks out a sensitive file that somebody committed. It leaves the workspace, and the mark of Git keeps that from
+ * looking like a deletion, so no commit of the migration removes it. A file that differs from the commit is somebody's.
+ */
+async function leaveOutSecrets(target: string): Promise<string[]> {
+  const { secrets } = await scanTree(target);
+  const removed: string[] = [];
+  for (const secret of secrets) {
+    const listed = await gitText(target, ['--literal-pathspecs', 'ls-files', '-z', '--', secret]);
+    for (const path of listed.split('\0').filter(Boolean)) {
+      if ((await gitOptional(target, ['--literal-pathspecs', 'diff', '--quiet', 'HEAD', '--', path])) === null)
+        continue;
+      await gitText(target, ['update-index', '--skip-worktree', '--', path]);
+      await rm(join(target, path), { force: true });
+      removed.push(path);
+    }
+  }
+  return removed;
 }
 
 // `foker init` adds its lines to .gitignore and its configuration: that is not a change of the project.
@@ -653,12 +729,26 @@ async function firstCommit(target: string): Promise<void> {
   }
 }
 
+/** The project is a whole repository with commits. A folder inside another repository is copied. */
+async function worktreeFits(m: Migration): Promise<boolean> {
+  const { root, commit } = m.source;
+  if (commit === null) return false;
+  const top = await gitOptional(root, ['rev-parse', '--show-toplevel']).catch(() => null);
+  return top !== null && (await realpath(top)) === (await realpath(root));
+}
+
 /** Files of the original that are not as they were when the plan was made. */
 export async function sourceDrift(m: Migration): Promise<string[]> {
   if (!existsSync(m.source.root)) return ['(the original folder is not there)'];
   const { files } = await hashTree(m.source.root);
   const paths = new Set([...Object.keys(files), ...Object.keys(m.source.files)]);
-  return [...paths].filter((p) => files[p] !== m.source.files[p] && !UNWATCHED.test(p)).sort();
+  // A worktree never gets what Git ignores, and caches and logs change on their own. A copy does get it.
+  const ignored = (await worktreeFits(m)) ? await gitIgnoredPaths(m.source.root) : null;
+  const skipped = (path: string) =>
+    ignored !== null &&
+    (ignored.files.has(path) ||
+      path.split('/').some((_, n, parts) => ignored.directories.has(parts.slice(0, n).join('/'))));
+  return [...paths].filter((p) => files[p] !== m.source.files[p] && !UNWATCHED.test(p) && !skipped(p)).sort();
 }
 
 const scenariosHash = (file: ScenarioFile) =>
@@ -668,7 +758,7 @@ const scenariosHash = (file: ScenarioFile) =>
       file.ignore,
       file.scenarios.map((s) => [
         s.id,
-        s.steps.map(({ target_path: _t, compare: _c, redirects: _r, ...step }) => step),
+        s.steps.map(({ target_path: _t, compare: _c, redirects: _r, without_form: _w, ...step }) => step),
       ]),
     ]),
   );
@@ -701,36 +791,67 @@ export async function baselineMigration(cwd: string, id: string | undefined, sou
   });
 }
 
-async function workspaceHash(path: string): Promise<{ hash: string; hashes: Set<string> }> {
+/** How many files have each content. */
+const copies = (hashes: Iterable<string>): Map<string, number> => {
+  const count = new Map<string, number>();
+  for (const hash of hashes) count.set(hash, (count.get(hash) ?? 0) + 1);
+  return count;
+};
+
+async function workspaceHash(path: string): Promise<{ hash: string; files: Record<string, string> }> {
   const { files } = await hashTree(path);
-  return { hash: sha(JSON.stringify(Object.entries(files).sort())), hashes: new Set(Object.values(files)) };
+  return { hash: sha(JSON.stringify(Object.entries(files).sort())), files };
 }
 
 export function componentVerdicts(
   m: Migration,
   results: readonly ScenarioResult[],
-  present: ReadonlySet<string>,
+  /** Path and hash of each file of the workspace. */
+  place: Readonly<Record<string, string>>,
 ): ComponentVerdict[] {
-  return m.plan.mapping
-    .filter((r) => r.strategy !== 'obsolete' && r.strategy !== 'no_equivalent')
-    .map((row) => {
-      const covering = results.filter((s) => s.covers.includes(row.component));
-      const c = m.inventory.components.find((x) => x.id === row.component);
-      let verdict: Verdict = 'NOT_TESTED';
-      if (row.strategy === 'human_decision') verdict = 'REQUIRES_HUMAN_REVIEW';
-      else if (covering.some((s) => s.verdict === 'FAILED')) verdict = 'FAILED';
-      else if (covering.some((s) => s.verdict === 'REQUIRES_HUMAN_REVIEW')) verdict = 'REQUIRES_HUMAN_REVIEW';
-      else if (covering.length) verdict = 'VERIFIED';
-      else if (c && (row.target === 'unchanged' || c.kind === 'assets')) {
-        // Nothing had to change: the same bytes are the proof.
-        const paths = c.sources.map((s) => s.replace(/:\d+$/, ''));
-        const files = Object.entries(m.source.files).filter(([p]) =>
-          paths.some((s) => s === '.' || p === s || p.startsWith(`${s}/`)),
-        );
-        if (files.length && files.every(([, hash]) => present.has(hash))) verdict = 'VERIFIED';
-      }
-      return { component: row.component, verdict, scenarios: covering.map((s) => s.id) };
-    });
+  const rows = m.plan.mapping.filter((r) => r.strategy !== 'obsolete' && r.strategy !== 'no_equivalent');
+  /** Files of a component that had to stay as they were, or nothing when it had to change. */
+  const kept = (row: (typeof rows)[number]): [string, string][] => {
+    const c = m.inventory.components.find((x) => x.id === row.component);
+    if (!c || (row.target !== 'unchanged' && c.kind !== 'assets')) return [];
+    const paths = c.sources.map((s) => s.replace(/:\d+$/, ''));
+    return Object.entries(m.source.files).filter(([p]) =>
+      paths.some((s) => s === '.' || p === s || p.startsWith(`${s}/`)),
+    );
+  };
+  // The same bytes in the same place are the proof. A file may also move: then its content is in a place where the
+  // original did not have it, and each of those places proves one file.
+  const covered = new Set(results.flatMap((s) => s.covers));
+  const lost = new Map(rows.filter((row) => !covered.has(row.component)).flatMap(kept));
+  for (const [path, hash] of lost) if (place[path] === hash) lost.delete(path);
+  const wanted = copies(lost.values());
+  const moved = copies(Object.entries(place).flatMap(([path, hash]) => (m.source.files[path] === hash ? [] : [hash])));
+  const proven = ([path, hash]: [string, string]) =>
+    !lost.has(path) || (moved.get(hash) ?? 0) >= (wanted.get(hash) ?? 0);
+  return rows.map((row) => {
+    const covering = results.filter((s) => s.covers.includes(row.component));
+    let verdict: Verdict = 'NOT_TESTED';
+    if (row.strategy === 'human_decision') verdict = 'REQUIRES_HUMAN_REVIEW';
+    else if (covering.some((s) => s.verdict === 'FAILED')) verdict = 'FAILED';
+    else if (covering.some((s) => s.verdict === 'NOT_TESTED')) verdict = 'NOT_TESTED';
+    else if (covering.some((s) => s.verdict === 'REQUIRES_HUMAN_REVIEW')) verdict = 'REQUIRES_HUMAN_REVIEW';
+    else if (covering.length) verdict = 'VERIFIED';
+    else {
+      const files = kept(row);
+      if (files.length && files.every(proven)) verdict = 'VERIFIED';
+    }
+    return { component: row.component, verdict, scenarios: covering.map((s) => s.id) };
+  });
+}
+
+export function ruleVerdicts(m: Migration, results: readonly ScenarioResult[]): { id: string; verdict: Verdict }[] {
+  return (m.inventory.rules ?? []).map(({ id }) => {
+    const covering = results.filter((s) => s.covers.includes(id)).map((s) => s.verdict);
+    const verdict: Verdict = !covering.length
+      ? 'NOT_TESTED'
+      : ((['FAILED', 'NOT_TESTED', 'REQUIRES_HUMAN_REVIEW'] as const).find((v) => covering.includes(v)) ?? 'VERIFIED');
+    return { id, verdict };
+  });
 }
 
 export function overallVerdict(components: readonly ComponentVerdict[], scenarios: readonly ScenarioResult[]): Verdict {
@@ -738,7 +859,7 @@ export function overallVerdict(components: readonly ComponentVerdict[], scenario
   if (has('FAILED') || scenarios.some((s) => s.verdict === 'FAILED')) return 'FAILED';
   if (!components.length || !has('VERIFIED'))
     return has('REQUIRES_HUMAN_REVIEW') ? 'REQUIRES_HUMAN_REVIEW' : 'NOT_TESTED';
-  if (has('NOT_TESTED')) return 'PARTIALLY_VERIFIED';
+  if (has('NOT_TESTED') || scenarios.some((s) => s.verdict === 'NOT_TESTED')) return 'PARTIALLY_VERIFIED';
   return has('REQUIRES_HUMAN_REVIEW') || scenarios.some((s) => s.verdict === 'REQUIRES_HUMAN_REVIEW')
     ? 'REQUIRES_HUMAN_REVIEW'
     : 'VERIFIED';
@@ -766,24 +887,69 @@ export async function verifyMigration(
     throw bad('Falta la línea base del original: usa --baseline --source-url');
   if (found.migration.baseline.scenarios_hash !== scenariosHash(file))
     throw bad('Los escenarios cambiaron desde la línea base: repite --baseline --source-url');
-  const known = new Set(found.migration.inventory.components.map((c) => c.id));
+  const known = new Set(
+    [...found.migration.inventory.components, ...(found.migration.inventory.rules ?? [])].map((c) => c.id),
+  );
   const wrong = file.scenarios.flatMap((s) => s.covers).filter((c) => !known.has(c));
   if (wrong.length) throw bad(`Componentes desconocidos en covers: ${[...new Set(wrong)].slice(0, 5).join(', ')}`);
   const scenarios = await compareWith(file, baseline, target, (path) => readInside(found.home, path, 16 * 1024 * 1024));
-  const { hash, hashes } = await workspaceHash(place.path);
+  const { hash, files } = await workspaceHash(place.path);
   return withCurrent(cwd, found.migration.id, async ({ migration, home }) => {
-    const components = componentVerdicts(migration, scenarios, hashes);
+    const components = componentVerdicts(migration, scenarios, files);
     migration.verification = {
       at: now(options.clock),
       overall: overallVerdict(components, scenarios),
       components,
       scenarios,
+      rules: ruleVerdicts(migration, scenarios),
       ignored: file.ignore,
       workspace_hash: hash,
     };
     await save(home, migration, options.clock);
     return migration;
   });
+}
+
+/** Titles of the tasks that correct what a verification found or that a restore took away. */
+const REPAIR = /^MIG-\d{4} (?:fix|redo) /;
+
+/**
+ * A task for each component that failed, so that a regression is work for an agent and not a line in a report. The
+ * number of the attempt is part of the title: a second failure of the same component is another task.
+ */
+export async function repairTasks(m: Migration): Promise<string[]> {
+  const v = m.verification;
+  const place = m.workspace?.path;
+  if (!v || !place) return [];
+  const items = (await new StateStore(place).load()).items;
+  const inputs = v.components
+    .filter((c) => c.verdict === 'FAILED')
+    .flatMap((c) => {
+      const name = m.inventory.components.find((x) => x.id === c.component)?.name ?? '';
+      const before = items.filter((i) => i.title.startsWith(`${m.id} fix ${c.component} `));
+      if (before.some((i) => !['done', 'cancelled'].includes(i.status))) return [];
+      const differences = v.scenarios
+        .filter((s) => s.covers.includes(c.component))
+        .flatMap((s) =>
+          s.differences.filter((d) => !d.accepted).map((d) => `${s.id} #${d.step} ${d.request} ${d.field}`),
+        );
+      const increment = m.plan.increments.find((i) => i.components.includes(c.component));
+      return [
+        {
+          title: `${m.id} fix ${c.component} (${before.length + 1}): ${name}`,
+          description: `Differences with the original: ${[...new Set(differences)].slice(0, 10).join('; ')}. Correct the new code, not the scenario.`,
+          agent: increment?.agent ?? 'foker-backend',
+          skills: ['technology-migration'],
+          acceptance: [
+            `${c.component} is not FAILED in \`foker migrate --verify\``,
+            'No component that passed fails now',
+          ],
+        },
+      ];
+    })
+    .slice(0, 50);
+  if (!inputs.length) return [];
+  return (await addTasks(place, inputs, { defaultScope: ['**'] })).added.map((t) => t.id);
 }
 
 export interface MigrationStatus {
@@ -795,8 +961,37 @@ export interface MigrationStatus {
   /** The result belongs to other files than those in the workspace now. */
   verification_stale: boolean;
   decisions_needed: string[];
-  next: 'solve_blockers' | 'start' | 'restart' | 'baseline' | 'develop' | 'verify' | 'review' | 'none';
+  checkpoints: CheckpointInfo[];
+  /** Which of the four works comes now, and the public agent that does it. */
+  phase: 'plan' | 'execute' | 'verify' | 'recover' | 'closed';
+  agent: string;
+  /** Rules of the original that no scenario names. */
+  rules_untested: number;
+  next:
+    | 'solve_blockers'
+    | 'start'
+    | 'restart'
+    | 'restore'
+    | 'baseline'
+    | 'develop'
+    | 'repair'
+    | 'verify'
+    | 'review'
+    | 'none';
 }
+
+const PHASE: Record<MigrationStatus['next'], [MigrationStatus['phase'], string]> = {
+  solve_blockers: ['plan', 'foker-architect'],
+  start: ['plan', 'foker-architect'],
+  restart: ['recover', 'foker-orchestrator'],
+  restore: ['recover', 'foker-orchestrator'],
+  baseline: ['verify', 'foker-qa'],
+  develop: ['execute', 'foker-backend'],
+  repair: ['execute', 'foker-backend'],
+  verify: ['verify', 'foker-qa'],
+  review: ['verify', 'foker-architect'],
+  none: ['closed', 'foker-orchestrator'],
+};
 
 export async function migrationStatus(cwd: string, id?: string): Promise<MigrationStatus> {
   const { migration, home, lost } = await findMigration(cwd, id);
@@ -813,6 +1008,10 @@ export async function migrationStatus(cwd: string, id?: string): Promise<Migrati
   const developed = increments
     .filter((i) => i.id < (verifyStep ?? ''))
     .every((i) => ['done', 'cancelled'].includes(i.status));
+  const { list: checkpoints, pending } = active
+    ? await listCheckpoints(home, migration.id)
+    : { list: [], pending: null };
+  const repairs = state?.items.filter((i) => REPAIR.test(i.title) && !['done', 'cancelled'].includes(i.status)) ?? [];
   const next: MigrationStatus['next'] =
     migration.stage === 'rolled_back'
       ? 'none'
@@ -822,16 +1021,35 @@ export async function migrationStatus(cwd: string, id?: string): Promise<Migrati
           ? 'restart'
           : migration.stage === 'planned'
             ? 'start'
-            : !migration.baseline
-              ? 'baseline'
-              : v && !stale && v.overall !== 'FAILED'
-                ? 'review'
-                : developed || v
-                  ? 'verify'
-                  : 'develop';
+            : pending
+              ? 'restore'
+              : repairs.length
+                ? 'repair'
+                : !migration.baseline
+                  ? 'baseline'
+                  : v && !stale && v.overall !== 'FAILED'
+                    ? 'review'
+                    : developed || v
+                      ? 'verify'
+                      : 'develop';
+  const tested = new Set(v?.rules?.filter((r) => r.verdict !== 'NOT_TESTED').map((r) => r.id));
+  const [phase, usual] = PHASE[next];
+  // The agent of the work that is ready, when the backlog names one.
+  const working =
+    next === 'repair'
+      ? repairs[0]?.agent
+      : next === 'develop'
+        ? migration.plan.increments.find(
+            (i) => !['done', 'cancelled'].includes(increments.find((x) => x.id === i.id)?.status ?? 'pending'),
+          )?.agent
+        : undefined;
   return {
     migration,
     home,
+    checkpoints,
+    phase,
+    agent: working ?? usual,
+    rules_untested: (migration.inventory.rules ?? []).filter((r) => !tested.has(r.id)).length,
     workspace_missing: lost,
     source_changed: await sourceDrift(migration),
     increments,

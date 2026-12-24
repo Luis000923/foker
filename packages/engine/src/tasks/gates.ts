@@ -22,13 +22,14 @@ import type {
 } from '@foker/schemas';
 import { trustDenialMessage, trustOptions, trustState } from '../authz/trust.js';
 import { loadConfig } from '../config.js';
+import { type LanguageCoverage, languageCoverage, summarizeCoverage, toolchainMissing } from '../coverage.js';
 import { dependencyGateFindings, runDependencyCheck } from '../dependencies.js';
 import { type FindingParser, runProfileCheck } from '../findings/index.js';
 import { gitDirtyFiles, gitRead } from '../git.js';
 import { type PreexistingChange, preexistingChanges } from '../integrity/baseline-gate.js';
 import { checkSecurity } from '../security.js';
 import { effectiveWritePaths, loadSkill } from '../skills/index.js';
-import { checkSyntax, summarizeSyntax } from '../syntax.js';
+import { checkSyntax, type SyntaxReport, summarizeSyntax } from '../syntax.js';
 import { BaselineTamperedError, diffSinceBaseline, treeSnapshot } from './baseline.js';
 import { acquireLock } from './storage.js';
 
@@ -150,7 +151,7 @@ async function execute(
   gate: GateResult['gate'],
   secrets: Finding[] = [],
   ctx: EvalContext = {},
-): Promise<GateResult> {
+): Promise<GateResult & { coverage?: LanguageCoverage[] }> {
   assertChecksExist(
     loaded.config.validation.checks,
     names.map((name) => ({ name, origin: gate === 'skill' ? 'la skill de la tarea' : 'el perfil de validación' })),
@@ -165,6 +166,7 @@ async function execute(
     };
   const checks: CheckResult[] = [];
   let blocked = false;
+  let syntax: SyntaxReport | undefined;
   for (const name of names) {
     const check = loaded.config.validation.checks[name];
     if (!check) continue;
@@ -181,6 +183,12 @@ async function execute(
       if (result.notExecuted) {
         blocked = true;
         result.findings.push({ code: 'FKR-VAL-004', message: `Check no ejecutado: ${name}` });
+      } else if (result.status === 'fail' && toolchainMissing(check.run, result)) {
+        // The code was not judged. It stays without a pass, and the person reads what to install.
+        result.findings.push({
+          rule: 'check/toolchain-missing',
+          message: `Check ${name}: no juzgó el código. Falta ${toolchainMissing(check.run, result)}`,
+        });
       } else if (result.status !== 'pass' && !result.findings.length)
         result.findings.push({ rule: 'check/failed', message: `Check ${name}: ${result.status}` });
       const { notExecuted: _, code: __, ...checked } = result;
@@ -199,6 +207,7 @@ async function execute(
     } else if (check.builtin === 'syntax') {
       const started = Date.now();
       const report = await checkSyntax(root, ctx.changed ? { files: ctx.changed } : {});
+      syntax = report;
       const findings = [...report.findings];
       if (report.missing.length) {
         // Files that nobody parsed never count as correct.
@@ -231,11 +240,16 @@ async function execute(
       });
     }
   }
+  const coverage = await languageCoverage(root, loaded.config.validation.checks, checks, {
+    ...(ctx.changed ? { files: ctx.changed } : {}),
+    syntax,
+  });
   return {
     gate,
     status: blocked ? 'blocked' : checks.every((c) => c.status === 'pass') ? 'pass' : 'fail',
     checks,
     findings: checks.flatMap((c) => c.findings),
+    coverage,
   };
 }
 /**
@@ -547,23 +561,34 @@ export async function evaluate(
       });
     }
     const checkCtx: EvalContext = { ...ctx, changed: changes.map((c) => c.path) };
-    gates.push(
-      await execute(
+    // The coverage is a reading of the same results. The sealed evidence keeps the results, which are its source.
+    const { coverage, ...judged } = await execute(
+      root,
+      loaded,
+      profileChecks(loaded, task.profile),
+      packages,
+      options,
+      'checks',
+      secretFindings,
+      checkCtx,
+    );
+    const last = judged.checks?.at(-1);
+    const open = summarizeCoverage(coverage ?? []);
+    if (last && open) last.output_tail = [last.output_tail, open].filter(Boolean).join('\n');
+    gates.push(judged);
+    if (skill) {
+      const { coverage: _, ...own } = await execute(
         root,
         loaded,
-        profileChecks(loaded, task.profile),
+        skill.validation.checks,
         packages,
         options,
-        'checks',
+        'skill',
         secretFindings,
         checkCtx,
-      ),
-    );
-    gates.push(
-      skill
-        ? await execute(root, loaded, skill.validation.checks, packages, options, 'skill', secretFindings, checkCtx)
-        : { gate: 'skill', status: 'skipped', findings: [] },
-    );
+      );
+      gates.push(own);
+    } else gates.push({ gate: 'skill', status: 'skipped', findings: [] });
   } else for (const gate of ['map', 'checks', 'skill'] as const) gates.push({ gate, status: 'skipped', findings: [] });
   // A block caused only by missing trust (no command ran) never hides a failure the agent can fix itself (scope,
   // policy, secrets): the task is REJECTED so the agent sees and fixes it first; the trust finding stays in the

@@ -1,0 +1,27 @@
+schema_version: 1
+migration: MIG-0001
+paths: []
+ignore: []
+scenarios:
+  - id: prices
+    covers: [ALL]
+    steps:
+      - { path: "/rate?kg=1", compare: [status, type, json] }
+      - { path: "/rate?kg=1.01&zone=local", compare: [status, json] }
+      - { path: "/rate?kg=2,5&zone=ISLAS", compare: [status, json] }
+      - { path: "/rate?kg=20&zone=local", compare: [status, json] }
+      - { path: "/rate?kg=20.5&zone=islas", compare: [status, json] }
+      - { path: "/rate?kg=0.3&value=10", compare: [status, json] }
+      - { path: "/rate?kg=1&value=101", compare: [status, json] }
+      - { path: "/rate?kg=1&value=101&zone=local", compare: [status, json] }
+  - id: refused
+    covers: [ALL]
+    steps:
+      - { path: "/zones", compare: [status, json] }
+      - { path: "/rate", compare: [status, json] }
+      - { path: "/rate?kg=0", compare: [status, json] }
+      - { path: "/rate?kg=50.01", compare: [status, json] }
+      - { path: "/rate?kg=abc", compare: [status, json] }
+      - { path: "/rate?kg=1&zone=luna", compare: [status, json] }
+      - { path: "/rate?kg=1&value=-1", compare: [status, json] }
+      - { path: "/other", compare: [status, json] }

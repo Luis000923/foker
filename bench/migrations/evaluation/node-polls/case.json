@@ -1,0 +1,11 @@
+{
+  "destination": { "backend": "nestjs", "language": "typescript" },
+  "start": ["node", "server.js"],
+  "env": { "PORT": "{port}" },
+  "needs": { "original": ["node"], "migrated": ["node", "npm"] },
+  "defects": [
+    { "name": "percentages that do not add up", "file": "lib/polls.js", "from": "if (rest-- > 0) share[i]++", "to": "if (rest-- > 100) share[i]++" },
+    { "name": "a closed poll takes votes", "file": "server.js", "from": "if (poll.closed)", "to": "if (false)" },
+    { "name": "a repeated vote is a new one", "file": "server.js", "from": "moved ? 200 : 201", "to": "201" }
+  ]
+}

@@ -91,6 +91,8 @@ pub fn rank_with_params(
             }
             _ => score,
         };
+        let score = score
+            + params.history_blend * seeds.history.get(&file.id).copied().unwrap_or(0.0) * best;
         candidates.push(Candidate {
             id: file.id.clone(),
             score: round12(

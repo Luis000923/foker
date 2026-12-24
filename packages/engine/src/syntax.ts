@@ -1,14 +1,14 @@
 /**
  * `builtin: syntax` (ADR-065): asks the own parser of a language whether a file can be parsed. No code of the
  * project runs: `php -n -l` ignores php.ini and its extensions, Python only builds the syntax tree in isolated
- * mode, `ruby -c` and `gofmt -e` parse, and Java and JavaScript go through the parser API of their platform. The
+ * mode, `ruby -c`, `gofmt -e` and `cobc -fsyntax-only` parse, and Java and JavaScript go through the parser API of their platform. The
  * parsers of the project map do not decide here: they are tolerant, and reject some TypeScript that is right.
  */
 import { execFile, spawn } from 'node:child_process';
 import { constants } from 'node:fs';
-import { access, lstat, mkdtemp, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises';
+import { access, lstat, mkdtemp, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { cpus, tmpdir } from 'node:os';
-import { delimiter, extname, isAbsolute, join, relative, sep } from 'node:path';
+import { delimiter, dirname, extname, isAbsolute, join, relative, sep } from 'node:path';
 import type { Finding } from '@foker/schemas';
 import { isInside } from './security.js';
 import { JAVA_PROGRAM, NODE_PROGRAM } from './syntax-programs.js';
@@ -21,6 +21,12 @@ export interface SyntaxChecker {
   extensions: readonly string[];
   /** The checker is a program of Foker that parses every file in one process, instead of `args` for each file. */
   batch?: 'node' | 'java';
+  /** Other ways to read the same file, tried in order while the one before finds errors. */
+  retry?: readonly (readonly string[])[];
+  /** Content that needs a preprocessor or a file that Foker does not have: the file stays without a check. */
+  needsMore?: { source?: RegExp; output?: RegExp };
+  /** Option that adds a folder with files to include, given once for each folder that has some. */
+  includes?: { option: string; extensions: readonly string[] };
 }
 
 export const SYNTAX_CHECKERS: readonly SyntaxChecker[] = [
@@ -57,6 +63,18 @@ export const SYNTAX_CHECKERS: readonly SyntaxChecker[] = [
     args: [],
     extensions: ['.ts', '.mts', '.cts'],
     batch: 'node',
+  },
+  // GnuCOBOL. The format of the source is not written in the file: fixed columns first, then free. A copybook is a
+  // fragment, so it is read through the programs that copy it.
+  {
+    language: 'cobol',
+    name: 'COBOL',
+    binaries: ['cobc'],
+    args: ['-fsyntax-only'],
+    retry: [['-fsyntax-only', '-free']],
+    extensions: ['.cbl', '.cob'],
+    needsMore: { source: /\bEXEC\s+(SQL|CICS|DLI)\b/i, output: /\.?\w*: No such file or directory/i },
+    includes: { option: '-I', extensions: ['.cpy', '.cbl', '.cob'] },
   },
 ];
 
@@ -114,6 +132,33 @@ export interface SyntaxReport {
   truncated: boolean;
 }
 
+/** Files of the project, without dependencies or results of a build. */
+export async function sourceFiles(
+  projectRoot: string,
+  wanted: (path: string) => boolean = () => true,
+  limit = 20_000,
+): Promise<{ files: string[]; truncated: boolean }> {
+  const root = await realpath(projectRoot);
+  const files: string[] = [];
+  let truncated = false;
+  async function walk(dir: string): Promise<void> {
+    for (const entry of (await readdir(dir, { withFileTypes: true })).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+      if (truncated) return;
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (!SKIP_DIRS.has(entry.name)) await walk(path);
+      } else if (entry.isFile()) {
+        const name = relative(root, path).split(sep).join('/');
+        if (!wanted(name)) continue;
+        if (files.length >= limit) truncated = true;
+        else files.push(name);
+      }
+    }
+  }
+  await walk(root);
+  return { files, truncated };
+}
+
 /** Checks the given files, or every file of the project. Paths are relative to the root. */
 export async function checkSyntax(
   projectRoot: string,
@@ -122,24 +167,12 @@ export async function checkSyntax(
   const root = await realpath(projectRoot);
   const env = options.env ?? process.env;
   const checkerOf = new Map(SYNTAX_CHECKERS.flatMap((c) => c.extensions.map((e) => [e, c] as const)));
-  const candidates: string[] = [];
-  let truncated = false;
-  const consider = (path: string) => {
-    if (!checkerOf.has(extname(path).toLowerCase()) || /\.blade\.php$/i.test(path)) return;
-    if (candidates.length >= MAX_FILES) truncated = true;
-    else candidates.push(path);
-  };
-  async function walk(dir: string): Promise<void> {
-    for (const entry of (await readdir(dir, { withFileTypes: true })).sort((a, b) => (a.name < b.name ? -1 : 1))) {
-      if (truncated) return;
-      const path = join(dir, entry.name);
-      if (entry.isDirectory()) {
-        if (!SKIP_DIRS.has(entry.name)) await walk(path);
-      } else if (entry.isFile()) consider(relative(root, path).split(sep).join('/'));
-    }
-  }
-  if (options.files) for (const file of [...new Set(options.files)].sort()) consider(file);
-  else await walk(root);
+  const wanted = (path: string) => checkerOf.has(extname(path).toLowerCase()) && !/\.blade\.php$/i.test(path);
+  const found = options.files
+    ? { files: [...new Set(options.files)].filter(wanted).sort(), truncated: false }
+    : await sourceFiles(root, wanted, MAX_FILES);
+  const candidates = found.files.slice(0, MAX_FILES);
+  const truncated = found.truncated || found.files.length > MAX_FILES;
 
   const report: SyntaxReport = { checked: 0, findings: [], missing: [], unchecked: [], truncated };
   const interpreters = new Map<string, string | undefined>();
@@ -194,20 +227,45 @@ export async function checkSyntax(
         });
     }
   };
+  const folders = new Map<object, Promise<string[]>>();
+  const includeArguments = (includes: NonNullable<SyntaxChecker['includes']>): Promise<string[]> => {
+    const known = folders.get(includes);
+    if (known) return known;
+    const list = sourceFiles(root, (f) => includes.extensions.includes(extname(f).toLowerCase())).then(({ files }) =>
+      [...new Set(files.map((f) => dirname(join(root, f))))].slice(0, 50).flatMap((dir) => [includes.option, dir]),
+    );
+    folders.set(includes, list);
+    return list;
+  };
   let next = 0;
   const worker = async () => {
     for (let job = single[next++]; job; job = single[next++]) {
       const { path, checker, binary } = job;
       const full = join(root, path);
-      const failure = await new Promise<{ output: string; stopped: boolean } | undefined>((done) => {
-        execFile(
-          binary,
-          [...checker.args, full],
-          { env: childEnv, timeout: FILE_TIMEOUT_MS, maxBuffer: 256 * 1024, windowsHide: true },
-          (error, stdout, stderr) =>
-            done(error ? { output: `${stderr}\n${stdout}`, stopped: Boolean(error.killed) } : undefined),
-        );
-      });
+      if (checker.needsMore?.source?.test(await readFile(full, 'utf8').catch(() => ''))) {
+        report.unchecked.push(path);
+        continue;
+      }
+      const include = checker.includes ? await includeArguments(checker.includes) : [];
+      let failure: { output: string; stopped: boolean } | undefined;
+      for (const args of [checker.args, ...(checker.retry ?? [])]) {
+        const attempt = await new Promise<{ output: string; stopped: boolean } | undefined>((done) => {
+          execFile(
+            binary,
+            [...args, ...include, full],
+            { env: childEnv, timeout: FILE_TIMEOUT_MS, maxBuffer: 256 * 1024, windowsHide: true },
+            (error, stdout, stderr) =>
+              done(error ? { output: `${stderr}\n${stdout}`, stopped: Boolean(error.killed) } : undefined),
+          );
+        });
+        // The first answer is the one to show: the last format may be the wrong one for this file.
+        failure = attempt ? (failure ?? attempt) : undefined;
+        if (!attempt) break;
+      }
+      if (failure && checker.needsMore?.output?.test(failure.output)) {
+        report.unchecked.push(path);
+        continue;
+      }
       report.checked++;
       if (failure) findings.push(findingOf(path, full, checker, failure));
     }
@@ -320,7 +378,7 @@ export function summarizeSyntax(report: SyntaxReport): string {
     ...missing,
     ...(report.unchecked.length
       ? [
-          `${report.unchecked.length} sin comprobar (JSX, Flow o plantillas): ${report.unchecked.slice(0, 3).join(', ')}`,
+          `${report.unchecked.length} sin comprobar (JSX, Flow, plantillas o código que necesita otro programa): ${report.unchecked.slice(0, 3).join(', ')}`,
         ]
       : []),
     ...(report.truncated ? [`solo los primeros ${MAX_FILES} archivos`] : []),

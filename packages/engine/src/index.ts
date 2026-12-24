@@ -50,6 +50,14 @@ export * from './compressor/index.js';
 export { loadConfig, resolveConfig } from './config.js';
 export { gatherContextInputs } from './context.js';
 export {
+  checkState,
+  type LanguageCoverage,
+  languageCoverage,
+  summarizeCoverage,
+  VALIDATION_STATES,
+  type ValidationState,
+} from './coverage.js';
+export {
   checkDependenciesInRepo,
   type DependencyRequirements,
   dependencyGateFindings,
@@ -61,7 +69,7 @@ export {
 export { renderTokensCss } from './design/tokens.js';
 export * from './exec/index.js';
 export * from './findings/index.js';
-export { drainGitWarnings, GIT_UNAVAILABLE_WARNING, gitDirtyFiles, gitRead } from './git.js';
+export { drainGitWarnings, GIT_UNAVAILABLE_WARNING, gitDirtyFiles, gitIgnoredPaths, gitRead } from './git.js';
 export * from './git-hooks.js';
 export * from './integrity/index.js';
 export * from './performance/index.js';
@@ -85,6 +93,7 @@ export {
   SYNTAX_CHECKERS,
   type SyntaxChecker,
   type SyntaxReport,
+  sourceFiles,
   summarizeSyntax,
 } from './syntax.js';
 export * from './tasks/index.js';

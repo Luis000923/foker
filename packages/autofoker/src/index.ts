@@ -9,6 +9,7 @@ export * from './continuity.js';
 export * from './delegation.js';
 export * from './design.js';
 export * from './evidence.js';
+export * from './intent.js';
 export * from './lifecycle.js';
 export * from './messages.js';
 export * from './migrate.js';
