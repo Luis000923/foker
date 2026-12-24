@@ -23,6 +23,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { createCheckpoint, findMigration, restoreCheckpoint } from '@foker/autofoker';
 import { afterAll, describe, expect, it } from 'vitest';
 
 const BIN = fileURLToPath(new URL('../dist/bin.js', import.meta.url));
@@ -398,6 +399,19 @@ describe('recovering the workspace', () => {
     expect(back.undone).toEqual(['M01', 'M02']);
     expect(back.tasks).toHaveLength(2);
     expect(await status()).toMatchObject({ next: 'repair', phase: 'execute' });
+  }, 120_000);
+
+  it('knows the workspace also when its folder is written in another way', async () => {
+    const p = await started();
+    // A link here; in Windows the short name of a folder (`RUNNER~1`) does the same.
+    const other = join(base(), 'link');
+    symlinkSync(p.work, other, 'junction');
+    expect((await findMigration(other)).home).toBe(p.work);
+    expect((await createCheckpoint(other, undefined, 'by another name')).id).toBe('CP-002');
+    develop(p.work);
+    const back = await restoreCheckpoint(other, undefined, 'CP-001');
+    expect(back).toMatchObject({ complete: true, conflicts: [], saved: 'CP-003' });
+    expect(contents(p.work)).toEqual(p.before);
   }, 120_000);
 
   it('stops on a migration that a newer version wrote, and does not change it', async () => {

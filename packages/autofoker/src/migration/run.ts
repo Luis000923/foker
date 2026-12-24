@@ -165,7 +165,8 @@ export async function findMigration(cwd: string, id?: string): Promise<Found> {
     const original = existsSync(origin)
       ? await readJson<Migration>(origin, `${dirOf(wanted)}/state.json`).catch(() => undefined)
       : undefined;
-    return { migration: closed(local, original), home: root, lost: false };
+    // The saved path, not the one that was typed: one folder has several names (a link, a short name in Windows).
+    return { migration: closed(local, original), home: place, lost: false };
   }
   if (!existsSync(place)) return { migration: local, home: root, lost: true };
   const remote = await readJson<Migration>(place, `${dirOf(wanted)}/state.json`);
