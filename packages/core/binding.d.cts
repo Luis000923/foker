@@ -179,6 +179,16 @@ export interface ContextParams {
   bm25K1?: number
   /** Interno: bm25_b. */
   bm25B?: number
+  /** Internal (ADR-061): BM25 weight of the full content; 0 restores the exports-only index. */
+  contentWeight?: number
+  /** Internal (ADR-061): BM25 weight of paths. */
+  pathWeight?: number
+  /** Internal (ADR-061): BM25 weight of symbol names, signatures and docs. */
+  symbolWeight?: number
+  /** Internal (ADR-061): share of the lexical score added to PageRank. */
+  lexicalBlend?: number
+  /** Internal (ADR-061): lowest relative lexical score that receives the blend. */
+  lexicalFloor?: number
   /** Interno: corte de related no vecino respecto al mejor opcional. */
   relatedMinRelative?: number
   /** Interno: franquicia de related antes del corte relativo. */

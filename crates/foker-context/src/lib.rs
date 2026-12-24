@@ -49,7 +49,14 @@ pub(crate) fn build_with_seed_counts(
     let params = normalized.params.clone().unwrap_or_default();
     let content = if params.content_weight > 0.0 {
         let expanded = seeds::expanded_terms(&tokens, &params);
-        lexical::search(state, root, &tokens.terms, &expanded, &params)
+        lexical::search(
+            state,
+            root,
+            &tokens.terms,
+            &expanded,
+            &tokens.identifiers,
+            &params,
+        )
     } else {
         Default::default()
     };

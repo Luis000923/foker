@@ -71,6 +71,7 @@ fn search(engine: &MapEngine, terms: &[&str]) -> Vec<(String, f64)> {
         engine.root(),
         &terms,
         &terms,
+        &terms,
         &ContextParams::default(),
     )
     .into_iter()
@@ -186,4 +187,91 @@ fn lexical_weights_are_validated() {
         ..Default::default()
     };
     assert!(invalid.validate().is_err());
+}
+
+#[test]
+fn a_compound_identifier_is_matched_whole_before_its_parts() {
+    let dir = tempfile::tempdir().unwrap();
+    // The distractor repeats both words apart; only one file writes the identifier.
+    write(
+        dir.path(),
+        "src/other.ts",
+        "// native native from from\nexport const pack = 1;\n",
+    );
+    write(
+        dir.path(),
+        "src/engine.ts",
+        "// fromNative converts errors\nexport const engine = 1;\n",
+    );
+    write(
+        dir.path(),
+        "src/snake.rs",
+        "pub fn normalize_lexical() {}\n",
+    );
+    let engine = engine(dir.path());
+    let task = "investigate fromNative";
+    let found = pack(&engine, task, None);
+    assert_eq!(found.files[0].id, "src/engine.ts");
+    assert!(
+        found.files[0]
+            .reasons
+            .contains(&"LEXICAL:fromNative".to_owned())
+    );
+    let snake = pack(&engine, "investigate normalize_lexical", None);
+    assert!(
+        snake.files[0]
+            .reasons
+            .contains(&"LEXICAL:normalize_lexical".to_owned())
+    );
+}
+
+#[test]
+fn decomposed_accents_do_not_cut_words() {
+    let dir = tempfile::tempdir().unwrap();
+    // "validación" written with a combining acute accent.
+    write(
+        dir.path(),
+        "src/a.ts",
+        "// validacio\u{301}n\nexport const a = 1;\n",
+    );
+    let engine = engine(dir.path());
+    assert_eq!(search(&engine, &["validacion"]).len(), 1);
+    assert!(search(&engine, &["validacio"]).is_empty());
+}
+
+#[test]
+fn a_minified_copy_does_not_outrank_its_source() {
+    let dir = tempfile::tempdir().unwrap();
+    let body = "export function quarantine() { return 'deadline'; }";
+    write(dir.path(), "src/a.ts", &format!("{body}\n"));
+    write(
+        dir.path(),
+        "src/a.min.js",
+        &format!("{}\n", body.repeat(40)),
+    );
+    let engine = engine(dir.path());
+    assert_eq!(
+        search(&engine, &["deadline"]),
+        [("src/a.ts".to_owned(), 1.0)]
+    );
+}
+
+#[test]
+fn a_weak_match_gets_no_share_of_the_ranking() {
+    let dir = tempfile::tempdir().unwrap();
+    fixture(dir.path());
+    let engine = engine(dir.path());
+    let task = "quarantine deadline of hub users";
+    let score = |floor: f64| {
+        let params = ContextParams {
+            lexical_floor: floor,
+            ..Default::default()
+        };
+        pack(&engine, task, Some(params))
+            .files
+            .iter()
+            .find(|f| f.id == "src/user0.ts")
+            .map_or(0.0, |f| f.score)
+    };
+    assert!(score(0.0) > score(1.0));
 }

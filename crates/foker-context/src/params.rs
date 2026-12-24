@@ -29,6 +29,9 @@ pub struct ContextParams {
     /// Share of the lexical score added to the PageRank score (both over their maximum).
     #[serde(skip_serializing_if = "lexical_blend_is_default")]
     pub lexical_blend: f64,
+    /// Lowest lexical score, over the best one, that receives `lexical_blend`.
+    #[serde(skip_serializing_if = "lexical_floor_is_default")]
+    pub lexical_floor: f64,
     /// Expansión léxica es/en v1, desactivable para medir el baseline.
     #[serde(skip_serializing_if = "expansion_predeterminada")]
     pub lexical_expansion: bool,
@@ -130,6 +133,7 @@ impl Default for ContextParams {
             path_weight: 0.5,
             symbol_weight: 0.5,
             lexical_blend: 0.75,
+            lexical_floor: 0.35,
             lexical_expansion: true,
             inflection_folding: false,
             small_full_max_extra: 64,
@@ -228,6 +232,7 @@ impl ContextParams {
             self.path_weight,
             self.symbol_weight,
             self.lexical_blend,
+            self.lexical_floor,
         ];
         if weights
             .iter()
@@ -246,6 +251,7 @@ impl ContextParams {
                 self.core_fraction,
                 self.bm25_b,
                 self.focal_relative,
+                self.lexical_floor,
             ]
             .iter()
             .any(|v| *v > 1.0)
@@ -368,4 +374,7 @@ fn symbol_weight_is_default(value: &f64) -> bool {
 }
 fn lexical_blend_is_default(value: &f64) -> bool {
     *value == ContextParams::default().lexical_blend
+}
+fn lexical_floor_is_default(value: &f64) -> bool {
+    *value == ContextParams::default().lexical_floor
 }

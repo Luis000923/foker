@@ -1,5 +1,8 @@
 //! Full-text lexical evidence over the files of the map (ADR-061).
 //!
+//! Words are indexed by their subterms and, when compound, also whole, so that `fromNative` in the
+//! request prefers the files that write that identifier over files that merely mention `native`.
+//!
 //! Three BM25 fields per file — full content, path and symbol names/signatures/docs — are scored
 //! separately, normalized to their own maximum and summed with fixed weights, so that a long body
 //! never drowns a matching path. Only the query terms are counted: the index is built per request
@@ -11,6 +14,10 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     path::Path,
 };
+use unicode_normalization::UnicodeNormalization;
+
+/// A file whose lines average more bytes than this is minified or packed data.
+const MINIFIED_LINE_BYTES: usize = 500;
 
 /// Weight of the lexicon alternatives relative to the words of the request.
 const EXPANSION_WEIGHT: f64 = 0.6;
@@ -28,8 +35,13 @@ pub struct Match {
 struct Query(BTreeMap<String, (f64, String)>);
 
 impl Query {
-    fn new(terms: &[String], expanded: &[String]) -> Self {
+    fn new(terms: &[String], expanded: &[String], identifiers: &[String]) -> Self {
         let mut keys = BTreeMap::new();
+        for identifier in identifiers {
+            if subterms(identifier).len() > 1 {
+                keys.insert(whole_key(identifier), (1.0, identifier.clone()));
+            }
+        }
         for term in terms {
             keys.entry(fold_inflection(term))
                 .or_insert((1.0, term.clone()));
@@ -42,6 +54,11 @@ impl Query {
     }
 }
 
+/// Key of an unsplit identifier; `=` cannot occur in a subterm.
+fn whole_key(word: &str) -> String {
+    format!("={}", word.to_lowercase())
+}
+
 /// Occurrences of the query keys in one field of one file, and its length in subterms.
 #[derive(Default)]
 struct Field<'q> {
@@ -52,16 +69,29 @@ struct Field<'q> {
 impl<'q> Field<'q> {
     /// `seen` memoizes the split of each distinct word: source code repeats the same identifiers.
     fn read(&mut self, text: &str, query: &'q Query, seen: &mut Words<'q>) {
-        for word in text.split(|c: char| !c.is_alphanumeric()) {
+        // A decomposed accent is not alphanumeric and would cut the word in two.
+        let composed;
+        let text = if text.is_ascii() {
+            text
+        } else {
+            composed = text.nfc().collect::<String>();
+            &composed
+        };
+        for word in text.split(|c: char| !(c.is_alphanumeric() || c == '_')) {
+            let word = word.trim_matches('_');
             if word.len() < 2 {
                 continue;
             }
             if !seen.contains_key(word) {
                 let parts = subterms(word);
+                let whole = (parts.len() > 1)
+                    .then(|| query.0.get_key_value(&whole_key(word)))
+                    .flatten();
                 let hits = parts
                     .iter()
                     .filter(|part| part.len() > 1)
                     .filter_map(|part| query.0.get_key_value(&fold_inflection(part)))
+                    .chain(whole)
                     .map(|(key, _)| key.as_str())
                     .collect();
                 seen.insert(word.to_owned(), (parts.len(), hits));
@@ -120,9 +150,10 @@ pub fn search(
     root: &Path,
     terms: &[String],
     expanded: &[String],
+    identifiers: &[String],
     params: &ContextParams,
 ) -> BTreeMap<String, Match> {
-    let query = Query::new(terms, expanded);
+    let query = Query::new(terms, expanded, identifiers);
     let files: Vec<_> = state.map.files.iter().filter(|f| eligible(f)).collect();
     if query.0.is_empty() || files.is_empty() {
         return BTreeMap::new();
@@ -137,13 +168,18 @@ pub fn search(
         path.read(&file.id, &query, &mut seen);
         let mut body = Field::default();
         body.read(&file.id, &query, &mut seen);
-        if let Ok(text) = crate::render::read(root, &file.id) {
-            body.read(&text, &query, &mut seen);
+        let text = crate::render::read(root, &file.id).ok();
+        // A minified file repeats every word of its source: only its path speaks for it.
+        let packed = text.as_deref().is_some_and(minified);
+        if let Some(text) = text.as_deref().filter(|_| !packed) {
+            body.read(text, &query, &mut seen);
         }
         let mut declared = Field::default();
         declared.read(&file.id, &query, &mut seen);
         for text in symbols.get(file.id.as_str()).into_iter().flatten() {
-            declared.read(text, &query, &mut seen);
+            if !packed {
+                declared.read(text, &query, &mut seen);
+            }
         }
         content.push(body);
         paths.push(path);
@@ -186,6 +222,10 @@ pub fn search(
             )
         })
         .collect()
+}
+
+fn minified(text: &str) -> bool {
+    text.len() / text.lines().count().max(1) > MINIFIED_LINE_BYTES
 }
 
 /// Names, signatures and docs of every symbol, exported or not, by declaring file.

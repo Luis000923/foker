@@ -225,8 +225,11 @@ pub fn build(
             seeds.add(map, &id, 0.0, &format!("LEXICAL:{term}"));
         }
     }
+    // Only clear matches keep their share after PageRank: adding it to every file that has any
+    // word of the request lifts a long tail over the relevance cuts (ADR-061).
     seeds.lexical = content
         .into_iter()
+        .filter(|(_, hit)| hit.score >= params.lexical_floor)
         .map(|(id, hit)| (id, hit.score))
         .collect();
     if req.dirty_files {
