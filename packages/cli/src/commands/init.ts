@@ -133,16 +133,27 @@ export async function detectedChecks(
 ): Promise<{ checks: Record<string, unknown>; missing: string[] }> {
   const checks: Record<string, unknown> = {};
   const missing = new Set<string>();
+  const scripts = (readJson(join(root, 'package.json'))?.['scripts'] ?? {}) as Record<string, string>;
   const python2 = profile.legacy.some((l) => l.id.startsWith('python2'));
   for (const checker of SYNTAX_CHECKERS) {
     if (!profile.languages.some((l) => l.id === checker.language)) continue;
     // The installed interpreter would reject code that is right for Python 2.
     if (checker.language === 'python' && python2) continue;
+    if (checker.batch === 'node') {
+      // Its own commands say more. Without any, a broken page script would pass.
+      const own = ['typecheck', 'lint', 'test'].some((script) => scripts[script]);
+      if (!own) checks['syntax'] = { builtin: 'syntax' };
+      continue;
+    }
     if (await findInterpreter(root, checker.binaries, env)) checks['syntax'] = { builtin: 'syntax' };
     else missing.add(checker.binaries[0] as string);
   }
   for (const command of profile.commands) {
-    if (!['test', 'typecheck', 'lint'].includes(command.purpose)) continue;
+    // A compiler is the check of a project that has no other: C# without tests, for instance.
+    const only = !profile.commands.some(
+      (c) => c.run[0] === command.run[0] && ['test', 'typecheck', 'lint'].includes(c.purpose),
+    );
+    if (!['test', 'typecheck', 'lint'].includes(command.purpose) && !(command.purpose === 'build' && only)) continue;
     // `initialConfig` already reads the scripts of the root manifest.
     if (command.evidence.startsWith('package.json:')) continue;
     const program = command.run[0] ?? '';
@@ -152,7 +163,6 @@ export async function detectedChecks(
       continue;
     }
     let name: string = command.purpose;
-    const scripts = (readJson(join(root, 'package.json'))?.['scripts'] ?? {}) as Record<string, string>;
     const suffix = program
       .replace(/^.*[\\/]/, '')
       .replace(/[^a-z0-9]+/gi, '-')

@@ -11,6 +11,7 @@ import {
   skillApplies,
   skillTechnologies,
   submitTask,
+  summarizeSyntax,
   TaskStore,
 } from '../src/index.js';
 
@@ -24,6 +25,8 @@ const folder = () => {
   return root;
 };
 const python = await findInterpreter(tmpdir(), ['python3', 'python']);
+const gofmt = await findInterpreter(tmpdir(), ['gofmt']);
+const javac = await findInterpreter(tmpdir(), ['javac']);
 const php = await findInterpreter(tmpdir(), ['php']);
 
 describe('syntax check', () => {
@@ -46,6 +49,69 @@ describe('syntax check', () => {
     const report = await checkSyntax(root);
     expect(report.findings).toEqual([expect.objectContaining({ file: 'bad.php', line: 2, rule: 'syntax/php' })]);
     expect(existsSync(join(root, 'ran.txt'))).toBe(false);
+  });
+
+  it('reports broken JavaScript and TypeScript with the parser of Node, and runs nothing', async () => {
+    const root = folder();
+    writeFileSync(join(root, 'ran.js'), 'require("node:fs").writeFileSync("ran.txt", "x");\n');
+    writeFileSync(join(root, 'menu.js'), 'var open = false;\nfunction toggle( { return 1 }\n');
+    writeFileSync(join(root, 'cart.ts'), '@Injectable()\nexport class Cart { constructor(private n: number) {} }\n');
+    writeFileSync(join(root, 'bad.ts'), 'export const a: = 1;\n');
+    const report = await checkSyntax(root);
+    expect(report).toMatchObject({ checked: 4, missing: [], unchecked: [] });
+    expect(report.findings).toEqual([
+      expect.objectContaining({ file: 'bad.ts', rule: 'syntax/typescript', severity: 'error' }),
+      expect.objectContaining({ file: 'menu.js', line: 2, rule: 'syntax/javascript', severity: 'error' }),
+    ]);
+    expect(existsSync(join(root, 'ran.txt'))).toBe(false);
+  });
+
+  it('accepts modules, old scripts and scripts with a top-level return', async () => {
+    const root = folder();
+    writeFileSync(join(root, 'module.js'), '#!/usr/bin/env node\nimport a from "./a.js";\nexport default await a;\n');
+    writeFileSync(join(root, 'old.js'), 'with (document) { write("<b>x</b>"); }\nvar mode = 0755;\n');
+    writeFileSync(join(root, 'gadget.cjs'), 'if (!global.x) return;\nmodule.exports = 1;\n');
+    expect(await checkSyntax(root)).toMatchObject({ checked: 3, findings: [], unchecked: [] });
+  });
+
+  it('says which JavaScript files need another program, instead of rejecting or passing them', async () => {
+    const root = folder();
+    writeFileSync(join(root, 'App.js'), 'import React from "react";\nexport default () => <App name="a" />;\n');
+    writeFileSync(join(root, 'conf.js'), 'var user = {{ user_id }};\n');
+    const report = await checkSyntax(root);
+    expect(report).toMatchObject({ checked: 0, findings: [], unchecked: ['App.js', 'conf.js'] });
+    expect(summarizeSyntax(report)).toContain('2 sin comprobar');
+  });
+
+  it.skipIf(!gofmt)('reports the line of a Go error', async () => {
+    const root = folder();
+    writeFileSync(join(root, 'ok.go'), 'package a\nimport "example.test/none"\nfunc  F() int { return none.X }\n');
+    writeFileSync(join(root, 'bad.go'), 'package a\n\nfunc F() int { return 1 * }\n');
+    const report = await checkSyntax(root);
+    expect(report.findings).toEqual([expect.objectContaining({ file: 'bad.go', line: 3, rule: 'syntax/go' })]);
+    expect(report.findings[0]?.message).toContain('expected operand');
+  });
+
+  it.skipIf(!javac)(
+    'reports the line of a Java error, and not a class it cannot find',
+    { timeout: 60_000 },
+    async () => {
+      const root = folder();
+      writeFileSync(join(root, 'Ok.java'), 'package a;\nimport org.none.B;\n@B.C class Ok extends B {}\n');
+      writeFileSync(join(root, 'Bad.java'), 'package a;\nclass Bad {\n  int f() { return 1 * ; }\n}\n');
+      const report = await checkSyntax(root);
+      expect(report).toMatchObject({ checked: 2, missing: [] });
+      expect(report.findings).toEqual([expect.objectContaining({ file: 'Bad.java', line: 3, rule: 'syntax/java' })]);
+    },
+  );
+
+  it('counts Java files as not checked without a JDK', async () => {
+    const root = folder();
+    writeFileSync(join(root, 'A.java'), 'class A {}');
+    expect(await checkSyntax(root, { env: { PATH: '' } })).toMatchObject({
+      checked: 0,
+      missing: [{ language: 'java', binary: 'javac', files: 1 }],
+    });
   });
 
   it('checks only the files of the task, and ignores the deleted ones', async () => {

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { detectTechnology } from '@foker/autofoker';
@@ -64,6 +64,30 @@ describe('foker init in a project that is not Node', () => {
     const found = await detectedChecks(root, profile, { PATH: '' });
     expect(found.checks).toEqual({});
     expect(found.missing).toEqual(expect.arrayContaining(['go', 'python3']));
+  });
+
+  it('checks the scripts of a page without commands, and leaves a project with commands alone', async () => {
+    const page = fixture({ 'index.html': '<script src="menu.js"></script>', 'menu.js': 'toggle();' });
+    expect((await detectedChecks(page, await detectTechnology(page))).checks).toEqual({
+      syntax: { builtin: 'syntax' },
+    });
+    const app = fixture({ 'package.json': '{"scripts":{"lint":"eslint ."}}', 'menu.js': 'toggle();' });
+    expect((await detectedChecks(app, await detectTechnology(app))).checks).toEqual({});
+  });
+
+  it.skipIf(process.platform === 'win32')('compiles C# when there are no tests, and only then', async () => {
+    const bin = fixture({ dotnet: '#!/bin/sh\n' });
+    chmodSync(join(bin, 'dotnet'), 0o755);
+    const env = { PATH: bin };
+    const files = { 'Shop.csproj': '<Project Sdk="Microsoft.NET.Sdk" />', 'A.cs': 'class A {}' };
+    const plain = fixture(files);
+    expect((await detectedChecks(plain, await detectTechnology(plain, { env }), env)).checks).toEqual({
+      build: { run: ['dotnet', 'build'], timeout_s: 300 },
+    });
+    const tested = fixture({ ...files, 'Shop.Tests.csproj': '<Project Sdk="Microsoft.NET.Sdk" />' });
+    expect(Object.keys((await detectedChecks(tested, await detectTechnology(tested, { env }), env)).checks)).toEqual([
+      'test',
+    ]);
   });
 
   it('writes the rules of every language in use', () => {
