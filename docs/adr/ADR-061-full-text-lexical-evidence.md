@@ -96,17 +96,19 @@ Tried and not adopted:
 
 ## Held-out half
 
-The odd half was measured once by an independent reviewer, on the first version of this change. It is
+An independent reviewer measured the odd half once, on the first version of this change. It was measured
+once more on the final version, only to check for regressions. It is
 **held out, not independent**: it shares gold files with the development half in 47 of 64 tasks.
 
 | Odd half (60 tasks with gold) | Recall | File precision | F1 | Tokens | Files |
 |---|---:|---:|---:|---:|---:|
 | baseline | 0.446 | 0.066 | 0.110 | 6259 | 17.0 |
 | first version | 0.858 | 0.082 | 0.145 | 6168 | 26.2 |
-| final (regression check only) | <!-- odd-final --> | | | | |
+| final (regression check only) | 0.858 | 0.082 | 0.145 | 5853 | 26.8 |
 
 34 tasks improve and none gets worse; the 95% interval of the recall difference is +0.309 to +0.518.
-The official 40-commit run goes from 0.50 to 0.85 at 6460 to 6439 tokens (first version). Without the
+The official 40-commit run (18 usable tasks) goes from 0.50 to 0.85 (first version) and 0.88 (final), at
+6460, 6439 and 6196 tokens. Only one of its tasks has Rust gold. Without the
 conventional commit prefix of the subject, closer to a normal request, recall goes from 0.342 to 0.753
 (first version, measured by the reviewer).
 
