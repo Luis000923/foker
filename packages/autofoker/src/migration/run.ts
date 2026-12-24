@@ -510,6 +510,9 @@ async function checkedOut(target: string): Promise<boolean> {
   return changed !== null && changed.trim() === '';
 }
 
+// `foker init` adds its lines to .gitignore and its configuration: that is not a change of the project.
+const UNWATCHED = /^(\.gitignore|foker\.config\.yaml|AGENTS\.md|CLAUDE\.md|opencode\.json|\.mcp\.json)$/;
+
 // Windows has neither flag. A link is not followed, and a pipe does not block.
 const PLAIN = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
 
@@ -558,8 +561,10 @@ async function copyMissing(from: string, to: string, path: string): Promise<void
     if (error.code !== code) throw error;
     return undefined;
   };
-  // The start checked the original for changes, so one that is gone is a file such as .gitignore: it is not needed.
-  await copyFile(join(from, path), part, constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE).catch(failed('ENOENT'));
+  // Only a file whose changes are not watched may be gone. Any other one stops the start.
+  await copyFile(join(from, path), part, constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE).catch(
+    failed(UNWATCHED.test(path) ? 'ENOENT' : ''),
+  );
   // Neither way replaces a file that is there, whatever was seen before.
   try {
     await link(part, target);
@@ -619,14 +624,7 @@ export async function sourceDrift(m: Migration): Promise<string[]> {
   if (!existsSync(m.source.root)) return ['(the original folder is not there)'];
   const { files } = await hashTree(m.source.root);
   const paths = new Set([...Object.keys(files), ...Object.keys(m.source.files)]);
-  // `foker init` adds its lines to .gitignore and its configuration: that is not a change of the project.
-  return [...paths]
-    .filter(
-      (p) =>
-        files[p] !== m.source.files[p] &&
-        !/^(\.gitignore|foker\.config\.yaml|AGENTS\.md|CLAUDE\.md|opencode\.json|\.mcp\.json)$/.test(p),
-    )
-    .sort();
+  return [...paths].filter((p) => files[p] !== m.source.files[p] && !UNWATCHED.test(p)).sort();
 }
 
 const scenariosHash = (file: ScenarioFile) =>

@@ -33,11 +33,18 @@ import {
 } from '../src/index.js';
 
 // A file system without hard links, and what happens at the moment a link is refused.
-const links = vi.hoisted(() => ({ refused: undefined as ((target: string) => void) | undefined }));
+const links = vi.hoisted(() => ({
+  refused: undefined as ((target: string) => void) | undefined,
+  copying: undefined as ((source: string) => void) | undefined,
+}));
 vi.mock('node:fs/promises', async (original) => {
   const real = await original<typeof import('node:fs/promises')>();
   return {
     ...real,
+    copyFile: async (from: string, to: string, mode?: number) => {
+      links.copying?.(from);
+      await real.copyFile(from, to, mode);
+    },
     link: async (from: string, to: string) => {
       if (!links.refused || !basename(from).startsWith('part-')) return await real.link(from, to);
       links.refused(to);
@@ -51,6 +58,7 @@ const outside = AsyncLocalStorage.snapshot();
 const dirs: string[] = [];
 afterEach(() => {
   links.refused = undefined;
+  links.copying = undefined;
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 const FILES = { 'index.php': '<?php echo "hello";', 'lib/db.php': '<?php // db' };
@@ -254,6 +262,16 @@ describe('migration (formal/core/MigrationRun.tla)', () => {
     rmSync(join(work, 'CLAUDE.md'));
     await f.start();
     expect(readFileSync(join(work, 'index.php'), 'utf8')).toBe(FILES['index.php']);
+  }, 60_000);
+
+  it('a file of the project that goes away while it is copied stops the start', async () => {
+    const f = await planned();
+    links.copying = (source) => {
+      if (source === join(f.root, 'index.php')) rmSync(source, { force: true });
+    };
+    await expect(f.start()).rejects.toThrow(/ENOENT/);
+    expect(f.read(f.root).stage).toBe('starting');
+    await expect(f.start()).rejects.toThrow(/El proyecto cambió desde el plan \(index\.php\)/);
   }, 60_000);
 
   it('without hard links, a copy keeps a file that appears meanwhile and reports one that was cut', async () => {
