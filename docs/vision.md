@@ -104,4 +104,5 @@ unavailable`; records made that way are completed on the next run that finds it.
 - Measured on these scenes: dimensions, palette colours and blocks all match the ground truth. Flat
   synthetic screens are the easy case; photographs and gradients will segment worse.
 - Times (one Linux x64 run): cold scan of the three images 131 ms, warm 45 ms, cached `show` 14–22 ms.
-- **Not measured**: semantic accuracy of real models with and without the record.
+- **Not measured**: semantic accuracy of real models with and without the record. The method, the spending limit
+  and the script are ready: [benchmark with real models](benchmarks/vision-models.md).
