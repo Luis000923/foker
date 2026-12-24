@@ -78,7 +78,7 @@ export interface Difference {
 export interface ScenarioResult {
   id: string;
   covers: string[];
-  verdict: 'VERIFIED' | 'FAILED' | 'REQUIRES_HUMAN_REVIEW';
+  verdict: 'VERIFIED' | 'FAILED' | 'NOT_TESTED' | 'REQUIRES_HUMAN_REVIEW';
   steps: number;
   evidence: 'requests' | 'files';
   differences: Difference[];
@@ -485,7 +485,7 @@ export async function compareWith(
       missing = a === undefined || b === undefined;
       const before = canonicalText(a);
       const after = canonicalText(b);
-      if (before !== after) {
+      if (!missing && before !== after) {
         const [x, y] = excerpt(before, after);
         const accepted = scenario.differences?.[0]?.reason ?? null;
         differences.push({
@@ -545,8 +545,10 @@ export async function compareWith(
       steps: scenario.steps.length,
       evidence: scenario.snapshot ? 'files' : 'requests',
       differences,
-      verdict:
-        missing || differences.some((x) => x.accepted === null)
+      // What nobody recorded was not compared: that is neither a difference nor a proof.
+      verdict: missing
+        ? 'NOT_TESTED'
+        : differences.some((x) => x.accepted === null)
           ? 'FAILED'
           : differences.length
             ? 'REQUIRES_HUMAN_REVIEW'

@@ -229,6 +229,31 @@ describe('trace and corrections', () => {
     await expect(traceMigration(work)).rejects.toThrow(/desconocidos/);
   });
 
+  it('a snapshot that nobody took is not a failure and not a proof', async () => {
+    const { work, m } = await started();
+    const [home, about] = [id(m, '/'), id(m, '/about.php')];
+    const server = createServer((_q, r) => r.setHeader('content-type', 'text/html').end('<h1>Hi</h1>'));
+    servers.push(server);
+    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    writeFileSync(
+      join(work, scenariosPath(m.id)),
+      `schema_version: 1\nscenarios:\n  - { id: pages, covers: [${home}, ${about}], steps: [{ path: "/" }] }\n  - { id: look, covers: [${home}], snapshot: { original: a.json, migrated: b.json } }\n`,
+    );
+    await baselineMigration(work, m.id, url);
+    const verdicts = async () => {
+      const v = (await verifyMigration(work, m.id, { targetUrl: url })).verification;
+      return [v?.overall, v?.components.find((c) => c.component === home)?.verdict];
+    };
+    expect(await verdicts()).toEqual(['PARTIALLY_VERIFIED', 'NOT_TESTED']);
+    writeFileSync(join(work, 'a.json'), '{"look":1}');
+    expect(await verdicts()).toEqual(['PARTIALLY_VERIFIED', 'NOT_TESTED']);
+    writeFileSync(join(work, 'b.json'), '{"look":2}');
+    expect(await verdicts()).toEqual(['FAILED', 'FAILED']);
+    writeFileSync(join(work, 'b.json'), '{"look":1}');
+    expect(await verdicts()).toEqual(['VERIFIED', 'VERIFIED']);
+  });
+
   it('a failed component becomes a task once, and another one when it fails again', async () => {
     const { work, m } = await started();
     const page = (text: string) =>

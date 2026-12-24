@@ -360,7 +360,9 @@ async function jqueryReact() {
             `  - id: visit-${i}\n    covers: ["${p.id}"]\n    steps: [{ path: "${p.name}", compare: [status, type, title, text, json, seo] }]\n`,
         )
         .join('') +
-      `  - id: use-the-list\n    covers: ${all(id('client'), id('form'))}\n    snapshot: { original: foker/migrations/${plan.id}/original.json, migrated: foker/migrations/${plan.id}/migrated.json }\n`,
+      `  - id: use-the-list\n    covers: ${all(id('client'), id('form'))}\n    snapshot: { original: foker/migrations/${plan.id}/original.json, migrated: foker/migrations/${plan.id}/migrated.json }\n` +
+      `  - id: look-in-a-browser\n    covers: ${all(id('client'), id('form'))}\n    snapshot: { original: foker/migrations/${plan.id}/original-browser.json, migrated: foker/migrations/${plan.id}/migrated-browser.json }\n` +
+      `  - id: keyboard-place\n    covers: ${all(id('client'))}\n    snapshot: { original: foker/migrations/${plan.id}/original-browser-focus.json, migrated: foker/migrations/${plan.id}/migrated-browser-focus.json }\n    differences: [{ step: 1, field: json, reason: "jQuery draws the list again and the keyboard loses its place; React keeps it" }]\n`,
   );
   const source = await serve(['-t', original], original);
   const target = await serve(['-t', work], work);
@@ -368,8 +370,11 @@ async function jqueryReact() {
    * @param {string} url
    * @param {string} name
    */
-  const interact = (url, name) =>
+  const interact = (url, name) => {
     run(process.execPath, [join(tools, 'interact.mjs'), url, join(folder, `${name}.json`)], { cwd: tools });
+    if (process.env['FOKER_DEMO_BROWSER'])
+      run(process.execPath, [join(tools, 'browser.mjs'), url, join(folder, `${name}-browser.json`)], { cwd: tools });
+  };
   interact(source, 'original');
   interact(target, 'migrated');
   const recorded = JSON.parse(readFileSync(join(folder, 'original.json'), 'utf8'));
@@ -382,7 +387,27 @@ async function jqueryReact() {
     console.log(
       `      ${c.verdict} ${c.component} ${plan.inventory.components.find((x) => x.id === c.component)?.name}`,
     );
-  check(result.overall === 'VERIFIED', `the new front end behaves the same (${result.components.length} components)`);
+  if (process.env['FOKER_DEMO_BROWSER']) {
+    const looked = JSON.parse(readFileSync(join(folder, 'original-browser.json'), 'utf8'));
+    check(looked.failures.length === 0 && Object.keys(looked.seen).length === 6, 'a real browser visits the original');
+    /** @param {string} name */
+    const verdict = (name) => result.scenarios.find((/** @type {{id: string}} */ x) => x.id === name)?.verdict;
+    check(verdict('use-the-list') === 'VERIFIED', 'the new front end behaves the same');
+    check(verdict('look-in-a-browser') === 'VERIFIED', 'it looks the same: 36 equal pictures');
+    // A real difference that only a browser shows. It is better, and even so it is a person who accepts it.
+    check(
+      verdict('keyboard-place') === 'REQUIRES_HUMAN_REVIEW' && result.overall === 'REQUIRES_HUMAN_REVIEW',
+      'the keyboard keeps its place now, and that waits for a person',
+    );
+  } else {
+    // Without a browser nobody looked at it, and the result has to say so.
+    console.log('      TOOLCHAIN_MISSING: FOKER_DEMO_BROWSER names no browser; its aspect is not checked');
+    check(
+      result.scenarios.find((/** @type {{id: string}} */ x) => x.id === 'use-the-list')?.verdict === 'VERIFIED',
+      'the new front end behaves the same',
+    );
+    check(result.overall !== 'VERIFIED', 'an aspect that nobody looked at is not verified');
+  }
 
   const source2 = join(work, 'js/tasks.jsx');
   const good = readFileSync(source2, 'utf8');

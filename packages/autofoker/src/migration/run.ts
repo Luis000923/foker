@@ -687,6 +687,7 @@ export function componentVerdicts(
       let verdict: Verdict = 'NOT_TESTED';
       if (row.strategy === 'human_decision') verdict = 'REQUIRES_HUMAN_REVIEW';
       else if (covering.some((s) => s.verdict === 'FAILED')) verdict = 'FAILED';
+      else if (covering.some((s) => s.verdict === 'NOT_TESTED')) verdict = 'NOT_TESTED';
       else if (covering.some((s) => s.verdict === 'REQUIRES_HUMAN_REVIEW')) verdict = 'REQUIRES_HUMAN_REVIEW';
       else if (covering.length) verdict = 'VERIFIED';
       else if (c && (row.target === 'unchanged' || c.kind === 'assets')) {
@@ -706,7 +707,7 @@ export function ruleVerdicts(m: Migration, results: readonly ScenarioResult[]): 
     const covering = results.filter((s) => s.covers.includes(id)).map((s) => s.verdict);
     const verdict: Verdict = !covering.length
       ? 'NOT_TESTED'
-      : ((['FAILED', 'REQUIRES_HUMAN_REVIEW', 'VERIFIED'] as const).find((v) => covering.includes(v)) ?? 'NOT_TESTED');
+      : ((['FAILED', 'NOT_TESTED', 'REQUIRES_HUMAN_REVIEW'] as const).find((v) => covering.includes(v)) ?? 'VERIFIED');
     return { id, verdict };
   });
 }
@@ -716,7 +717,7 @@ export function overallVerdict(components: readonly ComponentVerdict[], scenario
   if (has('FAILED') || scenarios.some((s) => s.verdict === 'FAILED')) return 'FAILED';
   if (!components.length || !has('VERIFIED'))
     return has('REQUIRES_HUMAN_REVIEW') ? 'REQUIRES_HUMAN_REVIEW' : 'NOT_TESTED';
-  if (has('NOT_TESTED')) return 'PARTIALLY_VERIFIED';
+  if (has('NOT_TESTED') || scenarios.some((s) => s.verdict === 'NOT_TESTED')) return 'PARTIALLY_VERIFIED';
   return has('REQUIRES_HUMAN_REVIEW') || scenarios.some((s) => s.verdict === 'REQUIRES_HUMAN_REVIEW')
     ? 'REQUIRES_HUMAN_REVIEW'
     : 'VERIFIED';
