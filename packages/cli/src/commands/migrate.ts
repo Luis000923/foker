@@ -90,7 +90,7 @@ function renderPlan(m: Migration, es: boolean, dry: boolean): string {
     lines.push(
       `${es ? 'Plan' : 'Plan'}: ${planPath(m.id)}`,
       `${es ? 'Escenarios' : 'Scenarios'}: ${scenariosPath(m.id)}`,
-      `${es ? 'Siguiente' : 'Next'}: foker migrate --start`,
+      `${es ? 'Siguiente' : 'Next'}: ${m.plan.issues.some((i) => i.severity === 'blocker') ? NEXT[es ? 'es' : 'en'].solve_blockers : 'foker migrate --start'}`,
     );
   return `${lines.map(clean).join('\n')}\n`;
 }

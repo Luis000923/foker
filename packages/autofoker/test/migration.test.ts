@@ -104,7 +104,10 @@ describe('what the person asks for', () => {
 
   it('never replaces a technology: an unknown one and two for one layer are refused', () => {
     expect(() => buildRequest(undefined, { to: 'cobolweb' })).toThrow(/no lo sustituye/);
-    expect(() => buildRequest('migra esto a CobolWeb', {})).toThrow(/No se reconoce el destino/);
+    expect(() => buildRequest('migra esto a CobolWeb', {})).toThrow(/CobolWeb/);
+    expect(() => buildRequest('PHP a CobolWeb', {})).toThrow(/CobolWeb/);
+    expect(() => buildRequest('PHP a CobolWeb con MySQL', {})).toThrow(/CobolWeb/);
+    expect(to('from React to React Native')).toEqual({ frontend: 'react-native' });
     expect(() => buildRequest('PHP a Laravel y Django', {})).toThrow(/misma capa/);
     expect(() => buildRequest(undefined, { frontend: 'mysql' })).toThrow(/--frontend/);
   });

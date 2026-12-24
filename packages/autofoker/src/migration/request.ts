@@ -77,6 +77,8 @@ export const DESTINATIONS: readonly Destination[] = [
   d('nuxt', 'Nuxt', ['frontend', 'backend'], 'typescript', 'nuxt.js'),
   d('astro', 'Astro', ['frontend'], 'typescript'),
   d('react', 'React', ['frontend'], 'javascript', 'react.js', 'reactjs'),
+  d('react-native', 'React Native', ['frontend'], 'javascript', 'reactnative'),
+  d('flutter', 'Flutter', ['frontend'], 'dart'),
   d('vue', 'Vue', ['frontend'], 'javascript', 'vue.js', 'vuejs'),
   d('angular', 'Angular', ['frontend'], 'typescript'),
   d('svelte', 'Svelte', ['frontend'], 'javascript', 'sveltekit'),
@@ -158,6 +160,8 @@ function mentions(text: string): Mention[] {
 const TOWARDS = /(→|->|=>|(?<![\p{L}\p{N}])(?:a|al|to|into|hacia|por|using|usando|con|with|en)(?![\p{L}\p{N}]))/iu;
 /** Right before a name: "a Vue y Django con PostgreSQL" has only destinations. */
 const DIRECTLY_TOWARDS = /(?:→|->|=>|(?<![\p{L}\p{N}])(?:a|al|to|into|hacia))\s*$/iu;
+/** "a CobolWeb", "to Foo.js": a word that is written as a name. */
+const NAMED_DESTINATION = /(?:→|->|=>|(?<![\p{L}\p{N}])(?:a|al|to|into|hacia))\s+(\p{Lu}[\p{L}\p{N}.+#-]*)/gu;
 const KEEPING =
   /(?<![\p{L}])(conservando|conserva|conservar|manteniendo|mant[eé]n|mantener|sin (?:cambiar|tocar)|keeping|keep|without (?:changing|touching)|preserv\w+)(?![\p{L}])/iu;
 const FROM_ONLY = /(?<![\p{L}])(de|desde|from|este|esta|my|mi|this)\s*(?:[\p{L}]+\s+){0,3}$/iu;
@@ -169,6 +173,11 @@ export function parseMigrationText(text: string): MigrationRequest {
   const all = mentions(text);
   const keep = all.filter((m) => m.start > keepAt).map((m) => m.target.id);
   const active = all.filter((m) => m.start < keepAt);
+  // A name that Foker does not know, where a destination goes, is never skipped in favour of the next one.
+  for (const m of text.slice(0, keepAt).matchAll(NAMED_DESTINATION)) {
+    const start = m.index + m[0].length - (m[1] ?? '').length;
+    if (!all.some((x) => start >= x.start && start < x.end)) throw unknownTechnology(m[1] ?? '', 'to');
+  }
   let split = active.length;
   const only = active[0];
   if (active.length === 1 && only) {
@@ -244,14 +253,17 @@ const LAYER_FLAGS: Record<string, Layer> = {
 };
 export const REQUEST_FLAGS = Object.keys(LAYER_FLAGS);
 
+function unknownTechnology(value: string, flag: string): FokerError {
+  return new FokerError(
+    'FKR-INP-001',
+    `Foker no conoce «${value.slice(0, 60)}» (--${flag}) y no lo sustituye por otra tecnología. Conocidas: ${DESTINATIONS.map((t) => t.id).join(', ')}`,
+  );
+}
+
 const named = (value: string, flag: string): { target: Destination; version: string | null } => {
   const match = /^\s*(.+?)(?:[@\s]v?(\d+(?:\.\d+){0,2}))?\s*$/.exec(value);
   const target = destination(match?.[1] ?? '');
-  if (!target)
-    throw new FokerError(
-      'FKR-INP-001',
-      `Foker no conoce «${value.slice(0, 60)}» (--${flag}) y no lo sustituye por otra tecnología. Conocidas: ${DESTINATIONS.map((t) => t.id).join(', ')}`,
-    );
+  if (!target) throw unknownTechnology(value, flag);
   return { target, version: match?.[2] ?? null };
 };
 
