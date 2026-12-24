@@ -3,13 +3,14 @@
  * the global configuration of a host: what cannot be known from them is `unknown`, never `active`.
  */
 
-import { existsSync } from 'node:fs';
-import { lstat, readdir, readFile, realpath } from 'node:fs/promises';
+import { constants, existsSync } from 'node:fs';
+import { lstat, open, readdir, readFile, realpath } from 'node:fs/promises';
 import { delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import type { MessageLanguage } from '@foker/autofoker';
 import { versionInfo } from '@foker/core';
-import { redactSecrets, resolveConfig, TrustStore } from '@foker/engine';
+import { resolveConfig, TrustStore } from '@foker/engine';
 import { ADAPTERS, detectHosts, type HostId, OPENCODE_PLUGIN_PATH, type SyncInput } from '@foker/integrations';
+import { parse } from 'yaml';
 
 export type ProtectionState = 'active' | 'inactive' | 'incomplete' | 'unknown';
 
@@ -44,19 +45,35 @@ type Say = (es: string, en: string) => string;
 const MAX_FILE_BYTES = 1024 * 1024;
 const MAX_STATE_ENTRIES = 5000;
 
-/** Text of a project file; `outside` when it links out of the project (it is then not read). */
-async function projectFile(root: string, path: string): Promise<{ text?: string; outside?: boolean }> {
+type ProjectFile = { text: string } | { problem: 'missing' | 'outside' | 'unreadable' };
+
+const absent = (error: unknown) => ['ENOENT', 'ENOTDIR'].includes((error as NodeJS.ErrnoException).code ?? '');
+
+/** A file of the project, opened once. One that links out of the project is not read. */
+async function projectFile(root: string, path: string): Promise<ProjectFile> {
   try {
     const real = await realpath(join(root, path));
     const local = relative(await realpath(root), real);
-    if (isAbsolute(local) || local.split(/[\\/]/)[0] === '..') return { outside: true };
-    const info = await lstat(real);
-    if (!info.isFile() || info.size > MAX_FILE_BYTES) return {};
-    return { text: await readFile(real, 'utf8') };
-  } catch {
-    return {};
+    if (isAbsolute(local) || local.split(/[\\/]/)[0] === '..') return { problem: 'outside' };
+    // Non-blocking: opening a FIFO must not hang doctor.
+    const handle = await open(real, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+    try {
+      const info = await handle.stat();
+      if (!info.isFile() || info.size > MAX_FILE_BYTES) return { problem: 'unreadable' };
+      return { text: await handle.readFile('utf8') };
+    } finally {
+      await handle.close();
+    }
+  } catch (error) {
+    return { problem: absent(error) ? 'missing' : 'unreadable' };
   }
 }
+
+/** Why a file that exists was not read. */
+const notRead = (path: string, problem: 'outside' | 'unreadable', t: Say) =>
+  problem === 'outside'
+    ? t(`${path} enlaza fuera del proyecto y no se lee`, `${path} links outside the project and is not read`)
+    : t(`${path} no se puede leer`, `${path} cannot be read`);
 
 type Doc = Record<string, unknown>;
 const isDoc = (value: unknown): value is Doc => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -64,16 +81,15 @@ const at = (doc: unknown, ...keys: string[]): unknown =>
   keys.reduce<unknown>((node, key) => (isDoc(node) ? node[key] : undefined), doc);
 
 interface JsonFile {
-  state: 'ok' | 'missing' | 'invalid' | 'outside';
+  state: 'ok' | 'missing' | 'invalid' | 'outside' | 'unreadable';
   doc: Doc;
 }
 
 async function jsonFile(root: string, path: string): Promise<JsonFile> {
-  const { text, outside } = await projectFile(root, path);
-  if (outside) return { state: 'outside', doc: {} };
-  if (text === undefined) return { state: existsSync(join(root, path)) ? 'invalid' : 'missing', doc: {} };
+  const file = await projectFile(root, path);
+  if ('problem' in file) return { state: file.problem, doc: {} };
   try {
-    const doc: unknown = JSON.parse(text);
+    const doc: unknown = JSON.parse(file.text);
     return isDoc(doc) ? { state: 'ok', doc } : { state: 'invalid', doc: {} };
   } catch {
     return { state: 'invalid', doc: {} };
@@ -144,15 +160,8 @@ async function hookFile(root: string, host: HostId, policy: PolicyInput['policy'
     reason: t(`no hay hook de Foker en ${target.file}`, `no Foker hook in ${target.file}`),
     fix: sync(host),
   };
-  if (state === 'outside')
-    return {
-      id,
-      state: 'unknown',
-      reason: t(
-        `${target.file} enlaza fuera del proyecto y no se lee`,
-        `${target.file} links outside the project and is not read`,
-      ),
-    };
+  if (state === 'outside' || state === 'unreadable')
+    return { id, state: 'unknown', reason: notRead(target.file, state, t) };
   if (state === 'invalid')
     return {
       id,
@@ -177,15 +186,15 @@ async function hookFile(root: string, host: HostId, policy: PolicyInput['policy'
   if (!ours.length) {
     const edited = all
       .flatMap((g) => g.hooks)
-      .map((h) => String(h['command'] ?? ''))
-      .find((c) => c.includes(`policy check --hook ${host}`));
+      .some((h) => String(h['command']).includes(`policy check --hook ${host}`));
     if (!edited) return missing;
     return {
       id,
       state: 'incomplete',
+      // The command is not printed: a hand-edited one can carry a credential.
       reason: t(
-        `el comando del hook no es el que genera Foker: ${redactSecrets(edited).slice(0, 160)}`,
-        `the hook command is not the one Foker generates: ${redactSecrets(edited).slice(0, 160)}`,
+        `el comando del hook en ${target.file} no es el que genera Foker`,
+        `the hook command in ${target.file} is not the one Foker generates`,
       ),
       fix: t(
         `Quita esa entrada de ${target.file} y ejecuta ${sync(host)}`,
@@ -230,23 +239,17 @@ async function hookFile(root: string, host: HostId, policy: PolicyInput['policy'
 async function openCodePlugin(root: string, policy: PolicyInput['policy'], t: Say): Promise<Mechanism> {
   const id = 'tool-hook';
   const planned = expected('opencode', policy).find((i) => i.kind === 'file' && i.path === OPENCODE_PLUGIN_PATH);
-  const { text, outside } = await projectFile(root, OPENCODE_PLUGIN_PATH);
-  if (outside)
-    return {
-      id,
-      state: 'unknown',
-      reason: t(
-        `${OPENCODE_PLUGIN_PATH} enlaza fuera del proyecto y no se lee`,
-        `${OPENCODE_PLUGIN_PATH} links outside the project and is not read`,
-      ),
-    };
-  if (text === undefined)
+  const file = await projectFile(root, OPENCODE_PLUGIN_PATH);
+  if ('problem' in file && file.problem !== 'missing')
+    return { id, state: 'unknown', reason: notRead(OPENCODE_PLUGIN_PATH, file.problem, t) };
+  if ('problem' in file)
     return {
       id,
       state: 'inactive',
       reason: t(`falta el plugin ${OPENCODE_PLUGIN_PATH}`, `the plugin ${OPENCODE_PLUGIN_PATH} is missing`),
       fix: sync('opencode'),
     };
+  const { text } = file;
   if (planned?.kind === 'file' && text.replaceAll('\r\n', '\n') !== planned.content)
     return {
       id,
@@ -269,7 +272,8 @@ function upward(root: string): string[] {
 }
 
 function onPath(root: string, env: NodeJS.ProcessEnv, name: string): boolean {
-  const names = process.platform === 'win32' ? [`${name}.cmd`, `${name}.exe`] : [name];
+  const windows = name === 'node' ? ['node.exe'] : [`${name}.cmd`, `${name}.exe`];
+  const names = process.platform === 'win32' ? windows : [name];
   return (env['PATH'] ?? env['Path'] ?? '').split(delimiter).some((dir) => {
     if (!isAbsolute(dir)) return false;
     const local = relative(root, dir);
@@ -286,6 +290,16 @@ async function binaryProblem(
   t: Say,
 ): Promise<Omit<Mechanism, 'id'> | undefined> {
   const npx = host !== 'opencode';
+  // The OpenCode plugin starts the check with the node of PATH (OpenCode runs on its own runtime).
+  if (!npx && !onPath(root, env, 'node'))
+    return {
+      state: 'inactive',
+      reason: t(
+        'node no está en PATH: el plugin no puede ejecutar la comprobación y la llamada pasa',
+        'node is not on PATH: the plugin cannot run the check and the call goes through',
+      ),
+      fix: t('Instala Node.js y añádelo al PATH', 'Install Node.js and add it to PATH'),
+    };
   const install = t(
     'Instala @foker/cli como devDependency del proyecto',
     'Install @foker/cli as a project devDependency',
@@ -300,7 +314,16 @@ async function binaryProblem(
   for (const dir of upward(root)) {
     const pkg = join(dir, 'node_modules', '@foker', 'cli');
     shim ||= ['foker', 'foker.cmd'].some((name) => existsSync(join(dir, 'node_modules', '.bin', name)));
-    if (!existsSync(join(pkg, 'package.json'))) continue;
+    let manifest: string;
+    try {
+      manifest = await readFile(join(pkg, 'package.json'), 'utf8');
+    } catch (error) {
+      if (absent(error)) continue;
+      return {
+        state: 'unknown',
+        reason: t('no se puede leer el package.json de @foker/cli', 'the package.json of @foker/cli cannot be read'),
+      };
+    }
     if (!existsSync(join(pkg, 'dist', 'bin.js')))
       return {
         state: 'inactive',
@@ -309,7 +332,7 @@ async function binaryProblem(
       };
     let version = '';
     try {
-      version = String((JSON.parse(await readFile(join(pkg, 'package.json'), 'utf8')) as Doc)['version']);
+      version = String((JSON.parse(manifest) as Doc)['version']);
     } catch {
       // Reported as a different version.
     }
@@ -413,6 +436,88 @@ async function toolHook(
   return pending ? { id: file.id, state: 'unknown', ...pending } : file;
 }
 
+const isWildcardFor = (pattern: string, name: string): boolean => {
+  const source = pattern
+    .replace(/[.+^${}()|[\]\\]/g, '\\$&')
+    .replaceAll('*', '.*')
+    .replaceAll('?', '.');
+  return new RegExp(`^${source}$`).test(name);
+};
+
+/** Whether a rule value only denies. */
+const onlyDenies = (value: unknown): boolean =>
+  value === 'deny' || (isDoc(value) && Object.values(value).every((v) => v === 'deny'));
+
+/** Whether the `permission` or `tools` block of an agent can let a read through: it wins over the project rules. */
+function agentAllowsRead(agent: unknown): boolean {
+  if (!isDoc(agent)) return false;
+  if (at(agent, 'tools', 'read') === true) return true;
+  const permission = agent['permission'];
+  if (permission === undefined) return false;
+  if (!isDoc(permission)) return permission !== 'deny';
+  return Object.entries(permission).some(([key, value]) => isWildcardFor(key, 'read') && !onlyDenies(value));
+}
+
+const AGENT_DIRS = ['.opencode/agents', '.opencode/agent', '.opencode/modes', '.opencode/mode'];
+const UNREAD_CONFIGS = ['opencode.jsonc', '.opencode/opencode.json', '.opencode/opencode.jsonc'];
+
+/** Agents of the project whose own rules can override the read denials, and the ones that cannot be read. */
+async function openCodeAgents(root: string, doc: Doc): Promise<{ allow: string[]; unread: string[] }> {
+  const allow: string[] = [];
+  const unread = UNREAD_CONFIGS.filter((path) => existsSync(join(root, path)));
+  for (const key of ['agent', 'mode']) {
+    const agents = doc[key];
+    for (const [name, agent] of Object.entries(isDoc(agents) ? agents : {}))
+      if (agentAllowsRead(agent)) allow.push(`opencode.json ${key}.${name}`);
+  }
+  for (const dir of AGENT_DIRS) {
+    let names: string[];
+    try {
+      names = await readdir(join(root, dir), { recursive: true });
+    } catch (error) {
+      if (!absent(error)) unread.push(dir);
+      continue;
+    }
+    for (const name of names.filter((n) => n.endsWith('.md')).sort()) {
+      const path = `${dir}/${name.replaceAll('\\', '/')}`;
+      const file = await projectFile(root, path);
+      if ('problem' in file) {
+        unread.push(path);
+        continue;
+      }
+      const header = /^---\r?\n([\s\S]*?)\r?\n---/.exec(file.text);
+      try {
+        if (header && agentAllowsRead(parse(header[1] as string))) allow.push(path);
+      } catch {
+        unread.push(path);
+      }
+    }
+  }
+  return { allow, unread };
+}
+
+/** Rules of `opencode.json` that can cancel a read denial: any non-deny one Foker did not write, or out of order. */
+function openCodeOverrides(doc: Doc, rules: [string, unknown][]): string[] {
+  const permission = doc['permission'];
+  if (!isDoc(permission)) return [];
+  const read = permission['read'];
+  const found: string[] = [];
+  const generated = new Map(rules);
+  const order = rules.map(([glob]) => glob);
+  let last = -1;
+  for (const [glob, value] of Object.entries(isDoc(read) ? read : {})) {
+    if (generated.get(glob) === value) {
+      const index = order.indexOf(glob);
+      if (index < last) found.push(`permission.read."${glob}"`);
+      last = Math.max(last, index);
+    } else if (value !== 'deny' && !generated.has(glob)) found.push(`permission.read."${glob}"`);
+  }
+  const keys = Object.keys(permission);
+  for (const key of keys.slice(keys.indexOf('read') + 1))
+    if (isWildcardFor(key, 'read') && !onlyDenies(permission[key])) found.push(`permission."${key}"`);
+  return found;
+}
+
 /** Read rules the host applies by itself to its file tools. */
 async function readRules(
   root: string,
@@ -426,15 +531,13 @@ async function readRules(
   const planned = expected(host, policy).find((i) => i.kind === 'json' && i.path === file);
   if (planned?.kind !== 'json') return undefined;
   const { state, doc } = await jsonFile(root, file);
-  if (state === 'outside')
-    return {
-      id,
-      state: 'unknown',
-      reason: t(`${file} enlaza fuera del proyecto y no se lee`, `${file} links outside the project and is not read`),
-    };
+  if (state === 'outside' || state === 'unreadable') return { id, state: 'unknown', reason: notRead(file, state, t) };
   let wanted: string[];
   let missing: string[];
+  /** A wanted rule is there with another value: plain `foker sync` refuses to replace a hand edit. */
+  let edited = false;
   let overridden: string[] = [];
+  let unread: string[] = [];
   if (host === 'claude-code') {
     wanted = planned.arrays
       .flatMap((a) => (a.pointer.join('/') === 'permissions/deny' ? a.values : []))
@@ -443,17 +546,16 @@ async function readRules(
     const present = at(doc, 'permissions', 'deny');
     missing = wanted.filter((rule) => !(Array.isArray(present) && present.includes(rule)));
   } else {
-    const rules = planned.set.filter((s) => s.pointer[0] === 'permission' && s.pointer[1] === 'read');
-    wanted = rules.filter((s) => s.value === 'deny').map((s) => String(s.pointer[2]));
+    const rules = planned.set
+      .filter((s) => s.pointer[0] === 'permission' && s.pointer[1] === 'read')
+      .map((s): [string, unknown] => [String(s.pointer[2]), s.value]);
+    wanted = rules.filter(([, value]) => value === 'deny').map(([glob]) => glob);
     const read = at(doc, 'permission', 'read');
-    const entries = isDoc(read) ? Object.entries(read) : [];
     missing = read === 'deny' ? [] : wanted.filter((glob) => at(read, glob) !== 'deny');
-    // The last matching rule wins: an allow that Foker did not write, after a denial, can cancel it.
-    const own = new Set(rules.filter((s) => s.value === 'allow').map((s) => String(s.pointer[2])));
-    const first = entries.findIndex(([glob]) => wanted.includes(glob));
-    overridden = entries
-      .filter(([glob, value], i) => first >= 0 && i > first && value === 'allow' && !own.has(glob))
-      .map(([glob]) => glob);
+    edited = missing.some((glob) => at(read, glob) !== undefined) || (read !== undefined && !isDoc(read));
+    const agents = await openCodeAgents(root, doc);
+    overridden = [...openCodeOverrides(doc, rules), ...agents.allow];
+    unread = agents.unread;
   }
   if (!wanted.length)
     return {
@@ -470,22 +572,55 @@ async function readRules(
         `faltan ${missing.length} de ${wanted.length} reglas de lectura denegada en ${file}`,
         `${missing.length} of ${wanted.length} read deny rules are missing in ${file}`,
       ),
-      fix: sync(host),
+      fix: edited
+        ? t(
+            `Vuelve a poner "deny" en esas reglas de ${file}, o ejecuta ${sync(host)} --force, que sobrescribe las ediciones a mano`,
+            `Set those rules of ${file} back to "deny", or run ${sync(host)} --force, which overwrites hand edits`,
+          )
+        : sync(host),
     };
   if (overridden.length)
     return {
       id,
       state: 'incomplete',
       reason: t(
-        `reglas "allow" posteriores pueden anular la denegación: ${overridden.slice(0, 5).join(', ')}`,
-        `later "allow" rules can cancel the denial: ${overridden.slice(0, 5).join(', ')}`,
+        `reglas que pueden anular la denegación: ${overridden.slice(0, 5).join(', ')}`,
+        `rules that can cancel the denial: ${overridden.slice(0, 5).join(', ')}`,
       ),
-      fix: t(`Revisa permission.read en ${file}`, `Review permission.read in ${file}`),
+      fix: t('Quita esas reglas o cámbialas a "deny"', 'Remove those rules or set them to "deny"'),
     };
-  return { id, state: 'active', reason: t(`${wanted.length} reglas en ${file}`, `${wanted.length} rules in ${file}`) };
+  if (unread.length)
+    return {
+      id,
+      state: 'unknown',
+      reason: t(
+        `no se puede comprobar si anulan la denegación: ${unread.slice(0, 5).join(', ')}`,
+        `cannot check whether these cancel the denial: ${unread.slice(0, 5).join(', ')}`,
+      ),
+    };
+  // The host merges settings Foker does not read, so complete project rules are never reported as active.
+  const count = wanted.length;
+  return {
+    id,
+    state: 'unknown',
+    reason:
+      host === 'claude-code'
+        ? t(
+            `${count} reglas en ${file}; los ajustes gestionados (que Foker no lee) pueden ignorar las reglas del proyecto`,
+            `${count} rules in ${file}; managed settings (not read by Foker) can ignore project rules`,
+          )
+        : t(
+            `${count} reglas en ${file}; la configuración de usuario de OpenCode (que Foker no lee) puede anularlas por agente`,
+            `${count} rules in ${file}; the user's OpenCode configuration (not read by Foker) can override them per agent`,
+          ),
+    fix:
+      host === 'claude-code'
+        ? t('Revisa /permissions dentro de Claude Code', 'Check /permissions inside Claude Code')
+        : t('Revisa tu configuración global de OpenCode', 'Check your global OpenCode configuration'),
+  };
 }
 
-function policyMechanisms(policy: PolicyInput['policy'] | undefined, t: Say): Mechanism[] {
+function policyMechanisms(policy: PolicyInput['policy'] | undefined, hosts: number, t: Say): Mechanism[] {
   const defaults = resolveConfig({ version: 1 }).policy;
   return (['secret_globs', 'protected_paths'] as const).map((id): Mechanism => {
     if (!policy)
@@ -494,6 +629,16 @@ function policyMechanisms(policy: PolicyInput['policy'] | undefined, t: Say): Me
         state: 'unknown',
         reason: t('foker.config.yaml no es válido', 'foker.config.yaml is not valid'),
         fix: t('Corrige foker.config.yaml', 'Fix foker.config.yaml'),
+      };
+    if (!hosts)
+      return {
+        id,
+        state: 'inactive',
+        reason: t(
+          'ningún anfitrión configurado ni detectado: nada lo aplica a las herramientas del agente',
+          'no host configured or detected: nothing applies it to the tools of an agent',
+        ),
+        fix: t('Añade integrations.targets y ejecuta foker sync', 'Add integrations.targets and run foker sync'),
       };
     const removed = defaults[id].filter((glob) => !policy[id].includes(glob));
     if (!removed.length)
@@ -513,26 +658,41 @@ function policyMechanisms(policy: PolicyInput['policy'] | undefined, t: Say): Me
   });
 }
 
-/** Entries under `path` (itself included) that group or others can read or write. Links are not followed. */
-async function openEntries(path: string): Promise<{ open: string[]; truncated: boolean; found: boolean }> {
+/**
+ * Entries under `path` (itself included) that group or others can read or write. Links are not followed: what is
+ * behind one, or cannot be read, is left `unverified`.
+ */
+async function openEntries(path: string) {
   const open: string[] = [];
-  const queue = [path];
+  const queue: { entry: string; hidden: boolean }[] = [{ entry: path, hidden: false }];
   let seen = 0;
   let found = false;
+  let unverified = false;
+  const failed = (error: unknown) => {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') unverified = true;
+    return undefined;
+  };
   while (queue.length && seen < MAX_STATE_ENTRIES) {
-    const next = queue.pop() as string;
-    const info = await lstat(next).catch(() => undefined);
-    if (!info || info.isSymbolicLink()) continue;
+    const { entry, hidden } = queue.pop() as { entry: string; hidden: boolean };
+    const info = await lstat(entry).catch(failed);
+    if (!info) continue;
     found = true;
     seen++;
-    const others = info.mode & 0o077;
-    if (others) open.push(next);
-    // A directory closed to others hides everything below it.
-    if (info.isDirectory() && others)
-      for (const name of await readdir(next).catch(() => [])) queue.push(join(next, name));
+    if (info.isSymbolicLink()) {
+      unverified = true;
+      continue;
+    }
+    // A directory closed to others hides everything below it, but a link in it still leads elsewhere.
+    const others = !hidden && (info.mode & 0o077) !== 0;
+    if (others) open.push(entry);
+    if (info.isDirectory())
+      for (const name of (await readdir(entry).catch(failed)) ?? [])
+        queue.push({ entry: join(entry, name), hidden: !others });
   }
-  return { open, truncated: queue.length > 0, found };
+  return { open, found, unverified: unverified || queue.length > 0 };
 }
+
+const quote = (path: string) => `'${path.replaceAll("'", `'\\''`)}'`;
 
 async function filePermissions(
   root: string,
@@ -566,13 +726,16 @@ async function filePermissions(
           `${label}: ${open.length} entradas accesibles para otros usuarios`,
           `${label}: ${open.length} entries accessible to other users`,
         ),
-        fix: `chmod -R go-rwx ${found.map((p) => (p.startsWith(`${root}/`) ? relative(root, p) : p)).join(' ')}`,
+        fix: `chmod -R go-rwx ${found.map((p) => quote(p.startsWith(`${root}/`) ? relative(root, p) : p)).join(' ')}`,
       });
-    else if (checks.some((c) => c.truncated))
+    else if (checks.some((c) => c.unverified))
       result.push({
         id,
         state: 'unknown',
-        reason: t(`${label}: demasiadas entradas para comprobarlas`, `${label}: too many entries to check`),
+        reason: t(
+          `${label}: hay enlaces, entradas ilegibles o demasiadas entradas; permisos sin comprobar`,
+          `${label}: links, unreadable or too many entries; permissions not verified`,
+        ),
       });
     else
       result.push({
@@ -634,7 +797,7 @@ export async function secretProtection(
       'A hook that cannot run (no Node or binary, invalid configuration, timeout) lets the call through.',
     ),
     mechanisms: [
-      ...policyMechanisms(input?.policy, t),
+      ...policyMechanisms(input?.policy, hosts.length, t),
       ...(await filePermissions(root, options.trustBaseDir, options.platform ?? process.platform, t)),
       {
         id: 'redaction',

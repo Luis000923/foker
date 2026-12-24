@@ -1,5 +1,5 @@
 /** `foker doctor` secret protection section (issue #24): every state, on synthetic projects only. */
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { versionInfo } from '@foker/core';
@@ -27,6 +27,7 @@ async function project(targets = ['claude-code', 'codex', 'antigravity', 'openco
   const bin = await mkdtemp(join(tmpdir(), 'foker-protect-bin-'));
   dirs.push(root, base, bin);
   await put(bin, win ? 'npx.cmd' : 'npx', '');
+  await put(bin, win ? 'node.exe' : 'node', '');
   await put(
     root,
     'foker.config.yaml',
@@ -73,8 +74,9 @@ describe('doctor: secret protection', () => {
     await p.sync();
     for (const name of ['claude-code', 'codex', 'antigravity']) expect((await p.host(name))?.state).toBe('unknown');
     expect((await p.host('opencode'))?.state).toBe('active');
-    expect((await p.host('opencode', 'read-deny'))?.state).toBe('active');
-    expect((await p.host('claude-code', 'read-deny'))?.state).toBe('active');
+    // Settings Foker does not read can cancel a deny rule: complete rules are not reported as active.
+    expect((await p.host('opencode', 'read-deny'))?.state).toBe('unknown');
+    expect((await p.host('claude-code', 'read-deny'))?.state).toBe('unknown');
   });
 
   it('missing, different or partial foker binary', async () => {
@@ -109,7 +111,10 @@ describe('doctor: secret protection', () => {
     await p.edit('.codex/hooks.json', (d) => {
       d.hooks.PreToolUse[0].hooks[0].command += ' || true';
     });
-    expect(await p.host('codex')).toMatchObject({ state: 'incomplete', reason: expect.stringContaining('|| true') });
+    expect(await p.host('codex')).toMatchObject({
+      state: 'incomplete',
+      reason: expect.stringContaining('not the one'),
+    });
     await put(p.root, '.codex/hooks.json', '{');
     expect((await p.host('codex'))?.state).toBe('incomplete');
 
@@ -134,6 +139,94 @@ describe('doctor: secret protection', () => {
     expect((await p.host('opencode', 'read-deny'))?.state).toBe('incomplete');
     await put(p.root, '.opencode/plugins/foker.js', 'export default {};\n');
     expect((await p.host('opencode'))?.state).toBe('incomplete');
+  });
+
+  it('OpenCode plugin without node on PATH is not active', async () => {
+    const p = await project(['opencode']);
+    await p.install();
+    await p.sync();
+    await rm(join(p.bin, win ? 'node.exe' : 'node'));
+    expect(await p.host('opencode')).toMatchObject({ state: 'inactive', reason: expect.stringContaining('node') });
+  });
+
+  it('OpenCode rules that override the denial are incomplete', async () => {
+    const p = await project(['opencode']);
+    await p.sync();
+    const original = await readFile(join(p.root, 'opencode.json'), 'utf8');
+    const state = async (change: (doc: Doc) => void) => {
+      await put(p.root, 'opencode.json', original);
+      await p.edit('opencode.json', change);
+      return (await p.host('opencode', 'read-deny'))?.state;
+    };
+    for (const change of [
+      (d: Doc) => {
+        d.permission.read['*'] = 'ask';
+      },
+      (d: Doc) => {
+        d.permission['*'] = 'allow';
+      },
+      (d: Doc) => {
+        d.agent = { build: { permission: { read: 'allow' } } };
+      },
+      (d: Doc) => {
+        d.agent = { build: { tools: { read: true } } };
+      },
+    ])
+      expect(await state(change)).toBe('incomplete');
+    expect(
+      await state((d) => {
+        d.permission.read['notes.txt'] = 'deny';
+      }),
+    ).toBe('unknown');
+    await put(p.root, '.opencode/agents/reader.md', '---\npermission:\n  read: allow\n---\nbody\n');
+    expect(await p.host('opencode', 'read-deny')).toMatchObject({
+      state: 'incomplete',
+      reason: expect.stringContaining('reader.md'),
+    });
+  });
+
+  it('a hand-edited rule suggests correcting it, or --force with its effect', async () => {
+    const p = await project(['opencode']);
+    await p.sync();
+    await p.edit('opencode.json', (d) => {
+      d.permission.read['.env'] = 'allow';
+    });
+    expect((await p.host('opencode', 'read-deny'))?.fix).toMatch(/--force, which overwrites/);
+  });
+
+  it('never prints an edited hook command', async () => {
+    const p = await project(['codex']);
+    await p.sync();
+    await p.edit('.codex/hooks.json', (d) => {
+      d.hooks.PreToolUse[0].hooks[0].command += ' --marker-value-123';
+    });
+    expect((await p.run(['doctor', '--json'])).text).not.toContain('marker-value-123');
+  });
+
+  it('with no host, the policy is not reported as active', async () => {
+    const p = await project([]);
+    for (const id of ['secret_globs', 'protected_paths']) expect((await p.general(id))?.state).toBe('inactive');
+    const checks = JSON.parse((await p.run(['doctor', '--json'])).text).data.checks;
+    expect(checks.find((c: Doc) => c.id === 'secret-protection').status).toBe('warn');
+  });
+
+  it('a settings path that cannot be read as a file is unknown, not missing', async () => {
+    const p = await project(['codex']);
+    await mkdir(join(p.root, '.codex/hooks.json'), { recursive: true });
+    expect((await p.host('codex'))?.state).toBe('unknown');
+  });
+
+  it.skipIf(win)('linked state is unknown', async () => {
+    const p = await project(['codex']);
+    const elsewhere = await mkdtemp(join(tmpdir(), 'foker-protect-link-'));
+    dirs.push(elsewhere);
+    await chmod(elsewhere, 0o755);
+    await symlink(elsewhere, join(p.root, '.foker'));
+    expect((await p.general('state-permissions'))?.state).toBe('unknown');
+    await put(elsewhere, 'trust.json', '[]');
+    await mkdir(join(p.base, 'foker'), { recursive: true, mode: 0o700 });
+    await symlink(join(elsewhere, 'trust.json'), join(p.base, 'foker/trust.json'));
+    expect((await p.general('approval-permissions'))?.state).toBe('unknown');
   });
 
   it('weakened policy', async () => {
@@ -167,7 +260,10 @@ describe('doctor: secret protection', () => {
     expect((await p.general('state-permissions'))?.state).toBe('active');
     await chmod(join(p.root, '.foker'), 0o755);
     await chmod(join(p.root, '.foker/report.json'), 0o644);
-    expect(await p.general('state-permissions')).toMatchObject({ state: 'incomplete', fix: 'chmod -R go-rwx .foker' });
+    expect(await p.general('state-permissions')).toMatchObject({
+      state: 'incomplete',
+      fix: "chmod -R go-rwx '.foker'",
+    });
     await put(p.base, 'foker/trust.json', '[]');
     await chmod(join(p.base, 'foker/trust.json'), 0o644);
     expect((await p.general('approval-permissions'))?.state).toBe('incomplete');

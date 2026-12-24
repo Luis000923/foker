@@ -105,4 +105,6 @@ los anfitriones sin adaptador no bloquean lecturas; la redacción solo reconoce 
 2. Si los hooks deben denegar (fail-closed) cuando no pueden ejecutarse, a costa de bloquear al agente con una
    instalación rota.
 3. Si `doctor` debe tener un modo estricto que falle ante `inactive` o `incomplete`.
-4. Si un `foker.config.yaml` en un subdirectorio puede relajar la política de la sesión abierta en él.
+4. Un `foker.config.yaml` en un subdirectorio ya no relaja el filtro: `foker policy check` une las reglas de
+   todos los archivos hasta la raíz de Git. Queda por decidir si los demás comandos deben hacer lo mismo. No se
+   resuelve que el filtro no detecte intérpretes genéricos que abren archivos por su cuenta.

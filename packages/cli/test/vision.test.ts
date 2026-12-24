@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { translateBusy } from '../../engine/src/vision/store.js';
 import { page } from '../../engine/test/vision-images.js';
 import { type IO, main } from '../src/main.js';
 
@@ -98,6 +99,12 @@ describe('foker vision', () => {
 });
 
 describe('foker vision in Spanish', () => {
+  it('translates the busy index error', () => {
+    expect(translateBusy(new Error('Vision index busy (pid 1)'))).toMatchObject({
+      es: 'Índice visual ocupado (pid 1)',
+    });
+  });
+
   it('writes labels and errors in the project language', async () => {
     await writeFile(join(root, 'foker.config.yaml'), 'version: 1\nintegrations:\n  language: es\n');
     await foker(['vision', 'scan']);

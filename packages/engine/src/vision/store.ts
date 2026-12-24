@@ -140,5 +140,15 @@ export async function collectRecords(root: string, index: VisionIndex, notes: bo
 export async function withVisionLock<T>(root: string, body: () => Promise<T>): Promise<T> {
   // Refuse a linked `.foker` or `.foker/vision` before creating the lock file.
   await inspectPath(root, `${VISION_DIR}/probe`, []);
-  return withLock(join(root, VISION_DIR, 'vision.lock'), body, { waitMs: 30_000, busy: 'Vision index busy' });
+  return withLock(join(root, VISION_DIR, 'vision.lock'), body, { waitMs: 30_000, busy: BUSY }).catch((error) => {
+    throw translateBusy(error);
+  });
+}
+
+const BUSY = 'Vision index busy';
+
+/** Adds the Spanish text to the busy-lock error; any other error is returned as it is. */
+export function translateBusy(error: unknown): unknown {
+  if (!(error instanceof Error) || !error.message.includes(BUSY)) return error;
+  return Object.assign(error, { es: error.message.replace(BUSY, 'Índice visual ocupado') });
 }

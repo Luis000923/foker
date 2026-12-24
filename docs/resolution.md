@@ -260,12 +260,14 @@ el comando o paso que lo corrige:
 | Estado (`--json`) | Significado |
 |---|---|
 | `active` | Lo que Foker puede leer está completo y el anfitrión no exige un paso que Foker no vea |
-| `inactive` | No actúa: no instalado, desactivado (`disableAllHooks`), sin binario, configuración no válida |
-| `incomplete` | Instalado en parte o modificado: comando, matcher, reglas, versión de `@foker/cli`, política o permisos |
+| `inactive` | No actúa: no instalado, desactivado (`disableAllHooks`), sin binario o `node`, `foker.config.yaml` no válido, sin anfitrión |
+| `incomplete` | Instalado en parte o modificado: archivo del anfitrión que no es JSON válido, comando, matcher, reglas (también las que anulan una denegación), versión de `@foker/cli`, política o permisos |
 | `unknown` | No se puede saber con los archivos del proyecto y de Foker |
 
 - Un hook de Claude Code, Codex o Antigravity bien instalado queda en `unknown`: su confianza o aprobación vive en
   el anfitrión. El plugin de OpenCode puede quedar `active` porque OpenCode lo carga sin aprobación.
+- Las reglas de lectura denegada completas quedan en `unknown`: la configuración de usuario o gestionada, que no
+  se lee, puede anularlas. Un enlace o una entrada ilegible en los permisos también da `unknown`.
 - Solo se leen archivos del proyecto y de Foker (`trust.json` y `approval-grants.json`: permisos). La
   configuración global de cada anfitrión no se lee; un enlace que sale del proyecto tampoco.
 - `npx` y `foker` se buscan en el `PATH` de `doctor`, que puede no ser el del anfitrión.
@@ -273,6 +275,13 @@ el comando o paso que lo corrige:
   abre en un subdirectorio (Claude Code no carga entonces los hooks de la raíz).
 - Los permisos de `.foker/` y de los archivos de autorización se comprueban en POSIX; en Windows, `unknown`.
 - El código de salida no cambia: la sección solo añade el aviso `secret-protection`.
+
+## Configuraciones anidadas
+
+`foker policy check` aplica el `foker.config.yaml` más cercano a la sesión y además los de cada directorio superior
+hasta la raíz de Git: una llamada se deniega si cualquiera la deniega, con las rutas de cada uno relativas a su
+propia raíz. Un archivo en un subdirectorio solo puede endurecer la política. Si uno no es válido, se aplican para
+él los valores por defecto. Los demás comandos siguen usando solo el más cercano.
 
 ## Plataformas verificadas
 
