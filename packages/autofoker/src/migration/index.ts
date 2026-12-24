@@ -1,4 +1,5 @@
 export * from './equivalence.js';
+export { visibleText } from './html.js';
 export * from './inventory.js';
 export * from './legacy.js';
 export * from './plan.js';

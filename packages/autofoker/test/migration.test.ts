@@ -265,6 +265,16 @@ describe('comparison', () => {
   it('reads what a visitor reads', () => {
     expect(visibleText('<p>a<b>b</b></p><script>x</script><p>c &amp; d</p><!-- e -->')).toBe('ab c & d');
     expect(mapPath('/a.php?id=7', [])).toBe('/a.php?id=7');
+    expect(visibleText('<title>t</title><p title="a > b">1 < 2</p><SCRIPT>if (a<b) x</SCRIPT ><p>ok')).toBe('1 < 2 ok');
+    expect(visibleText('<head><title>t</title><body>seen')).toBe('seen');
+    expect(visibleText('a<!-- never closed <p>b</p>')).toBe('a');
+  });
+
+  it('takes time in proportion to the page, however broken it is', () => {
+    const started = performance.now();
+    for (const part of ['<a ', '<form ', '<!--', '<script>', '<p a="', '< ', '<title>', '&amp'])
+      visibleText(part.repeat(200_000));
+    expect(performance.now() - started).toBeLessThan(5000);
   });
 
   it('refuses any address that is not this computer', () => {

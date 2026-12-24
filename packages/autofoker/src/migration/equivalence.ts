@@ -1,6 +1,7 @@
 import { FokerError } from '@foker/engine';
 import { parse } from 'yaml';
 import { redact } from '../protect.js';
+import { elements, type FormSeen, formsIn, type Piece, readHtml, squash, textOf } from './html.js';
 
 /**
  * Functional equivalence: the same requests go to the original and to the new application, and what a visitor would
@@ -219,46 +220,6 @@ export function mapPath(path: string, rules: readonly Rule[]): string {
   return path;
 }
 
-const ENTITIES: Record<string, string> = {
-  amp: '&',
-  lt: '<',
-  gt: '>',
-  quot: '"',
-  apos: "'",
-  nbsp: ' ',
-  ntilde: 'ñ',
-  aacute: 'á',
-  eacute: 'é',
-  iacute: 'í',
-  oacute: 'ó',
-  uacute: 'ú',
-  copy: '©',
-  euro: '€',
-  iexcl: '¡',
-  iquest: '¿',
-};
-const decode = (text: string): string =>
-  text.replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|(\w{2,8}));/gi, (whole, dec, hex, name) => {
-    if (name) return ENTITIES[name.toLowerCase()] ?? whole;
-    const code = dec ? Number(dec) : Number.parseInt(hex, 16);
-    return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
-  });
-const squash = (text: string) => text.replace(/[\s\u00a0]+/g, ' ').trim();
-/** Text that a visitor reads, without tags. Block tags separate words; inline ones do not. */
-export const visibleText = (html: string): string =>
-  squash(
-    decode(
-      html
-        .replace(/<!--[\s\S]*?-->/g, '')
-        .replace(/<(script|style|template|head|noscript)\b[\s\S]*?<\/\1\s*>/gi, ' ')
-        .replace(/<\/?(a|abbr|b|code|em|i|mark|small|span|strong|sub|sup|u)\b[^>]*>/gi, '')
-        .replace(/<[^>]*>/g, ' '),
-    ),
-  );
-const attribute = (tag: string, name: string): string | undefined => {
-  const match = new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i').exec(tag);
-  return match ? decode(match[1] ?? match[2] ?? match[3] ?? '') : undefined;
-};
 const canonical = (value: unknown): unknown =>
   Array.isArray(value)
     ? value.map(canonical)
@@ -269,32 +230,6 @@ const canonical = (value: unknown): unknown =>
             .map((k) => [k, canonical(value[k])]),
         )
       : value;
-
-interface FormSeen {
-  action: string;
-  method: string;
-  names: string[];
-  hidden: Record<string, string>;
-}
-function formsIn(html: string): FormSeen[] {
-  return [...html.matchAll(/(<form\b[^>]*>)([\s\S]*?)<\/form\s*>/gi)].map((m) => {
-    const tags = (m[2] ?? '').match(/<(?:input|select|textarea|button)\b[^>]*>/gi) ?? [];
-    const names: string[] = [];
-    const hidden: Record<string, string> = {};
-    for (const tag of tags) {
-      const name = attribute(tag, 'name');
-      if (!name) continue;
-      if (attribute(tag, 'type')?.toLowerCase() === 'hidden') hidden[name] = attribute(tag, 'value') ?? '';
-      else names.push(name);
-    }
-    return {
-      action: attribute(m[1] ?? '', 'action') ?? '',
-      method: (attribute(m[1] ?? '', 'method') ?? 'get').toUpperCase(),
-      names: [...new Set(names)].sort(),
-      hidden,
-    };
-  });
-}
 
 /** One visitor of one application: its own cookies and the last page it saw. */
 class Visitor {
@@ -361,7 +296,9 @@ class Visitor {
     // A redirect may carry a page that nobody reads: only its address counts.
     const moved = response.status >= 300 && response.status < 400;
     const html = type.includes('html') && !moved;
-    if (html) this.forms = formsIn(source);
+    const pieces = html ? readHtml(source) : [];
+    const forms = formsIn(pieces);
+    if (html) this.forms = forms;
     const settle = (text: string) => this.ignore.reduce((t, pattern) => t.replace(pattern, '…'), text);
     let json: string | null = null;
     if (type.includes('json'))
@@ -375,33 +312,53 @@ class Visitor {
       status: response.status,
       location: location === null ? null : this.local(location, path),
       type: moved ? '' : type,
-      title: html ? settle(squash(decode(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(source)?.[1] ?? ''))) : null,
+      title: html ? settle(textOf(elements(pieces, 'title')[0]?.inside ?? [])) : null,
       text:
         json !== null || moved
           ? null
-          : settle(html ? visibleText(source) : readable ? squash(source) : `${bytes.byteLength} bytes`),
+          : settle(html ? textOf(pieces) : readable ? squash(source) : `${bytes.byteLength} bytes`),
       json,
-      seo: html ? settle(this.seo(source, path)) : null,
-      forms: html
-        ? JSON.stringify(formsIn(source).map((f) => [f.method, this.local(f.action || path, path), f.names]))
-        : null,
+      seo: html ? settle(this.seo(pieces, path)) : null,
+      forms: html ? JSON.stringify(forms.map((f) => [f.method, this.local(f.action || path, path), f.names])) : null,
     };
   }
 
-  private seo(html: string, path: string): string {
-    const head = /<head\b[\s\S]*?<\/head>/i.exec(html)?.[0] ?? html;
+  private seo(pieces: readonly Piece[], path: string): string {
     const out: Record<string, string> = {};
-    for (const tag of head.match(/<(?:meta|link)\b[^>]*>/gi) ?? []) {
-      const name = (attribute(tag, 'name') ?? attribute(tag, 'property') ?? '').toLowerCase();
-      if (/^(description|robots|og:(title|description|type|image))$/.test(name))
-        out[name] = squash(attribute(tag, 'content') ?? '');
-      const rel = (attribute(tag, 'rel') ?? '').toLowerCase();
-      if (rel === 'canonical') out['canonical'] = this.local(attribute(tag, 'href') ?? '', path);
-      if (rel === 'alternate' && attribute(tag, 'hreflang'))
-        out[`alternate:${attribute(tag, 'hreflang')}`] = this.local(attribute(tag, 'href') ?? '', path);
+    for (const piece of pieces) {
+      if (!('tag' in piece) || piece.tag.closing) continue;
+      const { name: element, attributes } = piece.tag;
+      if (element === 'meta') {
+        const name = (attributes.get('name') ?? attributes.get('property') ?? '').toLowerCase();
+        if (/^(description|robots|og:(title|description|type|image))$/.test(name))
+          out[name] = squash(attributes.get('content') ?? '');
+      } else if (element === 'link') {
+        const rel = (attributes.get('rel') ?? '').toLowerCase();
+        const href = () => this.local(attributes.get('href') ?? '', path);
+        if (rel === 'canonical') out['canonical'] = href();
+        const language = attributes.get('hreflang');
+        if (rel === 'alternate' && language) out[`alternate:${language}`] = href();
+      }
     }
-    const headings = [...html.matchAll(/<h1\b[^>]*>([\s\S]*?)<\/h1>/gi)].map((m) => visibleText(m[1] ?? ''));
-    return JSON.stringify(canonical({ ...out, h1: headings }));
+    const headings = elements(pieces, 'h1').map((h) => textOf(h.inside));
+    const structured = elements(pieces, 'script')
+      .filter((e) => e.tag.attributes.get('type')?.toLowerCase() === 'application/ld+json')
+      .map((e) => {
+        try {
+          return this.localData(JSON.parse(e.inside.map((x) => ('text' in x ? x.text : '')).join('')), path);
+        } catch {
+          return 'invalid JSON';
+        }
+      });
+    return JSON.stringify(canonical({ ...out, h1: headings, ...(structured.length ? { structured } : {}) }));
+  }
+
+  /** Addresses inside structured data, compared as those of any link. */
+  private localData(value: unknown, path: string): unknown {
+    if (typeof value === 'string') return /^https?:\/\//.test(value) ? this.local(value, path) : value;
+    if (Array.isArray(value)) return value.map((v) => this.localData(v, path));
+    if (isRecord(value)) return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, this.localData(v, path)]));
+    return value;
   }
 }
 
