@@ -534,21 +534,17 @@ async function copyMissing(from: string, to: string, path: string): Promise<void
   // Written aside first, in Foker's ignored folder: an interrupted copy never looks finished, and no name of the
   // project is used. The name is always the same for a path, so that a repeated start finds what a cut one left.
   const part = join(to, '.foker', `part-${sha(path)}`);
-  const left = await readPlain(part);
-  if (left) {
+  // This saves work and space for what is there already. What cannot be read goes on: the copy below never replaces it.
+  const there = await readPlain(target).catch(() => undefined);
+  if (there) {
     // Only a copy without links can be cut in its place. A person may have emptied the file too, so a person decides.
     // It is compared with the part, because the original may have changed since then.
-    const half = (await readPlain(target))?.data;
-    if (half && half.length < left.data.length && left.data.subarray(0, half.length).equals(half)) {
+    const [half, left] = [there.data, (await readPlain(part))?.data];
+    if (left && half.length < left.length && left.subarray(0, half.length).equals(half)) {
       throw bad(
         `${target} parece a medio copiar: solo tiene el comienzo del original. Bórralo para copiarlo de nuevo o, si lo quieres así, borra ${part}. Después repite --start`,
       );
     }
-  }
-  // This only saves work and space for what is there already: the copy below decides by creating the file.
-  const there = await open(target, PLAIN).catch(() => undefined);
-  if (there) {
-    await there.close();
     return await rm(part, { force: true });
   }
   await mkdir(dirname(target), { recursive: true }).catch((error: NodeJS.ErrnoException) => {
