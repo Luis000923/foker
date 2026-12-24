@@ -1,0 +1,32 @@
+use std::process::Command;
+
+fn commands(branch: &str) {
+    // ruleid: rust-shell-command-injection
+    Command::new("sh").arg("-c").arg(format!("git log {branch}"));
+    // ok: rust-shell-command-injection
+    Command::new("sh").arg("-c").arg("git status");
+    // ok: rust-shell-command-injection
+    Command::new("git").arg("log").arg(branch);
+}
+
+fn read(root: &Path, id: &str) -> Result<String, Error> {
+    // ruleid: rust-path-traversal
+    std::fs::read_to_string(root.join(id))
+}
+
+fn checked(root: &Path, id: &str) -> Result<String, Error> {
+    let safe = normalize_path(root, id)?;
+    // ok: rust-path-traversal
+    std::fs::read_to_string(root.join(safe))
+}
+
+fn data(bytes: &[u8]) {
+    // ruleid: rust-unsafe-deserialization
+    let a: Any = bincode::deserialize(bytes);
+    // ok: rust-unsafe-deserialization
+    let b: Any = serde_json::from_slice(bytes);
+    // ruleid: rust-environment-leak
+    println!("{:?}", std::env::var("TOKEN"));
+    // ruleid: rust-new-unsafe
+    unsafe { raw(bytes) };
+}

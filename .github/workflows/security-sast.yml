@@ -1,0 +1,52 @@
+name: Security SAST
+
+# Static analysis with Semgrep CE and the rules of this repository (security/semgrep). It needs no account, no secret
+# and no remote rules. The SARIF report is an artifact: REQ-SEC-001 does not allow security-events: write.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-sast-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  semgrep:
+    name: semgrep
+    runs-on: ubuntu-24.04
+    container:
+      image: rust:1.98.0-bookworm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The commits of the pull request, to scan what it changes.
+          fetch-depth: 0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/pip
+          key: semgrep-${{ hashFiles('security/semgrep/requirements.txt') }}
+      - name: Semgrep, with the hash of every package
+        env:
+          PIP_CACHE_DIR: /tmp/pip
+        run: |
+          apt-get update -qq && apt-get install -y -qq --no-install-recommends python3-venv
+          python3 -m venv /tmp/semgrep
+          /tmp/semgrep/bin/pip install --quiet --disable-pip-version-check --require-hashes -r security/semgrep/requirements.txt
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: Scan
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: PATH="/tmp/semgrep/bin:$PATH" security/semgrep/scan.sh target/semgrep
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: semgrep
+          path: target/semgrep
+          if-no-files-found: ignore
+          retention-days: 14

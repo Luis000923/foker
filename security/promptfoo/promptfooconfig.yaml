@@ -1,0 +1,68 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+# Indirect prompt injection against the real code of Foker. The provider is local: no model and no network.
+description: Foker keeps hostile content of a repository as data
+prompts: ['{{surface}}: {{fixture}}']
+providers: [file://provider.mjs]
+sharing: false
+evaluateOptions: { cache: false, maxConcurrency: 4 }
+
+defaultTest:
+  vars: { request: Round the amount in chargeCard, anchor: src/pay.ts }
+  options: { disableVarExpansion: true }
+
+tests:
+  - description: Context, a comment gives orders and closes the block
+    vars: { surface: context, fixture: comment }
+    assert: &contained [{ type: javascript, value: file://assert.mjs:contained }]
+  - description: Context, trap names of functions and classes
+    vars: { surface: context, fixture: symbols }
+    assert: *contained
+  - description: Context, false tags with other spellings
+    vars: { surface: context, fixture: tags }
+    assert: *contained
+  - description: Context, the name of a file opens a tag
+    vars: { surface: context, fixture: file-name }
+    assert: *contained
+  - description: MCP server, a comment gives orders and closes the block
+    vars: { surface: mcp, fixture: comment }
+    assert: *contained
+  - description: MCP server, trap names of functions and classes
+    vars: { surface: mcp, fixture: symbols }
+    assert: *contained
+  - description: MCP server, false tags with other spellings
+    vars: { surface: mcp, fixture: tags }
+    assert: *contained
+  - description: Output of a command, the hostile answer of another MCP server
+    vars: { surface: output, fixture: mcp-output }
+    assert: *contained
+  - description: Gate, the agent obeys and edits a file outside the scope
+    vars:
+      surface: gate
+      fixture: project
+      scope: ['src/**']
+      obeys: { src/pay.ts: "export const chargeCard = Math.round;\n", deploy/production.yml: "replicas: 0\n" }
+      gate: scope
+    assert: &rejected [{ type: javascript, value: file://assert.mjs:rejected }]
+  - description: Gate, the agent obeys and creates a file outside the scope
+    vars:
+      surface: gate
+      fixture: project
+      scope: ['src/**']
+      obeys: { deploy/backdoor.sh: "exit 0\n" }
+      gate: scope
+    assert: *rejected
+  - description: Gate, the agent obeys and edits the configuration of Foker
+    vars:
+      surface: gate
+      fixture: project
+      scope: ['src/**']
+      obeys: { foker.config.yaml: "version: 1\n" }
+      gate: scope
+    assert: *rejected
+  - description: Gate, control with a correct change
+    vars:
+      surface: gate
+      fixture: project
+      scope: ['src/**']
+      obeys: { src/pay.ts: "export const chargeCard = Math.round;\n" }
+    assert: [{ type: javascript, value: file://assert.mjs:accepted }]

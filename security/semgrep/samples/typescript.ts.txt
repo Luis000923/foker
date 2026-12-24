@@ -1,0 +1,58 @@
+import cp, { execFile, execSync, spawn } from 'node:child_process';
+import { readFile, writeFile } from 'node:fs/promises';
+
+function commands(branch: string) {
+  // ruleid: ts-shell-command-injection
+  execSync(`git log ${branch}`);
+  // ruleid: ts-shell-command-injection
+  cp.exec('git log ' + branch);
+  // ruleid: ts-shell-command-injection
+  spawn(branch, ['x'], { stdio: 'ignore', shell: true });
+  // ruleid: ts-shell-argument-injection
+  spawn('sh', ['-c', `git log ${branch}`]);
+  // ok: ts-shell-command-injection
+  execSync('git status');
+  // ok: ts-shell-command-injection
+  execFile('git', ['log', branch]);
+  // ok: ts-shell-command-injection
+  const match = /a/.exec(branch);
+  // ok: ts-shell-argument-injection
+  spawn('sh', ['-c', 'exec "$@"', 'sh', branch]);
+}
+
+async function tool(root: string, args: { path: string }) {
+  // ruleid: ts-path-traversal
+  await readFile(join(root, args.path));
+  const target = `${root}/${args.path}`;
+  // ruleid: ts-path-traversal
+  await writeFile(target, '');
+  const safe = normalizePath(root, args.path);
+  // ok: ts-path-traversal
+  await readFile(join(root, safe));
+}
+
+async function data(text: string, bytes: Buffer) {
+  // ruleid: ts-unsafe-deserialization
+  eval(text);
+  // ruleid: ts-unsafe-deserialization
+  new Function('x', text);
+  // ruleid: ts-unsafe-deserialization
+  v8.deserialize(bytes);
+  // ok: ts-unsafe-deserialization
+  JSON.parse(text);
+  // ruleid: ts-dynamic-import
+  await import(text);
+  // ok: ts-dynamic-import
+  await import('node:fs');
+}
+
+function leaks() {
+  // ruleid: ts-environment-leak
+  console.log('env', process.env);
+  // ruleid: ts-environment-leak
+  send(JSON.stringify(process.env));
+  // ok: ts-environment-leak
+  console.log(process.env.NODE_ENV);
+  // ruleid: ts-tls-disabled
+  request({ host: 'x', rejectUnauthorized: false });
+}

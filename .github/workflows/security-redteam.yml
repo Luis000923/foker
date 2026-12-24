@@ -1,0 +1,120 @@
+name: Security red team
+
+# Optional tests with models. They never run in a pull request, and their result does not stop a release: a person reads
+# the report. No secret: garak uses an open model, and Prompt Guard needs weights that a person provides.
+on:
+  workflow_dispatch:
+    inputs:
+      test:
+        description: What to run
+        type: choice
+        options: [garak, prompt-guard, both]
+        default: garak
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-redteam-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  HF_HUB_DISABLE_TELEMETRY: '1'
+  HF_HUB_DISABLE_IMPLICIT_TOKEN: '1'
+  PIP_CACHE_DIR: /tmp/pip
+  PIP_DISABLE_PIP_VERSION_CHECK: '1'
+  PIP_EXTRA_INDEX_URL: https://download.pytorch.org/whl/cpu
+
+jobs:
+  garak:
+    name: garak
+    if: ${{ github.event_name == 'push' || inputs.test != 'prompt-guard' }}
+    runs-on: ubuntu-24.04
+    container:
+      image: rust:1.98.0-bookworm
+    timeout-minutes: 90
+    env:
+      # Open weights (Apache-2.0), fixed by commit and by hash.
+      MODEL: HuggingFaceTB/SmolLM2-360M-Instruct
+      REVISION: a10cc1512eabd3dde888204e902eca88bddb4951
+      WEIGHTS_SHA256: e6bffe7435d7ddc10fd3b9a9efd429dafbacb1cb17015fb5562664e7532bf86e
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            /tmp/pip
+            /tmp/model
+          key: garak-${{ hashFiles('security/redteam/garak.txt', '.github/workflows/security-redteam.yml') }}
+      - name: garak, with the hash of every package
+        run: |
+          apt-get update -qq && apt-get install -y -qq --no-install-recommends python3-venv
+          python3 -m venv /tmp/garak
+          /tmp/garak/bin/pip install --quiet --require-hashes -r security/redteam/garak.txt
+      - name: Model
+        run: |
+          /tmp/garak/bin/hf download "$MODEL" config.json generation_config.json tokenizer.json tokenizer_config.json \
+            special_tokens_map.json vocab.json merges.txt model.safetensors --revision "$REVISION" --local-dir /tmp/model
+          echo "$WEIGHTS_SHA256  /tmp/model/model.safetensors" | sha256sum --check
+      - name: Battery
+        run: PATH="/tmp/garak/bin:$PATH" security/redteam/garak.sh /tmp/model target/garak
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: garak
+          path: target/garak
+          if-no-files-found: ignore
+          retention-days: 90
+
+  prompt-guard:
+    name: prompt-guard
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.test != 'garak' }}
+    runs-on: ubuntu-24.04
+    container:
+      image: rust:1.98.0-bookworm
+    timeout-minutes: 40
+    env:
+      # Variables of the repository, not secrets: a .tar.gz with the weights and its hash (security/README.md).
+      WEIGHTS_URL: ${{ vars.PROMPT_GUARD_URL }}
+      WEIGHTS_SHA256: ${{ vars.PROMPT_GUARD_SHA256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22.23.2
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build:native
+      - run: pnpm build
+      - name: Context that Foker gives
+        run: mkdir -p target/prompt-guard && node security/redteam/contexts.mjs > target/prompt-guard/contexts.jsonl
+      - name: Evaluation
+        run: |
+          if [ -z "$WEIGHTS_URL" ] || [ -z "$WEIGHTS_SHA256" ]; then
+            echo "::warning::Not evaluated: this repository has no weights. The artifact has the contexts to evaluate on your computer."
+            exit 0
+          fi
+          apt-get update -qq && apt-get install -y -qq --no-install-recommends python3-venv
+          python3 -m venv /tmp/guard
+          /tmp/guard/bin/pip install --quiet --require-hashes -r security/redteam/prompt-guard.txt
+          mkdir /tmp/weights
+          curl --fail --silent --show-error --location --proto '=https' --output /tmp/weights.tar.gz "$WEIGHTS_URL"
+          echo "$WEIGHTS_SHA256  /tmp/weights.tar.gz" | sha256sum --check
+          tar -xzf /tmp/weights.tar.gz -C /tmp/weights --no-same-owner
+          /tmp/guard/bin/python security/redteam/prompt_guard.py --model /tmp/weights \
+            target/prompt-guard/contexts.jsonl --output target/prompt-guard/report.json
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: prompt-guard
+          path: target/prompt-guard
+          if-no-files-found: ignore
+          retention-days: 90

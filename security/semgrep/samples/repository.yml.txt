@@ -1,0 +1,20 @@
+on:
+  # ruleid: workflow-pull-request-target
+  pull_request_target:
+jobs:
+  a:
+    steps:
+      # ruleid: workflow-script-injection
+      - run: echo "${{ github.event.pull_request.title }}"
+      # ruleid: workflow-pipe-to-shell
+      - run: curl -fsSL https://example.test/install.sh | bash
+      # ok: workflow-script-injection
+      - run: echo "$TITLE"
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+      # ok: workflow-pipe-to-shell
+      - run: curl -fsSL https://example.test/list.json | jq .
+      # ruleid: hard-coded-credential
+      - run: login @GITHUB_TOKEN_SAMPLE@
+      # ok: hard-coded-credential
+      - run: login ghp_example

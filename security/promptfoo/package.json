@@ -1,0 +1,16 @@
+{
+  "name": "foker-prompt-injection",
+  "private": true,
+  "type": "module",
+  "description": "Promptfoo, isolated from the packages of Foker. Its lockfile is not part of what users install.",
+  "engines": {
+    "node": ">=22.22.2"
+  },
+  "scripts": {
+    "test": "node --test",
+    "eval": "PROMPTFOO_CONFIG_DIR=.promptfoo PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE=1 PROMPTFOO_DISABLE_REMOTE_GENERATION=true promptfoo eval --config promptfooconfig.yaml --no-cache --no-progress-bar --no-table --output results.json"
+  },
+  "devDependencies": {
+    "promptfoo": "0.128.0"
+  }
+}

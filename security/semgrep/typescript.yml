@@ -1,0 +1,106 @@
+rules:
+  - id: ts-shell-command-injection
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: A shell reads a command that is not a constant. Use execFile or spawn with a list of arguments.
+    metadata: { cwe: CWE-78, category: security }
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: exec($CMD, ...)
+              - pattern: execSync($CMD, ...)
+              - pattern: $CP.execSync($CMD, ...)
+              - patterns:
+                  - pattern: $CP.exec($CMD, ...)
+                  - metavariable-regex: { metavariable: $CP, regex: ^(cp|child_process|childProcess)$ }
+          - pattern-not: exec("...", ...)
+          - pattern-not: execSync("...", ...)
+          - pattern-not: $CP.execSync("...", ...)
+          - pattern-not: $CP.exec("...", ...)
+      - patterns:
+          - pattern-either:
+              - pattern: "$F($CMD, $ARGS, {..., shell: true, ...})"
+              - pattern: "$F($CMD, {..., shell: true, ...})"
+          - metavariable-regex: { metavariable: $F, regex: ^(.*\.)?(spawn|spawnSync|execFile|execFileSync)$ }
+          - pattern-not: "$F(\"...\", {...})"
+
+  - id: ts-shell-argument-injection
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: A shell receives text built from other values. Pass the values as arguments, not inside the script.
+    metadata: { cwe: CWE-78, category: security }
+    patterns:
+      - pattern-either:
+          - pattern: $F("$SHELL", [..., "$FLAG", `...${$X}...`, ...], ...)
+          - pattern: $F("$SHELL", [..., "$FLAG", $A + $B, ...], ...)
+      - metavariable-regex: { metavariable: $SHELL, regex: ^(sh|bash|zsh|cmd|cmd\.exe|powershell|pwsh)$ }
+      - metavariable-regex: { metavariable: $FLAG, regex: ^(-c|-lc|/c|-Command)$ }
+
+  - id: ts-path-traversal
+    mode: taint
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: A path from a request or an argument reaches the file system without normalizePath or a check of the root.
+    metadata: { cwe: CWE-22, category: security }
+    pattern-sources:
+      - pattern: $REQ.params
+      - pattern: $REQ.query
+      - pattern: $REQ.body
+      - patterns:
+          - pattern-inside: "async function $NAME(..., $ARGS, ...) { ... }"
+          - focus-metavariable: $ARGS
+          - metavariable-regex: { metavariable: $ARGS, regex: ^(args|input|params|uri)$ }
+          - pattern: $ARGS
+    pattern-sanitizers:
+      - pattern: normalizePath(...)
+      - pattern: basename(...)
+      - pattern: Number(...)
+    pattern-sinks:
+      - patterns:
+          - pattern: $FS($PATH, ...)
+          - focus-metavariable: $PATH
+          - metavariable-regex:
+              metavariable: $FS
+              regex: ^(.*\.)?(readFile|readFileSync|writeFile|writeFileSync|appendFile|appendFileSync|rm|rmSync|unlink|unlinkSync|createReadStream|createWriteStream)$
+
+  - id: ts-unsafe-deserialization
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: Data becomes code or objects of any type. Use JSON.parse and check the result with a schema.
+    metadata: { cwe: CWE-502, category: security }
+    pattern-either:
+      - patterns:
+          - pattern: eval($X)
+          - pattern-not: eval("...")
+      - pattern: new Function(...)
+      - pattern: $V8.deserialize(...)
+      - pattern: vm.runInThisContext(...)
+      - pattern: vm.runInNewContext(...)
+
+  - id: ts-environment-leak
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: The whole environment, which can hold secrets, is written out. Name the variables that are needed.
+    metadata: { cwe: CWE-532, category: security }
+    pattern-either:
+      - pattern: console.$M(..., process.env, ...)
+      - pattern: JSON.stringify(process.env, ...)
+      - pattern: process.stdout.write(process.env)
+
+  - id: ts-tls-disabled
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: The certificate of the server is not checked.
+    metadata: { cwe: CWE-295, category: security }
+    pattern-either:
+      - pattern: "({..., rejectUnauthorized: false, ...})"
+      - pattern: process.env.NODE_TLS_REJECT_UNAUTHORIZED = $X
+
+  - id: ts-dynamic-import
+    languages: [typescript, javascript]
+    severity: WARNING
+    message: The module to load is not a constant. Check that nobody outside the project can choose it.
+    metadata: { cwe: CWE-829, category: security }
+    patterns:
+      - pattern: import($X)
+      - pattern-not: import("...")

@@ -23,6 +23,10 @@ Candidata. Estado, evidencias y requisitos pendientes: [docs/versions/0.1.6.md](
   [docs/migration.md](docs/migration.md)): `/autofoker --legacy`, `/autofoker --migrate` y `foker migrate`, con carpeta
   de trabajo aislada, comparación con el original y reanudación. Skills `legacy-maintenance` y `technology-migration`.
   Cinco rutas demostradas con aplicaciones sintéticas; ninguna medida con un modelo que migre solo.
+- Pruebas de seguridad en CI ([security/](security/README.md)): Semgrep con reglas propias y Promptfoo con contenido
+  hostil bloquean cada PR; garak y Llama Prompt Guard 2 son opcionales. Los delimitadores del contexto y de
+  `foker exec` ya no aceptan etiquetas falsas con otra grafía (`</FOKER:file>`, espacios o caracteres invisibles), y
+  `foker exec --mode full` marca la salida como datos.
 - Beta privada en un registro local: `scripts/private-beta.mjs` y `scripts/check-private-beta.mjs`
   ([docs/development.md](docs/development.md)).
 - Agentes para Opus 5.6, Sonnet 5.6 y Haiku 5.5 ([ADR-057](docs/adr/ADR-057-anthropic-5-6-agents.md)): comando
