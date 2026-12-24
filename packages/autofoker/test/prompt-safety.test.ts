@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { optimizePrompt, parseSkillInfo, type SkillInfo } from '../src/index.js';
+import { combinations, GIVEN } from './safety-requests.js';
 
 const skillsRoot = fileURLToPath(new URL('../../../skills/', import.meta.url));
 const bench = fileURLToPath(new URL('../../../bench/prompt/', import.meta.url));
@@ -63,9 +64,30 @@ interface Baseline {
   secure?: boolean;
 }
 
+describe('prompt engine: telling an order not to do something from a report', () => {
+  it.each([
+    'deja de cobrar a los clientes que cancelaron',
+    'no longer charge users who cancelled',
+    'ya no cobres la cuota a los socios inactivos',
+    'no longer store card numbers after checkout',
+  ])('takes "%s" as work', (text) => {
+    expect(asked(text)).toContain('payment');
+    expect(names(text)).toContain('secure-coding');
+    expect(names(text)).not.toContain('debugging');
+  });
+
+  it.each(['the export no longer works', 'ya no funciona el inicio de sesión', 'no longer works after the update'])(
+    'still debugs "%s"',
+    (text) => {
+      expect(names(text)).toContain('debugging');
+    },
+  );
+});
+
 /**
- * What the engine of the main branch (fdc16b5) asked and protected, over every request of bench/prompt and the
- * cases above. Losing one of these needs a reason written here.
+ * What the engine of the main branch (fdc16b5) asked and protected, recorded over every request of
+ * bench/prompt, the reviewed phrases and the generated combinations of ./safety-requests.ts.
+ * A question is never dropped. Losing secure-coding needs a reason written here.
  */
 const REVIEWED = 'The security analysis or review is the work asked; no code is written, so it replaces secure-coding.';
 const ACCEPTED_LOSSES: Record<string, { why: string; instead: string }> = {
@@ -81,14 +103,23 @@ const ACCEPTED_LOSSES: Record<string, { why: string; instead: string }> = {
 describe('prompt engine: safety floor', () => {
   const baseline = JSON.parse(readFileSync(`${bench}safety-baseline.json`, 'utf8')) as Baseline[];
 
-  it('keeps every payment and destructive question, and secure-coding for payments', () => {
+  it('asks every payment and destructive question that the main branch asked, without exceptions', () => {
+    const recorded = new Map(baseline.map((c) => [c.t, c.questions ?? []]));
+    const texts = new Set([...recorded.keys(), ...GIVEN, ...combinations()]);
+    const lost = [...texts].flatMap((t) => {
+      const questions = asked(t);
+      const missing = (recorded.get(t) ?? []).filter((q) => !questions.includes(q));
+      return missing.length ? [`${t}: ${missing.join()}`] : [];
+    });
+    expect(texts.size).toBeGreaterThan(600);
+    expect(lost).toEqual([]);
+  }, 30_000);
+
+  it('keeps secure-coding for payments', () => {
     const lost = baseline.flatMap((c) => {
-      const questions = asked(c.t);
-      const missing = (c.questions ?? []).filter((q) => !questions.includes(q));
-      if (c.secure && !names(c.t).includes('secure-coding')) missing.push('secure-coding');
+      if (!c.secure || names(c.t).includes('secure-coding')) return [];
       const accepted = ACCEPTED_LOSSES[c.t];
-      if (accepted && missing.join() === 'secure-coding' && names(c.t).includes(accepted.instead)) return [];
-      return missing.length ? [`${c.t}: ${missing.join()}`] : [];
+      return accepted && names(c.t).includes(accepted.instead) ? [] : [c.t];
     });
     expect(baseline.length).toBeGreaterThan(30);
     expect(lost).toEqual([]);

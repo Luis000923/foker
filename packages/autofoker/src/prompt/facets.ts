@@ -57,7 +57,12 @@ const PATTERNS = {
 
 export type Facet = keyof typeof PATTERNS;
 
-/** A statement that something is wrong, written as a report rather than as an order. */
+/**
+ * A statement that something is wrong, written as a report rather than as an order.
+ *
+ * FROZEN: it decides the task kind and whether the payment and destructive questions are asked. Changing it can
+ * silently drop one. Wider wording goes into `reports`, which only selects skills.
+ */
 const COMPLAINT =
   /\b(broken|\w+(error|exception)(?=:)|crash\w*|fails?|failing|wrong|complain\w*|(does ?n[o']?t|do not|don'?t|won'?t|can ?not|can'?t) \w+|not working|empties|overlap\w*|no (funciona\w*|sube|carga|abre|guarda|suma|muestra|puede\w*|se (ve|ven|puede))|falla\w*|rot[oa]s?|esta\w* mal|sale un error|se (cierra|cae|cuelga|sale|vacia|ven? (feo|mal)\w*)|gives? (an? )?(empty|error|wrong)|is visible|expuest\w+|bugs?|takes? (\w+ ){0,2}(seconds?|minutes?|hours?|ages)|takes forever|tarda\w*|demora\w*|se (congela|traba)\w*|(is|are|feels?|va|esta|anda)( \w+)? (slow|lent[oa])|too (small|big)|cut off|se ve\w*( \w+)? (cortad\w+|borros\w+)|blurry|is outdated)\b/;
 
@@ -67,6 +72,14 @@ const REPORT =
 
 const POLITE =
   /^((please|por favor|hola|hello|hey|can you|could you|puedes|podrias|we need to|i need to|i want to|you need to|quiero|necesito|hay que|tenemos que)[,\s]+)+/;
+/** "stop charging", "no longer store", "ya no cobres", "deja de enviar": an order not to do something. */
+const HALT: readonly RegExp[] = [
+  /^stop (?!(crash|fail|freez|hang|loop|break)ing)\w+ing\b/,
+  // With no subject before it, only the base form is an order: "no longer works" tells what happens.
+  /^no longer (?!\w+(s|ed)\b)\w+/,
+  /^(deja|dejen|deje) de \w+(ar|er|ir)/,
+  /^ya no \w{3,}(es|is|ar|er|ir)(lo|la|los|las|le|les)?\b/,
+];
 /** Order verbs that the task parser does not list. */
 const ORDERS =
   /^(ensure|block|disable|revoke|suspend|charge|refund|cancel|lock|restrict|deny|give|let|allow|warn|remind|email|invite|flag|mark|hide|bloquea\w*|impide|asegura\w*|desactiva\w*|suspende|cobra\w*|reembolsa\w*|devuelve|cancela\w*|avisa\w*|recuerda|marca|oculta|permite|manda\w*)$/;
@@ -79,6 +92,7 @@ const CLAUSE = /[,.;:!?]|\b(because|porque|but|pero|since|why|por que)\b/;
 /** A request to do something other than a repair. */
 export function isOrder(text: string): boolean {
   const folded = fold(text).trim().replace(POLITE, '');
+  if (HALT.some((pattern) => pattern.test(folded))) return true;
   const [first = '', second = ''] = folded.split(/\s+/);
   const action = actionOf(first);
   if (action === 'fix' || DESCRIBED.test(second)) return false;
@@ -88,7 +102,7 @@ export function isOrder(text: string): boolean {
 }
 
 /**
- * Whether the text tells that something is wrong. In an order, a failure named in the order itself belongs to
+ * Whether the text tells that something is wrong, for choosing skills. In an order, a failure named in the order itself belongs to
  * its object ("block the users who stopped paying"); only what is added in another clause is a report.
  */
 function complains(folded: string): boolean {
@@ -110,11 +124,16 @@ export function facetsOf(text: string, action: PromptAction): Facets {
   const found = new Set<Facet>((Object.keys(PATTERNS) as Facet[]).filter((name) => PATTERNS[name].test(folded)));
   // Slowness, phone layout and access problems told without an order are reports too.
   const complaint =
-    complains(folded) || (action === 'fix' && (found.has('slow') || found.has('phone') || found.has('a11y')));
+    COMPLAINT.test(folded) || (action === 'fix' && (found.has('slow') || found.has('phone') || found.has('a11y')));
   return { has: (facet) => found.has(facet), complaint };
 }
 
 export function isComplaint(text: string): boolean {
+  return COMPLAINT.test(fold(text));
+}
+
+/** The wider, order-aware reading of a failure. Only skill selection uses it. */
+export function reports(text: string): boolean {
   return complains(fold(text));
 }
 

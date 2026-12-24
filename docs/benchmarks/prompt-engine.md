@@ -18,15 +18,16 @@ the engine, measured once, after the code was finished. It is the figure to expe
 | Version | Precision | Recall | F1 | No skill when none is needed | Brief tokens (estimated) |
 |---|---:|---:|---:|---:|---:|
 | Before this change | 0.54 | 0.24 | 0.33 | 15/16 | 235 |
-| This version | 0.66 | 0.44 | 0.53 | 15/16 | 236 |
+| This version, reserved measurement | 0.66 | 0.44 | 0.53 | 15/16 | 236 |
 
 **The goals (precision 0.85, recall 0.80) are not met.** The selection improves at the same cost, but rules written
 by hand reach far better figures on requests their author has seen. More vocabulary has not closed that gap in two
 rounds. The skills are a suggestion: the agent that reads the brief still has the whole catalogue
 (`foker skill list`). Set 5 is published now, so the next measurement needs a new one.
 
-The reserved figure belongs to the version before the safety fixes (an order that mentions a failure, and
-secure-coding for any request about money); the final version gives 0.63 / 0.43 / 0.51 on set 5, now development
+The reserved figure belongs to the version before the safety fixes (orders that mention a failure, and
+secure-coding for any request about money). Those fixes also keep the task kind and the payment and destructive
+questions exactly as on the main branch: the wider reading of failures only selects skills. The final version gives 0.63 / 0.43 / 0.51 on set 5, now development
 data and not tuned on.
 
 `node scripts/bench-prompt.ts --set FILE` measures a set in the format of `bench/prompt/blind-4.json`.

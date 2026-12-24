@@ -1,4 +1,4 @@
-import { type Facet, isOrder } from './facets.js';
+import { type Facet, isOrder, reports } from './facets.js';
 import { ACTIVITIES, CLASSES, type ClassName, COVERS, GOES_WITH, RULES, SPECIALISES } from './lexicon.js';
 import type { TaskProfile } from './skills.js';
 import { fold, wordSet, words } from './text.js';
@@ -143,7 +143,7 @@ export function actOf(classes: ReadonlyMap<ClassName, string>, folded: string, r
     (has('failure') || has('misbehaviour')) && (profile.statement || profile.action === 'fix') && !isOrder(folded);
   const asked = has('split') || has('document') || (has('review') && has('changeSet'));
   const symptom =
-    !asked && !['docs', 'test'].includes(profile.kind) && (told || profile.facets.complaint || profile.kind === 'fix');
+    !asked && !['docs', 'test'].includes(profile.kind) && (told || reports(raw) || profile.kind === 'fix');
   const short = folded.trim().split(' ').length <= 14;
   if (has('courtesy') && short && !symptom && !has('build') && !has('review') && !has('write')) return 'courtesy';
   const method = METHOD.some(has);
