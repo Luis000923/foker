@@ -19,7 +19,8 @@ Spanish and English, with little memory and no paid service.
 4. When a request is split into tasks, each task mixes its own probability with the one of the whole request.
 5. One safety rule stays outside the model: creating or changing a charge, a new product that charges, or writing code
    about payments, refunds or billing adds `secure-coding`, and no other skill takes its place. The words of that rule
-   are a list, so a payment told in other words depends on the model. The questions about payments and destruction do not depend on the model.
+   are a list: a payment told in other words depends on the model, and a sentence that only mentions an invoice can get
+   the skill without need. For refunds and billing it does not cover refactors, schemas, tests or documents. The questions about payments and destruction do not depend on the model.
 6. Training, calibration and final evaluation use different requests. A set is used once for a final measurement and
    then published.
 

@@ -56,7 +56,8 @@ runs on your computer, in about a millisecond, without a model call, a download 
 words that weighed most. A choice that is less certain is marked weak, and nothing is chosen when nothing is likely
 enough. At most four, best first.
 
-One rule does not depend on the weights: code about payments, refunds or billing also gets `secure-coding`. To train again:
+One rule does not depend on the weights: code about payments, refunds or billing also gets `secure-coding`
+(for refunds and billing, not in refactors, schemas, tests or documents). To train again:
 `pnpm build && node scripts/train-prompt-skills.ts`, with the requests in `bench/prompt/train/`. A project skill takes
 part through its `name` and `description`, goes first and needs no code change. `foker autofoker --tasks` uses
 the same selection; skills and acceptance criteria that you write in a task file win.
