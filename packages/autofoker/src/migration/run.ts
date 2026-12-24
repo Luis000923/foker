@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { constants, existsSync } from 'node:fs';
-import { copyFile, lstat, mkdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import { copyFile, lstat, mkdir, readFile, realpath, rename, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import {
   type ActionOrigin,
@@ -450,8 +450,7 @@ export async function startMigration(
     await mkdir(join(target, '.foker'), { recursive: true, mode: 0o700 });
     // Foker's state never becomes part of the migrated project, whatever its .gitignore says.
     await writeFile(join(target, '.foker', '.gitignore'), '*\n');
-    if (!versioned && !(await gitOptional(target, ['rev-parse', '--verify', '-q', 'HEAD']).catch(() => null)))
-      await firstCommit(target);
+    if (!versioned && !(await hasOwnHistory(target))) await firstCommit(target);
 
     if (!Object.keys(migration.workspace.items).length) {
       const added = await addTasks(
@@ -509,12 +508,20 @@ async function copyMissing(from: string, to: string, path: string): Promise<void
   await rename(`${target}.foker-part`, target);
 }
 
+/** Git answers from a parent folder too, so the repository must be the one of this folder. */
+async function hasOwnHistory(target: string): Promise<boolean> {
+  const top = await gitOptional(target, ['rev-parse', '--show-toplevel']).catch(() => null);
+  if (top === null || (await realpath(top.trim())) !== (await realpath(target))) return false;
+  return Boolean(await gitOptional(target, ['rev-parse', '--verify', '-q', 'HEAD']).catch(() => null));
+}
+
 /** The ledger compares each task with a commit, so a copy without history gets one. The original gets none. */
 async function firstCommit(target: string): Promise<void> {
   const git = (...args: string[]) => gitText(target, [...NO_HOOKS, ...args]);
+  // Left by a start that was killed, or held by a Git command that runs now: Foker cannot tell, so a person decides.
+  const lock = join(target, '.git', 'index.lock');
+  if (existsSync(lock)) throw bad(`${lock} existe: si ningún comando de Git está en marcha, bórralo y repite --start`);
   try {
-    // Without a commit this repository is one that a cut start left: nobody else holds its index.
-    await rm(join(target, '.git', 'index.lock'), { force: true });
     await git('init', '--quiet');
     await git('add', '--all');
     await git(

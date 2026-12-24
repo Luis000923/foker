@@ -188,15 +188,34 @@ describe('migration (formal/core/MigrationRun.tla)', () => {
     const work = await f.start();
     rmSync(join(work, '.git'), { recursive: true });
     execFileSync('git', ['init', '-q'], { cwd: work });
-    writeFileSync(join(work, '.git/index.lock'), '');
+    const lock = join(work, '.git/index.lock');
+    writeFileSync(lock, '');
     rmSync(join(work, f.file));
     f.edit(f.root, (m) => {
       m.stage = 'starting';
     });
+    // Another Git command may hold it: it is reported, never removed.
+    await expect(f.start()).rejects.toThrow(/index\.lock/);
+    expect(existsSync(lock)).toBe(true);
+    rmSync(lock);
     await f.start();
     expect(execFileSync('git', ['log', '--format=%s'], { cwd: work, encoding: 'utf8' }).trim()).toBe(
       'Copy of the original project',
     );
     expect(existsSync(join(f.root, '.git'))).toBe(false);
+  }, 60_000);
+
+  it('a copy inside the repository of a parent folder gets its own history', async () => {
+    const f = await planned();
+    execFileSync('git', ['init', '-q'], { cwd: dirname(f.root) });
+    execFileSync(
+      'git',
+      ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-q', '--allow-empty', '-m', 'parent'],
+      { cwd: dirname(f.root) },
+    );
+    const work = await f.start();
+    expect(execFileSync('git', ['log', '--format=%s'], { cwd: work, encoding: 'utf8' }).trim()).toBe(
+      'Copy of the original project',
+    );
   }, 60_000);
 });
