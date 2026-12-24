@@ -22,7 +22,7 @@ Candidata. Estado, evidencias y requisitos pendientes: [docs/versions/0.1.6.md](
 - Código antiguo y migraciones ([ADR-067](docs/adr/ADR-067-assisted-migration.md),
   [docs/migration.md](docs/migration.md)): `/autofoker --legacy`, `/autofoker --migrate` y `foker migrate`, con carpeta
   de trabajo aislada, comparación con el original y reanudación. Skills `legacy-maintenance` y `technology-migration`.
-  Cuatro rutas demostradas con aplicaciones sintéticas; ninguna medida con un modelo que migre solo.
+  Cinco rutas demostradas con aplicaciones sintéticas; ninguna medida con un modelo que migre solo.
 - Beta privada en un registro local: `scripts/private-beta.mjs` y `scripts/check-private-beta.mjs`
   ([docs/development.md](docs/development.md)).
 - Agentes para Opus 5.6, Sonnet 5.6 y Haiku 5.5 ([ADR-057](docs/adr/ADR-057-anthropic-5-6-agents.md)): comando

@@ -1,0 +1,19 @@
+paths: []
+ignore: []
+scenarios:
+  - id: read
+    title: Lists, search without case or accents, and sums
+    covers: ALL
+    steps:
+      - { path: "/members", compare: [status, type, json] }
+      - { path: "/members?q=NANDU", compare: [status, json] }
+      - { path: "/members?q=zoe", compare: [status, json] }
+      - { path: "/members?q=nobody", compare: [status, json] }
+      - { path: "/totals", compare: [status, json] }
+  - id: write
+    title: A new member with the next id, and an email in use written with other case
+    covers: ALL
+    steps:
+      - { path: "/members", json: { email: "new@example.test", name: "Íñigo" }, compare: [status, json] }
+      - { path: "/members", json: { email: "ANA@example.test", name: "Other" }, compare: [status, json] }
+      - { path: "/members", compare: [status, json] }

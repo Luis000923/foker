@@ -276,10 +276,10 @@ function mapComponent(
     case 'email':
     case 'scheduled':
     case 'module':
+      if (!server && CLIENT_KINDS.has(c.kind) && client)
+        return row(`${frontend?.name} component`, 'adaptable', 'medium');
       if (!server)
-        return CLIENT_KINDS.has(c.kind) && client
-          ? row(`${frontend?.name} component`, 'adaptable', 'medium')
-          : unchanged();
+        return data ? row(`same ${c.kind}`, 'adaptable', 'medium', 'Its queries run on another engine.') : unchanged();
       return row(
         upgrade ? `same code on ${serverName}` : `${serverName} ${c.kind}`,
         code,

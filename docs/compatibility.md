@@ -17,7 +17,7 @@ reconocer una extensión ([ADR-065](adr/ADR-065-technology-profile.md), propuest
 |---|---|---|---:|
 | PHP | gramática | `php`, si está instalado | 4 |
 | JavaScript y TypeScript | gramática | incluida | 4 (con jQuery o Express); 3 en el resto |
-| Python | gramática | `python3`, si está instalado | 3 |
+| Python | gramática | `python3`, si está instalado | 4 (con MySQL); 3 en el resto |
 | Rust | gramática | incluida | 3 |
 | Vue, Svelte, Astro | gramática | no; usa las órdenes del proyecto | 3 |
 | Ruby | declaraciones | `ruby`, si está instalado | 2 |
@@ -53,13 +53,14 @@ comprueba que detecta un defecto introducido a propósito. El código migrado es
 | PHP con páginas sueltas y MySQL 8.4 | Laravel 13 | completa, conserva la base de datos | formularios, sesión, permisos, redirecciones, SEO y mismas filas | subidas, correo, pagos, colas |
 | jQuery 3.7 en páginas PHP | React 19 | parcial, solo la interfaz | estado tras cada acción, con jsdom | aspecto visual, navegadores reales |
 | Express 5 | FastAPI 0.128 | completa | filtros, errores, clave en cabecera, redirección | base de datos, WebSocket |
+| MySQL 8.4 | PostgreSQL 17 | base de datos | esquema, copia y comparación de filas, texto sin distinguir mayúsculas ni acentos, `ENUM`, booleanos, decimales y siguiente id, en un servicio Flask de dos tablas | procedimientos, disparadores, volumen, cambio sin parar el servicio |
 | PHP 5.6 | PHP 8.4 | versión | funciones y sintaxis retiradas, cada versión en su contenedor | extensiones retiradas, base de datos |
 
-La CI repite jQuery a React y Express a FastAPI. Las otras dos arrancan contenedores, que el aislamiento de la CI no
+La CI repite jQuery a React y Express a FastAPI. Las otras tres arrancan contenedores, que el aislamiento de la CI no
 permite: se ejecutan en un equipo con Docker antes de publicar.
 
 Cualquier otra combinación se puede planificar, pero el plan dice que la ruta no está comprobada y solo cuenta la
-verificación de tu proyecto. WordPress a Next.js, Laravel a NestJS y MySQL a PostgreSQL están en ese caso.
+verificación de tu proyecto. WordPress a Next.js y Laravel a NestJS están en ese caso.
 
 ## Escenarios de prueba
 
@@ -68,6 +69,5 @@ verificación de tu proyecto. WordPress a Next.js, Laravel a NestJS y MySQL a Po
 | PHP sin Composer; PHP antiguo con includes y MySQL; HTML, CSS y JS sin Node; WordPress; Laravel con MySQL; React con PHP; Django con SQLite; Express en JavaScript; varios lenguajes; tecnología desconocida; sin manifiestos | `packages/autofoker/test/technology.test.ts` | Proyectos sintéticos: solo detección |
 | Instalación sin archivos de npm | `packages/install/test/external.test.ts` | Automática |
 | Proyecto sin Git, interrupción y reanudación, rollback de una migración incompleta | `packages/autofoker/test/migration.test.ts` | Automática |
-| PHP a Laravel, jQuery a React, Express a FastAPI, actualización de PHP, migración parcial, rutas y SEO, permisos y autenticación | `scripts/demo-migrations.mjs` | Aplicaciones sintéticas en marcha |
-| Cambio de motor de base de datos con datos sintéticos | — | **Pendiente**: hay plan y guía, no demostración |
+| PHP a Laravel, jQuery a React, Express a FastAPI, MySQL a PostgreSQL con datos sintéticos, actualización de PHP, migración parcial, rutas y SEO, permisos y autenticación | `scripts/demo-migrations.mjs` | Aplicaciones sintéticas en marcha |
 | Los cuatro anfitriones con un modelo que migra solo | — | **Pendiente**: exige sesiones reales |

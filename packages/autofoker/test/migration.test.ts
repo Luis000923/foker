@@ -203,7 +203,7 @@ describe('discovery and mapping', () => {
   it('claims only the routes that the demonstration script runs', () => {
     const script = readFileSync(new URL('../../../scripts/demo-migrations.mjs', import.meta.url), 'utf8');
     for (const r of VERIFIED_ROUTES) expect(script).toContain(`route: '${routeName(r)}'`);
-    expect(VERIFIED_ROUTES).toHaveLength(4);
+    expect(VERIFIED_ROUTES).toHaveLength(5);
   });
 });
 

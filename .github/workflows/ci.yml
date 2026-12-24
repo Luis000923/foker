@@ -68,7 +68,7 @@ jobs:
         run: pnpm --filter @foker/schemas run generate:check
 
   # Rutas de `VERIFIED_ROUTES` que no necesitan Docker: del plan a la comparación, con aplicaciones sintéticas.
-  # Laravel y la actualización de PHP arrancan contenedores, que este aislamiento no permite: se ejecutan en local.
+  # Laravel, PostgreSQL y la actualización de PHP arrancan contenedores, que este aislamiento no permite: se ejecutan en local.
   migrations:
     name: migrations
     needs: lint

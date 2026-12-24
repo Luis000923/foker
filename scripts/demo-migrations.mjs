@@ -3,7 +3,7 @@
 // proven is that the plan, the isolated workspace, the baseline and the comparison lead to an equivalent application,
 // and that a defect put there on purpose is found.
 //
-// Usage: node scripts/demo-migrations.mjs [php-laravel] [jquery-react] [express-fastapi] [php-upgrade] [--keep]
+// Usage: node scripts/demo-migrations.mjs [php-laravel] [jquery-react] [express-fastapi] [php-upgrade] [mysql-postgresql] [--keep]
 // Needs PHP 8.3+ (pdo_mysql, mysqli), Composer, npm, Python 3 and Docker.
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
@@ -32,7 +32,7 @@ const closers = [];
  *   scenarios: { id: string, verdict: string, differences: Difference[] }[],
  *   components: { component: string, verdict: string }[] }} Reply
  */
-/** @typedef {{ allow?: number[], cwd?: string, input?: string, shell?: boolean }} RunOptions */
+/** @typedef {{ allow?: number[], cwd?: string, env?: NodeJS.ProcessEnv, input?: string, shell?: boolean }} RunOptions */
 
 /**
  * @param {string} command
@@ -157,11 +157,11 @@ function covers(text, components) {
   });
 }
 
+/** The same MySQL for every demonstration: only on this computer and without a volume. */
 async function database() {
   const password = randomBytes(12).toString('hex');
   const port = await freePort();
   const name = `foker-demo-${process.pid}`;
-  // Only on this computer, without a volume: it disappears with the container.
   run('docker', [
     'run',
     '--rm',
@@ -213,7 +213,7 @@ async function database() {
     DEMO_DB_PASSWORD: password,
     DEMO_DB_NAME: db,
   });
-  return { sql, env };
+  return { sql, env, port, password };
 }
 
 async function phpLaravel() {
@@ -402,7 +402,7 @@ async function jqueryReact() {
 /** The common path of a migration without a database: plan, workspace, comparison, planted defect, rollback. */
 /**
  * @param {{ name: string, request: string, expect: string, route: string,
- *   install: (running: string, work: string) => void, startOriginal: (cwd: string) => Promise<string>,
+ *   install: (running: string, work: string) => void | Promise<void>, startOriginal: (cwd: string) => Promise<string>,
  *   startMigrated: (cwd: string) => Promise<string>, defect: { file: string, from: string, to: string } }} demo
  */
 async function simple({ name, request, expect, route, install, startOriginal, startMigrated, defect }) {
@@ -423,7 +423,7 @@ async function simple({ name, request, expect, route, install, startOriginal, st
   // Dependencies stay out of the original, which must not change.
   const running = join(base, `${name}-running`);
   cpSync(original, running, { recursive: true });
-  install(running, work);
+  await install(running, work);
   const source = await startOriginal(running);
   const target = await startMigrated(work);
   /** @param {string} [url] */
@@ -539,11 +539,117 @@ const phpUpgrade = () =>
     defect: { file: 'functions.php', from: "$a['price'] <=> $b['price']", to: "$b['price'] <=> $a['price']" },
   });
 
+async function mysqlPostgresql() {
+  const old = await database();
+  const port = await freePort();
+  const name = `foker-demo-pg-${process.pid}`;
+  const target = `postgresql://postgres:${old.password}@127.0.0.1:${port}/postgres`;
+  run('docker', [
+    'run',
+    '--rm',
+    '-d',
+    '--name',
+    name,
+    '-e',
+    `POSTGRES_PASSWORD=${old.password}`,
+    '-p',
+    `127.0.0.1:${port}:5432`,
+    '--tmpfs',
+    '/var/lib/postgresql',
+    'postgres:17-alpine',
+  ]);
+  closers.push(() => spawnSync('docker', ['stop', '-t', '1', name], { stdio: 'ignore' }));
+  const bin = (/** @type {string} */ venv, /** @type {string} */ tool) => join(base, venv, 'bin', tool);
+  const psql = (/** @type {string} */ input) =>
+    run('docker', ['exec', '-i', name, 'psql', '-h', '127.0.0.1', '-U', 'postgres', '-q', '-v', 'ON_ERROR_STOP=1'], {
+      input,
+    });
+  const env = {
+    DEMO_DB_PORT: String(old.port),
+    SOURCE_PORT: String(old.port),
+    DEMO_DB_PASSWORD: old.password,
+    TARGET: target,
+    PYTHONDONTWRITEBYTECODE: '1',
+  };
+  /** @type {string} */
+  let schema = '';
+  const load = (/** @type {string} */ work) => {
+    old.sql(`DROP DATABASE IF EXISTS club; CREATE DATABASE club CHARACTER SET utf8mb4;`);
+    old.sql(schema, 'club');
+    psql(`DROP TABLE IF EXISTS payments, members;\n${readFileSync(join(work, 'schema.sql'), 'utf8')}`);
+    console.log(
+      run(bin('new', 'python'), ['copy_data.py'], { cwd: work, env: { ...process.env, ...env } })
+        .trim()
+        .replace(/^/gm, '      '),
+    );
+  };
+  let started = 0;
+  return simple({
+    name: 'mysql-postgresql',
+    request: 'Change MySQL to PostgreSQL',
+    expect: 'database',
+    route: 'mysql to postgresql',
+    async install(running, work) {
+      schema = readFileSync(join(running, 'schema.sql'), 'utf8');
+      for (const venv of ['old', 'new']) run('python3', ['-m', 'venv', join(base, venv)]);
+      run(bin('old', 'pip'), [
+        'install',
+        '--quiet',
+        '--disable-pip-version-check',
+        '-r',
+        join(running, 'requirements.txt'),
+      ]);
+      // The copy reads the original, so it needs both drivers.
+      run(bin('new', 'pip'), [
+        'install',
+        '--quiet',
+        '--disable-pip-version-check',
+        '-r',
+        join(work, 'requirements.txt'),
+        'pymysql==1.1.2',
+        'cryptography==46.0.3',
+      ]);
+      for (let i = 0; ; i++) {
+        try {
+          psql('SELECT 1');
+          break;
+        } catch (error) {
+          if (i > 60) throw error;
+          await new Promise((r) => setTimeout(r, 500));
+        }
+      }
+      load(work);
+    },
+    startOriginal: (cwd) =>
+      launch(
+        bin('old', 'flask'),
+        (p) => ['run', '--port', String(p)],
+        cwd,
+        () => env,
+        '/members',
+      ),
+    startMigrated(cwd) {
+      // The second start is the one of the planted defect: it begins with the same rows.
+      if (started++) load(cwd);
+      return launch(
+        bin('new', 'flask'),
+        (p) => ['run', '--port', String(p)],
+        cwd,
+        () => env,
+        '/members',
+      );
+    },
+    // The usual mistake of this change: the email stops being unique without regard to case.
+    defect: { file: 'schema.sql', from: 'email CITEXT', to: 'email VARCHAR(120)' },
+  });
+}
+
 const demos = {
   'php-laravel': phpLaravel,
   'jquery-react': jqueryReact,
   'express-fastapi': expressFastapi,
   'php-upgrade': phpUpgrade,
+  'mysql-postgresql': mysqlPostgresql,
 };
 try {
   const report = [];

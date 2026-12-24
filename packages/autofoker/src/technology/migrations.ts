@@ -40,6 +40,14 @@ export const VERIFIED_ROUTES: readonly VerifiedRoute[] = [
     scope: 'A JSON API with filters, errors, a key in a header and a redirect, to FastAPI 0.128. Without a database.',
   },
   {
+    from: 'mysql',
+    to: 'postgresql',
+    layers: ['database'],
+    languages: ['python'],
+    scope:
+      'Schema, rows and queries of a Flask service, from MySQL 8.4 to PostgreSQL 17: text without case, booleans, ENUM, decimals and the next id. Two small tables.',
+  },
+  {
     from: 'php',
     to: 'php',
     majors: ['5', '8'],

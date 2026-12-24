@@ -85,7 +85,7 @@ El detalle está en el [CHANGELOG](CHANGELOG.md) y en [docs/versions/0.1.6.md](d
 - **Proyectos en cualquier lenguaje** (`foker detect`): Foker describe la tecnología del proyecto y dice qué puede hacer
   de verdad con ella, sin imponer otra ([niveles y límites](docs/compatibility.md)).
 - **Código antiguo y migraciones** (`/autofoker --legacy`, `foker migrate`): registra el comportamiento antes de
-  cambiarlo, trabaja en una carpeta aislada y compara el resultado. Hay cuatro rutas demostradas con aplicaciones
+  cambiarlo, trabaja en una carpeta aislada y compara el resultado. Hay cinco rutas demostradas con aplicaciones
   sintéticas; en el resto solo cuenta la verificación de tu proyecto ([guía](docs/migration.md)).
 - **Verificación formal**: modelos TLA+ de presupuestos y autonomía comprobados con TLC
   ([autonomía](docs/autonomy/formal-verification.md), [presupuestos](docs/budget/formal-verification.md)).
