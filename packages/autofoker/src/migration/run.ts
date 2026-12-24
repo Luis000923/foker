@@ -1,6 +1,17 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { constants, existsSync } from 'node:fs';
-import { copyFile, link, lstat, mkdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import {
+  copyFile,
+  type FileHandle,
+  link,
+  mkdir,
+  open,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import {
   type ActionOrigin,
@@ -465,8 +476,7 @@ export async function startMigration(
     const resumed = migration.stage !== 'planned';
     const cut = migration.stage === 'starting';
     if (!resumed && !lost && existsSync(target)) throw bad(`${target} ya existe: elige otra carpeta con --target-dir`);
-    const top = await gitOptional(root, ['rev-parse', '--show-toplevel']).catch(() => null);
-    const versioned = top !== null && migration.source.commit !== null && (await realpath(top)) === root;
+    const versioned = await worktreeFits(migration);
     const branch = versioned ? `foker/${migration.id.toLowerCase()}` : null;
     const { secrets } = await scanTree(root);
     migration.workspace = {
@@ -587,19 +597,100 @@ async function leaveOutSecrets(target: string): Promise<string[]> {
   return removed;
 }
 
+// `foker init` adds its lines to .gitignore and its configuration: that is not a change of the project.
+const UNWATCHED = /^(\.gitignore|foker\.config\.yaml|AGENTS\.md|CLAUDE\.md|opencode\.json|\.mcp\.json)$/;
+
+// Windows has neither flag. A link is not followed, and a pipe does not block.
+const PLAIN = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
+
+interface Plain {
+  file: FileHandle;
+  size: number;
+  mode: number;
+}
+
+/** Works with one handle of a regular file, or with nothing when it is not there or is something else. */
+async function withPlain<T>(path: string, work: (plain: Plain | undefined) => Promise<T>): Promise<T> {
+  const file = await open(path, PLAIN).catch((error: NodeJS.ErrnoException) => {
+    if (['ENOENT', 'ENOTDIR', 'ELOOP', 'EISDIR'].includes(error.code ?? '')) return undefined;
+    throw error; // Foker cannot tell what is there, so it does not go on.
+  });
+  try {
+    const info = await file?.stat();
+    return await work(file && info?.isFile() ? { file, size: info.size, mode: info.mode } : undefined);
+  } finally {
+    await file?.close();
+  }
+}
+
+/** True when `half` is shorter than `whole` and equal to its start. In blocks: the files may be large. */
+async function isStartOf(half: Plain, whole: Plain): Promise<boolean> {
+  if (half.size >= whole.size) return false;
+  const [a, b] = [Buffer.alloc(1 << 20), Buffer.alloc(1 << 20)];
+  for (let at = 0; at < half.size; ) {
+    const length = Math.min(a.length, half.size - at);
+    const [x, y] = [await half.file.read(a, 0, length, at), await whole.file.read(b, 0, length, at)];
+    const read = Math.min(x.bytesRead, y.bytesRead);
+    if (read === 0 || !a.subarray(0, read).equals(b.subarray(0, read))) return false;
+    at += read;
+  }
+  return true;
+}
+
+/** Copies a file that is not there yet. It never writes in a file that exists: one that was cut is reported. */
 async function copyMissing(from: string, to: string, path: string): Promise<void> {
   const target = join(to, path);
-  if (await lstat(target).catch(() => undefined)) return;
-  await mkdir(dirname(target), { recursive: true });
   // Written aside first, in Foker's ignored folder: an interrupted copy never looks finished, and no name of the
-  // project is used. The link refuses a file that appeared meanwhile; not every file system has links.
-  const part = join(to, '.foker', `part-${randomUUID()}`);
+  // project is used. The name is always the same for a path, so that a repeated start finds what a cut one left.
+  const part = join(to, '.foker', `part-${sha(path)}`);
+  // This saves work and space for what is there already; the copy below never replaces a file anyway.
+  // Only a copy without links can be cut in its place. A person may have emptied the file too, so a person decides. It
+  // is compared with the part, because the original may have changed since then.
+  const state = await withPlain(target, async (there) => {
+    if (!there) return 'missing';
+    return (await withPlain(part, async (left) => left !== undefined && (await isStartOf(there, left))))
+      ? 'cut'
+      : 'there';
+  });
+  if (state === 'cut') {
+    throw bad(
+      `${target} parece a medio copiar: solo tiene el comienzo del original. Bórralo para copiarlo de nuevo o, si lo quieres así, borra ${part}. Después repite --start`,
+    );
+  }
+  if (state === 'there') return await rm(part, { force: true });
+  await mkdir(dirname(target), { recursive: true }).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== 'EEXIST' && error.code !== 'ENOTDIR') throw error;
+    throw bad(`Hay un archivo donde va la carpeta ${dirname(target)}: muévelo y repite --start`);
+  });
   await mkdir(dirname(part), { recursive: true, mode: 0o700 });
-  await copyFile(join(from, path), part, constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE);
+  // An old part is removed, never written again: it may be read-only, or a link to another file.
+  await rm(part, { force: true });
+  const failed = (code: string) => (error: NodeJS.ErrnoException) => {
+    if (error.code !== code) throw error;
+    return undefined;
+  };
+  // Only a file whose changes are not watched may be gone. Any other one stops the start.
+  await copyFile(join(from, path), part, constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE).catch(
+    failed(UNWATCHED.test(path) ? 'ENOENT' : ''),
+  );
+  // Neither way replaces a file that is there, whatever was seen before.
   try {
     await link(part, target);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') return await rename(part, target);
+    const { code } = error as NodeJS.ErrnoException;
+    // Without links the file is written in its place. The part stays until the end, and tells that it was cut.
+    if (code !== 'EEXIST' && code !== 'ENOENT') {
+      await withPlain(part, async (whole) => {
+        if (!whole) throw error;
+        const file = await open(target, 'wx', whole.mode).catch(failed('EEXIST'));
+        try {
+          await file?.chmod(whole.mode);
+          await file?.writeFile(whole.file.createReadStream({ autoClose: false }));
+        } finally {
+          await file?.close();
+        }
+      });
+    }
   }
   await rm(part, { force: true });
 }
@@ -638,26 +729,26 @@ async function firstCommit(target: string): Promise<void> {
   }
 }
 
+/** The project is a whole repository with commits. A folder inside another repository is copied. */
+async function worktreeFits(m: Migration): Promise<boolean> {
+  const { root, commit } = m.source;
+  if (commit === null) return false;
+  const top = await gitOptional(root, ['rev-parse', '--show-toplevel']).catch(() => null);
+  return top !== null && (await realpath(top)) === (await realpath(root));
+}
+
 /** Files of the original that are not as they were when the plan was made. */
 export async function sourceDrift(m: Migration): Promise<string[]> {
   if (!existsSync(m.source.root)) return ['(the original folder is not there)'];
   const { files } = await hashTree(m.source.root);
   const paths = new Set([...Object.keys(files), ...Object.keys(m.source.files)]);
-  // Caches and logs change on their own: in a repository, what Git ignores is not a change of the project.
-  const ignored = m.source.commit === null ? null : await gitIgnoredPaths(m.source.root);
+  // A worktree never gets what Git ignores, and caches and logs change on their own. A copy does get it.
+  const ignored = (await worktreeFits(m)) ? await gitIgnoredPaths(m.source.root) : null;
   const skipped = (path: string) =>
     ignored !== null &&
     (ignored.files.has(path) ||
       path.split('/').some((_, n, parts) => ignored.directories.has(parts.slice(0, n).join('/'))));
-  // `foker init` adds its lines to .gitignore and its configuration: that is not a change of the project.
-  return [...paths]
-    .filter(
-      (p) =>
-        files[p] !== m.source.files[p] &&
-        !skipped(p) &&
-        !/^(\.gitignore|foker\.config\.yaml|AGENTS\.md|CLAUDE\.md|opencode\.json|\.mcp\.json)$/.test(p),
-    )
-    .sort();
+  return [...paths].filter((p) => files[p] !== m.source.files[p] && !UNWATCHED.test(p) && !skipped(p)).sort();
 }
 
 const scenariosHash = (file: ScenarioFile) =>

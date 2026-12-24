@@ -4,20 +4,23 @@
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import {
   existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
+  readlinkSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { withLock } from '@foker/engine';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildRequest,
   createPlan,
@@ -29,18 +32,41 @@ import {
   startMigration,
 } from '../src/index.js';
 
+// A file system without hard links, and what happens at the moment a link is refused.
+const links = vi.hoisted(() => ({
+  refused: undefined as ((target: string) => void) | undefined,
+  copying: undefined as ((source: string) => void) | undefined,
+}));
+vi.mock('node:fs/promises', async (original) => {
+  const real = await original<typeof import('node:fs/promises')>();
+  return {
+    ...real,
+    copyFile: async (from: string, to: string, mode?: number) => {
+      links.copying?.(from);
+      await real.copyFile(from, to, mode);
+    },
+    link: async (from: string, to: string) => {
+      if (!links.refused || !basename(from).startsWith('part-')) return await real.link(from, to);
+      links.refused(to);
+      throw Object.assign(new Error('EPERM: operation not permitted, link'), { code: 'EPERM' });
+    },
+  };
+});
+
 // A command launched inside a lock section belongs to another process: it does not inherit the lock.
 const outside = AsyncLocalStorage.snapshot();
 const dirs: string[] = [];
 afterEach(() => {
+  links.refused = undefined;
+  links.copying = undefined;
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 const FILES = { 'index.php': '<?php echo "hello";', 'lib/db.php': '<?php // db' };
-async function planned(git = false) {
+async function planned(git = false, extra: Record<string, string> = {}) {
   const base = realpathSync(mkdtempSync(join(tmpdir(), 'migration-formal-')));
   dirs.push(base);
   const root = join(base, 'app');
-  for (const [path, text] of Object.entries(FILES)) {
+  for (const [path, text] of Object.entries({ ...FILES, ...extra })) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), text);
   }
@@ -218,6 +244,151 @@ describe('migration (formal/core/MigrationRun.tla)', () => {
     expect(readFileSync(join(work, 'index.php'), 'utf8')).toBe(FILES['index.php']);
     expect(readFileSync(join(work, 'index.php.foker-part'), 'utf8')).toBe('of a person');
     expect(readdirSync(join(work, '.foker')).filter((n) => n.startsWith('part-'))).toEqual([]);
+  }, 60_000);
+
+  it('a start goes on when a file that Foker does not watch was deleted after the plan', async () => {
+    const f = await planned(false, { 'CLAUDE.md': '# notes' });
+    rmSync(join(f.root, 'CLAUDE.md'));
+    const work = await f.start();
+    expect(existsSync(join(work, 'CLAUDE.md'))).toBe(false);
+    // Its copy was cut before that: it is still reported.
+    writeFileSync(join(work, 'CLAUDE.md'), '# n');
+    writeFileSync(join(work, '.foker', `part-${createHash('sha256').update('CLAUDE.md').digest('hex')}`), '# notes');
+    f.edit(f.root, (m) => {
+      m.stage = 'starting';
+    });
+    rmSync(join(work, f.file));
+    await expect(f.start()).rejects.toThrow(/CLAUDE\.md parece a medio copiar/);
+    rmSync(join(work, 'CLAUDE.md'));
+    await f.start();
+    expect(readFileSync(join(work, 'index.php'), 'utf8')).toBe(FILES['index.php']);
+  }, 60_000);
+
+  it('a file of the project that goes away while it is copied stops the start', async () => {
+    const f = await planned();
+    links.copying = (source) => {
+      if (source === join(f.root, 'index.php')) rmSync(source, { force: true });
+    };
+    await expect(f.start()).rejects.toThrow(/ENOENT/);
+    expect(f.read(f.root).stage).toBe('starting');
+    await expect(f.start()).rejects.toThrow(/El proyecto cambió desde el plan \(index\.php\)/);
+  }, 60_000);
+
+  it('without hard links, a copy keeps a file that appears meanwhile and reports one that was cut', async () => {
+    const f = await planned();
+    const work = await f.start();
+    const again = async () => {
+      f.edit(f.root, (m) => {
+        m.stage = 'starting';
+      });
+      rmSync(join(work, f.file));
+      await f.start();
+    };
+    const left = () => readdirSync(join(work, '.foker')).filter((n) => n.startsWith('part-'));
+    const refused: string[] = [];
+    links.refused = (target) => {
+      refused.push(basename(target));
+      if (target.endsWith('index.php')) writeFileSync(target, 'of a person');
+    };
+    await again();
+    expect(refused).toEqual([]); // what is there is not copied again
+    rmSync(join(work, 'index.php'));
+    rmSync(join(work, 'lib/db.php'));
+    await again();
+    expect(refused.sort()).toEqual(['db.php', 'index.php']);
+    expect(readFileSync(join(work, 'index.php'), 'utf8')).toBe('of a person');
+    expect(readFileSync(join(work, 'lib/db.php'), 'utf8')).toBe(FILES['lib/db.php']);
+    expect(left()).toEqual([]);
+
+    // Cut while the file was written: it holds the start of the original and its part is there. It is reported.
+    const db = join(work, 'lib/db.php');
+    const part = join(work, '.foker', `part-${createHash('sha256').update('lib/db.php').digest('hex')}`);
+    for (const [half, whole] of [
+      ['', FILES['lib/db.php']],
+      ['<?p', FILES['lib/db.php']],
+      ['old', 'old text: the original changed later'],
+      ['x'.repeat(3_000_000), 'x'.repeat(3_000_001)],
+    ] as const) {
+      rmSync(db);
+      writeFileSync(db, half, { mode: 0o444 });
+      writeFileSync(part, whole);
+      await expect(again()).rejects.toThrow(/lib.db\.php parece a medio copiar/);
+      expect(readFileSync(db, 'utf8')).toBe(half);
+      rmSync(db);
+      await f.start();
+      expect(readFileSync(db, 'utf8')).toBe(FILES['lib/db.php']);
+      expect(left()).toEqual([]);
+    }
+    // The other way out of the message: without the part, the file stays as it is.
+    writeFileSync(db, '<?p');
+    writeFileSync(part, FILES['lib/db.php']);
+    await expect(again()).rejects.toThrow(part);
+    rmSync(part);
+    await f.start();
+    expect(readFileSync(db, 'utf8')).toBe('<?p');
+
+    // A file in the place of a folder is named, and stays.
+    rmSync(join(work, 'lib'), { recursive: true });
+    writeFileSync(join(work, 'lib'), 'of a person');
+    await expect(again()).rejects.toThrow(/Hay un archivo donde va la carpeta .*lib/);
+    expect(readFileSync(join(work, 'lib'), 'utf8')).toBe('of a person');
+    rmSync(join(work, 'lib'));
+    await f.start();
+
+    // A whole copy, or what a person wrote, stays.
+    for (const [text, copied] of [
+      [FILES['lib/db.php'], FILES['lib/db.php']],
+      ['of a person', FILES['lib/db.php']],
+      [`${'x'.repeat(3_000_000)}y`, 'x'.repeat(3_000_002)],
+    ] as const) {
+      writeFileSync(db, text);
+      writeFileSync(part, copied);
+      await again();
+      expect(readFileSync(db, 'utf8')).toBe(text);
+      expect(left()).toEqual([]);
+    }
+
+    // Cut before the file existed, with the part of a read-only original.
+    rmSync(join(work, 'lib/db.php'));
+    writeFileSync(part, '<?p', { mode: 0o444 });
+    await again();
+    expect(readFileSync(join(work, 'lib/db.php'), 'utf8')).toBe(FILES['lib/db.php']);
+    expect(left()).toEqual([]);
+
+    // A link of a person is not followed: neither the link nor what it names changes.
+    if (process.platform !== 'win32') {
+      const other = join(dirname(f.root), 'other.txt');
+      writeFileSync(other, '<?p');
+      rmSync(db);
+      symlinkSync(other, db);
+      writeFileSync(part, FILES['lib/db.php']);
+      await again();
+      expect(readlinkSync(db)).toBe(other);
+      expect(readFileSync(other, 'utf8')).toBe('<?p');
+      expect(left()).toEqual([]);
+      rmSync(db);
+      // What cannot be read could be a cut copy, so the start stops. (Root reads everything.)
+      if (process.getuid?.() !== 0) {
+        writeFileSync(db, '<?p', { mode: 0 });
+        writeFileSync(part, FILES['lib/db.php']);
+        await expect(again()).rejects.toThrow(/EACCES/);
+        expect(existsSync(part)).toBe(true);
+        rmSync(db);
+        rmSync(part);
+        await f.start();
+        rmSync(db);
+      }
+      symlinkSync(other, part);
+      await again();
+      expect(readFileSync(other, 'utf8')).toBe('<?p');
+      expect(readFileSync(db, 'utf8')).toBe(FILES['lib/db.php']);
+      expect(left()).toEqual([]);
+    }
+
+    // Emptied by a person: there is no part, so it stays.
+    writeFileSync(join(work, 'lib/db.php'), '');
+    await again();
+    expect(readFileSync(join(work, 'lib/db.php'), 'utf8')).toBe('');
   }, 60_000);
 
   it('a copy inside the repository of a parent folder gets its own history', async () => {

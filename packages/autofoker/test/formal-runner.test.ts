@@ -46,6 +46,15 @@ describe('verify-formal runner', () => {
     const wrong = run({}, ['--profle', 'fast']);
     expect(wrong.status).toBe(2);
     expect(wrong.stderr).toContain('--profle');
+    for (const args of [
+      ['--json', '--profle'],
+      ['--profile', 'fast', '--skip'],
+      ['--only', '--help'],
+    ]) {
+      const cut = run({}, args);
+      expect(cut.status).toBe(2);
+      expect(cut.stderr).toContain('without a value');
+    }
     const help = run({}, ['--help']);
     expect(help.status).toBe(0);
     expect(help.stdout).toContain('--profile extended');
