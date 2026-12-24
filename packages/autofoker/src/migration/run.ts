@@ -512,17 +512,33 @@ async function checkedOut(target: string): Promise<boolean> {
 
 async function copyMissing(from: string, to: string, path: string): Promise<void> {
   const target = join(to, path);
-  if (await lstat(target).catch(() => undefined)) return;
-  await mkdir(dirname(target), { recursive: true });
   // Written aside first, in Foker's ignored folder: an interrupted copy never looks finished, and no name of the
-  // project is used. The link refuses a file that appeared meanwhile; not every file system has links.
-  const part = join(to, '.foker', `part-${randomUUID()}`);
+  // project is used. The name is always the same for a path, so that a repeated start finds what a cut one left.
+  const part = join(to, '.foker', `part-${sha(path)}`);
+  const found = await lstat(target).catch(() => undefined);
+  // An empty file next to its part is a name that was reserved below by a copy that did not end.
+  const reserved = found?.isFile() === true && found.size === 0 && existsSync(part);
+  if (found && !reserved) return await rm(part, { force: true });
+  await mkdir(dirname(target), { recursive: true });
   await mkdir(dirname(part), { recursive: true, mode: 0o700 });
-  await copyFile(join(from, path), part, constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE);
+  await copyFile(join(from, path), part, constants.COPYFILE_FICLONE);
+  if (reserved) return await rename(part, target);
+  // Neither way replaces a file that appeared meanwhile.
+  const taken = (error: unknown) => (error as NodeJS.ErrnoException).code === 'EEXIST';
   try {
     await link(part, target);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') return await rename(part, target);
+    if (!taken(error)) {
+      // This file system has no links: reserve the name, then put the finished copy there.
+      const free = await writeFile(target, '', { flag: 'wx' }).then(
+        () => true,
+        (e: unknown) => {
+          if (taken(e)) return false;
+          throw e;
+        },
+      );
+      if (free) return await rename(part, target);
+    }
   }
   await rm(part, { force: true });
 }

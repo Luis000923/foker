@@ -4,6 +4,7 @@
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import {
   existsSync,
   mkdirSync,
@@ -15,9 +16,9 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { withLock } from '@foker/engine';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildRequest,
   createPlan,
@@ -29,10 +30,25 @@ import {
   startMigration,
 } from '../src/index.js';
 
+// A file system without hard links, and what happens at the moment a link is refused.
+const links = vi.hoisted(() => ({ refused: undefined as ((target: string) => void) | undefined }));
+vi.mock('node:fs/promises', async (original) => {
+  const real = await original<typeof import('node:fs/promises')>();
+  return {
+    ...real,
+    link: async (from: string, to: string) => {
+      if (!links.refused || !basename(from).startsWith('part-')) return await real.link(from, to);
+      links.refused(to);
+      throw Object.assign(new Error('EPERM: operation not permitted, link'), { code: 'EPERM' });
+    },
+  };
+});
+
 // A command launched inside a lock section belongs to another process: it does not inherit the lock.
 const outside = AsyncLocalStorage.snapshot();
 const dirs: string[] = [];
 afterEach(() => {
+  links.refused = undefined;
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 const FILES = { 'index.php': '<?php echo "hello";', 'lib/db.php': '<?php // db' };
@@ -218,6 +234,43 @@ describe('migration (formal/core/MigrationRun.tla)', () => {
     expect(readFileSync(join(work, 'index.php'), 'utf8')).toBe(FILES['index.php']);
     expect(readFileSync(join(work, 'index.php.foker-part'), 'utf8')).toBe('of a person');
     expect(readdirSync(join(work, '.foker')).filter((n) => n.startsWith('part-'))).toEqual([]);
+  }, 60_000);
+
+  it('without hard links, a copy keeps a file that appears meanwhile and finishes one that was cut', async () => {
+    const f = await planned();
+    const work = await f.start();
+    const again = async () => {
+      f.edit(f.root, (m) => {
+        m.stage = 'starting';
+      });
+      rmSync(join(work, f.file));
+      await f.start();
+    };
+    const left = () => readdirSync(join(work, '.foker')).filter((n) => n.startsWith('part-'));
+    let refused = 0;
+    links.refused = (target) => {
+      refused += 1;
+      if (target.endsWith('index.php')) writeFileSync(target, 'of a person');
+    };
+    rmSync(join(work, 'index.php'));
+    rmSync(join(work, 'lib/db.php'));
+    await again();
+    expect(refused).toBe(2);
+    expect(readFileSync(join(work, 'index.php'), 'utf8')).toBe('of a person');
+    expect(readFileSync(join(work, 'lib/db.php'), 'utf8')).toBe(FILES['lib/db.php']);
+    expect(left()).toEqual([]);
+
+    // Cut after the name was reserved: the file is empty and its part is there.
+    writeFileSync(join(work, 'lib/db.php'), '');
+    writeFileSync(join(work, '.foker', `part-${createHash('sha256').update('lib/db.php').digest('hex')}`), '<?p');
+    await again();
+    expect(readFileSync(join(work, 'lib/db.php'), 'utf8')).toBe(FILES['lib/db.php']);
+    expect(left()).toEqual([]);
+
+    // Emptied by a person: there is no part, so it stays.
+    writeFileSync(join(work, 'lib/db.php'), '');
+    await again();
+    expect(readFileSync(join(work, 'lib/db.php'), 'utf8')).toBe('');
   }, 60_000);
 
   it('a copy inside the repository of a parent folder gets its own history', async () => {
