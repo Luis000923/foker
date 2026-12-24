@@ -461,10 +461,10 @@ async function describeLanguage(
   };
   const syntax = !adapter.syntax
     ? no('no isolated syntax check')
-    : adapter.syntax === 'map'
-      ? yes('parser of the project map')
+    : adapter.syntax.batch === 'node'
+      ? yes(`${adapter.syntax.extensions.join(' ')}, with the parser of Node, without running them`)
       : (await findInterpreter(root, adapter.syntax.binaries, env))
-        ? yes(`${adapter.syntax.binaries[0]}, one file at a time, without running it`)
+        ? yes(`${adapter.syntax.binaries[0]}, without running the file`)
         : no(`${adapter.syntax.binaries[0]} is not installed`);
   const routes = verifiedRoutes(adapter.id, technologies);
   const capabilities: ProfileLanguage['capabilities'] = {

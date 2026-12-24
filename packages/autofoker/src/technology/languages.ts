@@ -12,18 +12,15 @@ export interface LanguageAdapter {
   extensions: readonly string[];
   /** Depth of the project map (ADR-064). */
   symbols: SymbolDepth;
-  /** How its syntax is checked without running it: with the parser of the map, or with its own interpreter. */
-  syntax?: 'map' | SyntaxChecker;
+  /** How `builtin: syntax` checks it, without running it. */
+  syntax?: SyntaxChecker;
   /** Programming language of an application, as opposed to its pages, styles, data and scripts. */
   programming: boolean;
 }
 
-/** Languages whose files the map parses with a complete grammar, and reports when it cannot. */
-const PARSED_BY_MAP = new Set(['typescript', 'javascript', 'rust']);
-
 function syntaxOf(id: string): Pick<LanguageAdapter, 'syntax'> {
   const checker = SYNTAX_CHECKERS.find((c) => c.language === id);
-  return PARSED_BY_MAP.has(id) ? { syntax: 'map' } : checker ? { syntax: checker } : {};
+  return checker ? { syntax: checker } : {};
 }
 
 const adapter = (

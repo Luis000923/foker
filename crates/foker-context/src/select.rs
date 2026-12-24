@@ -14,6 +14,29 @@ use std::{
 const COMPANION_SOURCES: usize = 8;
 /// Tope de tests asociados referenciados en L0 por pack.
 const TEST_COMPANIONS: usize = 3;
+
+/// Lowercase name of a file without its extension, and the extension.
+fn name_parts(id: &str) -> (String, &str) {
+    let name = id.rsplit('/').next().unwrap_or(id);
+    let (stem, extension) = name.rsplit_once('.').unwrap_or((name, ""));
+    (stem.to_ascii_lowercase(), extension)
+}
+
+/// The file that a test names, by the conventions of the usual test runners: `CartTest.java`, `CartTests.cs`,
+/// `cart_test.go`, `test_cart.py`, `cart.spec.ts`, `Cart_Test.php`, `test-class-cart.php`.
+fn test_subject(id: &str) -> Option<(String, &str)> {
+    let (stem, extension) = name_parts(id);
+    let subject = ["test_", "test-"]
+        .iter()
+        .find_map(|prefix| stem.strip_prefix(prefix))
+        .or_else(|| {
+            ["testcase", "tests", "test", "spec"]
+                .iter()
+                .find_map(|suffix| stem.strip_suffix(suffix))
+        })?
+        .trim_end_matches(['_', '-', '.']);
+    (!subject.is_empty()).then(|| (subject.to_owned(), extension))
+}
 /// Matching symbols shown for a related file after the first `l2_count` (ADR-062).
 const TAIL_SYMBOLS: usize = 2;
 /// Names listed for such a file when no symbol of it matches the request.
@@ -692,20 +715,39 @@ pub fn select(
                 }
             }
         }
+        // Many languages reach the tested class without an import: same package, namespace or autoload. There the
+        // name of the test is the evidence, and it is a closer one than an import.
+        let subjects: Vec<((String, &str), &str)> = sources
+            .iter()
+            .map(|source| (name_parts(source), *source))
+            .collect();
+        let named_after: BTreeMap<&str, &str> = ranked
+            .iter()
+            .filter(|c| kinds.get(c.id.as_str()) == Some(&FileKind::Test))
+            .filter_map(|c| {
+                let subject = test_subject(&c.id)?;
+                let (_, source) = subjects.iter().find(|(parts, _)| *parts == subject)?;
+                Some((c.id.as_str(), *source))
+            })
+            .collect();
+        let by_name = ranked
+            .iter()
+            .filter_map(|c| Some((c, named_after.get(c.id.as_str())?)));
+        let by_import = ranked
+            .iter()
+            .filter_map(|c| Some((c, tested_by.get(c.id.as_str())?)));
         let mut companions = 0;
-        for candidate in ranked.iter() {
+        for (candidate, source) in by_name.chain(by_import) {
             if companions == TEST_COMPANIONS {
                 break;
             }
-            let Some(source) = tested_by.get(candidate.id.as_str()) else {
-                continue;
-            };
             if included.contains(&candidate.id) {
                 continue;
             }
             let mut companion = candidate.clone();
             companion.reasons.push(format!("TEST_OF:{source}"));
-            related.push(render(&companion, RenderLevel::L0, None)?);
+            // The reduced view: a test may declare a hundred names, and they repeat the one of the file.
+            related.push(tail_candidate(&index, root, &companion, request, params)?);
             if used + section("related", &related).section.tokens <= capacity {
                 included.insert(candidate.id.clone());
                 omitted.remove(&candidate.id);

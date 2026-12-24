@@ -14,7 +14,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const cli = join(root, 'packages/cli/dist/bin.js');
+// `FOKER_CLI` runs it with an installed package instead of this checkout.
+const cli = process.env['FOKER_CLI'] ?? join(root, 'packages/cli/dist/bin.js');
 const args = process.argv.slice(2);
 const wanted = args.filter((a) => !a.startsWith('--'));
 const base = mkdtempSync(join(tmpdir(), 'foker-migrations-'));

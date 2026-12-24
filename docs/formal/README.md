@@ -51,45 +51,52 @@ runs only on a developer's computer. The limits per check are in
 [`formal/profiles.json`](../../formal/profiles.json). Small checks run together (1 GiB each); large ones run alone
 (4 GiB). `FOKER_TLC_JOBS`, `FOKER_TLC_SMALL_XMX`, `FOKER_TLC_XMX` and `FOKER_TLC_TIMEOUT` change that.
 
+## Tooling
+
+TLC is `tla2tools.jar` v1.7.4, the stable release, pinned by sha256 in `formal/tlc.lock.json`. The SHA-1 of the file is the
+one in the notes of the release, and nixpkgs pins the same sha256. The project rebuilds the assets of v1.8.0 under the same
+tag, so a pin of that version stops working without notice, as it did on 2026-12-24. v1.7.4 also fixes liveness checking
+with several workers. A jar with another checksum is refused, never accepted with a warning.
+
 ## Measures
 
-16 cores, 15 GB of memory, TLC 2026.12.16.022133, Java 27, 2026-12-24. The states are those of the configurations that
+16 cores, 15 GB of memory, TLC 2.19 (v1.7.4), Java 27, 2026-12-24. The states are those of the configurations that
 must pass; a CI runner with 4 vCPU takes several times longer.
 
 | Profile | Checks | Configurations | Mutants and witnesses | Distinct states | Wall time | Largest TLC process |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| FAST | 167 | 28 | 139 | 3,023,951 | 138 s | 1,954 MiB |
+| FAST | 167 | 28 | 139 | 3,023,951 | 109 s | 1,732 MiB |
 
 | Configuration | Generated | Distinct | Depth | Time | Peak RSS |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| `AutonomyEnforced.cfg` | 5,198,829 | 887,320 | 26 | 24.3 s | 1,954 MiB |
-| `AutonomyFast.cfg` | 5,259,465 | 903,280 | 26 | 24.5 s | 1,938 MiB |
-| `AutonomyGrantsFast.cfg` | 1,367,759 | 142,497 | 17 | 3.3 s | 1,032 MiB |
-| `AutonomyGrantsLive.cfg` | 24 | 20 | 7 | 2.3 s | 118 MiB |
-| `AutonomyLive.cfg` | 545 | 289 | 11 | 2.9 s | 169 MiB |
-| `BudgetFast.cfg` | 1,127,792 | 28,992 | 17 | 7.9 s | 1,114 MiB |
-| `BudgetFeasibleFast.cfg` | 20,747 | 6,302 | 7 | 4.4 s | 225 MiB |
-| `BudgetFeasibleLive.cfg` | 2,927 | 949 | 7 | 3.6 s | 232 MiB |
-| `BudgetImportFast.cfg` | 334,592 | 29,408 | 9 | 12.2 s | 496 MiB |
-| `BudgetShares.cfg` | 380 | 20 | 1 | 2.9 s | 178 MiB |
-| `BudgetUpgradeFast.cfg` | 1,901,951 | 59,792 | 17 | 12.7 s | 1,654 MiB |
-| `FileLockFast.cfg` | 95,036 | 32,894 | 28 | 6.5 s | 303 MiB |
-| `FileLockForeign.cfg` | 1,010 | 283 | 9 | 2.2 s | 135 MiB |
-| `FileLockLiveBoot.cfg` | 25,376 | 9,950 | 17 | 9.3 s | 531 MiB |
-| `InstallLockFast.cfg` | 986,005 | 282,999 | 43 | 16.1 s | 538 MiB |
-| `InstallLockLive.cfg` | 61,861 | 21,215 | 35 | 11.1 s | 517 MiB |
-| `LockOrderFast.cfg` | 32,888 | 9,001 | 15 | 3.6 s | 247 MiB |
-| `LockOrderLive.cfg` | 4,980 | 2,034 | 12 | 4.0 s | 180 MiB |
-| `MigrationRunFast.cfg` | 198,155 | 78,444 | 35 | 7.6 s | 348 MiB |
-| `MigrationRunLive.cfg` | 391,252 | 155,272 | 35 | 37.5 s | 805 MiB |
-| `RunControlFast.cfg` | 45,514 | 17,126 | 40 | 4.9 s | 275 MiB |
-| `RunControlLive.cfg` | 4,064 | 1,856 | 37 | 3.7 s | 202 MiB |
-| `SyncTxFast.cfg` | 37,710 | 18,389 | 39 | 4.5 s | 293 MiB |
-| `SyncTxLive.cfg` | 75,287 | 36,723 | 39 | 9.3 s | 475 MiB |
-| `TaskBeginFast.cfg` | 2,613 | 1,182 | 31 | 3.1 s | 209 MiB |
-| `TaskBeginLive.cfg` | 4,787 | 2,300 | 31 | 4.2 s | 231 MiB |
-| `TaskTxnFast.cfg` | 670,067 | 218,732 | 38 | 13.4 s | 585 MiB |
-| `TaskTxnLive.cfg` | 199,800 | 76,682 | 42 | 19.6 s | 938 MiB |
+| `AutonomyEnforced.cfg` | 5,198,829 | 887,320 | 26 | 13.7 s | 1,718 MiB |
+| `AutonomyFast.cfg` | 5,259,465 | 903,280 | 26 | 13.9 s | 1,732 MiB |
+| `AutonomyGrantsFast.cfg` | 1,367,759 | 142,497 | 17 | 3.1 s | 837 MiB |
+| `AutonomyGrantsLive.cfg` | 24 | 20 | 7 | 2.1 s | 121 MiB |
+| `AutonomyLive.cfg` | 545 | 289 | 11 | 2.9 s | 176 MiB |
+| `BudgetFast.cfg` | 1,127,792 | 28,992 | 17 | 5.3 s | 1,007 MiB |
+| `BudgetFeasibleFast.cfg` | 20,747 | 6,302 | 7 | 4.8 s | 211 MiB |
+| `BudgetFeasibleLive.cfg` | 2,927 | 949 | 7 | 4.3 s | 197 MiB |
+| `BudgetImportFast.cfg` | 334,592 | 29,408 | 9 | 10.3 s | 492 MiB |
+| `BudgetShares.cfg` | 380 | 20 | 1 | 2.6 s | 180 MiB |
+| `BudgetUpgradeFast.cfg` | 1,901,951 | 59,792 | 17 | 7.9 s | 1,635 MiB |
+| `FileLockFast.cfg` | 95,036 | 32,894 | 28 | 6.0 s | 388 MiB |
+| `FileLockForeign.cfg` | 1,010 | 283 | 8 | 2.9 s | 152 MiB |
+| `FileLockLiveBoot.cfg` | 25,376 | 9,950 | 17 | 8.6 s | 355 MiB |
+| `InstallLockFast.cfg` | 986,005 | 282,999 | 43 | 15.7 s | 542 MiB |
+| `InstallLockLive.cfg` | 61,861 | 21,215 | 35 | 11.5 s | 413 MiB |
+| `LockOrderFast.cfg` | 32,888 | 9,001 | 15 | 3.8 s | 237 MiB |
+| `LockOrderLive.cfg` | 4,980 | 2,034 | 12 | 4.6 s | 238 MiB |
+| `MigrationRunFast.cfg` | 198,155 | 78,444 | 35 | 7.6 s | 327 MiB |
+| `MigrationRunLive.cfg` | 391,252 | 155,272 | 35 | 37.0 s | 834 MiB |
+| `RunControlFast.cfg` | 45,514 | 17,126 | 40 | 5.3 s | 296 MiB |
+| `RunControlLive.cfg` | 4,064 | 1,856 | 37 | 3.9 s | 236 MiB |
+| `SyncTxFast.cfg` | 37,710 | 18,389 | 39 | 4.4 s | 258 MiB |
+| `SyncTxLive.cfg` | 75,287 | 36,723 | 39 | 10.0 s | 414 MiB |
+| `TaskBeginFast.cfg` | 2,613 | 1,182 | 31 | 3.1 s | 112 MiB |
+| `TaskBeginLive.cfg` | 4,787 | 2,300 | 31 | 4.0 s | 200 MiB |
+| `TaskTxnFast.cfg` | 670,067 | 218,732 | 38 | 13.6 s | 598 MiB |
+| `TaskTxnLive.cfg` | 199,800 | 76,682 | 42 | 20.2 s | 783 MiB |
 
 ## Real defects found
 

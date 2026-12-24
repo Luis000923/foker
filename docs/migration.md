@@ -23,6 +23,7 @@ después, el cambio. No propone migrar ni actualiza dependencias.
 
 ```sh
 npx foker migrate "Migra este PHP a Laravel conservando MySQL"   # crea el plan
+npx foker migrate --plan                                        # vuelve a mostrar el plan
 npx foker migrate --start                                       # crea la carpeta de trabajo aislada
 ```
 
@@ -53,7 +54,8 @@ detiene: nunca la cambia por otra. Todos los modos aceptan `--json` y no hacen p
 6. **Verificación.** `foker migrate --verify --target-url http://127.0.0.1:8000`.
 7. **Entrega.** Una persona revisa las diferencias y decide el despliegue. Foker no despliega.
 
-`--status` y `--resume` muestran la etapa y el siguiente comando desde cualquiera de las dos carpetas.
+`--status` y `--resume` muestran la etapa y el siguiente comando desde cualquiera de las dos carpetas; no cambian nada.
+Si `--start` se interrumpió, indican repetirlo: termina la copia y enlaza las tareas sin duplicarlas.
 
 ### Escenarios
 
@@ -75,7 +77,11 @@ scenarios:
 
 Los pasos de un escenario comparten cookies y reenvían los campos ocultos del formulario, así que un token CSRF no
 estorba. `redirects: true` comprueba además que la dirección antigua redirige a la nueva. Los campos comparables son
-`status`, `location`, `type`, `title`, `text`, `json`, `seo` y `forms`.
+`status`, `location`, `type`, `title`, `text`, `json`, `seo` y `forms`. Las reglas de `paths` se aplican también a la
+dirección canónica, siempre que conserve el nombre del sitio.
+
+Un error del servidor en el original no demuestra nada: `--baseline` se niega si fallan todos los pasos y avisa si falla
+alguno, que después necesita a una persona aunque la aplicación nueva responda lo mismo.
 
 Para lo que pasa después de un clic, escribe un guion de navegador, ejecútalo contra las dos aplicaciones y compara sus
 resultados con `snapshot: { original: a.json, migrated: b.json }`.
