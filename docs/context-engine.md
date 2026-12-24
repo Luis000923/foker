@@ -18,7 +18,7 @@ alcance y archivos modificados; Rust no ejecuta git ni checks.
   mejor, para que los concentradores no sepulten a los archivos que coinciden. Los identificadores
   compuestos se buscan enteros y por partes; los términos se pliegan siempre (plural, tildes); un
   archivo minificado (líneas de más de 500 bytes de media) solo aporta su ruta. Fuera de este
-  repositorio los packs gastan más tokens y citan más archivos que antes (ADR-061).
+  repositorio los packs citan más archivos que antes (ADR-061); el coste de los menos relevantes lo limita ADR-062.
 - `bm25`: índice anterior de rutas y símbolos exportados; solo se usa con `content_weight` 0 (ahí
   aplica `inflection_folding`).
 - `seeds` y `rank`: pesos normativos, required_context débil (0,5), PPR y razones.
@@ -389,6 +389,12 @@ Medición reproducible en [benchmarks/tokens.md](benchmarks/tokens.md) (`pnpm be
   cueste menos que `related_free_fraction (0,15)` del presupuesto: un proyecto pequeño entra entero.
   El presupuesto es un techo, no un objetivo. Valores elegidos con barrido sobre los escenarios del
   benchmark: 0,5 ya perdía símbolos oro en exploración; 0,4 los conservaba.
+- **El detalle sigue a la relevancia** ([ADR-062](adr/ADR-062-detail-follows-relevance.md)). Tras los `l2_count` (5)
+  primeros archivos de related, uno que no sea vecino directo de un ancla muestra sus dos firmas que mejor coinciden con
+  la petición, exportadas o no; si no coincide ninguna, la ruta y seis nombres. Lo omitido se cuenta
+  (`// +12 símbolos`) para que el agente abra el archivo si lo necesita. La lista completa se conserva si cuesta hasta
+  `small_full_max_extra` (64) tokens. En cuatro repositorios externos no usados para diseñarlo, gasta entre un 19 % y un
+  32 % menos con el mismo recall o más (el mayor descenso, 0,004).
 - **Firmas de dependencias limitadas al contrato usado.** En L1/L2, un archivo del que un ancla usa
   símbolos (`uses_symbol`) muestra solo esos símbolos y una marca
   `// foker: N símbolos que el ancla no usa omitidos`.

@@ -114,7 +114,7 @@ pub struct ContextParams {
     pub l0_min_fraction: f64,
     /// Parámetro core_files (default 15).
     pub core_files: usize,
-    /// Parámetro core_fraction (default 0.1).
+    /// Parámetro core_fraction (default 0.05).
     pub core_fraction: f64,
     /// Parámetro bm25_k1 (default 1.2).
     pub bm25_k1: f64,
@@ -168,7 +168,8 @@ impl Default for ContextParams {
             l0_count: 30,
             l0_min_fraction: 0.03,
             core_files: 15,
-            core_fraction: 0.1,
+            // ADR-062: files central to the repository, not to the request, get half of what they had.
+            core_fraction: 0.05,
             bm25_k1: 1.2,
             bm25_b: 0.75,
         }

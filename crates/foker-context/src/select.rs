@@ -14,6 +14,10 @@ use std::{
 const COMPANION_SOURCES: usize = 8;
 /// Tope de tests asociados referenciados en L0 por pack.
 const TEST_COMPANIONS: usize = 3;
+/// Matching symbols shown for a related file after the first `l2_count` (ADR-062).
+const TAIL_SYMBOLS: usize = 2;
+/// Names listed for such a file when no symbol of it matches the request.
+const TAIL_NAMES: usize = 6;
 /// Identificador versionado del estimador.
 pub const ESTIMATOR: &str = "bytes-lf/3.2@1";
 /// ceil(bytes UTF-8 tras CRLF→LF / 3,2), calculado sin aritmética flotante.
@@ -161,6 +165,60 @@ fn related_focal_candidate(
     let text = render::file(&file, &body, request.explain);
     file.tokens = estimate_tokens(&text);
     Some((file, text))
+}
+/// Reduced view of a related file after the first `l2_count` (ADR-062): the signatures that match the
+/// request or, without any, the path with a few names. The complete list is kept when it is small or
+/// not dearer. What is left out is always counted, so that the reader knows there is more to open.
+fn tail_candidate(
+    index: &render::RenderIndex<'_>,
+    root: &Path,
+    candidate: &Candidate,
+    request: &crate::NormalizedRequest,
+    params: &crate::ContextParams,
+) -> Result<RenderedFile, ContextError> {
+    let explain = request.explain;
+    let full = render_candidate(index, root, candidate, RenderLevel::L1, None, explain, None)?;
+    if full.0.tokens <= params.small_full_max_extra {
+        return Ok(full);
+    }
+    let pick = |symbols: &[&foker_map::model::MapSymbol]| {
+        let mut focal = crate::focal::focal_symbols(symbols, &request.task, &[], params);
+        focal.truncate(TAIL_SYMBOLS);
+        let signatures: Vec<_> = symbols
+            .iter()
+            .filter(|s| focal.contains(&s.id))
+            .map(|s| s.signature.clone())
+            .collect();
+        (!signatures.is_empty()).then(|| {
+            let omitted = symbols.len() - signatures.len();
+            format!("{}\n// +{omitted} símbolos", signatures.join("\n"))
+        })
+    };
+    let exported = index.exported(&candidate.id);
+    // A file may match by what it does not export: its private functions are evidence too.
+    let (level, body) = match pick(exported).or_else(|| pick(&index.declared(&candidate.id))) {
+        Some(body) => (RenderLevel::L1, body),
+        None => {
+            let names: BTreeSet<_> = exported.iter().map(|s| s.name.as_str()).collect();
+            let shown: Vec<_> = names.iter().take(TAIL_NAMES).copied().collect();
+            let mut body = shown.join(", ");
+            if names.len() > shown.len() {
+                body.push_str(&format!(" (+{} símbolos)", names.len() - shown.len()));
+            }
+            (RenderLevel::L0, body)
+        }
+    };
+    let mut file = PackFile {
+        level,
+        ..full.0.clone()
+    };
+    let text = render::file(&file, &body, explain);
+    file.tokens = estimate_tokens(&text);
+    Ok(if file.tokens < full.0.tokens {
+        (file, text)
+    } else {
+        full
+    })
 }
 const OVERFLOW_OMITTED: &str =
     "contenido omitido por presupuesto; léalo con su herramienta de lectura";
@@ -355,6 +413,18 @@ pub fn select(
             || (!within_free && !relevant(candidate))
         {
             omitted.insert(candidate.id.clone(), "RANK_CUTOFF");
+            continue;
+        }
+        // ADR-062: detail follows relevance. Direct neighbours of an anchor keep their signatures.
+        if accepted_count >= params.l2_count && !neighbor(candidate) {
+            related.push(tail_candidate(&index, root, candidate, request, params)?);
+            if used + section("related", &related).section.tokens <= capacity {
+                included.insert(candidate.id.clone());
+                accepted_count += 1;
+            } else {
+                related.pop();
+                omitted.insert(candidate.id.clone(), "BUDGET");
+            }
             continue;
         }
         let levels: &[RenderLevel] = if accepted_count < params.l2_count {
