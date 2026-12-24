@@ -141,7 +141,8 @@ in [its document](../budget/formal-verification.md#counterexamples).
 - **A process is judged by pid, start time and boot.** Where the start time cannot be read, and in locks written by older
   versions, a reused pid can keep an abandoned lock. The engine refuses to judge a lock of another host.
 - **Migration.** The model assumes that nobody deletes the workspace while a command writes in it. A `.git/index.lock`
-  left by a killed Git needs a person. The commits that a person makes in the workspace are not modelled.
+  left by a killed Git needs a person. Foker cannot tell a half-made worktree from one that somebody edited before the
+  start had ended: it moves the folder aside with all its files, never deletes it, and prints where it is. The commits that a person makes in the workspace are not modelled.
 - **Human pauses.** `HumanStopHolds` is about Foker's commands. The command line refuses `unpause` from an agent, but the
   exported function `unpauseItem()` does not know its caller, and an agent with a shell can edit the files of the project.
 - **Not modelled:** the contents of checks, cryptography (a signature is valid or not), the checkpoint retention, the

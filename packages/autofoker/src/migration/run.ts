@@ -1,6 +1,6 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { constants, existsSync } from 'node:fs';
-import { copyFile, lstat, mkdir, readFile, realpath, rename, writeFile } from 'node:fs/promises';
+import { copyFile, link, lstat, mkdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import {
   type ActionOrigin,
@@ -514,9 +514,17 @@ async function copyMissing(from: string, to: string, path: string): Promise<void
   const target = join(to, path);
   if (await lstat(target).catch(() => undefined)) return;
   await mkdir(dirname(target), { recursive: true });
-  // Written aside first: an interrupted copy never looks finished.
-  await copyFile(join(from, path), `${target}.foker-part`, constants.COPYFILE_FICLONE);
-  await rename(`${target}.foker-part`, target);
+  // Written aside first, in Foker's ignored folder: an interrupted copy never looks finished, and no name of the
+  // project is used. The link refuses a file that appeared meanwhile; not every file system has links.
+  const part = join(to, '.foker', `part-${randomUUID()}`);
+  await mkdir(dirname(part), { recursive: true, mode: 0o700 });
+  await copyFile(join(from, path), part, constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE);
+  try {
+    await link(part, target);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') return await rename(part, target);
+  }
+  await rm(part, { force: true });
 }
 
 /** Git answers from a parent folder too, so the repository must be the one of this folder. */

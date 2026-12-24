@@ -205,6 +205,21 @@ describe('migration (formal/core/MigrationRun.tla)', () => {
     expect(existsSync(join(f.root, '.git'))).toBe(false);
   }, 60_000);
 
+  it('a repeated copy never uses a name of the project for its temporary files', async () => {
+    const f = await planned();
+    const work = await f.start();
+    rmSync(join(work, 'index.php'));
+    writeFileSync(join(work, 'index.php.foker-part'), 'of a person');
+    f.edit(f.root, (m) => {
+      m.stage = 'starting';
+    });
+    rmSync(join(work, f.file));
+    await f.start();
+    expect(readFileSync(join(work, 'index.php'), 'utf8')).toBe(FILES['index.php']);
+    expect(readFileSync(join(work, 'index.php.foker-part'), 'utf8')).toBe('of a person');
+    expect(readdirSync(join(work, '.foker')).filter((n) => n.startsWith('part-'))).toEqual([]);
+  }, 60_000);
+
   it('a copy inside the repository of a parent folder gets its own history', async () => {
     const f = await planned();
     execFileSync('git', ['init', '-q'], { cwd: dirname(f.root) });
