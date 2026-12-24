@@ -32,9 +32,9 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 // The pin lives in code: the download URL never comes from file data. formal/tlc.lock.json documents
 // it for humans and tools and must match exactly (checked below and in tests).
 const PIN = Object.freeze({
-  version: '1.8.0',
-  url: 'https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar',
-  sha256: 'b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7',
+  version: '1.7.4',
+  url: 'https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar',
+  sha256: '936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88',
   java_min: 11,
 });
 const lock = JSON.parse(readFileSync(join(root, 'formal', 'tlc.lock.json'), 'utf8'));
@@ -229,7 +229,6 @@ function runTlc(check) {
         '-cp',
         jar,
         'tlc2.TLC',
-        '-noGenerateSpecTE',
         '-workers',
         check.heavy ? workers : check.expect === 'pass' ? '2' : '1',
         ...(covered(check) ? ['-coverage', '1'] : []),
@@ -269,7 +268,8 @@ let failed = 0;
 const results = [];
 /** @type {Map<string, Set<string>[]>} dead actions of every passing check of a model */
 const dead = new Map();
-const traces = resolve(flagValue('--traces') ?? join(tmpdir(), 'foker-formal-traces'));
+// Without --traces, a private folder that only exists when there is something to keep.
+let traces = flagValue('--traces');
 
 /** @param {import('./lib/formal-suite.mjs').Check} check */
 async function verify(check) {
@@ -295,6 +295,7 @@ async function verify(check) {
   );
   if (!ok) {
     // The whole counterexample is kept: it is the input of the reproduction test.
+    traces = resolve(traces ?? mkdtempSync(join(tmpdir(), 'foker-formal-traces-')));
     mkdirSync(traces, { recursive: true });
     const file = join(traces, `${check.id.replace(/[^\w.-]/g, '-')}.txt`);
     writeFileSync(file, run.out);

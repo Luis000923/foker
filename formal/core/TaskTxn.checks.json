@@ -275,7 +275,7 @@
       ],
       "tests": [
         "packages/engine/test/ftie7-linearization.test.ts#never says aborted when the ledger has the event",
-        "packages/engine/test/ftie7-linearization.test.ts#records what the probe finds"
+        "packages/engine/test/ftie7-linearization.test.ts#consume() records %s when the probe %s"
       ]
     },
     {

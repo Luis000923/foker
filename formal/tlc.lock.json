@@ -1,8 +1,8 @@
 {
   "tool": "tla2tools.jar",
-  "version": "1.8.0",
-  "url": "https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar",
-  "sha256": "b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7",
-  "sha256_source": "GitHub release asset digest (api.github.com/repos/tlaplus/tlaplus/releases/tags/v1.8.0)",
+  "version": "1.7.4",
+  "url": "https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar",
+  "sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "sha256_source": "sha256 of the asset; its sha1 is the one in the notes of the release, and nixpkgs pins the same sha256",
   "java_min": 11
 }

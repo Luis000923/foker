@@ -20,9 +20,9 @@ pnpm verify:formal -- --fetch      # first time: download the pinned jar with cu
 pnpm verify:formal -- --only BudgetCore.cfg --json report.json
 ```
 
-`scripts/verify-formal.mjs` needs Java 11+ and `tla2tools.jar` v1.8.0 pinned in
-`formal/tlc.lock.json` (official GitHub release asset, sha256 from the release digest). The jar is
-looked up in `TLA2TOOLS_JAR`, then `~/.cache/foker-tools/tla/v1.8.0/tla2tools.jar`. A jar with
+`scripts/verify-formal.mjs` needs Java 11+ and `tla2tools.jar` v1.7.4 pinned in
+`formal/tlc.lock.json` (official GitHub release asset). The jar is
+looked up in `TLA2TOOLS_JAR`, then `~/.cache/foker-tools/tla/v1.7.4/tla2tools.jar`. A jar with
 another checksum is refused (exit 4); missing tools exit 3 with instructions (`--optional`: exit 0
 and print `NOT_VERIFIED`). Limits: `FOKER_TLC_XMX` (heap, default 4g), `FOKER_TLC_TIMEOUT`
 (seconds per check, default of the profile), `FOKER_TLC_WORKERS`. The JSON report records state counts,

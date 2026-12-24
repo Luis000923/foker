@@ -465,13 +465,14 @@ describe('marker of an authorization whose transition fails half way (formal/cor
     expect(['APPROVED', 'COMPLETED']).toContain((await f.store.inspect(f.id)).state);
   });
 
-  it('consume() records what the probe finds: applied, aborted or still open', async () => {
-    for (const [found, status] of [
-      [async () => true, 'applied'],
-      [async () => false, 'aborted'],
-      [async () => Promise.reject(new Error('unreadable')), 'consuming'],
-      [undefined, 'aborted'],
-    ] as const) {
+  it.each([
+    ['applied', 'finds the event', async (): Promise<boolean> => true],
+    ['aborted', 'finds no event', async (): Promise<boolean> => false],
+    ['consuming', 'cannot read the ledger', async (): Promise<boolean> => Promise.reject(new Error('unreadable'))],
+    ['aborted', 'does not exist', undefined],
+  ] as const)(
+    'consume() records %s when the probe %s',
+    async (status, _, found) => {
       const f = await fixture();
       const { challenge, signature } = await f.signedApprove();
       const failing = consume(
@@ -484,8 +485,9 @@ describe('marker of an authorization whose transition fails half way (formal/cor
       );
       await expect(failing).rejects.toThrow('disk full');
       expect((await consumedOk(f.common)).map((c) => c.status)).toEqual([status]);
-    }
-  }, 30_000);
+    },
+    30_000,
+  );
 });
 
 // Interrupción dentro de la sección crítica (proceso hijo con SIGKILL) y recuperación posterior.

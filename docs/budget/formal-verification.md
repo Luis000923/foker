@@ -5,7 +5,8 @@ a finite model of the ledger, not a proof of the TypeScript code. How to run it 
 model actions to code: [formal/budget/README.md](../../formal/budget/README.md).
 
 Profiles, runner and the models of the other mechanisms: [docs/formal/README.md](../formal/README.md). The profile that
-these results call DEEP was named `exhaustive` when they were measured.
+these results call DEEP was named `exhaustive` when they were measured. They were measured with the TLC of the table; the
+pinned one is now the stable v1.7.4 ([why](../formal/README.md#tooling)).
 
 ## Tooling
 

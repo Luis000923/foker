@@ -66,7 +66,7 @@ export function coreSuites(root) {
  * defects (mutants) that it detects, source code and automated tests. @param {string} root
  */
 export function traceMatrix(root) {
-  const cell = (/** @type {string} */ text) => text.replace(/\|/g, '\\|');
+  const cell = (/** @type {string} */ text) => text.replace(/[\\|]/g, '\\$&');
   const refs = (/** @type {string[]} */ list) =>
     list.map((ref) => cell(ref.replace(/^packages\//, '').replace('#', ': '))).join('<br>') || '-';
   const out = [];
@@ -96,8 +96,11 @@ export function loadSuites(root, out) {
   /** @type {Check[]} */
   const checks = suite.checks.map((/** @type {any} */ c) => {
     const spec = c.spec ?? suite.spec;
+    // TLC does not name a temporal property that fails: the result is only clear when the configuration has one.
+    const temporal = c.expect !== 'pass' && propertiesOf(readFileSync(join(budget, c.cfg), 'utf8')).properties;
     return {
       heavy: false,
+      temporal: temporal && temporal.length === 1 && temporal[0] === c.property,
       ...c,
       id: c.cfg,
       model: spec.replace('.tla', ''),
