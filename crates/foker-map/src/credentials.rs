@@ -24,10 +24,15 @@ pattern!(
     r"(?i)(\b[a-z][a-z0-9+.-]*://[^\s:/@'\x22]+:)([^\s@/'\x22$\{]+)(@)"
 );
 pattern!(DSN, r#"(?i)(\b(?:password|pwd)=)([^;'"\s$\{&<>]+)(;)"#);
-// `<db.password>…</db.password>`, `<ApiKey>…</ApiKey>` in the build files of Java and .NET.
+// `<db.password>…</db.password>`, `<ApiKey a="b">…</ApiKey>` in the build files of Java and .NET, also as CDATA.
 pattern!(
     ELEMENT,
-    r#"(?i)(<[\w.:-]*(?:passw(?:or)?d|passphrase|secret|token|api[._-]?key|access[._-]?key|private[._-]?key|pwd)[\w.:-]*>\s*)([^<\r\n]+?)(\s*</)"#
+    r#"(?i)(<[\w.:-]*(?:passw(?:or)?d|passphrase|secret|token|api[._-]?key|access[._-]?key|private[._-]?key|pwd)[\w.:-]*(?:\s[^<>]{0,400})?>\s*(?:<!\[CDATA\[\s*)?)([^<\r\n]+?)(\s*(?:\]\]>\s*)?</)"#
+);
+// `<add key="DbPassword" value="…" />`, `<property name="password" value="…"/>`.
+pattern!(
+    KEYED,
+    r#"(?i)(\b(?:key|name)\s*=\s*["'][\w.:-]*(?:passw(?:or)?d|passphrase|secret|token|api[._-]?key|access[._-]?key|private[._-]?key|pwd)[\w.:-]*["']\s+value\s*=\s*["'])([^"'<>\r\n]+)(["'])"#
 );
 // Words of validation rules, types and form fields, which are not credentials.
 pattern!(
@@ -71,8 +76,10 @@ pub fn hide<'t>(id: &str, text: &'t str) -> Cow<'t, str> {
             c[0].to_owned()
         }
     };
-    if let Cow::Owned(next) = ELEMENT.replace_all(&out, element) {
-        out = Cow::Owned(next);
+    for pattern in [&ELEMENT, &KEYED] {
+        if let Cow::Owned(next) = pattern.replace_all(&out, element) {
+            out = Cow::Owned(next);
+        }
     }
     for pattern in [&URL, &DSN] {
         if let Cow::Owned(next) = pattern.replace_all(&out, format!("${{1}}{HIDDEN}${{3}}")) {
@@ -102,6 +109,10 @@ mod tests {
             "conn = \"Server=db;User=sa;Password=k3y-value;\"",
             "<db.password>k3y-value</db.password>",
             "<NuGetApiKey> k3y-value </NuGetApiKey>",
+            "<password kind=\"deployment\">k3y-value</password>",
+            "<server.password\n  a='b'>\n  k3y-value</server.password>",
+            "<password><![CDATA[k3y-value]]></password>",
+            "<add key=\"DbPassword\" value=\"k3y-value\" />",
         ] {
             let shown = hide("a.php", text);
             assert!(!shown.contains("k3y-value"), "{shown}");

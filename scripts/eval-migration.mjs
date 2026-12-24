@@ -12,7 +12,6 @@ import { createHash } from 'node:crypto';
 import {
   cpSync,
   existsSync,
-  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -135,13 +134,12 @@ function treeHash(dir) {
   const hash = createHash('sha256');
   const files = readdirSync(dir, { recursive: true, withFileTypes: true })
     .filter((e) => e.isFile() || e.isSymbolicLink())
-    .map((e) => join(e.parentPath, e.name).slice(dir.length + 1))
-    .filter((p) => !/^(?:\.git|\.foker|foker|node_modules)[\\/]/.test(p))
-    .sort();
-  for (const file of files) {
-    const path = join(dir, file);
-    const link = lstatSync(path).isSymbolicLink();
-    hash.update(`${file}\0${link ? 'link' : 'file'}\0`).update(link ? readlinkSync(path) : readFileSync(path));
+    .map((e) => ({ path: join(e.parentPath, e.name).slice(dir.length + 1), link: e.isSymbolicLink() }))
+    .filter((f) => !/^(?:\.git|\.foker|foker|node_modules)[\\/]/.test(f.path))
+    .sort((a, b) => (a.path < b.path ? -1 : 1));
+  for (const { path, link } of files) {
+    const full = join(dir, path);
+    hash.update(`${path}\0${link ? 'link' : 'file'}\0`).update(link ? readlinkSync(full) : readFileSync(full));
   }
   return hash.digest('hex');
 }

@@ -5,6 +5,7 @@
 import { execFile, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
+  chmodSync,
   cpSync,
   existsSync,
   lstatSync,
@@ -272,7 +273,7 @@ describe('recovering the workspace', () => {
       writeFileSync(at('run.sh'), 'echo 1\n', { mode: 0o755 });
       const saved = JSON.parse((await cli(p.work, ['migrate', '--checkpoint', 'x', '--json'])).out).data;
       rmSync(at('plain.sh'));
-      rmSync(at('run.sh'));
+      chmodSync(at('run.sh'), 0o600);
       const back = JSON.parse((await cli(p.work, ['migrate', '--restore', saved.id ?? 'CP-002', '--json'])).out).data;
       expect(back.complete).toBe(true);
       expect([runs('run.sh'), runs('plain.sh')]).toEqual([true, false]);

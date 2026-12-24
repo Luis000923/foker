@@ -13,7 +13,7 @@ import { dirOf, hashTree, type Migration, readJson, save, type Verification, wit
  * compared. The original project is never touched, and no database is: only files of the workspace.
  */
 
-const CHECKPOINT = /^CP-\d{3,9}$/;
+const CHECKPOINT = /^CP-\d{3,15}$/;
 /** The newest ones, plus the last one that was verified and the one that an unfinished restore needs. */
 export const KEEP_CHECKPOINTS = 12;
 
@@ -359,7 +359,7 @@ export async function restoreCheckpoint(
         const full = join(home, path);
         if (conflicts.includes(path) || (await canRun(full)) === run.has(path)) continue;
         const mode = (await stat(full)).mode & 0o777;
-        await chmod(full, run.has(path) ? mode | ((mode & 0o444) >> 2) : mode & 0o666);
+        await chmod(full, run.has(path) ? mode | 0o100 | ((mode & 0o444) >> 2) : mode & 0o666);
       }
     }
     const { files } = await hashTree(home);
