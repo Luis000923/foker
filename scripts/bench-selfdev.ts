@@ -34,6 +34,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { extractCommit } from './lib/extract-commit.mjs';
 
 const self = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const { values: args } = parseArgs({
@@ -179,7 +180,7 @@ const run = async (line: string): Promise<Case | null> => {
     const staging = args.cache ? `${tree}.tmp` : tree;
     rmSync(staging, { recursive: true, force: true });
     mkdirSync(staging, { recursive: true });
-    execFileSync('sh', ['-c', `git archive ${parent} | tar -x -C "${staging}"`], { cwd: repo });
+    extractCommit(repo, parent, staging);
     git(['init', '-q'], staging);
     git(['add', '-A'], staging);
     git(['-c', 'user.email=bench@foker.invalid', '-c', 'user.name=bench', 'commit', '-qm', 'parent'], staging);
