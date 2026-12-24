@@ -214,6 +214,7 @@ export function hideClients(path, into) {
           writeFileSync(
             join(clean, `${name.replace(/\.[^.]+$/, '')}.cmd`),
             `@"${program.replaceAll('%', '%%')}" %*\r\n`,
+            { mode: 0o700 },
           );
       }
       return clean;
@@ -244,7 +245,7 @@ export function isolatedEnv({ root, base = process.env, extra = {} }) {
   for (const [name, path] of Object.entries(FILES)) {
     env[name] = join(home, path);
     mkdirSync(dirname(env[name]), { recursive: true });
-    writeFileSync(env[name], '', { flag: 'a' });
+    writeFileSync(env[name], '', { flag: 'a', mode: 0o600 });
   }
   env['HOME'] = home;
   env['USERPROFILE'] = home;
