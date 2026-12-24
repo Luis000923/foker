@@ -10,8 +10,14 @@ alcance y archivos modificados; Rust no ejecuta git ni checks.
   versionadas (150 entradas por idioma). La consulta BM25 añade equivalencias es/en
   de `lexicon-es-en-v1.tsv` y stemming nominal ligero limitado al diccionario. Las anclas reutilizan `foker_map::path`.
 - `intent`: tabla versionada y desempate fijo.
-- `bm25`: documentos de rutas y símbolos exportados, top 20 normalizado; corte
-  relativo opcional para experimentos.
+- `lexical` ([ADR-061](adr/ADR-061-full-text-lexical-evidence.md)): tres campos BM25 por archivo
+  (contenido completo, ruta, y nombres, firmas y docs de todos los símbolos), normalizados por
+  separado y sumados con `content_weight` 1, `path_weight` 0,5 y `symbol_weight` 0,5. Lee del disco
+  solo archivos elegibles del mapa, en cada petición; los 20 mejores son las semillas léxicas y
+  `lexical_blend` (0,75) suma esa puntuación a la de PPR para que los concentradores no sepulten a
+  los archivos que coinciden. Los términos se pliegan siempre (plural, tildes).
+- `bm25`: índice anterior de rutas y símbolos exportados; solo se usa con `content_weight` 0 (ahí
+  aplica `inflection_folding`).
 - `seeds` y `rank`: pesos normativos, required_context débil (0,5), PPR y razones.
   El grafo y el procedimiento numérico se comparten con el PageRank global de
   `foker-map`. El mapa construido ya aplica include y filtros de secretos.
