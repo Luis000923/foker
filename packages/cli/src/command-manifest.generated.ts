@@ -715,7 +715,7 @@ export const MANIFEST: ManifestEntry[] = [
       {
         name: 'plan',
         type: 'boolean',
-        description: 'Analiza el proyecto y crea el plan (por defecto si das una petición o un destino)',
+        description: 'Analiza el proyecto y crea el plan; sin petición ni destino, muestra el que hay',
         default: false,
       },
       { name: 'dry-run', type: 'boolean', description: '--plan: muestra el plan sin guardarlo', default: false },

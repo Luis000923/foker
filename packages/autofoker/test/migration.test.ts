@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   baselineMigration,
   buildRequest,
+  crashed,
   createPlan,
   decide,
   findMigration,
@@ -15,6 +16,7 @@ import {
   localBase,
   mapPath,
   migrationStatus,
+  type Observed,
   parseMigrationText,
   parseScenarios,
   planMigration,
@@ -391,6 +393,30 @@ describe('a migration from the plan to the rollback', () => {
     expect(await migrationStatus(root)).toMatchObject({ workspace_missing: true, next: 'restart' });
     await startMigration(root, undefined);
     expect(existsSync(join(place, 'lib/db.php'))).toBe(true);
+    // The new folder has its tasks, and each increment points to one of them.
+    const tasks = JSON.parse(readFileSync(join(place, '.foker/autofoker/state.json'), 'utf8')).items;
+    expect(tasks).toHaveLength(m.plan.increments.length);
+    expect(
+      (await migrationStatus(root)).increments.every((i) => tasks.some((t: { id: string }) => t.id === i.item)),
+    ).toBe(true);
+  }, 60_000);
+
+  it('links the tasks again when the interruption came after creating them', async () => {
+    const root = project(PHP);
+    const m = await createPlan(root, request());
+    const started = (await startMigration(root, undefined)).migration;
+    const place = started.workspace?.path ?? '';
+    for (const stage of ['starting', 'started']) {
+      for (const folder of [root, place]) {
+        const file = join(folder, '.foker/autofoker/migrations', m.id, 'state.json');
+        const state = JSON.parse(readFileSync(file, 'utf8'));
+        writeFileSync(file, JSON.stringify({ ...state, stage, workspace: { ...state.workspace, items: {} } }));
+      }
+      const again = (await startMigration(root, undefined)).migration;
+      expect(again.workspace?.items).toEqual(started.workspace?.items);
+    }
+    const tasks = JSON.parse(readFileSync(join(place, '.foker/autofoker/state.json'), 'utf8')).items;
+    expect(tasks).toHaveLength(m.plan.increments.length);
   }, 60_000);
 
   it('verifies, fails and needs a person for the right reasons', async () => {
@@ -434,6 +460,64 @@ describe('a migration from the plan to the rollback', () => {
     expect((await migrationStatus(work)).verification_stale).toBe(true);
     servers[0]?.close();
     await expect(baselineMigration(work, undefined, 'http://127.0.0.1:9')).rejects.toThrow(/no responde/);
+  }, 60_000);
+
+  it('does not take two applications that crash for two that behave the same', async () => {
+    const root = project(PHP);
+    const m = await createPlan(root, request());
+    const work = (await startMigration(root, undefined)).migration.workspace?.path ?? '';
+    const home = m.inventory.components.find((c) => c.name === '/')?.id ?? '';
+    const serve = async (healthy: string) => {
+      const server = createServer((req, res) => {
+        const ok = req.url === healthy;
+        res.writeHead(ok ? 200 : 500, { 'content-type': 'text/html' }).end(ok ? '<p>Hello</p>' : '');
+      });
+      servers.push(server);
+      await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+      return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    };
+    writeFileSync(
+      join(work, scenariosPath(m.id)),
+      `schema_version: 1\nmigration: ${m.id}\nscenarios:\n  - id: home\n    covers: [${home}]\n    steps: [{ path: "/" }, { path: "/list" }]\n`,
+    );
+    await expect(baselineMigration(work, undefined, await serve('/none'))).rejects.toThrow(/falla en todos los pasos/);
+    expect((await baselineMigration(work, undefined, await serve('/'))).failed).toEqual(['home #2']);
+    const { verification } = await verifyMigration(work, undefined, { targetUrl: await serve('/') });
+    expect(verification?.scenarios[0]).toMatchObject({
+      verdict: 'REQUIRES_HUMAN_REVIEW',
+      differences: [{ step: 2, field: 'status', original: '500', migrated: '500' }],
+    });
+    // Page errors that PHP sends with a 200 are failures too.
+    expect(crashed({ status: 200, text: 'Fatal error: Uncaught Error in /a.php on line 3' } as Observed)).toBe(true);
+    expect(crashed({ status: 404, text: 'No page' } as Observed)).toBe(false);
+  }, 60_000);
+
+  it('follows the declared addresses in the canonical one, and only in the name of the site', async () => {
+    const root = project(PHP);
+    const m = await createPlan(root, request());
+    const work = (await startMigration(root, undefined)).migration.workspace?.path ?? '';
+    const serve = async (canonical: string) => {
+      const server = createServer((_req, res) => {
+        res
+          .writeHead(200, { 'content-type': 'text/html' })
+          .end(`<title>B</title><link rel="canonical" href="${canonical}"><p>Book</p>`);
+      });
+      servers.push(server);
+      await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+      return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    };
+    writeFileSync(
+      join(work, scenariosPath(m.id)),
+      `schema_version: 1\nmigration: ${m.id}\npaths: [{ from: "/book.php?id={id}", to: "/books/{id}" }]\nscenarios:\n  - id: book\n    steps: [{ path: "/book.php?id=7", compare: [seo] }]\n`,
+    );
+    const sourceUrl = await serve('https://site.example.test/book.php?id=7');
+    const verdict = async (canonical: string) =>
+      (await verifyMigration(work, undefined, { sourceUrl, targetUrl: await serve(canonical) })).verification
+        ?.scenarios[0]?.verdict;
+    expect(await verdict('https://site.example.test/books/7')).toBe('VERIFIED');
+    expect(await verdict('https://site.example.test/books/8')).toBe('FAILED');
+    expect(await verdict('https://other.example.test/books/7')).toBe('FAILED');
+    expect(await verdict('https://site.example.test/book.php?id=7')).toBe('FAILED');
   }, 60_000);
 
   it('only a person drops a component or settles what was left to a person', async () => {

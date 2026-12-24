@@ -4,6 +4,7 @@ import {
   buildRequest,
   createPlan,
   decide,
+  findMigration,
   type LegacyBrief,
   legacyBrief,
   type Migration,
@@ -189,7 +190,7 @@ export const migrateCommand: Command = {
     'Migra un proyecto a otra tecnología en una carpeta aislada: plan, trabajo, equivalencia y vuelta atrás. El original no se modifica',
   maxArgs: 1,
   flags: [
-    flag('plan', 'boolean', 'Analiza el proyecto y crea el plan (por defecto si das una petición o un destino)'),
+    flag('plan', 'boolean', 'Analiza el proyecto y crea el plan; sin petición ni destino, muestra el que hay'),
     flag('dry-run', 'boolean', '--plan: muestra el plan sin guardarlo'),
     flag('start', 'boolean', 'Crea la carpeta de trabajo aislada y sus tareas; si se interrumpió, la termina'),
     flag('baseline', 'boolean', 'Registra las respuestas del original (con --source-url)'),
@@ -219,7 +220,19 @@ export const migrateCommand: Command = {
     if (wantsPlan && mode !== 'plan')
       throw new FokerError('FKR-INP-001', `--${mode} no admite una petición ni un destino: se fijan con --plan`);
     const id = text(ctx, 'id');
-    if (mode === 'plan') return planCommand(ctx, request);
+    if (mode === 'plan') {
+      // Without a request, the plan that exists. Without one, the error says how to ask for it.
+      const existing = wantsPlan
+        ? undefined
+        : await findMigration(ctx.cwd, id).catch((error: unknown) => {
+            if (id) throw error;
+            return undefined;
+          });
+      if (!existing) return planCommand(ctx, request);
+      const { files: _files, ...source } = existing.migration.source;
+      const blocked = existing.migration.plan.issues.some((i) => i.severity === 'blocker');
+      return ok({ ...existing.migration, source }, renderPlan(existing.migration, es, false), blocked ? 6 : 0);
+    }
     if (mode === 'start') {
       const target = text(ctx, 'target-dir');
       const result = await startMigration(ctx.cwd, id, target ? { targetDir: target } : {});
@@ -245,11 +258,15 @@ export const migrateCommand: Command = {
     if (mode === 'baseline') {
       const url = text(ctx, 'source-url');
       if (!url) throw new FokerError('FKR-INP-001', '--baseline necesita --source-url');
-      const { migration, baseline } = await baselineMigration(ctx.cwd, id, url);
+      const { migration, baseline, failed } = await baselineMigration(ctx.cwd, id, url);
       const n = Object.keys(baseline).length;
       return ok(
-        { id: migration.id, baseline: migration.baseline, scenarios: n },
-        `${migration.id}: ${es ? `${n} escenarios registrados` : `${n} scenarios recorded`}\n`,
+        { id: migration.id, baseline: migration.baseline, scenarios: n, server_errors: failed },
+        `${migration.id}: ${es ? `${n} escenarios registrados` : `${n} scenarios recorded`}\n${
+          failed.length
+            ? `! ${es ? 'El original falló en el servidor; estos pasos no demuestran nada' : 'The original failed on the server; these steps prove nothing'}: ${clean(failed.slice(0, 10).join(', '))}\n`
+            : ''
+        }`,
       );
     }
     if (mode === 'verify') {

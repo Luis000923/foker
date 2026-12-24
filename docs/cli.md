@@ -367,7 +367,7 @@ Migra un proyecto a otra tecnología en una carpeta aislada: plan, trabajo, equi
 
 | Flag | Tipo | Default | Descripción |
 |---|---|---|---|
-| --plan | boolean | false | Analiza el proyecto y crea el plan (por defecto si das una petición o un destino) |
+| --plan | boolean | false | Analiza el proyecto y crea el plan; sin petición ni destino, muestra el que hay |
 | --dry-run | boolean | false | --plan: muestra el plan sin guardarlo |
 | --start | boolean | false | Crea la carpeta de trabajo aislada y sus tareas; si se interrumpió, la termina |
 | --baseline | boolean | false | Registra las respuestas del original (con --source-url) |

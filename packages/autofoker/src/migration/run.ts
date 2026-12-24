@@ -18,6 +18,7 @@ import { technologyProfile } from '../technology/index.js';
 import {
   type Baseline,
   compareWith,
+  crashes,
   localBase,
   parseScenarios,
   recordBaseline,
@@ -365,7 +366,8 @@ export async function startMigration(
     if (migration.stage === 'rolled_back') throw bad(`${migration.id} se revirtió: crea otro plan`);
     const blockers = migration.plan.issues.filter((i) => i.severity === 'blocker');
     if (blockers.length) throw bad(`${migration.id} tiene bloqueos: ${blockers.map((b) => b.message).join(' ')}`);
-    if (migration.stage === 'started' && !lost) return { migration, uncommitted: [], resumed: true };
+    const linked = Object.keys(migration.workspace?.items ?? {}).length > 0;
+    if (migration.stage === 'started' && linked && !lost) return { migration, uncommitted: [], resumed: true };
     const drift = await sourceDrift(migration);
     if (drift.length)
       throw bad(`El proyecto cambió desde el plan (${drift.slice(0, 5).join(', ')}): crea otro plan con --plan`);
@@ -376,7 +378,7 @@ export async function startMigration(
     const target = existsSync(dirname(chosen)) ? join(await realpath(dirname(chosen)), basename(chosen)) : chosen;
     if (inside(root, target) || inside(target, root))
       throw bad('La carpeta de trabajo debe estar fuera del proyecto original (--target-dir)');
-    const resumed = migration.stage === 'starting';
+    const resumed = migration.stage !== 'planned';
     if (!resumed && !lost && existsSync(target)) throw bad(`${target} ya existe: elige otra carpeta con --target-dir`);
     const top = await gitOptional(root, ['rev-parse', '--show-toplevel']).catch(() => null);
     const versioned = top !== null && migration.source.commit !== null && (await realpath(top)) === root;
@@ -413,8 +415,20 @@ export async function startMigration(
     await writeFile(join(target, '.foker', '.gitignore'), '*\n');
     if (!versioned && !existsSync(join(target, '.git'))) await firstCommit(target);
 
-    if (!Object.keys(migration.workspace.items).length) {
-      const added = await addTasks(
+    // From the backlog of the workspace and not from the record: an interruption may leave the tasks without their
+    // links, and a folder that was lost comes back without its tasks.
+    const link = async () => {
+      const items = (await new StateStore(target).load().catch(() => undefined))?.items ?? [];
+      return Object.fromEntries(
+        migration.plan.increments.flatMap((increment) => {
+          const item = items.find((x) => x.title.startsWith(`${migration.id} ${increment.id}: `));
+          return item ? [[increment.id, item.id]] : [];
+        }),
+      );
+    };
+    migration.workspace.items = await link();
+    if (Object.keys(migration.workspace.items).length < migration.plan.increments.length) {
+      await addTasks(
         target,
         migration.plan.increments.map((i) => ({
           title: `${migration.id} ${i.id}: ${i.title}`,
@@ -433,10 +447,7 @@ export async function startMigration(
           ...(options.clock ? { clock: options.clock } : {}),
         },
       );
-      for (const item of added.added) {
-        const step = / (M\d+):/.exec(item.title)?.[1];
-        if (step) migration.workspace.items[step] = item.id;
-      }
+      migration.workspace.items = await link();
     }
     migration.stage = 'started';
     const baseline = await readJson<Baseline>(home, `${dirOf(migration.id)}/baseline.json`);
@@ -524,12 +535,17 @@ export async function baselineMigration(cwd: string, id: string | undefined, sou
     if (error instanceof FokerError) throw error;
     throw bad(`La aplicación original no responde en ${url.origin} (${(error as Error).name})`);
   });
+  const { failed, total } = crashes(baseline);
+  if (total && failed.length === total)
+    throw bad(
+      `La aplicación original falla en todos los pasos (error del servidor): revisa su base de datos y sus extensiones antes de registrar nada`,
+    );
   return locked(found.home, async () => {
     const { migration } = await findMigration(found.home, found.migration.id);
     await atomicJson(join(found.home, dirOf(migration.id), 'baseline.json'), baseline);
     migration.baseline = { at: now(clock), scenarios_hash: scenariosHash(file) };
     await save(found.home, migration, clock);
-    return { migration, baseline };
+    return { migration, baseline, failed };
   });
 }
 

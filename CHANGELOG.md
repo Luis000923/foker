@@ -23,6 +23,9 @@ Candidata. Estado, evidencias y requisitos pendientes: [docs/versions/0.1.6.md](
   [docs/migration.md](docs/migration.md)): `/autofoker --legacy`, `/autofoker --migrate` y `foker migrate`, con carpeta
   de trabajo aislada, comparación con el original y reanudación. Skills `legacy-maintenance` y `technology-migration`.
   Cinco rutas demostradas con aplicaciones sintéticas; ninguna medida con un modelo que migre solo.
+- `builtin: syntax` comprueba también JavaScript, TypeScript, Java y Go. Antes `foker init` lo declaraba para
+  JavaScript sin que un archivo roto fallara. En C# sin pruebas ni lint, `foker init` configura `dotnet build`.
+- El contexto encuentra las pruebas de un archivo por su nombre ([medición](docs/benchmarks/context-0.1.6.md)).
 - Pruebas de seguridad en CI ([security/](security/README.md)): Semgrep con reglas propias y Promptfoo con contenido
   hostil bloquean cada PR; garak y Llama Prompt Guard 2 son opcionales. Los delimitadores del contexto y de
   `foker exec` ya no aceptan etiquetas falsas con otra grafía (`</FOKER:file>`, espacios o caracteres invisibles), y
