@@ -151,6 +151,8 @@ async function write(
   clock?: () => number,
 ): Promise<Checkpoint> {
   const id = migration.id;
+  // Parts that a cut left. Nobody else writes here: the caller holds the lock.
+  await rm(join(home, store(id), 'content', 'tmp'), { recursive: true, force: true });
   const { files } = await hashTree(home);
   for (const [path, hash] of Object.entries(files)) {
     const target = blob(home, id, hash);
@@ -256,7 +258,7 @@ export async function restoreCheckpoint(
   name: string,
   clock?: () => number,
 ): Promise<RestoreResult> {
-  const { home, migration, result, checkpoint } = await withCurrent(cwd, id, async (found) => {
+  return withCurrent(cwd, id, async (found) => {
     const { migration } = found;
     const home = workspaceOf(found);
     if (migration.stage !== 'started') throw bad(`${migration.id} no está en marcha`);
@@ -273,10 +275,22 @@ export async function restoreCheckpoint(
         `${name}: falta el contenido de ${broken.slice(0, 5).join(', ')} o está dañado. No se ha cambiado nada`,
       );
     let saved: Checkpoint;
+    // Files whose state before the restore cannot be given back: they are never replaced.
+    const gone = new Set<string>();
     if (journal) {
       const before = await load(home, migration.id, journal.saved);
       if (typeof before === 'string') throw new FokerError('FKR-INT-001', `${journal.saved}: ${before}`);
       saved = before;
+      // The way back may have been damaged since the cut. What is still in its file is saved again before it is replaced.
+      for (const path of await damaged(home, migration.id, saved)) {
+        const hash = saved.files[path] as string;
+        if ((await hashFile(join(home, path))) !== hash) {
+          gone.add(path);
+          continue;
+        }
+        const parts = join(home, store(migration.id), 'content', 'tmp');
+        await copyDurable(join(home, path), blob(home, migration.id, hash), hash, parts);
+      }
     } else {
       saved = await write(home, migration, `before ${name}`, 'before_restore', clock);
       const value: Journal = { schema_version: 1, target: name, saved: saved.id };
@@ -289,7 +303,7 @@ export async function restoreCheckpoint(
     for (const [path, hash] of Object.entries(wanted.files)) {
       const current = await hashFile(join(home, path));
       if (current === hash) continue;
-      if (current !== null && current !== saved.files[path]) {
+      if (current !== null && (current !== saved.files[path] || gone.has(path))) {
         conflicts.push(path);
         continue;
       }
@@ -302,7 +316,7 @@ export async function restoreCheckpoint(
       if (wanted.files[path] !== undefined) continue;
       const current = await hashFile(join(home, path));
       if (current === null) continue;
-      if (current !== hash) {
+      if (current !== hash || gone.has(path)) {
         conflicts.push(path);
         continue;
       }
@@ -325,11 +339,15 @@ export async function restoreCheckpoint(
     const complete = different.length === 0;
     migration.verification = complete ? wanted.verification : null;
     await save(home, migration, clock);
+    const undone = saved.done.filter((x) => !wanted.done.includes(x));
+    // The ledger keeps what was done and validated; what is missing now is work again, as new tasks. They are written
+    // before the journal goes: a cut between the two would leave work that is called finished and is not in the files.
+    const tasks = undone.length ? await redo(home, migration, undone, wanted.id, saved.id, clock) : [];
     // Without the journal the restore is over. With a conflict it is over too: repeating it would find the same.
     await rm(join(home, journalPath(migration.id)), { force: true });
+    await rm(temporary, { recursive: true, force: true });
     await prune(home, migration.id);
-    const undone = saved.done.filter((x) => !wanted.done.includes(x));
-    const result: RestoreResult = {
+    return {
       checkpoint: name,
       saved: saved.id,
       written,
@@ -337,26 +355,32 @@ export async function restoreCheckpoint(
       conflicts: [...new Set([...conflicts, ...different])].sort(),
       complete,
       undone,
-      tasks: [],
+      tasks,
     };
-    return { home, migration, result, checkpoint: wanted };
   });
-  // The ledger keeps what was done and validated; what is missing now is work again, as new tasks.
-  if (result.undone.length) {
-    const added = await addTasks(
-      home,
-      migration.plan.increments
-        .filter((i) => result.undone.includes(i.id))
-        .map((i) => ({
-          title: `${migration.id} redo ${i.id} after ${result.saved}: ${i.title}`,
-          description: `The files went back to ${checkpoint.id}. ${result.saved} holds what there was.`,
-          agent: i.agent,
-          skills: i.skills,
-          acceptance: i.acceptance,
-        })),
-      { defaultScope: ['**'], ...(clock ? { clock } : {}) },
-    );
-    result.tasks = added.added.map((t) => t.id);
-  }
-  return result;
+}
+
+/** Tasks that do again what a restore took away. Their title names both checkpoints, so repeating it adds none. */
+async function redo(
+  home: string,
+  migration: Migration,
+  undone: readonly string[],
+  wanted: string,
+  saved: string,
+  clock?: () => number,
+): Promise<string[]> {
+  const result = await addTasks(
+    home,
+    migration.plan.increments
+      .filter((i) => undone.includes(i.id))
+      .map((i) => ({
+        title: `${migration.id} redo ${i.id} after ${saved}: ${i.title}`,
+        description: `The files went back to ${wanted}. ${saved} holds what there was.`,
+        agent: i.agent,
+        skills: i.skills,
+        acceptance: i.acceptance,
+      })),
+    { defaultScope: ['**'], ...(clock ? { clock } : {}) },
+  );
+  return [...result.added.map((t) => t.id), ...result.skipped.flatMap((t) => t.duplicate_of ?? [])];
 }

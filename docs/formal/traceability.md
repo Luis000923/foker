@@ -34,6 +34,19 @@ that the code was proved.
 | `NoCircularWait` | No set of commands waits for each other. | `inverted` | engine/src/tasks/storage.ts: function withLock<br>engine/src/authz/registry.ts: registry.lock | engine/test/ftie7-linearization.test.ts: orden global: registry.lock pedido con un lock de tarea tomado falla al instante<br>engine/test/ftie7-linearization.test.ts: reentrada: registry.lock dentro de registry.lock falla al instante |
 | `CommandsEnd` | Every command that takes several locks ends. | `inverted-live` | engine/src/tasks/storage.ts: function withLock | engine/test/ftie7-linearization.test.ts: timeout acotado: registry.lock ajeno retenido |
 
+## MigrationRestore
+
+| Property | Requirement | Mutants detected | Code | Tests |
+| --- | --- | --- | --- | --- |
+| `ListedIsWhole` | A checkpoint that is listed has all its contents. | `listfirst`, `dropcontent` | autofoker/src/migration/recover.ts: async function write(<br>autofoker/src/migration/recover.ts: async function prune( | cli/test/migration-recovery.test.ts: without disk, a checkpoint is refused and the ones before it still work |
+| `JournalIsUsable` | A restore that was cut can be finished. | `forgetsaved`, `nosave` | autofoker/src/migration/recover.ts: export async function restoreCheckpoint | cli/test/migration-recovery.test.ts: repeating it leaves exactly the checkpoint |
+| `CompleteIsTrue` | A restore says that it is complete after reading every file. | `trust` | autofoker/src/migration/recover.ts: export async function restoreCheckpoint | cli/test/migration-recovery.test.ts: goes back with the content checked, keeps the state before, and can undo the restore |
+| `OthersKept` | What somebody else wrote is in its file or in a checkpoint. | `noheal`, `overwrite` | autofoker/src/migration/recover.ts: export async function restoreCheckpoint | cli/test/migration-recovery.test.ts: does not overwrite what another program changes after the state was saved<br>autofoker/test/migration-restore-formal.test.ts: a repeated restore saves again what the way back had lost |
+| `WorkIsGivenBack` | Finished work that a restore took away is a task again before the restore is over. | `latetasks` | autofoker/src/migration/recover.ts: async function redo( | autofoker/test/migration-restore-formal.test.ts: a restore cut before its tasks were written is still pending |
+| `NothingHalfDone` | A restore stops half way only if it was cut or a content was lost. | `abort` | autofoker/src/migration/recover.ts: async function damaged( | cli/test/migration-recovery.test.ts: refuses a checkpoint whose list or content is damaged, and changes nothing |
+| `CheckedBefore` | The contents are checked before the first change. | `nodamage` | autofoker/src/migration/recover.ts: async function damaged( | cli/test/migration-recovery.test.ts: refuses a checkpoint whose list or content is damaged, and changes nothing |
+| `RestoreEnds` | A restore ends, repeated if it was cut. | `stuck` | autofoker/src/migration/recover.ts: export async function restoreCheckpoint | cli/test/migration-recovery.test.ts: repeating it leaves exactly the checkpoint |
+
 ## MigrationRun
 
 | Property | Requirement | Mutants detected | Code | Tests |
@@ -99,3 +112,12 @@ that the code was proved.
 | `ApprovedIsCurrent` | Only the content that was validated is approved. | `nocontent` | engine/src/integrity/approval.ts: export async function checkCandidateIntegrity | engine/test/authz.test.ts: caducidad, replay y carrera de consumo |
 | `JournalSettles` | An interrupted transaction is completed or undone. | `stucktorn` | engine/src/tasks/recover.ts: export async function recoverRepository | engine/test/ftie5.test.ts: la recuperación converge y es idempotente |
 | `MarkerSettles` | A marker left open is closed by recovery. | `openmarker` | engine/src/tasks/recover.ts: export async function recoverRepository | engine/test/ftie7-linearization.test.ts: registry.lock huérfano se recupera; recover converge |
+
+## Trust
+
+| Property | Requirement | Mutants detected | Code | Tests |
+| --- | --- | --- | --- | --- |
+| `OnlyConfirmedRuns` | A command runs only if a person confirmed exactly the definition of the copy that runs. | `livecheck`, `cmdonly`, `failopen`, `cached` | engine/src/authz/trust.ts: export async function trustState | cli/test/trust-formal.test.ts: compares the copy that will run, not the project<br>engine/test/command-binding.test.ts: treats a directory where package.json should be as unverifiable |
+| `TrustIsWhatWasShown` | The trust that is saved is the one that the person saw. | `rereads`, `agent` | cli/src/commands/trust.ts: await store.approve( | cli/test/trust-formal.test.ts: saves the definition that was on the screen, not the one that is there after the answer |
+| `NoTrustWithoutPerson` | A withdrawn trust does not come back without a person. | `agent-restores` | cli/src/commands/trust.ts: ctx.confirm?.( | cli/test/trust-formal.test.ts: a withdrawn trust does not come back when the definition does |
+| `GatesAnswer` | A gate that compares the trust answers. | `hang` | engine/src/tasks/gates.ts: trustDenialMessage(trust) | engine/test/trust-preflight.test.ts: covers not_needed, missing, trusted and stale without writing anything |

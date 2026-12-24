@@ -1,0 +1,157 @@
+{
+  "module": "Trust.tla",
+  "source": [
+    "packages/engine/src/authz/trust.ts",
+    "packages/engine/src/tasks/gates.ts",
+    "packages/cli/src/commands/trust.ts"
+  ],
+  "configs": [
+    {
+      "cfg": "TrustFast.cfg",
+      "profiles": ["fast", "standard", "deep", "release"]
+    },
+    {
+      "cfg": "TrustStandard.cfg",
+      "profiles": ["standard", "deep", "release"]
+    },
+    {
+      "cfg": "TrustDeep.cfg",
+      "profiles": ["deep", "release"],
+      "heavy": true
+    },
+    {
+      "cfg": "TrustLive.cfg",
+      "profiles": ["fast", "standard", "deep", "release"]
+    }
+  ],
+  "mutant_only_actions": ["Agent"],
+  "mutants": [
+    {
+      "name": "rereads",
+      "base": "TrustFast.cfg",
+      "set": {
+        "Variant": "\"rereads\""
+      },
+      "violates": "TrustIsWhatWasShown",
+      "defect": "What is saved is read again after the person answers."
+    },
+    {
+      "name": "livecheck",
+      "base": "TrustFast.cfg",
+      "set": {
+        "Variant": "\"livecheck\""
+      },
+      "violates": "OnlyConfirmedRuns",
+      "defect": "The project is compared and the copy is run."
+    },
+    {
+      "name": "cmdonly",
+      "base": "TrustFast.cfg",
+      "set": {
+        "Variant": "\"cmdonly\""
+      },
+      "violates": "OnlyConfirmedRuns",
+      "defect": "Only the commands are compared, not what they start (fixed in ADR-056)."
+    },
+    {
+      "name": "failopen",
+      "base": "TrustFast.cfg",
+      "set": {
+        "Variant": "\"failopen\""
+      },
+      "violates": "OnlyConfirmedRuns",
+      "defect": "A definition that cannot be read passes."
+    },
+    {
+      "name": "agent",
+      "base": "TrustFast.cfg",
+      "set": {
+        "Variant": "\"agent\""
+      },
+      "violates": "TrustIsWhatWasShown",
+      "defect": "An agent can write the trust."
+    },
+    {
+      "name": "cached",
+      "base": "TrustFast.cfg",
+      "set": {
+        "Variant": "\"cached\""
+      },
+      "violates": "OnlyConfirmedRuns",
+      "defect": "A trust that was withdrawn is still used."
+    },
+    {
+      "name": "agent-restores",
+      "base": "TrustFast.cfg",
+      "set": {
+        "Variant": "\"agent\""
+      },
+      "violates": "NoTrustWithoutPerson",
+      "defect": "An agent gives back a trust that a person withdrew."
+    },
+    {
+      "name": "hang",
+      "base": "TrustLive.cfg",
+      "set": {
+        "Variant": "\"hang\""
+      },
+      "violates": "GatesAnswer",
+      "defect": "A gate waits for ever on a definition that it cannot read."
+    }
+  ],
+  "witnesses": [
+    {
+      "name": "WitnessRan",
+      "base": "TrustFast.cfg",
+      "shows": "A trusted command runs."
+    },
+    {
+      "name": "WitnessRefusedChange",
+      "base": "TrustFast.cfg",
+      "shows": "A changed definition is refused."
+    },
+    {
+      "name": "WitnessRefusedUnreadable",
+      "base": "TrustFast.cfg",
+      "shows": "A definition that cannot be read is refused."
+    },
+    {
+      "name": "WitnessRunsWhileChanged",
+      "base": "TrustFast.cfg",
+      "shows": "The copy runs although the project changed meanwhile."
+    }
+  ],
+  "trace": [
+    {
+      "property": "OnlyConfirmedRuns",
+      "requirement": "A command runs only if a person confirmed exactly the definition of the copy that runs.",
+      "code": ["packages/engine/src/authz/trust.ts#export async function trustState"],
+      "tests": [
+        "packages/cli/test/trust-formal.test.ts#compares the copy that will run, not the project",
+        "packages/engine/test/command-binding.test.ts#treats a directory where package.json should be as unverifiable"
+      ]
+    },
+    {
+      "property": "TrustIsWhatWasShown",
+      "requirement": "The trust that is saved is the one that the person saw.",
+      "code": ["packages/cli/src/commands/trust.ts#await store.approve("],
+      "tests": [
+        "packages/cli/test/trust-formal.test.ts#saves the definition that was on the screen, not the one that is there after the answer"
+      ]
+    },
+    {
+      "property": "NoTrustWithoutPerson",
+      "requirement": "A withdrawn trust does not come back without a person.",
+      "code": ["packages/cli/src/commands/trust.ts#ctx.confirm?.("],
+      "tests": ["packages/cli/test/trust-formal.test.ts#a withdrawn trust does not come back when the definition does"]
+    },
+    {
+      "property": "GatesAnswer",
+      "requirement": "A gate that compares the trust answers.",
+      "code": ["packages/engine/src/tasks/gates.ts#trustDenialMessage(trust)"],
+      "tests": [
+        "packages/engine/test/trust-preflight.test.ts#covers not_needed, missing, trusted and stale without writing anything"
+      ]
+    }
+  ]
+}

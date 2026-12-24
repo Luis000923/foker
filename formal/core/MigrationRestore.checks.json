@@ -1,0 +1,218 @@
+{
+  "module": "MigrationRestore.tla",
+  "source": ["packages/autofoker/src/migration/recover.ts"],
+  "configs": [
+    {
+      "cfg": "MigrationRestoreFast.cfg",
+      "profiles": ["fast", "standard", "deep", "release"]
+    },
+    {
+      "cfg": "MigrationRestoreStandard.cfg",
+      "profiles": ["standard", "deep", "release"]
+    },
+    {
+      "cfg": "MigrationRestoreDeep.cfg",
+      "profiles": ["deep", "release"],
+      "heavy": true
+    },
+    {
+      "cfg": "MigrationRestoreLive.cfg",
+      "profiles": ["fast", "standard", "deep", "release"]
+    }
+  ],
+  "mutant_only_actions": ["After", "PruneLists"],
+  "mutants": [
+    {
+      "name": "latetasks",
+      "base": "MigrationRestoreFast.cfg",
+      "set": {
+        "Variant": "\"latetasks\""
+      },
+      "violates": "WorkIsGivenBack",
+      "defect": "The journal of a restore goes before the tasks are written (fixed)."
+    },
+    {
+      "name": "noheal",
+      "base": "MigrationRestoreFast.cfg",
+      "set": {
+        "Variant": "\"noheal\""
+      },
+      "violates": "OthersKept",
+      "defect": "A repeated restore does not look at the contents of the state before it (fixed)."
+    },
+    {
+      "name": "listfirst",
+      "base": "MigrationRestoreFast.cfg",
+      "set": {
+        "Variant": "\"listfirst\""
+      },
+      "violates": "ListedIsWhole",
+      "defect": "The list of a checkpoint is written before its contents."
+    },
+    {
+      "name": "dropcontent",
+      "base": "MigrationRestoreFast.cfg",
+      "set": {
+        "Variant": "\"dropcontent\""
+      },
+      "violates": "ListedIsWhole",
+      "defect": "Pruning removes the contents before the lists."
+    },
+    {
+      "name": "forgetsaved",
+      "base": "MigrationRestoreFast.cfg",
+      "set": {
+        "Variant": "\"forgetsaved\""
+      },
+      "violates": "JournalIsUsable",
+      "defect": "Pruning removes a checkpoint that an unfinished restore needs."
+    },
+    {
+      "name": "nosave",
+      "base": "MigrationRestoreFast.cfg",
+      "set": {
+        "Variant": "\"nosave\""
+      },
+      "violates": "JournalIsUsable",
+      "defect": "A restore does not save what there is."
+    },
+    {
+      "name": "overwrite",
+      "base": "MigrationRestoreFast.cfg",
+      "set": {
+        "Variant": "\"overwrite\""
+      },
+      "violates": "OthersKept",
+      "defect": "A restore writes over what somebody else changed."
+    },
+    {
+      "name": "trust",
+      "base": "MigrationRestoreFast.cfg",
+      "set": {
+        "Variant": "\"trust\""
+      },
+      "violates": "CompleteIsTrue",
+      "defect": "A restore says that it is complete without reading again."
+    },
+    {
+      "name": "nodamage",
+      "base": "MigrationRestoreFast.cfg",
+      "set": {
+        "Variant": "\"nodamage\""
+      },
+      "violates": "CheckedBefore",
+      "defect": "A restore begins without checking the contents."
+    },
+    {
+      "name": "stuck",
+      "base": "MigrationRestoreLive.cfg",
+      "set": {
+        "Variant": "\"stuck\""
+      },
+      "violates": "RestoreEnds",
+      "defect": "A restore with a conflict never ends."
+    },
+    {
+      "name": "abort",
+      "base": "MigrationRestoreFast.cfg",
+      "set": {
+        "Variant": "\"abort\""
+      },
+      "violates": "NothingHalfDone",
+      "defect": "A restore stops at the first file that somebody changed."
+    }
+  ],
+  "witnesses": [
+    {
+      "name": "WitnessResumed",
+      "base": "MigrationRestoreFast.cfg",
+      "shows": "A cut restore is repeated."
+    },
+    {
+      "name": "WitnessConflict",
+      "base": "MigrationRestoreFast.cfg",
+      "shows": "A restore finds the change of somebody else."
+    },
+    {
+      "name": "WitnessGivenBack",
+      "base": "MigrationRestoreFast.cfg",
+      "shows": "Finished work goes back to the ledger."
+    },
+    {
+      "name": "WitnessPruned",
+      "base": "MigrationRestoreFast.cfg",
+      "shows": "The oldest checkpoint is removed."
+    },
+    {
+      "name": "WitnessUndone",
+      "base": "MigrationRestoreFast.cfg",
+      "shows": "A restore is undone with the checkpoint that it made."
+    }
+  ],
+  "trace": [
+    {
+      "property": "ListedIsWhole",
+      "requirement": "A checkpoint that is listed has all its contents.",
+      "code": [
+        "packages/autofoker/src/migration/recover.ts#async function write(",
+        "packages/autofoker/src/migration/recover.ts#async function prune("
+      ],
+      "tests": [
+        "packages/cli/test/migration-recovery.test.ts#without disk, a checkpoint is refused and the ones before it still work"
+      ]
+    },
+    {
+      "property": "JournalIsUsable",
+      "requirement": "A restore that was cut can be finished.",
+      "code": ["packages/autofoker/src/migration/recover.ts#export async function restoreCheckpoint"],
+      "tests": ["packages/cli/test/migration-recovery.test.ts#repeating it leaves exactly the checkpoint"]
+    },
+    {
+      "property": "CompleteIsTrue",
+      "requirement": "A restore says that it is complete after reading every file.",
+      "code": ["packages/autofoker/src/migration/recover.ts#export async function restoreCheckpoint"],
+      "tests": [
+        "packages/cli/test/migration-recovery.test.ts#goes back with the content checked, keeps the state before, and can undo the restore"
+      ]
+    },
+    {
+      "property": "OthersKept",
+      "requirement": "What somebody else wrote is in its file or in a checkpoint.",
+      "code": ["packages/autofoker/src/migration/recover.ts#export async function restoreCheckpoint"],
+      "tests": [
+        "packages/cli/test/migration-recovery.test.ts#does not overwrite what another program changes after the state was saved",
+        "packages/autofoker/test/migration-restore-formal.test.ts#a repeated restore saves again what the way back had lost"
+      ]
+    },
+    {
+      "property": "WorkIsGivenBack",
+      "requirement": "Finished work that a restore took away is a task again before the restore is over.",
+      "code": ["packages/autofoker/src/migration/recover.ts#async function redo("],
+      "tests": [
+        "packages/autofoker/test/migration-restore-formal.test.ts#a restore cut before its tasks were written is still pending"
+      ]
+    },
+    {
+      "property": "NothingHalfDone",
+      "requirement": "A restore stops half way only if it was cut or a content was lost.",
+      "code": ["packages/autofoker/src/migration/recover.ts#async function damaged("],
+      "tests": [
+        "packages/cli/test/migration-recovery.test.ts#refuses a checkpoint whose list or content is damaged, and changes nothing"
+      ]
+    },
+    {
+      "property": "CheckedBefore",
+      "requirement": "The contents are checked before the first change.",
+      "code": ["packages/autofoker/src/migration/recover.ts#async function damaged("],
+      "tests": [
+        "packages/cli/test/migration-recovery.test.ts#refuses a checkpoint whose list or content is damaged, and changes nothing"
+      ]
+    },
+    {
+      "property": "RestoreEnds",
+      "requirement": "A restore ends, repeated if it was cut.",
+      "code": ["packages/autofoker/src/migration/recover.ts#export async function restoreCheckpoint"],
+      "tests": ["packages/cli/test/migration-recovery.test.ts#repeating it leaves exactly the checkpoint"]
+    }
+  ]
+}
