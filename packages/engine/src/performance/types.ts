@@ -22,9 +22,13 @@ export interface Finding {
   path: string;
   line?: number;
   message: string;
+  /** Why it matters, in one sentence. */
+  consequence?: string;
   evidence: string;
   fix: string;
   auto_fixable: boolean;
+  /** A fixer exists for this finding: `safe` runs with `--fix`, `review` only when selected with `--only`. */
+  fix_class?: 'safe' | 'review';
   /** Hash of the content the finding is about (errors only need it: the performance gate matches by it). */
   fingerprint?: string;
   confidence: Confidence;
