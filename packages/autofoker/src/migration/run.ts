@@ -447,9 +447,7 @@ export async function startMigration(
         await gitText(root, [...NO_HOOKS, 'worktree', 'add', '--quiet', ...force, ...from]);
       }
     } else {
-      // One that is gone passed the check of changes above, so it is a file such as .gitignore: it is not needed.
-      for (const path of Object.keys(migration.source.files))
-        if (existsSync(join(root, path))) await copyMissing(root, target, path);
+      for (const path of Object.keys(migration.source.files)) await copyMissing(root, target, path);
     }
     for (const path of (await scanTree(root)).files)
       if (path === 'foker.config.yaml' || path.startsWith('foker/')) await copyMissing(root, target, path);
@@ -530,6 +528,8 @@ async function copyMissing(from: string, to: string, path: string): Promise<void
     }
     return await rm(part, { force: true });
   }
+  // The start checked the original for changes, so one that is gone is a file such as .gitignore: it is not needed.
+  if (!existsSync(join(from, path))) return await rm(part, { force: true });
   await mkdir(dirname(target), { recursive: true });
   await mkdir(dirname(part), { recursive: true, mode: 0o700 });
   // The part of a cut start may be read-only, like its original: it is removed, not written again.

@@ -241,6 +241,16 @@ describe('migration (formal/core/MigrationRun.tla)', () => {
     rmSync(join(f.root, 'CLAUDE.md'));
     const work = await f.start();
     expect(existsSync(join(work, 'CLAUDE.md'))).toBe(false);
+    // Its copy was cut before that: it is still reported.
+    writeFileSync(join(work, 'CLAUDE.md'), '# n');
+    writeFileSync(join(work, '.foker', `part-${createHash('sha256').update('CLAUDE.md').digest('hex')}`), '# notes');
+    f.edit(f.root, (m) => {
+      m.stage = 'starting';
+    });
+    rmSync(join(work, f.file));
+    await expect(f.start()).rejects.toThrow(/CLAUDE\.md quedó a medio copiar/);
+    rmSync(join(work, 'CLAUDE.md'));
+    await f.start();
     expect(readFileSync(join(work, 'index.php'), 'utf8')).toBe(FILES['index.php']);
   }, 60_000);
 
