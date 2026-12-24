@@ -71,7 +71,7 @@ must pass; a CI runner with 4 vCPU takes several times longer.
 | RELEASE | 189 | 50 | 139 | 82,900,278 | 906 s | 3,001 MiB |
 | DEEP | 187 | 48 | 139 | 131,924,685 | 2553 s | 4,346 MiB |
 
-The four profiles passed. DEEP was measured in two parts, because the first one ran out of memory: TLC kept its states in a
+Every check of the table passed. DEEP was measured in two parts, because the first one ran out of memory: TLC kept its states in a
 temporary folder in memory. Those checks were run again on disk, and the time is the sum. Two configurations are not in the
 table:
 

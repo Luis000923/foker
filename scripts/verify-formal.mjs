@@ -53,7 +53,14 @@ const usage = readFileSync(fileURLToPath(import.meta.url), 'utf8')
 const VALUED = ['--profile', '--only', '--skip', '--json', '--traces'];
 const PLAIN = ['--', '--full', '--fetch', '--optional', '--matrix', '--help'];
 // A wrong option must not start minutes of work.
-const unknown = args.find((a, i) => !PLAIN.includes(a) && !VALUED.includes(a) && !VALUED.includes(args[i - 1] ?? ''));
+let unknown;
+for (let i = 0; i < args.length && unknown === undefined; i++) {
+  const arg = args[i] ?? '';
+  if (VALUED.includes(arg)) {
+    i += 1;
+    if (!args[i] || args[i]?.startsWith('--')) unknown = `${arg} without a value`;
+  } else if (!PLAIN.includes(arg)) unknown = arg;
+}
 if (unknown !== undefined || has('--help')) {
   if (unknown !== undefined) console.error(`Unknown option: ${unknown}\n`);
   console.log(usage);
@@ -187,9 +194,9 @@ const all = loadSuites(root, generated);
 const skip = flagValue('--skip');
 if (skip && !all.some((c) => c.id === skip)) notVerified(`no check named ${skip}.`);
 const checks = all.filter(
-  (c) => (only && c.id === only) || ((!only || c.model === only) && c.id !== skip && c.profiles.includes(profile)),
+  (c) => c.id !== skip && ((only && c.id === only) || ((!only || c.model === only) && c.profiles.includes(profile))),
 );
-if (!checks.length) notVerified(`no check named ${only}.`);
+if (!checks.length) notVerified(only === skip ? `--only and --skip name the same check.` : `no check named ${only}.`);
 if (skip) console.log(`NOT CHECKED in this run: ${skip} (--skip)`);
 console.log(`Profile ${only ? `--only ${only}` : profile}: ${profiles[profile].about}`);
 
