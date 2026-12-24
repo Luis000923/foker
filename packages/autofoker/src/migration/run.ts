@@ -535,7 +535,10 @@ interface Plain {
 
 /** Works with one handle of a regular file, or with nothing when it is not there or is something else. */
 async function withPlain<T>(path: string, work: (plain: Plain | undefined) => Promise<T>): Promise<T> {
-  const file = await open(path, PLAIN).catch(() => undefined);
+  const file = await open(path, PLAIN).catch((error: NodeJS.ErrnoException) => {
+    if (['ENOENT', 'ENOTDIR', 'ELOOP', 'EISDIR'].includes(error.code ?? '')) return undefined;
+    throw error; // Foker cannot tell what is there, so it does not go on.
+  });
   try {
     const info = await file?.stat();
     return await work(file && info?.isFile() ? { file, size: info.size, mode: info.mode } : undefined);
@@ -564,7 +567,7 @@ async function copyMissing(from: string, to: string, path: string): Promise<void
   // Written aside first, in Foker's ignored folder: an interrupted copy never looks finished, and no name of the
   // project is used. The name is always the same for a path, so that a repeated start finds what a cut one left.
   const part = join(to, '.foker', `part-${sha(path)}`);
-  // This saves work and space for what is there already. What cannot be read goes on: the copy below never replaces it.
+  // This saves work and space for what is there already; the copy below never replaces a file anyway.
   // Only a copy without links can be cut in its place. A person may have emptied the file too, so a person decides. It
   // is compared with the part, because the original may have changed since then.
   const state = await withPlain(target, async (there) => {

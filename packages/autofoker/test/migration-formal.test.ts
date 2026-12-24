@@ -367,6 +367,15 @@ describe('migration (formal/core/MigrationRun.tla)', () => {
       expect(readFileSync(other, 'utf8')).toBe('<?p');
       expect(left()).toEqual([]);
       rmSync(db);
+      // What cannot be read could be a cut copy, so the start stops. (Root reads everything.)
+      if (process.getuid?.() !== 0) {
+        writeFileSync(db, '<?p', { mode: 0 });
+        writeFileSync(part, FILES['lib/db.php']);
+        await expect(again()).rejects.toThrow(/EACCES/);
+        expect(existsSync(part)).toBe(true);
+        rmSync(db);
+        rmSync(part);
+      }
       symlinkSync(other, part);
       await again();
       expect(readFileSync(other, 'utf8')).toBe('<?p');
