@@ -391,6 +391,30 @@ describe('a migration from the plan to the rollback', () => {
     expect(await migrationStatus(root)).toMatchObject({ workspace_missing: true, next: 'restart' });
     await startMigration(root, undefined);
     expect(existsSync(join(place, 'lib/db.php'))).toBe(true);
+    // The new folder has its tasks, and each increment points to one of them.
+    const tasks = JSON.parse(readFileSync(join(place, '.foker/autofoker/state.json'), 'utf8')).items;
+    expect(tasks).toHaveLength(m.plan.increments.length);
+    expect(
+      (await migrationStatus(root)).increments.every((i) => tasks.some((t: { id: string }) => t.id === i.item)),
+    ).toBe(true);
+  }, 60_000);
+
+  it('links the tasks again when the interruption came after creating them', async () => {
+    const root = project(PHP);
+    const m = await createPlan(root, request());
+    const started = (await startMigration(root, undefined)).migration;
+    const place = started.workspace?.path ?? '';
+    for (const stage of ['starting', 'started']) {
+      for (const folder of [root, place]) {
+        const file = join(folder, '.foker/autofoker/migrations', m.id, 'state.json');
+        const state = JSON.parse(readFileSync(file, 'utf8'));
+        writeFileSync(file, JSON.stringify({ ...state, stage, workspace: { ...state.workspace, items: {} } }));
+      }
+      const again = (await startMigration(root, undefined)).migration;
+      expect(again.workspace?.items).toEqual(started.workspace?.items);
+    }
+    const tasks = JSON.parse(readFileSync(join(place, '.foker/autofoker/state.json'), 'utf8')).items;
+    expect(tasks).toHaveLength(m.plan.increments.length);
   }, 60_000);
 
   it('verifies, fails and needs a person for the right reasons', async () => {
