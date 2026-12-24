@@ -531,6 +531,11 @@ explain: boolean
  */
 params?: {
 related_max_fraction?: number
+content_weight?: number
+path_weight?: number
+symbol_weight?: number
+lexical_blend?: number
+lexical_floor?: number
 related_focal?: boolean
 anchor_overflow_focal?: boolean
 package_mentions?: boolean

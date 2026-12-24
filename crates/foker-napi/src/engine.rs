@@ -403,6 +403,16 @@ pub struct ContextParams {
     pub bm25_k1: Option<f64>,
     /// Interno: bm25_b.
     pub bm25_b: Option<f64>,
+    /// Internal (ADR-061): BM25 weight of the full content; 0 restores the exports-only index.
+    pub content_weight: Option<f64>,
+    /// Internal (ADR-061): BM25 weight of paths.
+    pub path_weight: Option<f64>,
+    /// Internal (ADR-061): BM25 weight of symbol names, signatures and docs.
+    pub symbol_weight: Option<f64>,
+    /// Internal (ADR-061): share of the lexical score added to PageRank.
+    pub lexical_blend: Option<f64>,
+    /// Internal (ADR-061): lowest relative lexical score that receives the blend.
+    pub lexical_floor: Option<f64>,
     /// Interno: corte de related no vecino respecto al mejor opcional.
     pub related_min_relative: Option<f64>,
     /// Interno: franquicia de related antes del corte relativo.
@@ -441,6 +451,11 @@ impl TryFrom<ContextParams> for foker_context::ContextParams {
             core_fraction: value.core_fraction.unwrap_or(defaults.core_fraction),
             bm25_k1: value.bm25_k1.unwrap_or(defaults.bm25_k1),
             bm25_b: value.bm25_b.unwrap_or(defaults.bm25_b),
+            content_weight: value.content_weight.unwrap_or(defaults.content_weight),
+            path_weight: value.path_weight.unwrap_or(defaults.path_weight),
+            symbol_weight: value.symbol_weight.unwrap_or(defaults.symbol_weight),
+            lexical_blend: value.lexical_blend.unwrap_or(defaults.lexical_blend),
+            lexical_floor: value.lexical_floor.unwrap_or(defaults.lexical_floor),
             related_min_relative: value
                 .related_min_relative
                 .unwrap_or(defaults.related_min_relative),

@@ -20,6 +20,9 @@
  * símbolo del archivo. Sin intersección, ninguna estrategia léxica o estructural sin historial
  * puede llegar al archivo desde ese asunto: es una limitación del oráculo o de la consulta.
  *
+ * `--hash-parity even|odd` limita las tareas a los hashes que empiezan por un dígito par o impar; el
+ * filtro actúa antes de leer el commit.
+ *
  * Tokens estimados (`bytes-lf/3.2@1`). Sin LLM.
  */
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -39,8 +42,11 @@ const { values: args } = parseArgs({
     'max-files': { type: 'string', default: '6' },
     out: { type: 'string' },
     json: { type: 'string' },
+    'hash-parity': { type: 'string' },
   },
 });
+const parity = args['hash-parity'];
+if (parity !== undefined && parity !== 'even' && parity !== 'odd') throw new Error('--hash-parity: even | odd');
 
 const BUDGETS = [1000, 2000, 4000, 8000, 16000] as const;
 // Mismo filtro que bench-selfdev.ts (v1). JSX queda fuera también aquí para comparar igual.
@@ -98,11 +104,23 @@ type Row = {
 };
 
 const work = mkdtempSync(join(tmpdir(), 'foker-causes-'));
-const env = { ...process.env, XDG_CONFIG_HOME: join(work, 'xdg'), CI: '1', NO_COLOR: '1' };
+// El CLI medido no debe leer la configuración del usuario que ejecuta el diagnóstico.
+const env = {
+  ...process.env,
+  HOME: join(work, 'home'),
+  XDG_CONFIG_HOME: join(work, 'xdg'),
+  XDG_DATA_HOME: join(work, 'data'),
+  XDG_STATE_HOME: join(work, 'state'),
+  XDG_CACHE_HOME: join(work, 'cache'),
+  CI: '1',
+  NO_COLOR: '1',
+};
+mkdirSync(env.HOME);
 const rows: Row[] = [];
 const log = git(['log', '--no-merges', `-${Number(args.commits)}`, '--format=%h%x09%s', args.ref])
   .trim()
-  .split('\n');
+  .split('\n')
+  .filter((l) => parity === undefined || Number.parseInt(l.charAt(0), 16) % 2 === (parity === 'even' ? 0 : 1));
 const context = (tree: string, query: string, budget?: number): Pack | null => {
   const extra = budget === undefined ? [] : ['--budget', String(budget)];
   const r = spawnSync(process.execPath, [args.bin, 'context', query, '--json', ...extra], {

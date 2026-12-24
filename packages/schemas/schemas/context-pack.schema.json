@@ -148,6 +148,11 @@
           ],
           "properties": {
             "related_max_fraction": { "type": "number", "minimum": 0, "maximum": 1 },
+            "content_weight": { "type": "number", "minimum": 0, "maximum": 100 },
+            "path_weight": { "type": "number", "minimum": 0, "maximum": 100 },
+            "symbol_weight": { "type": "number", "minimum": 0, "maximum": 100 },
+            "lexical_blend": { "type": "number", "minimum": 0, "maximum": 100 },
+            "lexical_floor": { "type": "number", "minimum": 0, "maximum": 1 },
             "related_focal": { "type": "boolean" },
             "anchor_overflow_focal": { "type": "boolean" },
             "package_mentions": { "type": "boolean" },

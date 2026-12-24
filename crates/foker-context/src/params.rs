@@ -17,6 +17,21 @@ pub struct ContextParams {
     /// Desambiguación de menciones por paquete nombrado (ADR-036 D4).
     #[serde(skip_serializing_if = "package_mentions_predeterminado")]
     pub package_mentions: bool,
+    /// BM25 over the full content of each file (ADR-061); 0 restores the exports-only index.
+    #[serde(skip_serializing_if = "content_weight_is_default")]
+    pub content_weight: f64,
+    /// BM25 over paths, added to `content_weight`.
+    #[serde(skip_serializing_if = "path_weight_is_default")]
+    pub path_weight: f64,
+    /// BM25 over all symbol names, signatures and docs.
+    #[serde(skip_serializing_if = "symbol_weight_is_default")]
+    pub symbol_weight: f64,
+    /// Share of the lexical score added to the PageRank score (both over their maximum).
+    #[serde(skip_serializing_if = "lexical_blend_is_default")]
+    pub lexical_blend: f64,
+    /// Lowest lexical score, over the best one, that receives `lexical_blend`.
+    #[serde(skip_serializing_if = "lexical_floor_is_default")]
+    pub lexical_floor: f64,
     /// Expansión léxica es/en v1, desactivable para medir el baseline.
     #[serde(skip_serializing_if = "expansion_predeterminada")]
     pub lexical_expansion: bool,
@@ -114,6 +129,11 @@ impl Default for ContextParams {
             related_focal: true,
             anchor_overflow_focal: false,
             package_mentions: true,
+            content_weight: 1.0,
+            path_weight: 0.5,
+            symbol_weight: 0.5,
+            lexical_blend: 0.75,
+            lexical_floor: 0.35,
             lexical_expansion: true,
             inflection_folding: false,
             small_full_max_extra: 64,
@@ -208,6 +228,11 @@ impl ContextParams {
             self.bm25_k1,
             self.bm25_b,
             self.focal_relative,
+            self.content_weight,
+            self.path_weight,
+            self.symbol_weight,
+            self.lexical_blend,
+            self.lexical_floor,
         ];
         if weights
             .iter()
@@ -226,6 +251,7 @@ impl ContextParams {
                 self.core_fraction,
                 self.bm25_b,
                 self.focal_relative,
+                self.lexical_floor,
             ]
             .iter()
             .any(|v| *v > 1.0)
@@ -336,4 +362,19 @@ fn anchor_overflow_focal_predeterminado(value: &bool) -> bool {
 
 fn package_mentions_predeterminado(value: &bool) -> bool {
     *value == ContextParams::default().package_mentions
+}
+fn content_weight_is_default(value: &f64) -> bool {
+    *value == ContextParams::default().content_weight
+}
+fn path_weight_is_default(value: &f64) -> bool {
+    *value == ContextParams::default().path_weight
+}
+fn symbol_weight_is_default(value: &f64) -> bool {
+    *value == ContextParams::default().symbol_weight
+}
+fn lexical_blend_is_default(value: &f64) -> bool {
+    *value == ContextParams::default().lexical_blend
+}
+fn lexical_floor_is_default(value: &f64) -> bool {
+    *value == ContextParams::default().lexical_floor
 }
