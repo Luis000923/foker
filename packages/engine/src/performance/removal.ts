@@ -2,7 +2,7 @@
  * Whether a dependency that nothing references can be removed with high confidence. Every doubt is a reason
  * to refuse: the analysis says "not referenced", this has to show that nothing else can load it.
  */
-import { lstat, readdir, readFile, realpath } from 'node:fs/promises';
+import { lstat, readdir, realpath } from 'node:fs/promises';
 import { isAbsolute, join, posix, relative } from 'node:path';
 import { matchGlobs } from '@foker/core';
 import { DEFAULT_POLICY } from '@foker/policy';
@@ -197,10 +197,11 @@ async function installedPeers(root: string, dirs: readonly string[]): Promise<Se
         const inside = relative(real, dir);
         if (inside.startsWith('..') || isAbsolute(inside) || seen.size > SEARCH.packages) return unknown(linked);
         const manifest = join(dir, 'package.json');
-        const info = await lstat(manifest).catch(() => null);
-        if (info) {
-          if (!info.isFile() || info.size > LIMITS.textBytes) return unknown(manifest);
-          const data = object(JSON.parse((await readFile(manifest, 'utf8')).replace(/^\uFEFF/, '')));
+        // Read once, through one descriptor. A folder without a manifest is not a package; anything else is doubt.
+        const bytes = await readBytes(dir, 'package.json', LIMITS.textBytes);
+        if (!bytes && (await lstat(manifest).catch(() => null))) return unknown(manifest);
+        if (bytes) {
+          const data = object(JSON.parse(bytes.toString('utf8').replace(/^\uFEFF/, '')));
           for (const field of ['peerDependencies', 'peerDependenciesMeta'])
             for (const peer of Object.keys(object(data[field]))) peers.add(peer);
         }
@@ -284,7 +285,7 @@ export async function removalBlocker(c: Collection, manifestPath: string, name: 
   if (repository.unread) return repository.unread;
   if (!(peers instanceof Set)) return peers;
   if (peers.has(name)) return ['an installed package needs it as a peer', 'un paquete instalado la necesita como par'];
-  const names = [name, name.replace(/^@[^/]+\//, '')].map((n) => n.replace(/[.]/g, '\\.'));
+  const names = [name, name.replace(/^@[^/]+\//, '')].map((n) => n.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&'));
   const mention = new RegExp(`(?<![\\w-])(?:${names.join('|')})(?![\\w-])`);
   const top = (await gitRead(c.root, ['rev-parse', '--show-prefix']))?.trim() ?? '';
   for (const other of repository.manifests) {

@@ -175,7 +175,8 @@ interface Member {
 
 /** Members of the JSON object that opens at `at`, with their offsets. The text is already valid JSON. */
 function members(text: string, at: number): Member[] {
-  const token = /"(?:[^"\\]|\\.)*"|[{}[\],:]|[^\s{}[\],:"]+/g;
+  // The text is valid JSON; the optional closing quote keeps the scan linear on any other text.
+  const token = /"(?:[^"\\]|\\.)*"?|[{}[\],:]|[^\s{}[\],:"]+/g;
   token.lastIndex = at;
   const out: Member[] = [];
   let depth = 0;
