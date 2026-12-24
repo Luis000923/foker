@@ -9,10 +9,18 @@ foker optimize --area seo,database  # only some areas
 foker optimize --baseline           # store .foker/performance/baseline.json
 foker optimize --compare            # before/after table (also the default once a baseline exists)
 foker optimize --measure            # also run performance.measures (needs "foker trust")
-foker optimize --fix [--dry-run]    # adds <html lang> on a clean work tree; --dry-run writes nothing
+foker optimize --dry-run            # unified diff of what --fix would change; writes nothing
+foker optimize --fix                # applies the safe fixes on a clean work tree
+foker optimize --fix --only PERF-SEO-005 --only PERF-SEO-007   # only these, "review" ones included
+foker optimize --restore [id]       # puts the original bytes back (--dry-run previews)
 foker optimize --tasks              # findings grouped by area as Autofoker tasks
 foker autofoker --optimize          # existing project: analysis, baseline and tasks
 ```
+
+The default run is diagnosis only. For each rule it shows what was found, why it matters, how to solve it and
+whether `--fix` can do it. Sentences follow the developer language (`foker language`, Spanish by default);
+rule ids, threshold reasons and metric names in `--json` never change. `consequence` and `fix_class` are
+additive fields of `foker.performance/1`.
 
 Areas: `frontend`, `backend`, `database`, `infrastructure`, `dependencies`, `seo`, `accessibility`.
 
@@ -30,7 +38,7 @@ The static analysis never claims a load time or a score. A finding of low confid
 ```yaml
 version: 1
 performance:
-  lang: en                # only used by --fix to add <html lang>
+  lang: en                # language of the pages; --fix uses it to add <html lang>
   exclude: [examples/**]
   thresholds:
     max_errors: 0         # default: only error findings fail
@@ -72,16 +80,56 @@ requires `foker trust` again. Without trust its status is `untrusted`; with a mi
 `unavailable`; a failing command is `failed`; unreadable output or a stale report file is `invalid`. None of
 them counts as a pass. Projects without `performance.measures` keep the same command hash.
 
-## Safe fixes
+## Fixes
 
-`--fix` does one thing: it adds `<html lang>` when it is missing and `performance.lang` is set. It edits only
-`.html`/`.htm` files that are tracked by Git and unmodified, not protected (`policy.protected_paths`), not
-vendored, generated or minified, and that are exact UTF-8, and re-reads each one before writing. It needs a
-clean work tree, writes atomically and records the changes in `.foker/performance/fixes.json`. `--dry-run`
-writes nothing, also with `--baseline` or `--tasks`.
+| Rule | Change | Class | Refused when |
+|---|---|---|---|
+| `PERF-SEO-003` | `lang` on `<html>` | safe | `performance.lang` is not set |
+| `PERF-FE-010` | `rel="noopener"` on `target="_blank"` links without any `rel` | safe | the link already has a `rel` |
+| `PERF-SEO-007` | `<meta charset="utf-8">` first in `<head>` | review | no single `<head>` |
+| `PERF-SEO-005` | viewport meta | review | no single `<head>` |
+| `PERF-INF-003` | new `.dockerignore` next to a root `Dockerfile` | review | the file exists, or the Dockerfile copies `.git`, `node_modules` or `.env` by name |
+| `PERF-DEP-001` | the dependency is removed from `package.json` | review | see below |
 
-Image dimensions are never written, because a stylesheet may size the image: the finding suggests the
-`width` and `height` read from the image header. CSS is never edited and no file is created.
+`safe` means the change cannot alter behaviour and that can be seen in the file. `review` changes are
+deterministic but a person must look at them: a charset changes how the browser decodes the page and its
+subresources, a viewport changes the mobile layout, `.dockerignore` changes the build context and removing a
+dependency changes what is installed. `--fix` runs only `safe` ones; `review` ones run only when named with
+`--only`, which also limits the run to the named rules.
+
+Markup fixes apply to static `.html`/`.htm` pages only (no template syntax). Every edited file must be
+tracked by Git and unmodified, exact UTF-8 (a BOM and CRLF are kept), not protected
+(`policy.protected_paths`), not secret (`policy.secret_globs`, and nothing found by the secret scanner), not a
+symlink and not test, vendored, documentation, generated or minified content. Writing needs a clean work tree.
+Anything refused is listed with its reason.
+
+### Removing a dependency
+
+`package.json` keeps its formatting and key order. It is refused when any of this is true: the package or one
+of the other dependencies is not installed; it installs a command; another dependency uses it as a peer or
+optional dependency; it is also declared as peer, optional, bundled or override; its name is that of a plugin
+or preset; any file mentions it (also files excluded from the analysis); a source file loads a module by a
+computed name; the manifest is the root of a workspace with other packages. Files ignored by Git, `vendor/`
+and tools outside the project are not seen: that is why it is `review`. No package manager is run: the report
+names the install command that updates the lockfile.
+
+### Undo
+
+Before anything is written, `.foker/performance/fixes/<id>/` gets the original bytes of each file and a
+manifest with modes and hashes before and after. `--restore` puts back the latest application (or `id`) only
+when every file still holds exactly what `--fix` wrote; otherwise it names the conflicts, changes nothing and
+exits 1. An interrupted `--fix` or `--restore` is completed by running `--restore`. Backups may hold project
+content: keep `.foker/` out of version control.
+
+After applying, the report shows the findings before and after and names what to run (`foker validate` when the
+project has checks). Foker does not run it for you. `--dry-run` writes nothing, also with `--baseline` or
+`--tasks`.
+
+Never written automatically: image dimensions (a stylesheet may size the image), `loading="lazy"` (static
+markup does not say what is below the fold, and lazy loading the main image makes it slower), `<title>`,
+descriptions, canonical URLs, `alt` and labels (they are content; `package.json` is not a source for them),
+`defer`/`async` (changes execution order), CSS including `font-display`, SQL, Dockerfile stages, image
+recompression (lossy) and source files that nothing imports.
 
 ## Autofoker
 
@@ -116,13 +164,22 @@ fixtures, mocks, benchmarks, documentation, generated, vendored or minified file
 
 ## Coverage of the request (issue #22)
 
-Partial, on purpose:
+"Partial" means that part of the sentence of the issue is not done.
 
-- dependencies and dead code: detection only; nothing is removed, automatically or as a "safe removal";
-- SEO and accessibility: automatic correction is limited to `lang`; the rest are findings and tasks;
-- images, fonts, CSS and JavaScript are not transformed or minified;
-- CPU, RAM and load behaviour are only known through measures the project provides;
-- a real Lighthouse run is not part of this repository's tests.
+| Request | State | How | Evidence | Limit |
+|---|---|---|---|---|
+| Runs automatically in the final phase of `--full` | implemented | plan item `O01` before delivery | `packages/autofoker/test/performance.test.ts` | it blocks only on new errors and configured thresholds; it applies no fix |
+| Usable on its own on existing projects (`--optimize`) | implemented | `foker autofoker --optimize`, `foker optimize` | `packages/cli/test/optimize.test.ts` | creates tasks; applies no fix |
+| Frontend: images, fonts, JavaScript, CSS, rendering, load times | partial | findings `PERF-FE-*`, bundle and image sizes; fixes only `noopener` | `bench/performance` | no image, font, CSS or JavaScript is transformed; load times need a measure |
+| Backend: algorithms, endpoints, concurrency, cache, response times | partial | heuristics `PERF-BE-*` turned into tasks | `packages/engine/test/performance.test.ts` | no algorithm analysis, no automatic change; response times need a measure |
+| Database: queries, indexes, connections | partial | findings `PERF-DB-*` turned into tasks | same | no SQL is edited and no query plan is read |
+| Infrastructure: CPU, RAM, storage, Docker image size | partial | findings `PERF-INF-*`; `.dockerignore` fix | `performance-fixes.test.ts` | CPU, RAM and image size are not measured unless a measure does it |
+| Dependencies: detection and safe removal of unused libraries, dead code and redundancy | partial | `PERF-DEP-*`; reviewed removal of unused dependencies | `performance-fixes.test.ts` | dead code and redundant libraries are reported, not removed |
+| SEO and accessibility: audit and automatic correction | partial | audit plus `lang`, charset, viewport, `noopener` | `performance-fixes.test.ts`, `bench/performance` | what needs content (title, description, `alt`, labels) is left to a task |
+| Performance tests: Lighthouse, Core Web Vitals, load tests, benchmarks | partial | `performance.measures` with `lighthouse`, `json` and `regex-number` parsers | parser and trust tests in `performance.test.ts` | the project installs and configures the tools; no real Lighthouse or load test runs in this repository |
+| Configurable quality thresholds that must pass before finishing | implemented | `performance.thresholds`, `O01` | `performance.test.ts` of engine and autofoker | a person can cancel `O01` |
+| Report with before and after metrics | implemented | baseline, `--compare`, table after `--fix` | `bench/performance/report.txt` | only what was analysed or measured |
+| Regression prevention: functionality, security, maintainability | partial | comparison flags regressions, `O01` blocks new errors, tasks require `foker validate`, fixes are reversible | `optimize.test.ts`, `performance-fixes.test.ts` | `--fix` does not run the project's checks: it names the command |
 
 ## Limits
 
