@@ -42,6 +42,23 @@ and do not change precision or recall. The final sets are published now: a new c
 | Memory after loading | — | 1 to 3 MB |
 | Size in the package | — | 0.99 MB |
 
+### Other languages, old code and migrations (0.1.6-beta.2)
+
+The model was trained again with 166 more requests (`train/l.json`): PHP, Python, Java, Go, Ruby and C# work, old code,
+and changes of technology, with the skills `legacy-maintenance` and `technology-migration`. The same author wrote
+`multi-1.json` (40 requests) before training. **It is not an independent set**: it had been measured once when 62 of the
+166 training requests were added, without looking at its individual errors.
+
+| Set | Before P / R / F1 | After P / R / F1 |
+|---|---|---|
+| final-a | 0.820 / 0.895 / 0.856 | 0.821 / 0.895 / 0.857 |
+| final-b | 0.852 / 0.840 / 0.846 | 0.852 / 0.840 / 0.846 |
+| control-2 | 0.955 / 1.000 / 0.977 | 0.956 / 1.000 / 0.977 |
+| blind-5 | 0.938 / 1.000 / 0.968 | 0.938 / 1.000 / 0.968 |
+| multi-1 | 0.644 / 0.450 / 0.530 | 0.815 / 0.875 / 0.844 |
+
+Before, two of the skills that `multi-1` expects did not exist.
+
 ### Alternatives
 
 Compared in isolated prototypes that are not part of the repository. F1 on blind set 5, left out of the training, with about 450 and then 1,250 examples.

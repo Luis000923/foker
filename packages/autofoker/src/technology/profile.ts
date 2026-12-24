@@ -450,6 +450,7 @@ async function describeLanguage(
   total: number,
   version: ProfileLanguage['version'],
   commands: readonly ProjectCommand[],
+  technologies: ReadonlySet<string>,
   env: NodeJS.ProcessEnv,
 ): Promise<ProfileLanguage> {
   const mine = (purpose: ProjectCommand['purpose']): ProjectCommand | undefined =>
@@ -465,7 +466,7 @@ async function describeLanguage(
       : (await findInterpreter(root, adapter.syntax.binaries, env))
         ? yes(`${adapter.syntax.binaries[0]}, one file at a time, without running it`)
         : no(`${adapter.syntax.binaries[0]} is not installed`);
-  const routes = verifiedRoutes(adapter.id);
+  const routes = verifiedRoutes(adapter.id, technologies);
   const capabilities: ProfileLanguage['capabilities'] = {
     symbols:
       adapter.symbols === 'text' || adapter.symbols === 'none'
@@ -656,7 +657,9 @@ export async function detectTechnology(root: string, options: DetectOptions = {}
     const browser =
       (id === 'javascript' || id === 'typescript') && !manifests.dependencies.some((d) => d.registry === 'npm');
     if (version.value === null && adapter.programming && !browser) lacks('language-version', adapter.name);
-    languages.push(await describeLanguage(root, adapter, n, total, version, commands, env));
+    languages.push(
+      await describeLanguage(root, adapter, n, total, version, commands, new Set(technologies.map((t) => t.id)), env),
+    );
   }
   for (const [extension, n] of [...unknown].sort((a, b) => b[1] - a[1]).slice(0, 8)) lacks('language', extension, n);
   const programming = languages.some((l) => LANGUAGE_ADAPTERS.find((a) => a.id === l.id)?.programming);

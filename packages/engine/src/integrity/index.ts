@@ -34,6 +34,7 @@ export {
   stableFinding,
   verifySealedEvidence,
 } from './evidence.js';
+export { gitOptional, gitText } from './git-io.js';
 export {
   compareManifests,
   loadManifest,

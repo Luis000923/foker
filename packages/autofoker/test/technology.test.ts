@@ -140,7 +140,16 @@ describe('technology profile of mixed and unknown projects', () => {
     expect(profile.architecture.parts).toEqual(['Express']);
     expect(profile.routes.items).toContainEqual(expect.objectContaining({ method: 'GET', path: '/health' }));
     expect(run(profile, 'test')).toEqual([]);
-    expect(language(profile, 'javascript')?.level).toBe(3);
+    // Level 4 comes from the proven route of Express; the same language without it stays at level 3.
+    expect(language(profile, 'javascript')).toMatchObject({
+      level: 4,
+      capabilities: { migration: { detail: 'express to fastapi' } },
+    });
+    const plain = await detect({ 'app.js': 'export const a = 1;' });
+    expect(language(plain, 'javascript')).toMatchObject({
+      level: 3,
+      capabilities: { migration: { available: false } },
+    });
   });
 
   it('finds services by the address in an attribute, not by any text with that host', async () => {

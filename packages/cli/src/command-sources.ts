@@ -15,6 +15,7 @@ import { initCommand } from './commands/init.js';
 import { languageCommand } from './commands/language.js';
 import { mapCommand } from './commands/map.js';
 import { mcpCommand } from './commands/mcp.js';
+import { migrateCommand } from './commands/migrate.js';
 import { modelsCommand } from './commands/models.js';
 import { optimizeCommand } from './commands/optimize.js';
 import { pendingCommands } from './commands/pending.js';
@@ -44,6 +45,7 @@ export const eagerCommands: Command[] = [
   ...autonomyCommands,
   ...budgetCommands,
   detectCommand,
+  migrateCommand,
   devCommand,
   optimizeCommand,
   gitSanitizerCommand,

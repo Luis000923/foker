@@ -1,0 +1,18 @@
+schema_version: 1
+name: legacy-maintenance
+version: 1.0.0
+purpose: "Changes old, untested or undocumented code without altering what works. Use for projects that stay on their technology."
+triggers:
+  keywords: [legacy-maintenance]
+constraints:
+  - Respect the scope and protected paths
+  - Do not run skill scripts or widen permissions
+tools: [foker_task_begin, foker_context, foker_search, foker_check, foker_task_submit]
+workflow_ref: SKILL.md#procedure
+validation:
+  checks: [typecheck, lint, test]
+outputs:
+  - kind: modified_files
+    within_scope: true
+permissions:
+  network: false

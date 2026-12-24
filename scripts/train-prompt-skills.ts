@@ -40,7 +40,7 @@ const COST = 10;
 const FOLDS = 4;
 const MAX_SKILLS = 4;
 /** Sets written by the same author. `published` holds sets by the author of `d`, so it is left out with it. */
-const AUTHORS = [['a'], ['b'], ['c'], ['d', 'published'], ['e', 'j'], ['f'], ['g', 'k'], ['h'], ['i']];
+const AUTHORS = [['a'], ['b'], ['c'], ['d', 'published'], ['e', 'j'], ['f'], ['g', 'k'], ['h'], ['i'], ['l']];
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
 export function trainingRows(without: readonly string[] = [], only?: readonly string[]): Row[] {

@@ -1,0 +1,1073 @@
+[
+  {
+    "t": "Migra este sitio PHP a Laravel conservando la base de datos",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "migrate our WordPress blog to Next.js",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "pasa el jQuery de la tienda a React y no toques el servidor",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "Convert the Express API to FastAPI",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "quiero llevar la aplicación de PHP 5.6 a PHP 8.4",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "move from Laravel to NestJS with a React front end",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "cambia MySQL por PostgreSQL en todo el proyecto",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "port this Flask app to Django",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "reescribe el backend de Java en Go manteniendo las mismas rutas",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "upgrade the site from Angular 12 to Angular 20",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "de CodeIgniter 3 a Laravel, con las mismas URL",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "Rewrite our Rails monolith in Node, same behaviour",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "necesito que la web deje de ser Vue y sea Svelte",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "Replace Bootstrap and jQuery with Tailwind and Vue across the admin",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "we are leaving ASP.NET WebForms, take the app to ASP.NET Core",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "pasar el proyecto de JavaScript a TypeScript entero",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "Python 2.7 to 3.13, the whole codebase",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "llevar los datos y consultas de SQL Server a MariaDB",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "swap SQLite for Postgres and make sure nothing changes for users",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "convierte la app de Java Swing a una web en Spring",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "the intranet runs on Classic ASP; bring it to PHP 8 with the same screens",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "migrar de Symfony 3 a la versión actual",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "turn the PHP templates into a Next.js front end and keep the PHP API",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "sustituye MongoDB por MySQL sin perder información",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "port the C# desktop tool to Rust",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "el sistema está en Perl, lo queremos en Python",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "Move the React Native app to Flutter",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "pasar de Drupal 7 a WordPress respetando las direcciones para Google",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "migrate webpack and Create React App to Vite with React 19",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "actualiza Spring Boot 2 a 4 en todos los módulos",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "mudemos la API de Flask a FastAPI de a poco, ruta por ruta",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "we chose Laravel as the new stack, start moving the old PHP pages over",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "lleva el frontend de AngularJS a React por partes",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "bring this static HTML site to Astro without losing the SEO",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "change the database engine from Oracle to PostgreSQL",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "Nadie entiende este PHP de 2009 y hay que añadir un descuento sin romper nada",
+    "need": ["legacy-maintenance"],
+    "allow": ["debugging", "regression-testing", "code-refactoring", "backend-development", "write-tests"]
+  },
+  {
+    "t": "this codebase is ten years old and has no tests; add a field to the invoice carefully",
+    "need": ["legacy-maintenance"],
+    "allow": ["debugging", "regression-testing", "code-refactoring", "backend-development", "write-tests"]
+  },
+  {
+    "t": "mantén este sistema viejo en PHP 5 y arregla el informe de ventas sin cambiar la tecnología",
+    "need": ["legacy-maintenance"],
+    "allow": ["debugging", "regression-testing", "code-refactoring", "backend-development", "write-tests"]
+  },
+  {
+    "t": "We inherited an undocumented Perl billing system. Work out how it behaves before touching it",
+    "need": ["legacy-maintenance"],
+    "allow": ["debugging", "regression-testing", "code-refactoring", "backend-development", "write-tests"]
+  },
+  {
+    "t": "código heredado sin documentación: explícame qué hace el módulo de cobros antes de cambiarlo",
+    "need": ["legacy-maintenance"],
+    "allow": ["debugging", "regression-testing", "code-refactoring", "backend-development", "write-tests"]
+  },
+  {
+    "t": "keep the old Struts app running, we are not rewriting it, just change the tax rate",
+    "need": ["legacy-maintenance"],
+    "allow": ["debugging", "regression-testing", "code-refactoring", "backend-development", "write-tests"]
+  },
+  {
+    "t": "hay páginas PHP con mysql_query por todas partes, corrige la búsqueda y deja el resto como está",
+    "need": ["legacy-maintenance"],
+    "allow": ["debugging", "regression-testing", "code-refactoring", "backend-development", "write-tests"]
+  },
+  {
+    "t": "the legacy cron scripts are a mess of includes, map how they depend on each other",
+    "need": ["legacy-maintenance"],
+    "allow": ["debugging", "regression-testing", "code-refactoring", "backend-development", "write-tests"]
+  },
+  {
+    "t": "moderniza un poco el código antiguo sin cambiar de framework",
+    "need": ["legacy-maintenance"],
+    "allow": ["debugging", "regression-testing", "code-refactoring", "backend-development", "write-tests"]
+  },
+  {
+    "t": "Update the 2011 jQuery plugin code so the date picker accepts leap days, nothing else may change",
+    "need": ["legacy-maintenance"],
+    "allow": ["debugging", "regression-testing", "code-refactoring", "backend-development", "write-tests"]
+  },
+  {
+    "t": "un programa en Visual Basic que usa la contadora hace veinte años necesita un IVA nuevo",
+    "need": ["legacy-maintenance"],
+    "allow": ["debugging", "regression-testing", "code-refactoring", "backend-development", "write-tests"]
+  },
+  {
+    "t": "old Django 1.8 project nobody maintains: make the export include the new column",
+    "need": ["legacy-maintenance"],
+    "allow": ["debugging", "regression-testing", "code-refactoring", "backend-development", "write-tests"]
+  },
+  {
+    "t": "el proyecto es antiguo y frágil, escribe pruebas de lo que hace hoy antes de cualquier cambio",
+    "need": ["legacy-maintenance"],
+    "allow": ["debugging", "regression-testing", "code-refactoring", "backend-development", "write-tests"]
+  },
+  {
+    "t": "characterize the behaviour of the legacy pricing module before we change it",
+    "need": ["legacy-maintenance"],
+    "allow": ["debugging", "regression-testing", "code-refactoring", "backend-development", "write-tests"]
+  },
+  {
+    "t": "Este sitio usa funciones de PHP que ya no existen, dime cuáles y qué se rompe",
+    "need": ["legacy-maintenance"],
+    "allow": ["debugging", "regression-testing", "code-refactoring", "backend-development", "write-tests"]
+  },
+  {
+    "t": "the original developers left. Document the flow of the old order system",
+    "need": ["legacy-maintenance"],
+    "allow": ["debugging", "regression-testing", "code-refactoring", "backend-development", "write-tests"]
+  },
+  {
+    "t": "necesito tocar un COBOL viejo con mucho cuidado",
+    "need": ["legacy-maintenance"],
+    "allow": ["debugging", "regression-testing", "code-refactoring", "backend-development", "write-tests"]
+  },
+  {
+    "t": "patch the legacy Java 6 servlet and keep every other response identical",
+    "need": ["legacy-maintenance"],
+    "allow": ["debugging", "regression-testing", "code-refactoring", "backend-development", "write-tests"]
+  },
+  {
+    "t": "La aplicación heredada funciona pero da miedo tocarla; hay que cambiar el texto del recibo",
+    "need": ["legacy-maintenance"],
+    "allow": ["debugging", "regression-testing", "code-refactoring", "backend-development", "write-tests"]
+  },
+  {
+    "t": "support for an outdated CakePHP app: small fixes only, no upgrade",
+    "need": ["legacy-maintenance"],
+    "allow": ["debugging", "regression-testing", "code-refactoring", "backend-development", "write-tests"]
+  },
+  {
+    "t": "haz mantenimiento de este WordPress viejo con plugins propios, sin migrarlo",
+    "need": ["legacy-maintenance"],
+    "allow": ["debugging", "regression-testing", "code-refactoring", "backend-development", "write-tests"]
+  },
+  {
+    "t": "our ancient VBScript intranet needs one more report column",
+    "need": ["legacy-maintenance"],
+    "allow": ["debugging", "regression-testing", "code-refactoring", "backend-development", "write-tests"]
+  },
+  {
+    "t": "crea la migración de Laravel para la tabla de facturas",
+    "need": ["database-design"],
+    "allow": ["backend-development"]
+  },
+  {
+    "t": "add an Eloquent migration that adds a nullable phone column",
+    "need": ["database-design"],
+    "allow": ["backend-development"]
+  },
+  {
+    "t": "write a Django migration to rename the status field",
+    "need": ["database-design"],
+    "allow": ["backend-development"]
+  },
+  {
+    "t": "the Alembic migration fails on an empty database",
+    "need": ["debugging"],
+    "allow": ["database-design", "backend-development"]
+  },
+  {
+    "t": "migra los importes a decimales en la tabla de pagos",
+    "need": ["database-design"],
+    "allow": ["backend-development"]
+  },
+  { "t": "plan the move to the new office", "need": [], "allow": ["project-planning"] },
+  {
+    "t": "divide la migración a Laravel en tareas pequeñas para tres personas",
+    "need": ["task-decomposition"],
+    "allow": ["project-planning", "technology-migration"]
+  },
+  {
+    "t": "give me a timeline for moving from Angular to React",
+    "need": ["project-planning"],
+    "allow": ["technology-migration", "task-decomposition"]
+  },
+  { "t": "borra el código viejo que ya nadie usa", "need": ["code-refactoring"], "allow": ["legacy-maintenance"] },
+  {
+    "t": "elimina la carpeta legacy del repositorio",
+    "need": [],
+    "allow": ["code-refactoring", "git-workflow", "legacy-maintenance"]
+  },
+  { "t": "should we go with Laravel or Symfony for the new project?", "need": ["architecture-design"], "allow": [] },
+  { "t": "update the README, it is old", "need": ["technical-writing"], "allow": [] },
+  {
+    "t": "la migración a Postgres dejó filas sin cliente, averigua por qué",
+    "need": ["debugging"],
+    "allow": ["database-design", "backend-development", "technology-migration"]
+  },
+  { "t": "compare React and Vue for a small team", "need": ["architecture-design"], "allow": ["frontend-development"] },
+  { "t": "actualiza lodash a la última versión", "need": ["dependency-audit"], "allow": [] },
+  { "t": "bump axios, there is an advisory", "need": ["dependency-audit"], "allow": ["vulnerability-remediation"] },
+  { "t": "pasa el botón a la derecha", "need": ["frontend-development"], "allow": ["ui-design"] },
+  {
+    "t": "move the search logic from the controller to a service",
+    "need": ["code-refactoring"],
+    "allow": ["backend-development"]
+  },
+  {
+    "t": "cambia la conexión para que lea la contraseña de MySQL del entorno",
+    "need": ["secrets-management"],
+    "allow": ["backend-development", "secure-coding"]
+  },
+  { "t": "what does this old function do?", "need": [], "allow": ["legacy-maintenance"] },
+  {
+    "t": "mueve los archivos CSS a la carpeta assets",
+    "need": ["code-refactoring"],
+    "allow": ["frontend-development"]
+  },
+  {
+    "t": "Añade a este sitio PHP una página de contacto con validación y límite de envíos",
+    "need": ["secure-form"],
+    "allow": ["backend-development", "frontend-development", "secure-coding"]
+  },
+  {
+    "t": "El login en PHP guarda la contraseña con md5, corrígelo",
+    "need": ["vulnerability-remediation"],
+    "allow": ["secure-coding", "legacy-maintenance", "backend-development"]
+  },
+  {
+    "t": "In Laravel, add an endpoint that lists orders by date",
+    "need": ["backend-development"],
+    "allow": ["api-design", "database-design"]
+  },
+  { "t": "write PHPUnit tests for the cart class", "need": ["write-tests"], "allow": [] },
+  { "t": "pytest para la función que calcula el envío", "need": ["write-tests"], "allow": [] },
+  {
+    "t": "the Flask route returns 500 when the name has an accent",
+    "need": ["debugging"],
+    "allow": ["backend-development", "regression-testing"]
+  },
+  {
+    "t": "add a Spring controller to cancel a booking",
+    "need": ["backend-development"],
+    "allow": ["api-design", "write-tests"]
+  },
+  {
+    "t": "el menú de mi página HTML no se abre en el móvil",
+    "need": ["debugging"],
+    "allow": ["frontend-development", "responsive-design"]
+  },
+  {
+    "t": "a Go handler that uploads an avatar, check size and type",
+    "need": ["backend-development"],
+    "allow": ["secure-coding", "api-design"]
+  },
+  {
+    "t": "consulta SQL en PHP concatenada con $_GET, ciérrala",
+    "need": ["vulnerability-remediation"],
+    "allow": ["secure-coding", "backend-development"]
+  },
+  {
+    "t": "agrega una columna fecha_baja a la tabla socios en MySQL",
+    "need": ["database-design"],
+    "allow": ["backend-development"]
+  },
+  {
+    "t": "la consulta de productos en Django tarda ocho segundos",
+    "need": ["performance-optimization"],
+    "allow": ["debugging", "database-design", "backend-development"]
+  },
+  {
+    "t": "make the HTML landing page readable on phones",
+    "need": ["responsive-design"],
+    "allow": ["frontend-development", "ui-design"]
+  },
+  { "t": "Rails: send an email when an invoice is paid", "need": ["backend-development"], "allow": ["secure-coding"] },
+  { "t": "refactor the Python importer into smaller functions", "need": ["code-refactoring"], "allow": [] },
+  { "t": "crea un comando de Artisan que cierre las sesiones caducadas", "need": ["backend-development"], "allow": [] },
+  {
+    "t": "the C# service leaks database connections",
+    "need": ["debugging"],
+    "allow": ["backend-development", "performance-optimization"]
+  },
+  { "t": "wrote a Bash backup script, please review it", "need": ["code-review"], "allow": [] },
+  { "t": "composer audit reports two packages", "need": ["dependency-audit"], "allow": ["vulnerability-remediation"] },
+  {
+    "t": "pon etiquetas y contraste correcto en el formulario de WordPress",
+    "need": ["accessibility"],
+    "allow": ["frontend-development", "secure-form"]
+  },
+  {
+    "t": "un componente de Vue para elegir fechas",
+    "need": ["frontend-development"],
+    "allow": ["ui-design", "accessibility"]
+  },
+  {
+    "t": "test the Kotlin repository against a real database",
+    "need": ["integration-testing"],
+    "allow": ["write-tests", "database-design"]
+  },
+  { "t": "recorre con un navegador la compra completa en la tienda PHP", "need": ["e2e-testing"], "allow": [] },
+  { "t": "Documenta la API de Django para los clientes", "need": ["technical-writing"], "allow": ["api-design"] },
+  {
+    "t": "hide the database password that is written in config.php",
+    "need": ["secrets-management"],
+    "allow": ["secure-coding"]
+  },
+  {
+    "t": "la hoja de estilos tiene reglas repetidas, límpiala",
+    "need": ["code-refactoring"],
+    "allow": ["frontend-development"]
+  },
+  {
+    "t": "quiero mi proyecto en otro framework: ahora es Flask, que sea Django",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "necesitamos abandonar jQuery",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "get rid of Angular, use Vue instead",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "el servidor nuevo trae PHP 8.4 y el proyecto está hecho para 5.6",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "our database vendor changes: Oracle out, MySQL in",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "cambiar el motor de datos a PostgreSQL sin tocar las pantallas",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "the Express service has to be Spring from now on",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "rehacer en Laravel la web que hoy es PHP puro",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "same product, new language: PHP to Go",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "llevemos el panel de administración de jQuery a React, lo demás queda igual",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "I want this app on Next.js instead of WordPress",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "de Python 2 a Python 3",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "Kotlin instead of Java for the whole Android app",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "que la API deje Express y use NestJS",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "switch the templates from Smarty to Blade while moving to Laravel",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "mover el sitio de WordPress a Astro conservando los enlaces",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "we are standardizing on .NET 10, bring the .NET Framework 4 site over",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "reemplazar Vue 2 por Vue 3 en toda la tienda",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "leave MySQL for SQLite in the desktop edition",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "reimplement the Perl CGI in FastAPI with the same answers",
+    "need": ["technology-migration"],
+    "allow": [
+      "project-planning",
+      "architecture-design",
+      "backend-development",
+      "frontend-development",
+      "database-design",
+      "task-decomposition"
+    ]
+  },
+  {
+    "t": "programa viejo, sin pruebas, un solo cambio: el pie de página del ticket",
+    "need": ["legacy-maintenance"],
+    "allow": ["debugging", "regression-testing", "code-refactoring", "backend-development", "write-tests"]
+  },
+  {
+    "t": "inherited code, no docs. I need one small change and zero surprises",
+    "need": ["legacy-maintenance"],
+    "allow": ["debugging", "regression-testing", "code-refactoring", "backend-development", "write-tests"]
+  },
+  {
+    "t": "sistema antiguo en producción que nadie quiere tocar: corrige el redondeo",
+    "need": ["legacy-maintenance"],
+    "allow": ["debugging", "regression-testing", "code-refactoring", "backend-development", "write-tests"]
+  },
+  {
+    "t": "how does this old module work? write it down and pin it with tests before we edit it",
+    "need": ["legacy-maintenance"],
+    "allow": ["debugging", "regression-testing", "code-refactoring", "backend-development", "write-tests"]
+  },
+  {
+    "t": "se queda en PHP 5.4, solo arregla el filtro por fecha",
+    "need": ["legacy-maintenance"],
+    "allow": ["debugging", "regression-testing", "code-refactoring", "backend-development", "write-tests"]
+  },
+  {
+    "t": "don't upgrade anything, only repair the broken search in this 2010 site",
+    "need": ["legacy-maintenance"],
+    "allow": ["debugging", "regression-testing", "code-refactoring", "backend-development", "write-tests"]
+  },
+  {
+    "t": "quiero entender un sistema heredado: qué archivo llama a cuál",
+    "need": ["legacy-maintenance"],
+    "allow": ["debugging", "regression-testing", "code-refactoring", "backend-development", "write-tests"]
+  },
+  {
+    "t": "the app is outdated and fragile; add the discount code field with minimal edits",
+    "need": ["legacy-maintenance"],
+    "allow": ["debugging", "regression-testing", "code-refactoring", "backend-development", "write-tests"]
+  },
+  {
+    "t": "deja registrado cómo responde hoy el módulo antiguo de reservas y después cambia el límite",
+    "need": ["legacy-maintenance"],
+    "allow": ["debugging", "regression-testing", "code-refactoring", "backend-development", "write-tests"]
+  },
+  {
+    "t": "legacy FoxPro export needs a new column",
+    "need": ["legacy-maintenance"],
+    "allow": ["debugging", "regression-testing", "code-refactoring", "backend-development", "write-tests"]
+  },
+  {
+    "t": "nadie documentó este proyecto y su autor se fue; hay que mantenerlo",
+    "need": ["legacy-maintenance"],
+    "allow": ["debugging", "regression-testing", "code-refactoring", "backend-development", "write-tests"]
+  },
+  {
+    "t": "Keep the ancient intranet as it is, but change the logo and the holiday rule",
+    "need": ["legacy-maintenance"],
+    "allow": ["debugging", "regression-testing", "code-refactoring", "backend-development", "write-tests"]
+  },
+  { "t": "agrega una tabla de proveedores al esquema", "need": ["database-design"], "allow": ["backend-development"] },
+  {
+    "t": "new table for refunds with a foreign key to orders",
+    "need": ["database-design"],
+    "allow": ["backend-development"]
+  },
+  {
+    "t": "la migración que añade el índice bloquea la tabla",
+    "need": ["debugging", "database-design"],
+    "allow": ["performance-optimization", "backend-development"]
+  },
+  {
+    "t": "trocea en tickets el cambio de framework",
+    "need": ["task-decomposition"],
+    "allow": ["project-planning", "technology-migration"]
+  },
+  { "t": "cuántas semanas llevaría dejar jQuery", "need": ["project-planning"], "allow": ["technology-migration"] },
+  {
+    "t": "PHP: la subida de imágenes acepta cualquier archivo",
+    "need": ["secure-coding"],
+    "allow": ["vulnerability-remediation", "backend-development"]
+  },
+  { "t": "cross-site scripting en comentarios.php", "need": ["vulnerability-remediation"], "allow": ["secure-coding"] },
+  { "t": "JUnit tests for the discount calculator", "need": ["write-tests"], "allow": [] },
+  { "t": "write RSpec cases for the invoice model", "need": ["write-tests"], "allow": [] },
+  { "t": "pruebas unitarias en PHP para el carrito", "need": ["write-tests"], "allow": [] },
+  { "t": "the Python worker crashes on empty files", "need": ["debugging"], "allow": ["backend-development"] },
+  { "t": "mi página PHP sale en blanco", "need": ["debugging"], "allow": ["backend-development"] },
+  {
+    "t": "a Flask endpoint that returns the stock of a product",
+    "need": ["backend-development"],
+    "allow": ["api-design"]
+  },
+  {
+    "t": "crea en PHP una API que devuelva los pedidos en JSON",
+    "need": ["backend-development", "api-design"],
+    "allow": []
+  },
+  { "t": "Symfony command that sends the weekly summary", "need": ["backend-development"], "allow": [] },
+  { "t": "revisa el PR de Django antes de fusionar", "need": ["code-review"], "allow": [] },
+  {
+    "t": "la web en HTML y CSS no se adapta a la tableta",
+    "need": ["responsive-design"],
+    "allow": ["frontend-development"]
+  },
+  {
+    "t": "the table in the Blade view cannot be used with the keyboard",
+    "need": ["accessibility"],
+    "allow": ["frontend-development"]
+  },
+  {
+    "t": "the Laravel listing runs one query per row",
+    "need": ["performance-optimization"],
+    "allow": ["database-design", "backend-development"]
+  },
+  {
+    "t": "Hibernate loads the entire catalogue on each request",
+    "need": ["performance-optimization"],
+    "allow": ["backend-development", "database-design"]
+  },
+  { "t": "divide el archivo funciones.php en módulos", "need": ["code-refactoring"], "allow": [] },
+  {
+    "t": "signup form in Laravel with server validation and rate limit",
+    "need": ["secure-form"],
+    "allow": ["backend-development", "secure-coding", "frontend-development"]
+  },
+  { "t": "prueba con el navegador el registro y el pago de la web PHP", "need": ["e2e-testing"], "allow": [] },
+  {
+    "t": "la contraseña de la base está en el código Java, quítala",
+    "need": ["secrets-management"],
+    "allow": ["secure-coding"]
+  },
+  { "t": "cambia el color del menú", "need": [], "allow": ["frontend-development", "ui-design"] },
+  { "t": "pon el enlace en azul", "need": [], "allow": ["frontend-development", "ui-design"] },
+  { "t": "change the button colour to green", "need": [], "allow": ["frontend-development", "ui-design"] },
+  { "t": "sube un poco el tamaño de la letra del título", "need": [], "allow": ["frontend-development", "ui-design"] },
+  { "t": "cambia el color de fondo del aviso", "need": [], "allow": ["frontend-development", "ui-design"] },
+  { "t": "rename the Save button to Store", "need": [], "allow": ["frontend-development", "ui-design"] }
+]

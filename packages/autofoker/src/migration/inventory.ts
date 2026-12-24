@@ -1,0 +1,233 @@
+import { scanTree } from '../recognize.js';
+import { readInside } from '../store.js';
+import { languageOf, type TechnologyProfile } from '../technology/index.js';
+
+/**
+ * Discovery: the parts of an application that a migration has to account for. It reads the source and runs nothing.
+ * A part that is not found here is not covered by the plan, so the limits of the reading travel with the result.
+ */
+
+export type ComponentKind =
+  | 'page'
+  | 'endpoint'
+  | 'form'
+  | 'auth'
+  | 'table'
+  | 'module'
+  | 'client'
+  | 'upload'
+  | 'email'
+  | 'payment'
+  | 'scheduled'
+  | 'seo'
+  | 'assets'
+  | 'configuration'
+  | 'unknown';
+
+export interface Component {
+  id: string;
+  kind: ComponentKind;
+  name: string;
+  /** `file:line` or file. */
+  sources: string[];
+  /** Tables, columns, fields: what a reviewer needs to recognise it. */
+  detail: string[];
+  /** Ids of the legacy signs found in its files. */
+  legacy: string[];
+}
+
+export interface Inventory {
+  components: Component[];
+  /** Files with code that no component holds. */
+  unassigned: string[];
+  limits: string[];
+}
+
+const MAX_SOURCES = 1500;
+const MAX_TEXT = 256 * 1024;
+const MAX_COMPONENTS = 400;
+const CLIENT = /\.(js|mjs|jsx|ts|tsx|vue|svelte)$/i;
+const STATIC = /\.(css|scss|less|png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|otf|eot|pdf|mp4|webm|mp3|zip)$/i;
+const SERVER = new Set(['php', 'python', 'java', 'csharp', 'ruby', 'go', 'rust', 'kotlin']);
+
+const lineOf = (text: string, index: number) => text.slice(0, index).split('\n').length;
+const clean = (value: string) => value.replace(/\s+/g, ' ').trim().slice(0, 120);
+
+interface Table {
+  sources: string[];
+  columns: string[];
+}
+
+/** Columns of `CREATE TABLE`, by name and type. The parser counts parentheses, so `DECIMAL(10,2)` stays whole. */
+export function tablesIn(sql: string): { name: string; columns: string[]; line: number }[] {
+  const found: { name: string; columns: string[]; line: number }[] = [];
+  const pattern = /\bCREATE\s+(?:TEMPORARY\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?[`"[]?([\w.]+)[`"\]]?\s*\(/gi;
+  for (const match of sql.matchAll(pattern)) {
+    const columns: string[] = [];
+    let depth = 1;
+    let current = '';
+    let quote = '';
+    for (let i = match.index + match[0].length; i < sql.length && depth > 0; i++) {
+      const c = sql[i] as string;
+      if (quote) {
+        if (c === quote) quote = '';
+        current += c;
+        continue;
+      }
+      if (c === "'") quote = c;
+      if (c === '(') depth++;
+      if (c === ')') depth--;
+      if (depth === 0 || (c === ',' && depth === 1)) {
+        columns.push(clean(current));
+        current = '';
+      } else current += c;
+    }
+    found.push({ name: match[1] ?? '', columns: columns.filter(Boolean), line: lineOf(sql, match.index) });
+  }
+  return found;
+}
+
+export async function takeInventory(root: string, profile: TechnologyProfile): Promise<Inventory> {
+  const scan = await scanTree(root);
+  const limits = [...profile.limits];
+  if (scan.truncated) limits.push('The tree is larger than what is read.');
+  const own = scan.files.filter((f) => !/^(\.claude|\.codex|\.agents|\.opencode|foker)\//.test(f));
+  const readable = own.filter(
+    (f) => languageOf(f) || /(^|\/)(\.htaccess|web\.config|robots\.txt|sitemap\.xml)$/.test(f),
+  );
+  if (readable.length > MAX_SOURCES) limits.push(`Only ${MAX_SOURCES} of ${readable.length} source files were read.`);
+  const texts = new Map<string, string>();
+  for (const path of readable.slice(0, MAX_SOURCES)) {
+    const text = await readInside(root, path, MAX_TEXT).catch(() => undefined);
+    if (text === undefined) limits.push(`${path} was not read (too large or not a regular file).`);
+    else texts.set(path, text);
+  }
+
+  const parts: Omit<Component, 'id' | 'legacy'>[] = [];
+  const add = (kind: ComponentKind, name: string, sources: string[], detail: string[] = []): void => {
+    const same = parts.find((p) => p.kind === kind && p.name === name);
+    if (same) {
+      for (const s of sources) if (!same.sources.includes(s)) same.sources.push(s);
+      for (const x of detail) if (!same.detail.includes(x)) same.detail.push(x);
+    } else parts.push({ kind, name, sources, detail });
+  };
+
+  const covered = new Set<string>();
+  const fileOf = (source: string) => source.replace(/:\d+$/, '');
+  for (const route of profile.routes.items) {
+    if (route.via === 'apache') continue;
+    covered.add(fileOf(route.source));
+    add(
+      route.via === 'file' ? 'page' : 'endpoint',
+      route.via === 'file' ? route.path : `${route.method} ${route.path}`,
+      [route.source],
+    );
+  }
+  if (profile.routes.total > profile.routes.items.length)
+    limits.push(`${profile.routes.total - profile.routes.items.length} routes are not listed one by one.`);
+
+  const tables = new Map<string, Table>();
+  const table = (name: string, source: string, columns: string[] = []): void => {
+    const key = name.toLowerCase();
+    const entry = tables.get(key) ?? { sources: [], columns: [] };
+    if (entry.sources.length < 20 && !entry.sources.includes(source)) entry.sources.push(source);
+    if (columns.length) entry.columns = columns;
+    tables.set(key, entry);
+  };
+  for (const [path, text] of texts) {
+    const language = languageOf(path)?.id;
+    const at = (index: number) => `${path}:${lineOf(text, index)}`;
+    if (language === 'sql') {
+      covered.add(path);
+      for (const t of tablesIn(text)) table(t.name, `${path}:${t.line}`, t.columns);
+      continue;
+    }
+    for (const t of tablesIn(text)) table(t.name, `${path}:${t.line}`, t.columns);
+    for (const match of text.matchAll(/["'`][^"'`\n]*\b(?:FROM|INTO|UPDATE|JOIN)\s+[`"]?(\w{2,64})[`"]?/g))
+      if (!/^(the|this|that|your|select|set|where|dual)$/i.test(match[1] ?? '')) table(match[1] ?? '', at(match.index));
+    // Code inside a tag is not part of its address; its line breaks stay, so the lines still match.
+    const page = text.replace(/<\?[\s\S]*?(?:\?>|$)/g, (code) => `…${code.replace(/[^\n]/g, '')}`);
+    for (const match of page.matchAll(/<form\b([^>]*)>/gi)) {
+      const attributes = match[1] ?? '';
+      const attribute = (name: string) => new RegExp(`\\b${name}\\s*=\\s*["']([^"']*)`, 'i').exec(attributes)?.[1];
+      const end = page.indexOf('</form', match.index);
+      const body = page.slice(match.index, end < 0 ? match.index + 5000 : end);
+      const fields = [...body.matchAll(/<(?:input|select|textarea)\b[^>]*\bname\s*=\s*["']([^"']+)/gi)].map(
+        (m) => m[1] ?? '',
+      );
+      add(
+        'form',
+        `${(attribute('method') ?? 'GET').toUpperCase()} ${clean(attribute('action') || path)}`,
+        [`${path}:${lineOf(page, match.index)}`],
+        [...new Set(fields)].slice(0, 40),
+      );
+    }
+    const mark = (kind: ComponentKind, name: string, pattern: RegExp): void => {
+      const match = pattern.exec(text);
+      if (match) add(kind, name, [at(match.index)]);
+    };
+    mark(
+      'auth',
+      'session and access',
+      /\bsession_start\s*\(|\$_SESSION\b|passport\.|login_required|express-session|req\.session\b|password_verify\s*\(/,
+    );
+    mark(
+      'upload',
+      'file uploads',
+      /\$_FILES\b|\bmove_uploaded_file\s*\(|\bmulter\s*\(|\brequest\.FILES\b|\bUploadFile\b/,
+    );
+    mark('email', 'outgoing email', /(?<![\w>$])mail\s*\(|PHPMailer|nodemailer|\bsmtplib\b|\bsend_mail\s*\(/);
+    mark('payment', 'payments', /\bstripe\b|\bpaypal\b|\bmercadopago\b|\bwompi\b|\bredsys\b/i);
+    mark('seo', 'search and sharing metadata', /rel=["']canonical|property=["']og:|application\/ld\+json/i);
+    if (/(^|\/)(cron|jobs?|scheduled)\//i.test(path)) {
+      covered.add(path);
+      add('scheduled', path, [path]);
+    }
+    if (/(^|\/)(robots\.txt|sitemap\.xml)$/.test(path)) add('seo', 'search and sharing metadata', [path]);
+    if (/(^|\/)(\.htaccess|web\.config)$/.test(path)) add('configuration', path, [path]);
+    if (CLIENT.test(path) && !covered.has(path) && !SERVER.has(language ?? '')) {
+      if (!/\b(require\(['"]express|createServer|app\.listen)\b/.test(text)) {
+        covered.add(path);
+        add('client', path, [path]);
+      }
+    }
+  }
+  for (const [name, entry] of tables) {
+    // A name seen once in a query and never created can be a mistake of the reading: the detail says so.
+    const detail = entry.columns.length ? entry.columns : ['columns not found in the source'];
+    add('table', name, entry.sources, detail);
+  }
+  for (const [path] of texts) {
+    if (covered.has(path) || !SERVER.has(languageOf(path)?.id ?? '')) continue;
+    covered.add(path);
+    add('module', path, [path]);
+  }
+  const statics = own.filter((f) => STATIC.test(f));
+  const folders = new Map<string, number>();
+  for (const f of statics) {
+    const folder = f.includes('/')
+      ? f
+          .split('/')
+          .slice(0, 2)
+          .join('/')
+          .replace(/\/[^/]*\.[^/]*$/, '')
+      : '.';
+    folders.set(folder, (folders.get(folder) ?? 0) + 1);
+  }
+  for (const [folder, count] of folders) add('assets', folder, [folder], [`${count} files`]);
+  for (const item of profile.unknown)
+    if (item.id === 'language' && item.subject)
+      add('unknown', `files ${item.subject}`, [], [`${item.files ?? 0} files in an unknown language`]);
+
+  if (parts.length > MAX_COMPONENTS) limits.push(`${parts.length - MAX_COMPONENTS} components are not listed.`);
+  const components = parts.slice(0, MAX_COMPONENTS).map((p, i) => {
+    const files = new Set(p.sources.map(fileOf));
+    return {
+      id: `C${String(i + 1).padStart(2, '0')}`,
+      ...p,
+      legacy: profile.legacy.filter((l) => l.evidence.some((e) => files.has(fileOf(e)))).map((l) => l.id),
+    };
+  });
+  const unassigned = readable.filter((f) => SERVER.has(languageOf(f)?.id ?? '') && !covered.has(f));
+  return { components, unassigned, limits };
+}

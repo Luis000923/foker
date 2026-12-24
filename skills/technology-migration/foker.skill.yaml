@@ -1,0 +1,18 @@
+schema_version: 1
+name: technology-migration
+version: 1.0.0
+purpose: "Moves a project or a layer to another language, framework, version or database and proves it behaves the same. Use when the person asks to change technology."
+triggers:
+  keywords: [technology-migration]
+constraints:
+  - Respect the scope and protected paths
+  - Do not run skill scripts or widen permissions
+tools: [foker_task_begin, foker_context, foker_search, foker_check, foker_task_submit]
+workflow_ref: SKILL.md#procedure
+validation:
+  checks: [typecheck, lint, test]
+outputs:
+  - kind: modified_files
+    within_scope: true
+permissions:
+  network: false

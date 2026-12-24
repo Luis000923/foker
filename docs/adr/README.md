@@ -70,3 +70,4 @@ Copia de `spec/adr/`. Una decisión nueva o modificada exige un ADR nuevo con n�
 | [ADR-064](ADR-064-projects-in-any-language.md) | Mapa y contexto para proyectos en cualquier lenguaje | Propuesta |
 | [ADR-065](ADR-065-technology-profile.md) | Perfil tecnológico, adaptadores y niveles de compatibilidad | Propuesta |
 | [ADR-066](ADR-066-foker-outside-the-project.md) | Foker fuera del proyecto en ecosistemas que no son Node | Propuesta |
+| [ADR-067](ADR-067-assisted-migration.md) | Migración asistida y mantenimiento de código antiguo | Propuesta |

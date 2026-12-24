@@ -18,6 +18,7 @@
       "!packages/core/src/error-codes.generated.ts",
       "!templates",
       "!bench/performance/app",
+      "!bench/migrations",
       "!docs/benchmarks/selfdev.json"
     ]
   },

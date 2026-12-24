@@ -9,6 +9,8 @@
 | [Integración con IA](ai-integration.md) | Cómo usa Foker el agente anfitrión: MCP, `sync` y persistencia del contexto |
 | [Autofoker](autofoker/README.md) | De la idea al MVP con agentes especializados (`/autofoker --full`) |
 | [Motor de prompts](prompt.md) | `foker prompt`: de una petición llana a un encargo con skills y criterios |
+| [Compatibilidad](compatibility.md) | Niveles por lenguaje, tecnologías reconocidas y rutas de migración demostradas |
+| [Código antiguo y migraciones](migration.md) | `--legacy`, `foker migrate`, escenarios, estados y vuelta atrás |
 | [Plantilla nextjs-turbo](templates.md) | Proyecto nuevo con la plantilla web |
 | [Asistente de requisitos](requirements.md) | `REQUIREMENTS.md`, Design Tokens y backlog |
 
