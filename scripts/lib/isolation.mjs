@@ -11,7 +11,17 @@
 // 3. Bubblewrap sandbox (`runInSandbox`, Linux only): no network, empty /home, /tmp and /run. The only mode in which
 //    real host clients may be started.
 import { spawnSync } from 'node:child_process';
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  realpathSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { homedir, networkInterfaces, userInfo } from 'node:os';
 import { delimiter, dirname, join, relative, resolve, sep } from 'node:path';
 
@@ -138,7 +148,10 @@ export function realHome() {
  */
 function corepackHome(env) {
   if (env['COREPACK_HOME']) return env['COREPACK_HOME'];
-  const [home] = realHomes(env);
+  // The home the environment names comes first: in a CI container it differs from the password database's, and it
+  // is where the package managers were prepared.
+  const named = process.platform === 'win32' ? env['USERPROFILE'] || env['HOME'] : env['HOME'] || env['USERPROFILE'];
+  const home = named || realHomes(env)[0];
   if (!home) return undefined;
   const cache =
     process.platform === 'win32'
@@ -258,7 +271,10 @@ export function protectedPaths(env = process.env, homes = realHomes(env)) {
     const codex = env['CODEX_HOME'] || join(home, '.codex');
     add(join(codex, 'config.toml'));
     add(join(codex, 'auth.json'), true);
-    add(join(env['CLAUDE_CONFIG_DIR'] || join(home, '.claude'), 'settings.json'));
+    add(join(codex, 'hooks.json'));
+    add(join(codex, 'AGENTS.md'));
+    const claude = env['CLAUDE_CONFIG_DIR'] || join(home, '.claude');
+    for (const file of ['settings.json', 'settings.local.json', 'CLAUDE.md']) add(join(claude, file));
     add(join(env['CLAUDE_CONFIG_DIR'] || home, '.claude.json'), true);
     add(join(config, 'opencode', 'opencode.json'));
     add(join(config, 'opencode', 'opencode.jsonc'));
@@ -272,15 +288,38 @@ export function protectedPaths(env = process.env, homes = realHomes(env)) {
   return out;
 }
 
-/** Metadata of one entry: never its content. @param {string} path */
+/** @param {import('node:fs').Stats} st */
+const describe = (st) =>
+  // A directory's size and time follow its entries, which are listed on their own where they matter.
+  st.isDirectory() ? `directory:${st.dev}:${st.ino}` : `${st.size}:${st.mtimeMs}:${st.ino}:${st.mode}`;
+
+/** @param {unknown} error */
+const failure = (error) => {
+  const code = /** @type {NodeJS.ErrnoException} */ (error).code;
+  return code === 'ENOENT' || code === 'ENOTDIR' ? 'absent' : `unreadable:${code}`;
+};
+
+/**
+ * Metadata of one entry: never its content. A symbolic link (stow, chezmoi) is its target and what it leads to, so
+ * that writing through it is seen. `directory` is set when the entry, followed, is a directory.
+ * @param {string} path
+ */
 function metadata(path) {
   try {
     const st = lstatSync(path);
-    // A directory's size and time follow its entries, which are listed on their own where they matter.
-    return st.isDirectory() ? `directory:${st.ino}` : `${st.size}:${st.mtimeMs}:${st.ino}:${st.mode}`;
+    if (!st.isSymbolicLink()) return { value: describe(st), directory: st.isDirectory() ? describe(st) : undefined };
+    const link = `link:${readlinkSync(path)}`;
+    try {
+      const target = statSync(path);
+      return {
+        value: `${link}>${describe(target)}`,
+        directory: target.isDirectory() ? describe(target) : undefined,
+      };
+    } catch (error) {
+      return { value: `${link}>${failure(error)}`, directory: undefined };
+    }
   } catch (error) {
-    const code = /** @type {NodeJS.ErrnoException} */ (error).code;
-    return code === 'ENOENT' || code === 'ENOTDIR' ? 'absent' : `unreadable:${code}`;
+    return { value: failure(error), directory: undefined };
   }
 }
 
@@ -288,17 +327,24 @@ function metadata(path) {
 export function snapshot(paths) {
   /** @type {Map<string, { value: string, volatile: boolean }>} */
   const out = new Map();
-  const visit = (/** @type {string} */ path, /** @type {boolean} */ volatile, /** @type {number} */ depth) => {
-    const value = metadata(path);
+  const visit = (
+    /** @type {string} */ path,
+    /** @type {boolean} */ volatile,
+    /** @type {number} */ depth,
+    /** @type {Set<string>} */ above,
+  ) => {
+    const { value, directory } = metadata(path);
     out.set(path, { value, volatile });
-    if (depth === 0 || !value.startsWith('directory:')) return;
+    // Linked directories are walked too; `above` stops a link that leads back to an ancestor.
+    if (depth === 0 || directory === undefined || above.has(directory)) return;
+    const chain = new Set(above).add(directory);
     try {
-      for (const name of readdirSync(path).slice(0, 200)) visit(join(path, name), volatile, depth - 1);
+      for (const name of readdirSync(path).sort().slice(0, 200)) visit(join(path, name), volatile, depth - 1, chain);
     } catch {
       out.set(path, { value: 'unreadable', volatile });
     }
   };
-  for (const [path, { volatile, depth }] of paths) visit(path, volatile, depth);
+  for (const [path, { volatile, depth }] of paths) visit(path, volatile, depth, new Set());
   return out;
 }
 
@@ -383,37 +429,63 @@ export function replaceEnv(env) {
 
 // --- Sandbox -------------------------------------------------------------------------------------------------------
 
-/** Path of a program on PATH; only looks, never runs it. @param {string} name */
-export function which(name) {
+/**
+ * The PATH entry of a program, as it is named there (it may be a symbolic link); only looks, never runs it.
+ * @param {string} name @param {string} [path]
+ */
+export function findOnPath(name, path = process.env['PATH'] ?? '') {
   const exts = process.platform === 'win32' ? ['.exe', '.cmd', ''] : [''];
-  for (const dir of (process.env['PATH'] ?? '').split(delimiter).filter(Boolean))
-    for (const ext of exts) if (existsSync(join(dir, name + ext))) return realpathSync(join(dir, name + ext));
+  for (const dir of path.split(delimiter).filter(Boolean))
+    for (const ext of exts) if (existsSync(join(dir, name + ext))) return resolve(dir, name + ext);
   return undefined;
 }
 
+/** Where a program on PATH really is. @param {string} name */
+export function which(name) {
+  const found = findOnPath(name);
+  return found === undefined ? undefined : realpathSync(found);
+}
+
 /**
- * Runs `node <args>` inside bubblewrap: no network, a PID namespace, empty /home, /tmp, /run, /root and real home, and
- * only `env` plus PATH. Returns undefined, having run nothing, where that is not possible.
- * @param {{ args: string[], binaries?: string[], readonly?: string[], writable?: [string, string][],
- *   env?: Record<string, string> }} options `binaries` are programs the run needs; `writable` pairs are [host, inside].
+ * The bubblewrap arguments of `runInSandbox`.
+ * @param {{ binaries?: string[], readonly?: string[], writable?: [string, string][], homes?: string[] }} options
  */
-export function runInSandbox({ args, binaries = [], readonly = [], writable = [], env = {} }) {
-  const bwrap = process.platform === 'linux' ? which('bwrap') : undefined;
-  if (!bwrap) return undefined;
-  const homes = realHomes();
-  const hidden = (/** @type {string} */ path) => homes.some((home) => contains(home, path));
+export function sandboxFlags({ binaries = [], readonly = [], writable = [], homes = realHomes() }) {
+  const hidden = ['/home', '/root', '/tmp', '/run', ...homes];
+  const isHidden = (/** @type {string} */ path) => hidden.some((dir) => contains(dir, path));
   const binds = new Set(readonly);
+  /** @type {Map<string, string>} link to recreate inside, by its path */
+  const links = new Map();
   for (const path of binaries) {
+    const target = real(path);
     // A packaged program needs its tree; a single executable needs only the file (its directory may hold secrets).
-    binds.add(/^(.*[\\/](?:node_modules|packages))[\\/]/.exec(path)?.[1] ?? path);
+    binds.add(/^(.*[\\/](?:node_modules|packages))[\\/]/.exec(target)?.[1] ?? target);
+    if (target !== resolve(path)) links.set(resolve(path), target);
   }
-  if (hidden(process.execPath)) binds.add(dirname(dirname(process.execPath)));
+  if (homes.some((home) => contains(home, process.execPath))) binds.add(dirname(dirname(process.execPath)));
   const flags = ['--unshare-net', '--unshare-pid', '--unshare-ipc', '--die-with-parent', '--new-session'];
   flags.push('--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc', '--tmpfs', '/tmp', '--tmpfs', '/run');
   flags.push('--tmpfs', '/home', '--tmpfs', '/root');
   for (const home of homes) if (!home.startsWith('/home/') && home !== '/root') flags.push('--tmpfs', home);
   for (const path of binds) flags.push('--ro-bind', path, path);
   for (const [from, to] of writable) flags.push('--bind', from, to);
+  // A program found through a link below an emptied directory would be missing by name: the link is made again.
+  for (const [link, target] of links)
+    if (isHidden(link) && ![...binds].some((bound) => contains(bound, link))) flags.push('--symlink', target, link);
+  return flags;
+}
+
+/**
+ * Runs `node <args>` inside bubblewrap: no network, a PID namespace, empty /home, /tmp, /run, /root and real home, and
+ * only `env` plus PATH. Returns undefined, having run nothing, where that is not possible.
+ * @param {{ args: string[], binaries?: string[], readonly?: string[], writable?: [string, string][],
+ *   env?: Record<string, string> }} options `binaries` are programs the run needs, as named on PATH (`findOnPath`);
+ *   `writable` pairs are [host, inside].
+ */
+export function runInSandbox({ args, env = {}, ...mounts }) {
+  const bwrap = process.platform === 'linux' ? which('bwrap') : undefined;
+  if (!bwrap) return undefined;
+  const flags = sandboxFlags(mounts);
   if (spawnSync(bwrap, [...flags, 'true']).status !== 0) return undefined;
   return spawnSync(bwrap, [...flags, '--', process.execPath, ...args], {
     stdio: 'inherit',

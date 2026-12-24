@@ -12,7 +12,7 @@ import { chmodSync, cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlin
 import { tmpdir } from 'node:os';
 import { dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { assertInsideSandbox, runInSandbox, which } from './lib/isolation.mjs';
+import { assertInsideSandbox, findOnPath, runInSandbox, which } from './lib/isolation.mjs';
 import { startMockModel } from './lib/mock-model.mjs';
 
 const SCRIPT = fileURLToPath(import.meta.url);
@@ -87,7 +87,7 @@ function sandbox(/** @type {string} */ work) {
   }
   return runInSandbox({
     args: [SCRIPT, ...args],
-    binaries: Object.values(binaries),
+    binaries: Object.values(BINARIES).flatMap((name) => findOnPath(name) ?? []),
     readonly: [REPO],
     writable: [[work, inside]],
     env: { FOKER_VERIFY_WORK: inside, FOKER_VERIFY_BINARIES: JSON.stringify(binaries) },

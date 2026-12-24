@@ -16,7 +16,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { assertInsideSandbox, isolateProcess, realHomes, runInSandbox, which } from './lib/isolation.mjs';
+import { assertInsideSandbox, findOnPath, isolateProcess, realHomes, runInSandbox } from './lib/isolation.mjs';
 
 const HOSTS = 'claude-code,codex,opencode,antigravity';
 const shell = process.platform === 'win32';
@@ -132,8 +132,11 @@ function personalConfig(/** @type {NodeJS.ProcessEnv} */ env) {
     : { XDG_CONFIG_HOME: env['XDG_CONFIG_HOME'] ?? join(home, '.config') };
 }
 
-/** Asks the real clients whether they see the server. Only ever inside the sandbox, with empty homes. */
-function clients(/** @type {string} */ target) {
+/**
+ * Asks the real clients whether they see the server. Only ever inside the sandbox, with empty homes.
+ * `installed` are the ones found outside: one of those missing here is a failure, not a skip.
+ */
+function clients(/** @type {string} */ target, /** @type {string[]} */ installed) {
   assertInsideSandbox();
   project = realpathSync(resolve(target));
   const temp = mkdtempSync(join(tmpdir(), 'fkr070-'));
@@ -147,16 +150,22 @@ function clients(/** @type {string} */ target) {
   };
   mkdirSync(env.CODEX_HOME);
   writeFileSync(join(env.CODEX_HOME, 'config.toml'), `projects.${JSON.stringify(project)}.trust_level = "trusted"\n`);
-  if (which('claude')) {
+  /** @param {string} name */
+  const present = (name) => {
+    if (findOnPath(name)) return true;
+    if (installed.includes(name)) check(`${name} is installed but missing inside the sandbox`, false);
+    else note(`${name} not installed: skipped`);
+    return false;
+  };
+  if (present('claude')) {
     const out = run('claude', ['mcp', 'get', 'foker'], { env });
     check('claude sees the foker server', `${out.stdout}${out.stderr}`.includes('no-install foker mcp'));
-  } else note('claude not installed: skipped');
-  if (which('codex'))
+  }
+  if (present('codex'))
     check(
       'codex sees the foker server',
       run('codex', ['mcp', 'get', 'foker', '--json'], { env }).stdout.includes('"foker"'),
     );
-  else note('codex not installed: skipped');
 }
 
 function phase0(/** @type {string} */ target, /** @type {NodeJS.ProcessEnv} */ realEnv) {
@@ -188,9 +197,10 @@ function phase0(/** @type {string} */ target, /** @type {NodeJS.ProcessEnv} */ r
     }
     check(`hook ${host} allows: cat src/price.js`, !denies(host, 'cat src/price.js'));
   }
+  const installed = ['claude', 'codex'].filter((name) => findOnPath(name));
   const sandboxed = runInSandbox({
-    args: [fileURLToPath(import.meta.url), 'clients', project],
-    binaries: ['claude', 'codex'].map(which).filter((path) => path !== undefined),
+    args: [fileURLToPath(import.meta.url), 'clients', project, ...installed],
+    binaries: installed.map((name) => /** @type {string} */ (findOnPath(name))),
     readonly: [fileURLToPath(new URL('../', import.meta.url))],
     writable: [[project, project]],
   });
@@ -211,7 +221,7 @@ function after(/** @type {string} */ target) {
   console.log(foker(['task', 'list']).stdout.trim());
 }
 
-const [command, first, second] = process.argv.slice(2);
+const [command, first, second, ...rest] = process.argv.slice(2);
 try {
   // `clients` is the sandboxed half of `check`: already without a home, and it verifies that itself.
   const homeRoot = command === 'clients' ? undefined : mkdtempSync(join(tmpdir(), 'fkr070-home-'));
@@ -220,7 +230,11 @@ try {
   if (command === 'prepare' && first && second) prepare(first, second);
   else if (command === 'check' && first && isolated) phase0(first, isolated.realEnv);
   else if (command === 'after' && first) after(first);
-  else if (command === 'clients' && first) clients(first);
+  else if (command === 'clients' && first)
+    clients(
+      first,
+      [second, ...rest].filter((name) => name !== undefined),
+    );
   else
     throw new Error(
       'usage: node scripts/fkr070-prepare.mjs prepare <packages-dir> <new-project> | check <project> | after <project>',

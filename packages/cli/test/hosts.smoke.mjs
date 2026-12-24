@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
-import { assertInsideSandbox, runInSandbox, which } from '../../../scripts/lib/isolation.mjs';
+import { assertInsideSandbox, findOnPath, runInSandbox } from '../../../scripts/lib/isolation.mjs';
 
 const HOSTS = [
   ['claude-code', 'claude', ['mcp', 'get', 'foker-exec']],
@@ -17,13 +17,18 @@ const HOSTS = [
   ['opencode', 'opencode', ['mcp', 'list']],
   ['antigravity', 'agy', ['mcp', 'list']],
 ];
-if (process.env.FOKER_SANDBOXED) assertInsideSandbox();
-else {
+if (process.env.FOKER_SANDBOXED) {
+  assertInsideSandbox();
+  // A client installed outside and missing inside is a broken sandbox, never an absent client.
+  for (const cmd of (process.env.FOKER_SANDBOXED_CLIENTS ?? '').split(',').filter(Boolean))
+    if (!findOnPath(cmd)) throw new Error(`${cmd} is installed but missing inside the sandbox`);
+} else {
+  const found = HOSTS.map(([, cmd]) => cmd).filter((cmd) => findOnPath(cmd));
   const sandboxed = runInSandbox({
     args: [fileURLToPath(import.meta.url)],
-    binaries: HOSTS.map(([, cmd]) => which(cmd)).filter((path) => path !== undefined),
+    binaries: found.map((cmd) => findOnPath(cmd)),
     readonly: [fileURLToPath(new URL('../../../', import.meta.url))],
-    env: { FOKER_SANDBOXED: '1' },
+    env: { FOKER_SANDBOXED: '1', FOKER_SANDBOXED_CLIENTS: found.join(',') },
   });
   if (!sandboxed) console.error('refused: bubblewrap is required, the clients are never run unprotected');
   process.exit(sandboxed ? (sandboxed.status ?? 1) : 1);

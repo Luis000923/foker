@@ -181,10 +181,19 @@ Las pruebas automatizadas y los scripts de humo no deben leer ni cambiar tu conf
     ejecución.
   - Un test que necesite algo real lo pide con `realHome()` y dice por qué.
 - **Vigilancia** (todas las plataformas): antes y después se comparan metadatos (existencia, tamaño, fecha,
-  inodo; nunca el contenido) de `~/.npmrc`, `~/.gitconfig`, la configuración de Codex, Claude Code, OpenCode,
-  Gemini/Antigravity y la de Foker. En CI o con `FOKER_TEST_TRIPWIRE=fail` un cambio hace fallar; en local avisa
-  (`warn` lo fuerza en CI). Lo que un host en marcha reescribe solo (`~/.claude.json`, `~/.gemini`, el estado de
-  OpenCode) se informa como «cannot tell». Detecta, no impide ni restaura, y no atribuye el cambio.
+  inodo y modo; nunca el contenido) de estos archivos:
+  - `~/.npmrc`, `~/.yarnrc.yml`, `~/.bunfig.toml`, `~/.gitconfig`, `~/.config/git/config`, `~/.config/pnpm/rc`;
+  - `~/.codex/config.toml`, `~/.codex/hooks.json`, `~/.codex/AGENTS.md`, `~/.codex/auth.json`;
+  - `~/.claude/settings.json`, `~/.claude/settings.local.json`, `~/.claude/CLAUDE.md`, `~/.claude.json`;
+  - `~/.config/opencode/opencode.json` y `opencode.jsonc`, `~/.local/state/opencode`;
+  - `~/.gemini`, `~/.gemini/settings.json`, `~/.gemini/antigravity-cli/settings.json`;
+  - `~/.config/foker` hasta dos niveles (en Windows también `%APPDATA%\foker`).
+
+  `XDG_CONFIG_HOME`, `XDG_STATE_HOME`, `CODEX_HOME` y `CLAUDE_CONFIG_DIR` cambian esas rutas. De un enlace
+  simbólico (stow, chezmoi) se comparan su destino y los metadatos de este. No se vigila nada más: ni skills,
+  agentes, comandos o plugins de los hosts. En CI o con `FOKER_TEST_TRIPWIRE=fail` un cambio hace fallar; en local avisa
+  (`warn` lo fuerza en CI). Lo que un host en marcha reescribe solo (`~/.claude.json`, `~/.codex/auth.json`,
+  `~/.gemini`, el estado de OpenCode) se informa como «cannot tell». Detecta, no impide ni restaura, y no atribuye el cambio.
 - **Sandbox de bubblewrap** (solo Linux): sin red, sin bus de sesión y con `/home`, `/tmp` y `/run` vacíos.
   `verify-host-sessions.mjs`, `packages/cli/test/hosts.smoke.mjs` y la consulta a `claude`/`codex` de
   `fkr070-prepare check` solo arrancan clientes reales dentro. Sin bubblewrap (también en macOS y Windows) se
