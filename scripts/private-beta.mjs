@@ -105,7 +105,7 @@ publish:
 log: { type: file, path: ${JSON.stringify(join(dir, 'registry', 'verdaccio.log'))}, level: warn }
 `;
 
-/** @param {string} dir @returns {{ version: string, port?: number, pid?: number }} */
+/** @param {string} dir @returns {{ version: string, port?: number, pid?: number, started?: string }} */
 const state = (dir) => JSON.parse(readFileSync(join(dir, 'beta.json'), 'utf8'));
 /** @param {string} dir @param {object} value */
 const save = (dir, value) => writeFileSync(join(dir, 'beta.json'), `${JSON.stringify(value, null, 2)}\n`);
@@ -121,7 +121,26 @@ export function own(dir) {
   assertIsolated(env, home, { realHomes: realHomes() });
   for (const name of ['npm_config_userconfig', 'npm_config_globalconfig', 'npm_config_cache'])
     if (!env[name]?.startsWith(root)) throw new Error(`${name} is outside ${root}`);
+  // A proxy must not see the requests to this computer.
+  env['NO_PROXY'] = '127.0.0.1';
+  env['no_proxy'] = '127.0.0.1';
   return env;
+}
+
+/**
+ * What `npm publish` needs to reach only the local registry. A `.npmrc` above DIR can name another registry for
+ * @foker, which wins over `--registry`, so it runs in a project of its own and names the scope as well. No proxy.
+ * @param {string} dir @param {number} port
+ */
+export function publishing(dir, port) {
+  const env = own(dir);
+  for (const name of Object.keys(env)) if (/^(npm_config_)?(https?_|all_)?proxy$/i.test(name)) delete env[name];
+  const cwd = join(dir, 'registry', 'publish');
+  mkdirSync(cwd, { recursive: true });
+  writeFileSync(join(cwd, 'package.json'), '{ "name": "local-publish", "private": true }\n');
+  // npm asks for a token before it publishes. This one is not real and is only for this address.
+  writeFileSync(String(env['npm_config_userconfig']), `//127.0.0.1:${port}/:_authToken=local-only\n`, { mode: 0o600 });
+  return { cwd, env, args: ['--registry', url(port), `--@foker:registry=${url(port)}`] };
 }
 
 /** @param {string} program @param {string[]} args @param {{ cwd: string, env?: NodeJS.ProcessEnv }} options */
@@ -148,11 +167,16 @@ const alive = async (port) => {
 
 /** Is that process the registry started for this directory, still alive? A pid may be reused. @param {string} dir */
 function running(dir) {
-  const { pid } = state(dir);
-  if (pid === undefined) return false;
-  // Verdaccio names its own process.
-  const listed = spawnSync('ps', ['-o', 'args=', '-p', String(pid)], { encoding: 'utf8' });
-  return listed.status === 0 && listed.stdout.includes('verdaccio');
+  const { pid, started } = state(dir);
+  return pid !== undefined && started !== undefined && startOf(pid) === started;
+}
+
+/** When a process started, or nothing if there is none. @param {number | undefined} pid */
+function startOf(pid) {
+  if (pid === undefined) return undefined;
+  const env = { ...process.env, LC_ALL: 'C', TZ: 'UTC' };
+  const listed = spawnSync('ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8', env });
+  return listed.status === 0 ? listed.stdout.trim() || undefined : undefined;
 }
 
 /** @param {string} dir @param {{ version: string, ref: string, native?: string | undefined }} options */
@@ -211,7 +235,7 @@ async function start(dir, port) {
   );
   child.unref();
   closeSync(log);
-  save(dir, { ...state(dir), port, pid: child.pid });
+  save(dir, { ...state(dir), port, pid: child.pid, started: startOf(child.pid) });
   for (let i = 0; i < 60; i++) {
     if (await alive(port)) return;
     await new Promise((done) => setTimeout(done, 500));
@@ -223,16 +247,14 @@ async function start(dir, port) {
 async function publish(dir) {
   const { version, port } = state(dir);
   if (port === undefined || !(await alive(port))) throw new Error('start the registry first');
-  const env = own(dir);
-  // npm asks for a token before it publishes. This one is not real and is only for this address.
-  writeFileSync(String(env['npm_config_userconfig']), `//127.0.0.1:${port}/:_authToken=local-only\n`, { mode: 0o600 });
+  const { cwd, env, args } = publishing(dir, port);
   const out = join(dir, 'tarballs');
   for (const file of publishOrder(
     readdirSync(out).filter((name) => name.endsWith('.tgz')),
     version,
   ))
-    run('npm', ['publish', join(out, file), '--tag', 'beta', '--registry', url(port), '--provenance=false'], {
-      cwd: out,
+    run('npm', ['publish', join(out, file), '--tag', 'beta', '--provenance=false', ...args], {
+      cwd,
       env,
     });
 }
@@ -274,6 +296,7 @@ async function main() {
     },
   });
   const [command, where, path] = positionals;
+  if (process.platform === 'win32') throw new Error('Linux and macOS only');
   if (!command || !where) throw new Error('usage: private-beta.mjs build|start|publish|project|status|stop DIR');
   const dir = resolve(where);
   if (command === 'build') build(dir, { ...values, native: values.native && resolve(values.native) });
@@ -282,7 +305,7 @@ async function main() {
   else if (command === 'project' && path) project(dir, resolve(path));
   else if (command === 'status') console.log(JSON.stringify({ ...state(dir), running: running(dir) }, null, 2));
   else if (command === 'stop') {
-    const { pid, ...rest } = state(dir);
+    const { pid, started: _, ...rest } = state(dir);
     if (pid !== undefined && running(dir)) process.kill(pid);
     save(dir, rest);
   } else throw new Error(`unknown command: ${command}`);

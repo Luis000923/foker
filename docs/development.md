@@ -260,8 +260,9 @@ npm publish ~/foker-gh-X.Y.Z/<dueño>-schemas-X.Y.Z.tgz   # y el resto en el ord
 ## Beta privada en un registro local
 
 `scripts/private-beta.mjs` compila una versión preliminar a partir de un commit y la publica en un Verdaccio que solo
-escucha en `127.0.0.1`. No usa tu cuenta de npm ni escribe en tu configuración: el registro y `npm publish` tienen su
-propio directorio personal dentro de `DIR`. Los demás paquetes se descargan de npm a través de ese registro.
+escucha en `127.0.0.1`. No usa tu cuenta de npm: el registro y `npm publish` tienen su propio
+directorio personal dentro de `DIR`. `build` compila con tu pnpm y tu Cargo, como cualquier compilación del
+repositorio. Solo Linux y macOS. Los demás paquetes se descargan de npm a través de ese registro.
 
 | Orden (`node scripts/private-beta.mjs …`) | Qué hace |
 |---|---|

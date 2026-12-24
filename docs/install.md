@@ -34,8 +34,8 @@ Alternativa en dos pasos (equivalente): `npm install -D @foker/install` y `npx f
 1. Busca la raíz del proyecto y comprueba Node ≥ 22.14 y que el gestor esté en `PATH`.
 2. Si `@foker/install` y `@foker/cli` no están declarados en el proyecto, los añade como `devDependencies` con
    versión exacta (la del instalador) usando el gestor detectado. Una versión de registro anterior (`0.1.5`,
-   `^0.1.5`) en `devDependencies` o `dependencies` se actualiza a la del instalador, y lo dice. Lo demás se respeta: una
-   versión igual o posterior, una etiqueta, un rango amplio, una ruta, `peerDependencies` o un override. Si con eso el
+   `^0.1.5`) en `devDependencies` se actualiza a la del instalador, y lo dice. Lo demás se respeta: una
+   versión igual o posterior, una etiqueta, un rango amplio, una ruta, otro campo (`dependencies`, `peerDependencies`…) o un override. Si con eso el
    CLI del proyecto queda por detrás del instalador, se detiene sin tocar la configuración: el CLI anterior podría
    rechazarla. En un directorio sin
    `package.json` crea uno mínimo (`private: true`).

@@ -29,6 +29,7 @@ const MANAGERS = {
 
 const [where, wanted = 'npm,pnpm,yarn,bun'] = process.argv.slice(2);
 if (!where) throw new Error('usage: check-private-beta.mjs DIR [npm,pnpm,yarn,bun]');
+if (process.platform === 'win32') throw new Error('Linux and macOS only');
 const { version, port } = JSON.parse(readFileSync(join(resolve(where), 'beta.json'), 'utf8'));
 if (port === undefined) throw new Error('start the registry first');
 const work = mkdtempSync(join(tmpdir(), 'foker-beta-'));

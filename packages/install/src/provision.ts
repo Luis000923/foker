@@ -166,7 +166,9 @@ function installedVersion(root: string, name: string): string | undefined {
  * this version can have keys that the older CLI rejects, and every later command would fail.
  */
 export function outdatedCli(root: string): string | undefined {
-  const version = installedVersion(root, '@foker/cli');
+  // Plug'n'Play has no node_modules: an exact version says as much.
+  const text = declaredSpec(readJson(join(root, 'package.json')) ?? {}, '@foker/cli') ?? '';
+  const version = installedVersion(root, '@foker/cli') ?? (/^\d+\.\d+\.\d+(-[\w.-]+)?$/.test(text) ? text : undefined);
   return version !== undefined && compareVersions(version, OWN_VERSION) < 0 ? version : undefined;
 }
 
@@ -240,11 +242,16 @@ export function planProvision(root: string, env: NodeJS.ProcessEnv, explicitPm?:
   const wanted = ['@foker/install', '@foker/cli'];
   const pinned: Record<string, string> = {};
   // Asking for this installer is asking for its version. Only a plain registry version is replaced: a tag, a wide
-  // range, a path, a peer dependency or an override is a choice of the project.
+  // range, a path, another dependency field or an override is a choice of the project.
   const own = env['FOKER_INSTALL_SOURCE'] ? {} : projectOverrides(root, pm, manifest);
   const updated = wanted.filter((name) => {
-    if (overriddenSpec(own, manifest, name)) return false;
-    const text = record(manifest['devDependencies'])[name] ?? record(manifest['dependencies'])[name];
+    // Declared elsewhere as well: adding it to devDependencies would move it.
+    const elsewhere = DEPENDENCY_FIELDS.slice(1).some((field) => name in record(manifest[field]));
+    if (elsewhere || overriddenSpec(own, manifest, name)) return false;
+    // A range can already be at a later version.
+    const present = installedVersion(root, name);
+    if (present !== undefined && compareVersions(present, OWN_VERSION) >= 0) return false;
+    const text = record(manifest['devDependencies'])[name];
     const version = typeof text === 'string' ? /^[~^]?(\d+\.\d+\.\d+(?:-[\w.-]+)?)$/.exec(text)?.[1] : undefined;
     return version !== undefined && compareVersions(version, OWN_VERSION) < 0;
   });

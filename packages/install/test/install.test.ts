@@ -320,11 +320,18 @@ describe('provisioning commands and rollback', () => {
         {},
         'npm',
       );
-    for (const field of ['devDependencies', 'dependencies'])
-      for (const old of ['0.1.5', '^0.1.5', '~0.1.0-beta.0']) {
-        expect(plan(old, field).updated).toEqual(['@foker/cli']);
-        expect(plan(old, field).args).toContain(`@foker/cli@${OWN_VERSION}`);
-      }
+    for (const old of ['0.1.5', '^0.1.5', '~0.1.0-beta.0']) {
+      expect(plan(old).updated).toEqual(['@foker/cli']);
+      expect(plan(old).args).toContain(`@foker/cli@${OWN_VERSION}`);
+    }
+    // Adding it to devDependencies would take it out of the field that the project chose.
+    for (const field of ['dependencies', 'optionalDependencies']) expect(plan('0.1.5', field).updated).toEqual([]);
+    expect(plan('0.0.1', 'devDependencies', { dependencies: { '@foker/cli': '99.0.0' } }).updated).toEqual([]);
+    const later = project({
+      'package.json': JSON.stringify({ devDependencies: { '@foker/cli': '^0.1.0' } }),
+      'node_modules/@foker/cli/package.json': '{ "version": "99.0.0" }',
+    });
+    expect(planProvision(later, {}, 'npm').kept).toEqual(['@foker/cli']);
     for (const spec of [OWN_VERSION, '99.0.0', 'latest', '>=0.1.0', '0.1.x', 'file:../cli.tgz', 'workspace:*'])
       expect(plan(spec).kept, spec).toEqual(['@foker/cli']);
     expect(plan('0.1.5', 'peerDependencies').kept).toEqual(['@foker/cli']);
@@ -355,6 +362,11 @@ describe('provisioning commands and rollback', () => {
     writeFileSync(join(root, 'node_modules/@foker/cli/package.json'), `{ "version": "${OWN_VERSION}" }`);
     expect(outdatedCli(root)).toBeUndefined();
     expect(outdatedCli(project({ 'package.json': '{}' }))).toBeUndefined();
+    // Plug'n'Play: only package.json says it.
+    const declared = (spec: string) =>
+      outdatedCli(project({ 'package.json': JSON.stringify({ dependencies: { '@foker/cli': spec } }) }));
+    expect(declared('0.1.5')).toBe('0.1.5');
+    expect(declared('^0.1.5')).toBeUndefined();
   });
   it('declares the literal override spec instead of requesting its own version (npm EOVERRIDE)', () => {
     const tarball = 'file:/bundle/foker-install-0.1.5.tgz';

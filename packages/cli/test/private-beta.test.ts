@@ -1,9 +1,10 @@
 // The private beta (docs/development.md) publishes for real, so what matters is that it can only reach this machine.
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { own, projectFiles, publishOrder, registryConfig, stamp } from '../../../scripts/private-beta.mjs';
+import { own, projectFiles, publishing, publishOrder, registryConfig, stamp } from '../../../scripts/private-beta.mjs';
 
 const temp = () => mkdtempSync(join(tmpdir(), 'foker-beta-'));
 
@@ -34,6 +35,30 @@ describe('private beta', () => {
       expect(env[name], name).toContain(join(dir, 'registry'));
     expect(existsSync(join(dir, 'registry'))).toBe(true);
   });
+  it('publishes to the loopback address whatever a folder above or a proxy says', () => {
+    const above = temp();
+    writeFileSync(join(above, 'package.json'), '{}');
+    writeFileSync(join(above, '.npmrc'), '@foker:registry=http://127.0.0.1:9/\nregistry=http://127.0.0.1:9/\n');
+    const before = process.env['http_proxy'];
+    process.env['http_proxy'] = 'http://127.0.0.1:9/';
+    try {
+      const { cwd, env, args } = publishing(join(above, 'beta'), 4999);
+      expect(Object.keys(env).filter((name) => /proxy/i.test(name) && !/^no_proxy$/i.test(name))).toEqual([]);
+      for (const key of ['registry', '@foker:registry']) {
+        const read = spawnSync('npm', ['config', 'get', key, ...args], {
+          cwd,
+          env,
+          encoding: 'utf8',
+          shell: process.platform === 'win32',
+        });
+        expect(read.stdout.trim(), key).toBe('http://127.0.0.1:4999/');
+      }
+    } finally {
+      if (before === undefined) delete process.env['http_proxy'];
+      else process.env['http_proxy'] = before;
+    }
+  }, 60_000);
+
   it('sends every package manager of the project to the loopback address', () => {
     const files: Record<string, string> = projectFiles(4999);
     for (const name of ['.npmrc', 'bunfig.toml', '.yarnrc.yml']) {
