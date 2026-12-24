@@ -50,14 +50,15 @@ Code blocks, indented code and stack traces never become tasks; they stay in the
 
 ## Skills
 
-The request is split into what kind of speech it is (thanks, question, new wording, report of a problem, or
-work), what is asked to be done, to what, and with which qualities (slow, small screen, accessibility, attack…).
-Thanks, factual questions and new wording get no skill. A report gets debugging and what its qualities call
-for. For work, the action and its object choose the main skill and qualities add others; a single weak word
-selects nothing. When only the area of a change is clear, its general skill is offered and marked weak. At most
-four, best first, each with its reason.
+A small classifier chooses the included skills ([ADR-063](adr/ADR-063-trained-skill-classifier.md)). It is a table
+of weights for words, word pairs and pieces of words, learnt from 3,091 labelled requests in Spanish and English. It
+runs on your computer, in about a millisecond, without a model call, a download or a dependency. Each choice shows the
+words that weighed most. A choice that is less certain is marked weak, and nothing is chosen when nothing is likely
+enough. At most four, best first.
 
-The word classes and the rules are data in `packages/autofoker/src/prompt/lexicon.ts`. A project skill takes
+One rule does not depend on the weights: code about payments, refunds or billing also gets `secure-coding`
+(for refunds and billing, not in refactors, schemas, tests or documents). To train again:
+`pnpm build && node scripts/train-prompt-skills.ts`, with the requests in `bench/prompt/train/`. A project skill takes
 part through its `name` and `description`, goes first and needs no code change. `foker autofoker --tasks` uses
 the same selection; skills and acceptance criteria that you write in a task file win.
 
@@ -70,8 +71,9 @@ points to `foker autofoker --plan`; `--tasks` creates nothing for it.
 
 - It is a deterministic first pass over words and patterns; the host model decides. A task with
   `skills_confident: false` or `kind_confident: false` tells the host to check.
-- On 60 requests nobody tuned it on, the final version finds under half of the expected skills (precision 0.63,
-  recall 0.43, F1 0.51); treat its choice as a suggestion.
+- On 160 requests by authors whose requests it was not trained on, 0.83 of the skills it chose were right and it found
+  0.88 of the expected ones (F1 0.85). Those authors are AI agents that followed one labelling guide, not real users.
+- Its weakest cases are factual questions about the project, which sometimes get a skill, and very short reports.
 - Figures measured on the author's own corpus are optimistic ([measurements](benchmarks/prompt-engine.md)).
 - Two things joined by "and" without a second verb ("a calendar page and a settings page") stay one task.
 - A brief is longer than the request. The expected saving is fewer correction rounds, which is not measured.

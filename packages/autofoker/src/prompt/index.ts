@@ -248,7 +248,14 @@ function listed(names: readonly string[], max: number): string {
 }
 
 /** Skills, quality lines and criteria of one task. Shared by `foker prompt` and `foker autofoker --tasks`. */
-function detail(segment: Segment, project: PromptProject, language: 'es' | 'en', index: SkillIndex, request: string) {
+function detail(
+  segment: Segment,
+  project: PromptProject,
+  language: 'es' | 'en',
+  index: SkillIndex,
+  request: string,
+  whole: string,
+) {
   const t = T[language];
   const text = [segment.title, ...segment.details].join('. ');
   const facets = facetsOf(text, segment.action);
@@ -287,7 +294,13 @@ function detail(segment: Segment, project: PromptProject, language: 'es' | 'en',
     profile,
     quality,
     criteria,
-    skills: selectSkills(text, profile, index),
+    skills: selectSkills(
+      text,
+      whole,
+      profile,
+      index,
+      questionTopics({ segment, profile, decisions: '' }).includes('payment'),
+    ),
     scope_hints: scopeHints(text, project),
   };
 }
@@ -298,7 +311,7 @@ export function describeTasks(titles: readonly string[], project: PromptProject,
   return titles.map((title) => {
     const [segment] = analyzeIntent(cleanText(title.slice(0, 2000)).replace(/\s+/g, ' ')).segments;
     if (!segment) return { skills: [] as string[], criteria: [] as Criterion[] };
-    const found = detail({ ...segment, title }, project, language, index, title);
+    const found = detail({ ...segment, title }, project, language, index, title, title);
     return { skills: found.skills.map((s) => s.name), criteria: found.criteria };
   });
 }
@@ -366,7 +379,7 @@ export function optimizePrompt(input: PromptInput): PromptBrief {
   const quality = new Map<string, QualityLine>();
   for (const segment of segments) {
     // A whole product is read from the first words of the request.
-    const found = detail(segment, input, language, index, tasks.length ? '' : segment.title);
+    const found = detail(segment, input, language, index, tasks.length ? '' : segment.title, original);
     const id = `P${tasks.length + 1}`;
     for (const topic of questionTopics({ segment, profile: found.profile, decisions })) {
       const perTask = topic === 'action' || topic === 'target';

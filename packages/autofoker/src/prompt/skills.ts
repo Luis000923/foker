@@ -1,8 +1,8 @@
+import { choose, type Prediction, predict, skillModel } from './classifier.js';
 import { conceptsOf, conceptsOfWord } from './concepts.js';
-import { includedEvidence } from './evidence.js';
 import type { Facets } from './facets.js';
 import type { PromptAction } from './intent.js';
-import { wordSet, words } from './text.js';
+import { fold, wordSet, words } from './text.js';
 
 /** What the engine knows about a skill: taken from its SKILL.md frontmatter. */
 export interface SkillInfo {
@@ -91,10 +91,88 @@ function ownMatches(text: string, index: SkillIndex): SkillChoice[] {
     .map(({ name, score, named, reason }) => ({ name, score, reason, ...(named ? {} : { weak: true }) }));
 }
 
-/** Project skills that match, then the included skills with most evidence; at most four. */
-export function selectSkills(text: string, profile: TaskProfile, index: SkillIndex): SkillChoice[] {
-  const profiled = includedEvidence(text, profile)
-    .filter(({ name }) => index.included.has(name))
-    .map(({ name, reason, score, weak }) => ({ name, reason, score, ...(weak ? { weak } : {}) }));
-  return [...ownMatches(text, index), ...profiled].slice(0, MAX_SKILLS_PER_TASK);
+/** Skills of a request for a whole product: they decide what to build before anything is built. */
+const PRODUCT_SKILLS = ['requirements-analysis', 'project-planning', 'ux-research'];
+
+const SAFE = 'secure-coding';
+/** Score of a choice that a rule makes. */
+const SURE = 100;
+
+/** Skills whose work leaves no code behind. */
+const WITHOUT_CODE: ReadonlySet<string> = new Set([
+  ...PRODUCT_SKILLS,
+  'asvs-l2-review',
+  'autofoker',
+  'code-review',
+  'dev-commands',
+  'git-workflow',
+  'release-management',
+  'task-decomposition',
+  'technical-writing',
+  'threat-modeling',
+  'ui-design',
+]);
+
+/** Share of the whole request in the probability of each of its tasks: a fragment alone says too little. */
+const WHOLE = 0.6;
+function blend(own: Prediction[], whole?: Prediction[]): Prediction[] {
+  if (!whole) return own;
+  const other = new Map(whole.map((p) => [p.name, p.probability]));
+  return own
+    .map((p) => ({ ...p, probability: p.probability * (1 - WHOLE) + (other.get(p.name) ?? 0) * WHOLE }))
+    .sort((a, b) => b.probability - a.probability || (a.name < b.name ? -1 : 1));
+}
+
+/** The included skills of one task, likeliest first. */
+function includedMatches(text: string, whole: string, profile: TaskProfile, index: SkillIndex): SkillChoice[] {
+  if (profile.kind === 'product')
+    return PRODUCT_SKILLS.filter((n) => index.included.has(n)).map((name) => ({
+      name,
+      reason: 'new product',
+      score: SURE,
+    }));
+  const model = skillModel();
+  const ranked = blend(predict(text, model), whole === text ? undefined : predict(whole, model)).filter((p) =>
+    index.included.has(p.name),
+  );
+  const found: SkillChoice[] = choose(ranked, model, MAX_SKILLS_PER_TASK).map(({ name, probability, because }) => ({
+    name,
+    reason: because.map((w) => `"${w}"`).join(' + ') || profile.kind,
+    score: Math.round(probability * 100),
+    ...(probability < model.confident ? { weak: true } : {}),
+  }));
+  return found;
+}
+
+/** Money that is moved, charged or billed, in the words of any task. */
+const MONEY =
+  /\b(payments?|pay(ing|outs?)?|paid|checkouts?|deposits?|credits?|refund\w*|invoic\w*|bill(s|ed|ing)?|subscriptions?|charg(e|es|ed|ing)|pagos?|pag(a|ar|an|ue|uen|as|ues)|cobr\w+|cobros?|fianzas?|reembols\w+|factur\w+|suscripci\w+|saldos?)\b/;
+
+/** An order without an action verb. */
+const WANTED = /\b(quier[oe]n?|queremos|necesit(o|a|an|amos)|(i|we|they) (need|want))\b/;
+
+/**
+ * Project skills that match, then the included skills; at most four. `whole` is the request the task was split from
+ * and `charges` says that the task creates or changes a charge.
+ */
+export function selectSkills(
+  text: string,
+  whole: string,
+  profile: TaskProfile,
+  index: SkillIndex,
+  charges: boolean,
+): SkillChoice[] {
+  const found = [...ownMatches(text, index), ...includedMatches(text, whole, profile, index)].slice(
+    0,
+    MAX_SKILLS_PER_TASK,
+  );
+  // The one rule that does not depend on the weights: code about money always gets the security rules, and no other
+  // skill takes their place.
+  const folded = fold(text);
+  const billing = MONEY.test(folded) && !['refactor', 'data', 'docs', 'test'].includes(profile.kind);
+  const money = profile.facets.has('payment') || billing;
+  const work = found.length ? found.some((s) => !WITHOUT_CODE.has(s.name)) : !profile.statement || WANTED.test(folded);
+  const code = money && (profile.kind === 'product' || work);
+  if (!(charges || code) || !index.included.has(SAFE) || found.some((s) => s.name === SAFE)) return found;
+  return [...found.slice(0, MAX_SKILLS_PER_TASK - 1), { name: SAFE, reason: 'payments', score: SURE }];
 }

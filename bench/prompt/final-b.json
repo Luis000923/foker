@@ -1,0 +1,362 @@
+[
+  {
+    "t": "haz el commit con un mensaje decente",
+    "lang": "es",
+    "need": ["git-workflow"],
+    "allow": []
+  },
+  {
+    "t": "el escáner marca FKR-SEC-007 en el webhook de pagos, arréglalo",
+    "lang": "es",
+    "need": ["vulnerability-remediation"],
+    "allow": ["secure-coding", "asvs-l2-review", "regression-testing", "foker-workflow"]
+  },
+  {
+    "t": "automate the whole booking journey in a real browser so we stop testing it by hand",
+    "lang": "en",
+    "need": ["e2e-testing"],
+    "allow": ["write-tests", "integration-testing", "foker-workflow"]
+  },
+  {
+    "t": "check that the permissions middleware and the database actually agree for each role",
+    "lang": "en",
+    "need": ["integration-testing"],
+    "allow": ["write-tests", "foker-workflow"]
+  },
+  {
+    "t": "users can paste a link and we download it server side, lock that down",
+    "lang": "en",
+    "need": ["secure-coding", "backend-development"],
+    "allow": ["asvs-l2-review", "foker-workflow"]
+  },
+  {
+    "t": "define qué devuelve la consulta de disponibilidad de habitaciones, errores incluidos",
+    "lang": "es",
+    "need": ["api-design"],
+    "allow": ["backend-development", "secure-coding", "foker-workflow"]
+  },
+  {
+    "t": "¿cómo usan de verdad los camareros la comanda? quiero entenderlo antes de cambiar nada",
+    "lang": "es",
+    "need": ["ux-research"],
+    "allow": ["ui-design", "requirements-analysis"]
+  },
+  {
+    "t": "thx, that helps a lot",
+    "lang": "en",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "make the Button component accept a loading state with a spinner",
+    "lang": "en",
+    "need": ["react-component"],
+    "allow": ["frontend-development", "design-system", "foker-workflow"]
+  },
+  {
+    "t": "let shoppers save items for later",
+    "lang": "en",
+    "need": ["frontend-development"],
+    "allow": ["secure-form", "backend-development", "foker-workflow"]
+  },
+  {
+    "t": "vale, perfecto, así está",
+    "lang": "es",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "no se puede usar el desplegable sin ratón",
+    "lang": "es",
+    "need": ["accessibility"],
+    "allow": ["frontend-development", "foker-workflow"]
+  },
+  {
+    "t": "los comentarios de la web dejan meter código y salió un popup raro",
+    "lang": "es",
+    "need": ["secure-coding"],
+    "allow": ["vulnerability-remediation", "secure-form", "backend-development", "foker-workflow"]
+  },
+  {
+    "t": "estimate the phases for moving to the new payment provider and what blocks what",
+    "lang": "en",
+    "need": ["project-planning"],
+    "allow": ["task-decomposition"]
+  },
+  {
+    "t": "give the api response proper types, right now everything is any",
+    "lang": "en",
+    "need": ["ts-strict-change"],
+    "allow": ["code-refactoring", "foker-workflow"]
+  },
+  {
+    "t": "mi cuñado quiere una web para su taller pero no sabe qué necesita, ayúdame a concretarlo",
+    "lang": "es",
+    "need": ["requirements-analysis", "ux-research"],
+    "allow": ["project-planning", "autofoker"]
+  },
+  {
+    "t": "is it going to rain tomorrow?",
+    "lang": "en",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "el formulario de alta acepta fechas imposibles y correos sin arroba",
+    "lang": "es",
+    "need": ["secure-form"],
+    "allow": ["frontend-development", "secure-coding", "foker-workflow"]
+  },
+  {
+    "t": "is that left-pad-ish package we pulled in even maintained? license ok for commercial use?",
+    "lang": "en",
+    "need": ["dependency-audit"],
+    "allow": ["vulnerability-remediation", "foker-workflow"]
+  },
+  {
+    "t": "my laptop fan is really loud lately, any tips?",
+    "lang": "en",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "what's a good name for my bakery?",
+    "lang": "en",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "el stock se queda en negativo de vez en cuando y no entiendo cómo",
+    "lang": "es",
+    "need": ["debugging"],
+    "allow": ["database-design", "backend-development", "foker-workflow"]
+  },
+  {
+    "t": "we're adding sign in with google, think through how someone could abuse it",
+    "lang": "en",
+    "need": ["threat-modeling"],
+    "allow": ["secure-coding", "secrets-management", "architecture-design"]
+  },
+  {
+    "t": "rename Customer to Client everywhere, nothing should behave differently",
+    "lang": "en",
+    "need": ["code-refactoring"],
+    "allow": ["ts-strict-change", "foker-workflow"]
+  },
+  {
+    "t": "we need live order updates, polling vs websockets vs a queue, pick one and record why",
+    "lang": "en",
+    "need": ["architecture-design"],
+    "allow": ["project-planning", "performance-optimization"]
+  },
+  {
+    "t": "ya está la versión 1.3, prepara lo necesario para que el equipo de sistemas la despliegue",
+    "lang": "es",
+    "need": ["release-management"],
+    "allow": ["git-workflow", "technical-writing"]
+  },
+  {
+    "t": "hay que meter facturación electrónica, divídelo en trozos para tres personas",
+    "lang": "es",
+    "need": ["task-decomposition", "project-planning"],
+    "allow": ["requirements-analysis", "foker-workflow"]
+  },
+  {
+    "t": "¿qué diferencia hay entre http y https?",
+    "lang": "es",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "¿quién inventó javascript? por favor",
+    "lang": "es",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "no, déjalo como estaba, gracias",
+    "lang": "es",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "quiero que las fotos del menú se puedan ampliar al tocarlas",
+    "lang": "es",
+    "need": ["frontend-development"],
+    "allow": ["responsive-design", "ui-design", "foker-workflow"]
+  },
+  {
+    "t": "generar el informe de fin de mes tarda una eternidad y bloquea a todos",
+    "lang": "es",
+    "need": ["performance-optimization"],
+    "allow": ["database-design", "backend-development", "foker-workflow"]
+  },
+  {
+    "t": "we want to keep a history of every price change and who did it",
+    "lang": "en",
+    "need": ["database-design"],
+    "allow": ["backend-development", "foker-workflow"]
+  },
+  {
+    "t": "support here: password reset emails never arrive for gmail users, fine for everyone else. whoever fixes it please make sure we'd notice if it ever happens again",
+    "lang": "en",
+    "need": ["debugging", "regression-testing"],
+    "allow": ["backend-development", "write-tests", "foker-workflow"]
+  },
+  {
+    "t": "write a failing test for the leap year thing and then fix it",
+    "lang": "en",
+    "need": ["write-tests"],
+    "allow": ["regression-testing", "foker-workflow"]
+  },
+  {
+    "t": "lighthouse says 31 on mobile and the hero banner overflows sideways on small screens, marketing is furious, get the score up and stop the sideways scroll",
+    "lang": "en",
+    "need": ["performance-optimization", "responsive-design"],
+    "allow": ["frontend-development", "foker-workflow"]
+  },
+  {
+    "t": "¿sabes jugar al ajedrez?",
+    "lang": "es",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "appreciate it, you saved my afternoon",
+    "lang": "en",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "the migration failed halfway on prod and some rows have the new column empty",
+    "lang": "en",
+    "need": ["database-design", "debugging"],
+    "allow": ["performance-optimization", "backend-development", "foker-workflow"]
+  },
+  {
+    "t": "échale un ojo a lo que ha hecho el freelance antes de que le pague",
+    "lang": "es",
+    "need": ["code-review"],
+    "allow": ["secure-coding", "write-tests"]
+  },
+  {
+    "t": "el readme está desactualizado, pon los pasos reales para arrancar el proyecto",
+    "lang": "es",
+    "need": ["technical-writing"],
+    "allow": []
+  },
+  {
+    "t": "un antiguo empleado tiene las claves de la api, hay que cambiarlas y que no vuelvan a estar en el repo",
+    "lang": "es",
+    "need": ["secrets-management"],
+    "allow": ["secure-coding", "foker-workflow"]
+  },
+  {
+    "t": "haz una revisión OWASP del módulo de autenticación antes de salir a producción",
+    "lang": "es",
+    "need": ["asvs-l2-review"],
+    "allow": ["secure-coding", "code-review", "threat-modeling"]
+  },
+  {
+    "t": "the settings screen is a wall of switches, nobody knows what matters, rethink it",
+    "lang": "en",
+    "need": ["ui-design"],
+    "allow": ["ux-research", "frontend-development", "design-system", "foker-workflow"]
+  },
+  {
+    "t": "could you draft a refund policy for the legal page?",
+    "lang": "en",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "quiero que botones y tarjetas tengan los mismos bordes y espaciados en todas partes",
+    "lang": "es",
+    "need": ["design-system"],
+    "allow": ["frontend-development", "ui-design", "foker-workflow"]
+  },
+  {
+    "t": "how do i convince my boss to let us work remotely?",
+    "lang": "en",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "gm! hope you're doing well",
+    "lang": "en",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "what does the acronym MVP stand for?",
+    "lang": "en",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "en móviles pequeños el menú de arriba tapa el título y no se puede cerrar",
+    "lang": "es",
+    "need": ["responsive-design"],
+    "allow": ["frontend-development", "foker-workflow"]
+  },
+  {
+    "t": "let admins export all orders as a spreadsheet",
+    "lang": "en",
+    "need": ["backend-development"],
+    "allow": ["database-design", "secure-coding", "foker-workflow"]
+  },
+  {
+    "t": "añade en next una página de estado del pedido accesible con un enlace",
+    "lang": "es",
+    "need": ["next-route"],
+    "allow": ["frontend-development", "backend-development", "foker-workflow"]
+  },
+  {
+    "t": "add breadcrumbs to the help centre",
+    "lang": "en",
+    "need": ["frontend-development"],
+    "allow": ["ui-design", "accessibility", "foker-workflow"]
+  },
+  {
+    "t": "jaja eres un crack",
+    "lang": "es",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "los repartidores tienen que poder marcar un pedido como entregado desde su móvil",
+    "lang": "es",
+    "need": ["backend-development", "frontend-development"],
+    "allow": ["api-design", "secure-coding", "foker-workflow"]
+  },
+  {
+    "t": "desde la actualización de node no compila nada y sale un error rarísimo",
+    "lang": "es",
+    "need": ["debugging"],
+    "allow": ["regression-testing", "write-tests", "foker-workflow"]
+  },
+  {
+    "t": "squash these messy commits into something a reviewer can follow",
+    "lang": "en",
+    "need": ["git-workflow"],
+    "allow": ["release-management"]
+  },
+  {
+    "t": "¿me ayudas a redactar un correo para pedir vacaciones?",
+    "lang": "es",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "buenas tardes, solo quería probar si respondes",
+    "lang": "es",
+    "need": [],
+    "allow": []
+  },
+  {
+    "t": "write up why we chose postgres so the next person doesnt redo the debate",
+    "lang": "en",
+    "need": ["technical-writing"],
+    "allow": ["api-design"]
+  }
+]
