@@ -8,7 +8,7 @@ import type { Finding } from './types.js';
 
 /** Packages that tooling loads without any textual reference. */
 const IMPLICIT =
-  /^(@types\/|typescript$|prettier|eslint|postcss|autoprefixer|tailwindcss$|husky$|lint-staged$|@biomejs\/|sharp$|react-dom$|@next\/|tslib$)/;
+  /^(@foker\/|@types\/|typescript$|prettier|eslint|postcss|autoprefixer|tailwindcss$|husky$|lint-staged$|@biomejs\/|sharp$|react-dom$|@next\/|tslib$)/;
 const PURPOSES: Record<string, string[]> = {
   'date handling': ['moment', 'dayjs', 'date-fns', 'luxon'],
   'HTTP client': ['axios', 'got', 'node-fetch', 'superagent', 'request', 'ky'],

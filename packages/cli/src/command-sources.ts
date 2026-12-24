@@ -6,6 +6,7 @@ import { autonomyCommands } from './commands/autonomy.js';
 import { budgetCommands } from './commands/budget.js';
 import { contextCommand } from './commands/context.js';
 import { checkDepsCommand } from './commands/deps.js';
+import { detectCommand } from './commands/detect.js';
 import { devCommand } from './commands/dev.js';
 import { doctorCommand } from './commands/doctor.js';
 import { execCommand, logCommand } from './commands/exec.js';
@@ -42,6 +43,7 @@ export const eagerCommands: Command[] = [
   promptCommand,
   ...autonomyCommands,
   ...budgetCommands,
+  detectCommand,
   devCommand,
   optimizeCommand,
   gitSanitizerCommand,

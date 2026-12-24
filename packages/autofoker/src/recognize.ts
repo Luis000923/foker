@@ -173,7 +173,7 @@ const isSensitive = (path: string): boolean => SENSITIVE.test(basename(path));
 const isManifest = (name: string): boolean =>
   MANIFEST_NAMES.has(name) || name in LOCKFILES || /^requirements.*\.txt$/i.test(name) || CONFIG.test(name);
 
-interface Scan {
+export interface Scan {
   files: string[];
   dirs: string[];
   secrets: string[];
@@ -181,7 +181,7 @@ interface Scan {
 }
 
 /** Bounded walk that never follows symlinks and never opens files. */
-async function scanTree(root: string): Promise<Scan> {
+export async function scanTree(root: string): Promise<Scan> {
   const scan: Scan = { files: [], dirs: [], secrets: [], truncated: false };
   let seen = 0;
   async function walk(dir: string, depth: number): Promise<void> {
@@ -300,7 +300,6 @@ async function readCache(root: string, fingerprint: string): Promise<ProjectReco
 class Recognizer {
   readonly result: ProjectRecognition;
   private readonly ecosystems = new Map<string, Ecosystem>();
-  private languageCounts = new Map<string, number>();
   private tsLoader = false;
   private otherJsRunner = false;
 
@@ -342,8 +341,7 @@ class Recognizer {
   private addTech(id: string, kind: Kind, evidence: string, ecosystem: Ecosystem): void {
     let tech = this.result.technologies.find((item) => item.id === id);
     if (!tech) {
-      const mapped = ecosystem === 'js' || ecosystem === 'rust';
-      tech = { id, kind, evidence: [], support: mapped ? 'mapped' : 'detected' };
+      tech = { id, kind, evidence: [], support: 'mapped' };
       this.result.technologies.push(tech);
       this.ecosystems.set(id, ecosystem);
     }
@@ -550,7 +548,6 @@ class Recognizer {
         if (dir) modules.add(dir);
       }
     }
-    this.languageCounts = counts;
     result.languages = [...counts]
       .map(([name, files]) => ({ name, files }))
       .sort((a, b) => b.files - a.files || a.name.localeCompare(b.name));
@@ -585,32 +582,20 @@ class Recognizer {
   private finishSupport(): void {
     const { result } = this;
     const hasJsTest = result.tests.some((item) => JS_TEST_FRAMEWORKS.has(item.framework));
-    const hasCargoTest = result.tests.some((item) => item.framework === 'cargo-test');
+    const has = (framework: RegExp) => result.tests.some((item) => framework.test(item.framework));
+    const tested: Record<Ecosystem, boolean> = {
+      js: hasJsTest,
+      rust: has(/^cargo-test$/),
+      php: has(/^phpunit$/),
+      python: has(/^pytest$/),
+    };
     for (const tech of result.technologies) {
       const ecosystem = this.ecosystems.get(tech.id);
-      if (tech.support === 'mapped' && ((ecosystem === 'js' && hasJsTest) || (ecosystem === 'rust' && hasCargoTest))) {
-        tech.support = 'verifiable';
-      }
-    }
-    const python = this.languageCounts.has('Python') || this.hasEcosystem('python');
-    const php = this.languageCounts.has('PHP') || this.hasEcosystem('php');
-    for (const [name, present] of [
-      ['Python', python],
-      ['PHP', php],
-    ] as const) {
-      if (present) {
-        result.limitations.push(
-          `${name} detected: the project map does not index ${name}; architecture is inferred from files only.`,
-        );
-      }
+      if (ecosystem && tested[ecosystem]) tech.support = 'verifiable';
     }
     if (this.scan.truncated) {
       result.limitations.push(`Directory walk truncated at ${MAX_ENTRIES} entries: counts and modules are partial.`);
     }
-  }
-
-  private hasEcosystem(ecosystem: Ecosystem): boolean {
-    return [...this.ecosystems.values()].includes(ecosystem);
   }
 }
 

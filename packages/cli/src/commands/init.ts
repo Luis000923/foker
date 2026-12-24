@@ -3,17 +3,26 @@ import { lstat, readdir, readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PATHS as AUTOFOKER_PATHS, applyAnthropicPreset, modelsTemplate } from '@foker/autofoker';
+import {
+  PATHS as AUTOFOKER_PATHS,
+  applyAnthropicPreset,
+  detectTechnology,
+  modelsTemplate,
+  type TechnologyProfile,
+  technologyIds,
+} from '@foker/autofoker';
 import {
   actionOrigin,
   FOKER_GITIGNORE_RULES,
   FokerError,
+  findInterpreter,
   installHooks,
   installSkills,
   normalizePath,
   renderTokensCss,
   resolveConfig,
   resolveSkillNames,
+  SYNTAX_CHECKERS,
   writeFileAtomic,
 } from '@foker/engine';
 import { detectHosts, HOST_IDS } from '@foker/integrations';
@@ -73,7 +82,12 @@ function packageManager(root: string): 'pnpm' | 'yarn' | 'npm' {
 }
 
 /** `foker.config.yaml` inicial: checks a partir de los scripts del package.json raíz (sin inventar comandos). */
-export function initialConfig(root: string, name: string, description: string | undefined) {
+export function initialConfig(
+  root: string,
+  name: string,
+  description: string | undefined,
+  detected: Record<string, unknown> = {},
+) {
   const pkg = readJson(join(root, 'package.json'));
   const scripts = (pkg?.['scripts'] ?? {}) as Record<string, string>;
   const pm = packageManager(root);
@@ -85,7 +99,9 @@ export function initialConfig(root: string, name: string, description: string | 
   for (const script of ['typecheck', 'lint', 'test']) {
     if (scripts[script]) checks[script] = { run: [pm, 'run', script], timeout_s: script === 'test' ? 600 : 300 };
   }
-  const available = ['typecheck', 'lint', 'test'].filter((c) => c in checks);
+  for (const [check, value] of Object.entries(detected)) checks[check] ??= value;
+  const available = Object.keys(checks).filter((c) => c !== 'secrets' && c !== 'security');
+  const quick = available.filter((c) => c === 'syntax' || c.startsWith('typecheck'));
   const config: Record<string, unknown> = {
     version: 1,
     project: description ? { name, description } : { name },
@@ -96,7 +112,7 @@ export function initialConfig(root: string, name: string, description: string | 
     context: { default_budget_tokens: 8000 },
     validation: {
       profiles: {
-        quick: { checks: available.includes('typecheck') ? ['typecheck'] : ['secrets'] },
+        quick: { checks: quick.length ? quick : ['secrets'] },
         default: { checks: [...available, 'secrets'] },
         security: { checks: ['security', 'secrets'] },
       },
@@ -106,15 +122,82 @@ export function initialConfig(root: string, name: string, description: string | 
   return config;
 }
 
-export const RULES_TEMPLATE = `# Project rules
+/**
+ * Checks for the commands found in a project that is not driven by the scripts of its root `package.json`. A command
+ * whose program is not installed is left out and reported: a check that cannot start would block every task.
+ */
+export async function detectedChecks(
+  root: string,
+  profile: TechnologyProfile,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<{ checks: Record<string, unknown>; missing: string[] }> {
+  const checks: Record<string, unknown> = {};
+  const missing = new Set<string>();
+  const python2 = profile.legacy.some((l) => l.id.startsWith('python2'));
+  for (const checker of SYNTAX_CHECKERS) {
+    if (!profile.languages.some((l) => l.id === checker.language)) continue;
+    // The installed interpreter would reject code that is right for Python 2.
+    if (checker.language === 'python' && python2) continue;
+    if (await findInterpreter(root, checker.binaries, env)) checks['syntax'] = { builtin: 'syntax' };
+    else missing.add(checker.binaries[0] as string);
+  }
+  for (const command of profile.commands) {
+    if (!['test', 'typecheck', 'lint'].includes(command.purpose)) continue;
+    // `initialConfig` already reads the scripts of the root manifest.
+    if (command.evidence.startsWith('package.json:')) continue;
+    const program = command.run[0] ?? '';
+    const local = /[\\/]/.test(program);
+    if (!local && !(await findInterpreter(root, [program], env, ['.exe', '.cmd', '.bat']))) {
+      missing.add(program);
+      continue;
+    }
+    let name: string = command.purpose;
+    const scripts = (readJson(join(root, 'package.json'))?.['scripts'] ?? {}) as Record<string, string>;
+    const suffix = program
+      .replace(/^.*[\\/]/, '')
+      .replace(/[^a-z0-9]+/gi, '-')
+      .toLowerCase();
+    if (name in checks || scripts[name]) name = `${name}-${suffix}`;
+    if (name in checks) continue;
+    checks[name] = {
+      run: command.run,
+      ...(command.cwd === '.' ? {} : { cwd: command.cwd }),
+      timeout_s: command.purpose === 'test' ? 600 : 300,
+    };
+  }
+  return { checks, missing: [...missing] };
+}
+
+const LANGUAGE_RULES: readonly [RegExp, string][] = [
+  [/^typescript$/, 'Strict TypeScript: no explicit `any`.'],
+  [
+    /^php$/,
+    'PHP: use only syntax and functions of the PHP version this project runs on. Bind parameters in every query and escape every value printed in HTML.',
+  ],
+  [/^python$/, 'Python: use only syntax and libraries of the Python version this project runs on.'],
+];
+
+/** Rules for the languages of the project; a new project gets those of the included template. */
+export function rulesTemplate(languages: ReadonlySet<string>): string {
+  const known = languages.size ? languages : new Set(['typescript']);
+  const rules = LANGUAGE_RULES.filter(([id]) => [...known].some((l) => id.test(l))).map(([, rule]) => rule);
+  if (languages.size)
+    rules.push(
+      'Keep the languages, frameworks and structure of this project. Do not introduce another one, or a build step, unless the task asks for it.',
+    );
+  rules.push(
+    'Every behavior change ships with its test.',
+    'Do not add dependencies without justifying them in the task description.',
+    "Write code, identifiers, comments and tests in English; user-facing text follows the product's language.",
+  );
+  return `# Project rules
 
 <!-- The agent sees these in every Context Pack. Keep them under 1,500 tokens. -->
 
-- Strict TypeScript: no explicit \`any\`.
-- Every behavior change ships with its test.
-- Do not add dependencies without justifying them in the task description.
-- Write code, identifiers, comments and tests in English; user-facing text follows the product's language.
+${rules.map((r) => `- ${r}`).join('\n')}
 `;
+}
+export const RULES_TEMPLATE = rulesTemplate(new Set());
 
 /** Restaura el nombre reservado por copy-data en cualquier nivel de la plantilla. */
 export function templateDestination(path: string): string {
@@ -279,10 +362,14 @@ export const initCommand: Command = {
       saved: saved.language,
     });
 
+    // What the project already is decides its checks, rules and skills. A template starts from its own.
+    const technology = template ? undefined : await detectTechnology(root, { env: ctx.env }).catch(() => undefined);
+    const technologies = technology ? technologyIds(technology) : undefined;
+    const found = technology ? await detectedChecks(root, technology, ctx.env) : { checks: {}, missing: [] };
     const templateFiles = template ? await prepareTemplate(root, name, force, spec) : [];
     const templateConfig = templateFiles.find((file) => file.path === 'foker.config.yaml');
     const config = {
-      ...(templateConfig ? parse(templateConfig.content) : initialConfig(root, name, spec?.description)),
+      ...(templateConfig ? parse(templateConfig.content) : initialConfig(root, name, spec?.description, found.checks)),
       ...(template
         ? {
             project: { name, ...(spec?.description ? { description: spec.description } : {}) },
@@ -322,7 +409,7 @@ export const initCommand: Command = {
     let archSpec = spec;
     if (!archSpec && !template && existsSync(join(root, 'foker.md')))
       archSpec = await readSpec(root, 'foker.md').catch(() => undefined);
-    const skillNames = archSpec?.architecture ? resolveSkillNames(archSpec) : [];
+    const skillNames = archSpec?.architecture ? resolveSkillNames(archSpec, technologies) : [];
     const rulesPath = join(root, 'foker/rules.md');
     const writeRules = force || !existsSync(rulesPath);
 
@@ -380,7 +467,8 @@ export const initCommand: Command = {
       if (modelsText) await writeFileAtomic(root, AUTOFOKER_PATHS.models, modelsText);
       for (const file of templateFiles) await writeFileAtomic(root, file.path, file.content);
       await writeFileAtomic(root, 'foker.config.yaml', configText);
-      if (writeRules && !template) await writeFileAtomic(root, 'foker/rules.md', RULES_TEMPLATE);
+      if (writeRules && !template)
+        await writeFileAtomic(root, 'foker/rules.md', rulesTemplate(new Set(technology?.languages.map((l) => l.id))));
       if (needsIgnore)
         await writeFileAtomic(
           root,
@@ -392,6 +480,12 @@ export const initCommand: Command = {
     const warnings: { code: string; message: string; hint?: string }[] = templateFiles
       .filter((file) => file.overwrite)
       .map((file) => ({ code: 'FKR-INP-001', message: `Se sobrescribe ${file.path}` }));
+    if (found.missing.length)
+      warnings.push({
+        code: 'FKR-VAL-004',
+        message: `Hay comprobaciones sin configurar porque falta un programa: ${found.missing.join(', ')}`,
+        hint: 'foker detect',
+      });
     warnings.push(...modelsWarnings, ...(requirements?.warnings ?? []));
     if (saved.problem)
       warnings.push({ code: 'FKR-CFG-001', message: saved.problem, hint: 'foker language es | foker language en' });

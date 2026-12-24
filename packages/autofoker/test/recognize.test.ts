@@ -105,7 +105,7 @@ describe('recognizeProject', () => {
     expect(result.configs).toContain('nest-cli.json');
   });
 
-  it('keeps Laravel at detected with a limitation and eloquent persistence', async () => {
+  it('reports Laravel with PHPUnit as verifiable, with eloquent persistence', async () => {
     const root = fixture({
       'composer.json': pkg({ require: { 'laravel/framework': '^11' }, 'require-dev': { 'phpunit/phpunit': '^10' } }),
       artisan: '#!/usr/bin/env php',
@@ -114,7 +114,7 @@ describe('recognizeProject', () => {
     });
     const result = await recognizeProject(root);
     expect(tech(result, 'laravel')).toMatchObject({
-      support: 'detected',
+      support: 'verifiable',
       evidence: ['composer.json:require.laravel/framework'],
     });
     expect(result.persistence).toContain('eloquent');
@@ -129,20 +129,20 @@ describe('recognizeProject', () => {
         verified: false,
       },
     ]);
-    expect(result.limitations.some((item) => item.startsWith('PHP detected'))).toBe(true);
+    expect(result.limitations).toEqual([]);
   });
 
-  it('keeps Python FastAPI + pytest at detected with a limitation', async () => {
+  it('reports Python FastAPI with pytest as verifiable', async () => {
     const root = fixture({
       'pyproject.toml':
-        '[project]\nname = "svc"\ndependencies = ["fastapi>=0.100", "sqlalchemy"]\n[tool.pytest]\n# pytest\n',
+        '[project]\nname = "svc"\ndependencies = ["fastapi>=0.100", "sqlalchemy"]\n[tool.pytest.ini_options]\n',
       'app/main.py': '',
     });
     const result = await recognizeProject(root);
-    expect(tech(result, 'fastapi')).toMatchObject({ support: 'detected', evidence: ['pyproject.toml:fastapi'] });
+    expect(tech(result, 'fastapi')).toMatchObject({ support: 'verifiable', evidence: ['pyproject.toml:fastapi'] });
     expect(result.persistence).toContain('sqlalchemy');
     expect(result.package_managers).toEqual(['pip']);
-    expect(result.limitations.some((item) => item.startsWith('Python detected'))).toBe(true);
+    expect(result.limitations).toEqual([]);
   });
 
   it('does not report pip when poetry owns the pyproject', async () => {

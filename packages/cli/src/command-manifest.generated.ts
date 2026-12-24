@@ -672,6 +672,22 @@ export const MANIFEST: ManifestEntry[] = [
     load: () => import('./commands/budget.js'),
   },
   {
+    name: 'detect',
+    description: 'Detecta lenguajes, tecnologías, rutas y comandos del proyecto sin ejecutarlo ni modificarlo',
+    flags: [
+      {
+        name: 'refresh',
+        type: 'boolean',
+        description: 'Recalcula aunque el perfil guardado siga vigente',
+        default: false,
+      },
+      { name: 'no-save', type: 'boolean', description: 'No guarda el perfil en .foker', default: false },
+    ],
+    maxArgs: 0,
+    exportName: 'detectCommand',
+    load: () => import('./commands/detect.js'),
+  },
+  {
     name: 'dev',
     description:
       'Developer Commands: asistencia especializada bajo demanda (analyze, explain, debug, security, review…). Ayuda: foker dev help | commands | agents | skills | models | status | finish <run_id>',

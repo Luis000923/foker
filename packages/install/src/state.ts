@@ -51,7 +51,7 @@ export async function readState(root: string): Promise<InstallState | undefined>
 
 export async function writeState(root: string, state: InstallState): Promise<void> {
   const path = join(root, STATE_FILE);
-  await mkdir(dirname(path), { recursive: true });
+  await mkdir(dirname(path), { recursive: true, mode: 0o700 });
   const tmp = `${path}.${process.pid}.tmp`;
   await writeFile(tmp, `${JSON.stringify(state, null, 2)}\n`);
   await renameRetry(tmp, path);
@@ -129,7 +129,7 @@ async function staged(dir: string, content: string): Promise<string> {
  */
 export async function acquireLock(root: string, timeoutMs = 30_000): Promise<() => Promise<void>> {
   const dir = join(root, STATE_DIR);
-  await mkdir(dir, { recursive: true });
+  await mkdir(dir, { recursive: true, mode: 0o700 });
   const deadline = Date.now() + timeoutMs;
   while (true) {
     const gens = await generations(dir);

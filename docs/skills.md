@@ -11,6 +11,11 @@ debe coincidir en directorio, frontmatter y contrato. La descripción tiene 1–
 caracteres. Los campos portables son name, description, license, compatibility,
 metadata y allowed-tools; otros campos producen avisos.
 
+Una skill escrita para una tecnología la declara en `metadata.foker-applies-to` (por ejemplo `"react"`; varias,
+separadas por espacios o comas). `foker sync` y `foker prompt` solo ofrecen las incluidas que sirven a las tecnologías
+que encuentra `foker detect`; `foker skill list` las muestra todas. En un proyecto vacío se ofrecen todas. Las copias
+de `foker/skills/` son decisión del proyecto y nunca se filtran.
+
 El contrato declara triggers, constraints, tools, outputs, permissions y checks
 existentes del perfil (las incluidas usan typecheck, lint y test).
 `workflow_ref` apunta a un encabezado, por ejemplo `SKILL.md#procedimiento`.

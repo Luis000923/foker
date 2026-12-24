@@ -28,6 +28,7 @@ import { gitDirtyFiles, gitRead } from '../git.js';
 import { type PreexistingChange, preexistingChanges } from '../integrity/baseline-gate.js';
 import { checkSecurity } from '../security.js';
 import { effectiveWritePaths, loadSkill } from '../skills/index.js';
+import { checkSyntax, summarizeSyntax } from '../syntax.js';
 import { BaselineTamperedError, diffSinceBaseline, treeSnapshot } from './baseline.js';
 import { acquireLock } from './storage.js';
 
@@ -48,6 +49,8 @@ export interface EvalContext {
   policyFloor?: Loaded['policy'];
   pendingBeforeBegin?: { path: string; deleted: boolean }[];
   dropChanges?: Set<string>;
+  /** Files of the task: a check that reads one file at a time needs no other. */
+  changed?: string[];
   out?: { loaded?: Loaded; packages?: string[]; preexisting?: PreexistingChange[] };
 }
 const hash = (value: unknown) => hashCanonicalJson(JSON.stringify(value));
@@ -192,6 +195,28 @@ async function execute(
         duration_ms: 0,
         findings: report.findings,
         output_tail: `Static Automatable Security Controls (OWASP ASVS L2 Subset): ${report.scanned} archivos analizados.`,
+      });
+    } else if (check.builtin === 'syntax') {
+      const started = Date.now();
+      const report = await checkSyntax(root, ctx.changed ? { files: ctx.changed } : {});
+      const findings = [...report.findings];
+      if (report.missing.length) {
+        // Files that nobody parsed never count as correct.
+        blocked = true;
+        for (const m of report.missing)
+          findings.push({
+            code: 'FKR-VAL-004',
+            message: `Check no ejecutado: ${name} (${m.files} archivos ${m.language}; instala ${m.binary})`,
+          });
+      }
+      const failed = findings.length > 0;
+      checks.push({
+        check: name,
+        status: failed ? 'fail' : 'pass',
+        exit_code: failed ? 1 : 0,
+        duration_ms: Date.now() - started,
+        findings,
+        output_tail: summarizeSyntax(report),
       });
     } else if (check.builtin === 'dependency-security') {
       checks.push(await runDependencyCheck(root, name, loaded.policy.dependency_security));
@@ -521,6 +546,7 @@ export async function evaluate(
         findings: [{ rule: 'map/refresh-failed', message: (error as Error).message }],
       });
     }
+    const checkCtx: EvalContext = { ...ctx, changed: changes.map((c) => c.path) };
     gates.push(
       await execute(
         root,
@@ -530,12 +556,12 @@ export async function evaluate(
         options,
         'checks',
         secretFindings,
-        ctx,
+        checkCtx,
       ),
     );
     gates.push(
       skill
-        ? await execute(root, loaded, skill.validation.checks, packages, options, 'skill', secretFindings, ctx)
+        ? await execute(root, loaded, skill.validation.checks, packages, options, 'skill', secretFindings, checkCtx)
         : { gate: 'skill', status: 'skipped', findings: [] },
     );
   } else for (const gate of ['map', 'checks', 'skill'] as const) gates.push({ gate, status: 'skipped', findings: [] });

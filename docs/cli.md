@@ -349,6 +349,15 @@ Rechaza una solicitud de ampliación (exige confirmación humana)
 |---|---|---|---|
 
 
+## foker detect
+
+Detecta lenguajes, tecnologías, rutas y comandos del proyecto sin ejecutarlo ni modificarlo
+
+| Flag | Tipo | Default | Descripción |
+|---|---|---|---|
+| --refresh | boolean | false | Recalcula aunque el perfil guardado siga vigente |
+| --no-save | boolean | false | No guarda el perfil en .foker |
+
 ## foker dev
 
 Developer Commands: asistencia especializada bajo demanda (analyze, explain, debug, security, review…). Ayuda: foker dev help | commands | agents | skills | models | status | finish <run_id>

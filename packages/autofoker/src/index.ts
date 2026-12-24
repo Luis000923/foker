@@ -24,5 +24,6 @@ export * from './router.js';
 export * from './scopes.js';
 export * from './store.js';
 export * from './tasks.js';
+export * from './technology/index.js';
 export * from './usage.js';
 export * from './workflow.js';

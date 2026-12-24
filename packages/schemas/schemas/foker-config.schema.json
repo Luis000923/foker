@@ -402,7 +402,7 @@
           "required": ["builtin"],
           "properties": {
             "builtin": {
-              "enum": ["secret-scan", "static-security", "dependency-security"]
+              "enum": ["secret-scan", "static-security", "dependency-security", "syntax"]
             },
             "timeout_s": {
               "type": "integer",

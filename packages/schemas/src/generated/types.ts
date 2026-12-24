@@ -83,7 +83,7 @@ cwd?: Glob
  */
 parser?: ("tsc" | "eslint" | "vitest" | "generic")
 } | {
-builtin: ("secret-scan" | "static-security" | "dependency-security")
+builtin: ("secret-scan" | "static-security" | "dependency-security" | "syntax")
 timeout_s?: number
 })
 /**
