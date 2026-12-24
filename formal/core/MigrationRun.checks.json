@@ -1,48 +1,26 @@
 {
   "module": "MigrationRun.tla",
-  "source": [
-    "packages/autofoker/src/migration/run.ts"
-  ],
+  "source": ["packages/autofoker/src/migration/run.ts"],
   "configs": [
     {
       "cfg": "MigrationRunFast.cfg",
-      "profiles": [
-        "fast",
-        "standard",
-        "deep",
-        "release"
-      ]
+      "profiles": ["fast", "standard", "deep", "release"]
     },
     {
       "cfg": "MigrationRunStandard.cfg",
-      "profiles": [
-        "standard",
-        "deep",
-        "release"
-      ]
+      "profiles": ["standard", "deep", "release"]
     },
     {
       "cfg": "MigrationRunDeep.cfg",
-      "profiles": [
-        "deep",
-        "release"
-      ],
+      "profiles": ["deep", "release"],
       "heavy": true
     },
     {
       "cfg": "MigrationRunLive.cfg",
-      "profiles": [
-        "fast",
-        "standard",
-        "deep",
-        "release"
-      ]
+      "profiles": ["fast", "standard", "deep", "release"]
     }
   ],
-  "mutant_only_actions": [
-    "RbW",
-    "RbO1"
-  ],
+  "mutant_only_actions": ["RbW", "RbO1"],
   "mutants": [
     {
       "name": "staleread",
@@ -176,19 +154,13 @@
     {
       "property": "OriginalUntouched",
       "requirement": "No command changes the files of the original project.",
-      "code": [
-        "packages/autofoker/src/migration/run.ts#export async function startMigration"
-      ],
-      "tests": [
-        "packages/autofoker/test/migration.test.ts#works in another folder and never changes the original"
-      ]
+      "code": ["packages/autofoker/src/migration/run.ts#export async function startMigration"],
+      "tests": ["packages/autofoker/test/migration.test.ts#works in another folder and never changes the original"]
     },
     {
       "property": "StartedIsComplete",
       "requirement": "A started migration has a whole workspace and one task per increment.",
-      "code": [
-        "packages/autofoker/src/migration/run.ts#export async function startMigration"
-      ],
+      "code": ["packages/autofoker/src/migration/run.ts#export async function startMigration"],
       "tests": [
         "packages/autofoker/test/migration-formal.test.ts#a half-made worktree is set aside and made again",
         "packages/autofoker/test/migration-formal.test.ts#the tasks that a cut start had created are linked",
@@ -211,9 +183,7 @@
     {
       "property": "DecisionsKept",
       "requirement": "A confirmed decision of a person is not lost.",
-      "code": [
-        "packages/autofoker/src/migration/run.ts#export async function decide"
-      ],
+      "code": ["packages/autofoker/src/migration/run.ts#export async function decide"],
       "tests": [
         "packages/autofoker/test/migration-formal.test.ts#a rollback keeps what another command saved",
         "packages/autofoker/test/migration-formal.test.ts#a decision that waited for a start is saved"
@@ -222,29 +192,19 @@
     {
       "property": "WorkspaceKnown",
       "requirement": "The original always knows the workspace before it exists.",
-      "code": [
-        "packages/autofoker/src/migration/run.ts#export async function startMigration"
-      ],
-      "tests": [
-        "packages/autofoker/test/migration-formal.test.ts#a half-made worktree is set aside and made again"
-      ]
+      "code": ["packages/autofoker/src/migration/run.ts#export async function startMigration"],
+      "tests": ["packages/autofoker/test/migration-formal.test.ts#a half-made worktree is set aside and made again"]
     },
     {
       "property": "NeverReopened",
       "requirement": "A migration that was rolled back never starts again.",
-      "code": [
-        "packages/autofoker/src/migration/run.ts#export async function startMigration"
-      ],
-      "tests": [
-        "packages/autofoker/test/migration-formal.test.ts#a rollback that was cut between the two copies"
-      ]
+      "code": ["packages/autofoker/src/migration/run.ts#export async function startMigration"],
+      "tests": ["packages/autofoker/test/migration-formal.test.ts#a rollback that was cut between the two copies"]
     },
     {
       "property": "CommandsEnd",
       "requirement": "Every migration command ends.",
-      "code": [
-        "packages/autofoker/src/migration/run.ts#withLock"
-      ],
+      "code": ["packages/autofoker/src/migration/run.ts#withLock"],
       "tests": []
     }
   ]
