@@ -198,8 +198,10 @@ se ha probado con modelo simulado y Devin no se ha ejecutado; ninguno pasa a `SU
 | Yarn 4 PnP | — | sin `node_modules` | — | no soportado: el hook y el MCP necesitan `node_modules` |
 | Bun 1.4 | `bunx @foker/install` | sí | no se ejecutan | verificado |
 
-Notas: Yarn 4 pone en cuarentena paquetes recién publicados (`npmMinimalAgeGate`); en la prueba se desactivó
-solo en el proyecto de prueba. `FOKER_INSTALL_SOURCE` (lote local) es solo para pruebas y solo con npm.
+Notas: Yarn 4 pone en cuarentena paquetes recién publicados (`npmMinimalAgeGate`), así que puede rechazar una versión
+de Foker publicada hace poco. Espera a que pase el plazo o, si confías en ella, añade `@foker/*` a
+`npmPreapprovedPackages` en `.yarnrc.yml`. No desactives el plazo para todos los paquetes. En la prueba se desactivó solo
+en el proyecto de prueba. `FOKER_INSTALL_SOURCE` (lote local) es solo para pruebas y solo con npm.
 
 Prueba de integración automatizada: `pnpm smoke:zero-config` (23 comprobaciones: comando único desde una copia
 externa tipo caché, sin `package.json`, proyecto existente, configuración propia, confianza pendiente y vigente,
