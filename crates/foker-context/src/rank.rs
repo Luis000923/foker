@@ -72,6 +72,7 @@ pub fn rank_with_params(
             test_anchors.insert(from);
         }
     }
+    let best = scores.iter().copied().fold(0.0, f64::max);
     let mut candidates = Vec::new();
     for (file, score) in map.files.iter().zip(scores) {
         if !eligible(file) {
@@ -83,6 +84,13 @@ pub fn rank_with_params(
         if reasons.is_empty() {
             reasons = BTreeSet::from(["CORE".into()]);
         }
+        // ADR-061: PageRank spreads mass towards hubs; the file's own text keeps its share.
+        let score = match seeds.lexical.get(&file.id) {
+            Some(lexical) if params.lexical_blend > 0.0 => {
+                score + params.lexical_blend * lexical * best
+            }
+            _ => score,
+        };
         candidates.push(Candidate {
             id: file.id.clone(),
             score: round12(

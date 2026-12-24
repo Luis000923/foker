@@ -16,6 +16,8 @@ pub struct Seeds {
     pub reasons: BTreeMap<String, BTreeSet<String>>,
     /// Avisos.
     pub diagnostics: Vec<Diagnostic>,
+    /// Full-text score of each matching file, over the best one (ADR-061).
+    pub lexical: BTreeMap<String, f64>,
 }
 impl Seeds {
     /// Número de archivos-semilla por fuente, independientemente de la selección final.
@@ -90,12 +92,21 @@ fn mentions_package(task: &str, name: &str) -> bool {
         })
 }
 
+/// Request terms plus their es/en alternatives when expansion is enabled.
+pub(crate) fn expanded_terms(tokens: &Tokens, params: &crate::ContextParams) -> Vec<String> {
+    if params.lexical_expansion {
+        crate::normalize::expand_terms(&tokens.terms)
+    } else {
+        tokens.terms.clone()
+    }
+}
 /// Reúne las seis fuentes y required_context como anclas débiles.
 pub fn build(
     map: &ProjectMap,
     req: &NormalizedRequest,
     inputs: &ContextInputs,
     tokens: &Tokens,
+    content: BTreeMap<String, crate::lexical::Match>,
 ) -> Result<Seeds, ContextError> {
     let params = req.params.clone().unwrap_or_default();
     let mut seeds = Seeds {
@@ -103,6 +114,7 @@ pub fn build(
         anchors: BTreeSet::new(),
         reasons: BTreeMap::new(),
         diagnostics: Vec::new(),
+        lexical: BTreeMap::new(),
     };
     for id in &req.anchors.files {
         if !seeds.add(map, id, params.w_anchor, "ANCHOR") {
@@ -185,28 +197,38 @@ pub fn build(
             );
         }
     }
-    let terms = if params.lexical_expansion {
-        crate::normalize::expand_terms(&tokens.terms)
+    let lexical = if params.content_weight > 0.0 {
+        let mut hits: Vec<_> = content.iter().collect();
+        hits.sort_by(|a, b| b.1.score.total_cmp(&a.1.score).then(a.0.cmp(b.0)));
+        if params.bm25_min_relative > 0.0 {
+            hits.retain(|(_, hit)| hit.score >= params.bm25_min_relative);
+        } else {
+            hits.truncate(params.bm25_top);
+        }
+        hits.into_iter()
+            .map(|(id, hit)| (id.clone(), hit.score, hit.terms.clone()))
+            .collect()
     } else {
-        tokens.terms.clone()
+        Bm25::with_folding(map, params.inflection_folding)
+            .search_with_params(&expanded_terms(tokens, &params), &params)
+            .into_iter()
+            .map(|hit| (hit.id, hit.score, hit.terms))
+            .collect::<Vec<_>>()
     };
-    for hit in
-        Bm25::with_folding(map, params.inflection_folding).search_with_params(&terms, &params)
-    {
-        seeds.add(
-            map,
-            &hit.id,
-            params.w_lex * hit.score,
-            &format!("LEXICAL:{}", hit.terms[0]),
-        );
-        for term in hit.terms {
-            seeds
-                .reasons
-                .entry(hit.id.clone())
-                .or_default()
-                .insert(format!("LEXICAL:{term}"));
+    for (id, score, terms) in lexical {
+        // A hit always carries at least one term.
+        let Some(first) = terms.first() else {
+            continue;
+        };
+        seeds.add(map, &id, params.w_lex * score, &format!("LEXICAL:{first}"));
+        for term in &terms {
+            seeds.add(map, &id, 0.0, &format!("LEXICAL:{term}"));
         }
     }
+    seeds.lexical = content
+        .into_iter()
+        .map(|(id, hit)| (id, hit.score))
+        .collect();
     if req.dirty_files {
         let ids: BTreeSet<_> = inputs
             .dirty_files

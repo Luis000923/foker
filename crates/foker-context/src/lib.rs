@@ -4,6 +4,7 @@ pub mod cache;
 pub mod compact;
 pub mod focal;
 pub mod intent;
+pub mod lexical;
 pub mod normalize;
 pub mod pack;
 pub mod params;
@@ -45,8 +46,14 @@ pub(crate) fn build_with_seed_counts(
         .intent
         .unwrap_or_else(|| intent::infer(&normalized.task));
     let tokens = normalize::tokenize(&normalized.task);
-    let seeds = seeds::build(&state.map, &normalized, inputs, &tokens)?;
     let params = normalized.params.clone().unwrap_or_default();
+    let content = if params.content_weight > 0.0 {
+        let expanded = seeds::expanded_terms(&tokens, &params);
+        lexical::search(state, root, &tokens.terms, &expanded, &params)
+    } else {
+        Default::default()
+    };
+    let seeds = seeds::build(&state.map, &normalized, inputs, &tokens, content)?;
     let ranked = rank::rank_with_params(&state.map, &seeds, intent, &params);
     let fixed = render::fixed(inputs, &normalized, intent);
     let selection =
