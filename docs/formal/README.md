@@ -154,6 +154,7 @@ computer, without a violation:
 | `TrustFast.cfg` | 96,573 |
 | `TrustLive.cfg` | 8,445 |
 | `TrustStandard.cfg` | 1,327,845 |
+| `TrustDeep.cfg` | 5,153,054 |
 
 ## Real defects found
 

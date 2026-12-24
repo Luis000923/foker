@@ -791,37 +791,57 @@ export async function baselineMigration(cwd: string, id: string | undefined, sou
   });
 }
 
-async function workspaceHash(path: string): Promise<{ hash: string; hashes: Set<string> }> {
+/** How many files have each content. */
+const copies = (hashes: Iterable<string>): Map<string, number> => {
+  const count = new Map<string, number>();
+  for (const hash of hashes) count.set(hash, (count.get(hash) ?? 0) + 1);
+  return count;
+};
+
+async function workspaceHash(path: string): Promise<{ hash: string; files: Record<string, string> }> {
   const { files } = await hashTree(path);
-  return { hash: sha(JSON.stringify(Object.entries(files).sort())), hashes: new Set(Object.values(files)) };
+  return { hash: sha(JSON.stringify(Object.entries(files).sort())), files };
 }
 
 export function componentVerdicts(
   m: Migration,
   results: readonly ScenarioResult[],
-  present: ReadonlySet<string>,
+  /** Path and hash of each file of the workspace. */
+  place: Readonly<Record<string, string>>,
 ): ComponentVerdict[] {
-  return m.plan.mapping
-    .filter((r) => r.strategy !== 'obsolete' && r.strategy !== 'no_equivalent')
-    .map((row) => {
-      const covering = results.filter((s) => s.covers.includes(row.component));
-      const c = m.inventory.components.find((x) => x.id === row.component);
-      let verdict: Verdict = 'NOT_TESTED';
-      if (row.strategy === 'human_decision') verdict = 'REQUIRES_HUMAN_REVIEW';
-      else if (covering.some((s) => s.verdict === 'FAILED')) verdict = 'FAILED';
-      else if (covering.some((s) => s.verdict === 'NOT_TESTED')) verdict = 'NOT_TESTED';
-      else if (covering.some((s) => s.verdict === 'REQUIRES_HUMAN_REVIEW')) verdict = 'REQUIRES_HUMAN_REVIEW';
-      else if (covering.length) verdict = 'VERIFIED';
-      else if (c && (row.target === 'unchanged' || c.kind === 'assets')) {
-        // Nothing had to change: the same bytes are the proof.
-        const paths = c.sources.map((s) => s.replace(/:\d+$/, ''));
-        const files = Object.entries(m.source.files).filter(([p]) =>
-          paths.some((s) => s === '.' || p === s || p.startsWith(`${s}/`)),
-        );
-        if (files.length && files.every(([, hash]) => present.has(hash))) verdict = 'VERIFIED';
-      }
-      return { component: row.component, verdict, scenarios: covering.map((s) => s.id) };
-    });
+  const rows = m.plan.mapping.filter((r) => r.strategy !== 'obsolete' && r.strategy !== 'no_equivalent');
+  /** Files of a component that had to stay as they were, or nothing when it had to change. */
+  const kept = (row: (typeof rows)[number]): [string, string][] => {
+    const c = m.inventory.components.find((x) => x.id === row.component);
+    if (!c || (row.target !== 'unchanged' && c.kind !== 'assets')) return [];
+    const paths = c.sources.map((s) => s.replace(/:\d+$/, ''));
+    return Object.entries(m.source.files).filter(([p]) =>
+      paths.some((s) => s === '.' || p === s || p.startsWith(`${s}/`)),
+    );
+  };
+  // The same bytes in the same place are the proof. A file may also move: then its content is in a place where the
+  // original did not have it, and each of those places proves one file.
+  const covered = new Set(results.flatMap((s) => s.covers));
+  const lost = new Map(rows.filter((row) => !covered.has(row.component)).flatMap(kept));
+  for (const [path, hash] of lost) if (place[path] === hash) lost.delete(path);
+  const wanted = copies(lost.values());
+  const moved = copies(Object.entries(place).flatMap(([path, hash]) => (m.source.files[path] === hash ? [] : [hash])));
+  const proven = ([path, hash]: [string, string]) =>
+    !lost.has(path) || (moved.get(hash) ?? 0) >= (wanted.get(hash) ?? 0);
+  return rows.map((row) => {
+    const covering = results.filter((s) => s.covers.includes(row.component));
+    let verdict: Verdict = 'NOT_TESTED';
+    if (row.strategy === 'human_decision') verdict = 'REQUIRES_HUMAN_REVIEW';
+    else if (covering.some((s) => s.verdict === 'FAILED')) verdict = 'FAILED';
+    else if (covering.some((s) => s.verdict === 'NOT_TESTED')) verdict = 'NOT_TESTED';
+    else if (covering.some((s) => s.verdict === 'REQUIRES_HUMAN_REVIEW')) verdict = 'REQUIRES_HUMAN_REVIEW';
+    else if (covering.length) verdict = 'VERIFIED';
+    else {
+      const files = kept(row);
+      if (files.length && files.every(proven)) verdict = 'VERIFIED';
+    }
+    return { component: row.component, verdict, scenarios: covering.map((s) => s.id) };
+  });
 }
 
 export function ruleVerdicts(m: Migration, results: readonly ScenarioResult[]): { id: string; verdict: Verdict }[] {
@@ -873,9 +893,9 @@ export async function verifyMigration(
   const wrong = file.scenarios.flatMap((s) => s.covers).filter((c) => !known.has(c));
   if (wrong.length) throw bad(`Componentes desconocidos en covers: ${[...new Set(wrong)].slice(0, 5).join(', ')}`);
   const scenarios = await compareWith(file, baseline, target, (path) => readInside(found.home, path, 16 * 1024 * 1024));
-  const { hash, hashes } = await workspaceHash(place.path);
+  const { hash, files } = await workspaceHash(place.path);
   return withCurrent(cwd, found.migration.id, async ({ migration, home }) => {
-    const components = componentVerdicts(migration, scenarios, hashes);
+    const components = componentVerdicts(migration, scenarios, files);
     migration.verification = {
       at: now(options.clock),
       overall: overallVerdict(components, scenarios),
