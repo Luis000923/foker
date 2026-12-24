@@ -384,8 +384,10 @@ Analiza y optimiza el rendimiento del producto (ADR-059)
 | --baseline | boolean | false | Guarda el estado actual como línea base |
 | --compare | boolean | false | Exige línea base y muestra antes/después |
 | --measure | boolean | false | Ejecuta performance.measures (requiere foker trust) |
-| --fix | boolean | false | Aplica solo correcciones que no cambian el comportamiento (árbol limpio) |
-| --dry-run | boolean | false | Con --fix: previsualiza sin escribir nada |
+| --fix | boolean | false | Aplica las correcciones seguras (árbol limpio, reversibles) |
+| --only | string[] | [] | Con --fix: solo estas reglas (PERF-XXX-NNN); obligatorio para las que requieren revisión |
+| --dry-run | boolean | false | Muestra el diff de --fix o --restore sin escribir nada |
+| --restore | boolean | false | Revierte la última corrección, o la del id indicado |
 | --tasks | boolean | false | Añade los hallazgos como tareas de Autofoker |
 
 ## foker git-sanitizer

@@ -1,6 +1,8 @@
 import { loadConfig } from '../config.js';
 import { analyzePerformance } from './analyze.js';
-import { applyFixes, type Fix } from './fix.js';
+import { applyFixes, type FixResult, type RestoreResult, restoreFixes } from './fix.js';
+import { fixClass } from './fixers.js';
+import { type Language, localizeFinding, localizeMeasure, translate } from './i18n.js';
 import { type MeasureOptions, runMeasures } from './measure.js';
 import { evaluateThresholds } from './thresholds.js';
 import {
@@ -16,6 +18,8 @@ export * from './baseline.js';
 export * from './finding.js';
 export * from './fingerprint.js';
 export * from './fix.js';
+export * from './fixers.js';
+export type { Language } from './i18n.js';
 export * from './measure.js';
 export * from './thresholds.js';
 export * from './types.js';
@@ -31,6 +35,8 @@ export interface RunOptions extends MeasureOptions {
   maxFindings?: number;
   /** `false`: only thresholds a person configured (no implicit `max_errors: 0`). */
   defaults?: boolean;
+  /** Language of the sentences of the report; ids, reasons and metric names never change. */
+  language?: Language;
 }
 
 async function settings(root: string, configPath: string | undefined) {
@@ -51,19 +57,23 @@ export async function runPerformance(root: string, options: RunOptions = {}): Pr
     map: loaded.mapConfig,
     ...(options.areas ? { areas: options.areas } : {}),
   });
+  const language = options.language ?? 'en';
   return {
     schema: PERFORMANCE_SCHEMA,
     areas: analysis.areas,
-    findings: analysis.findings,
+    findings: analysis.findings.map((f) => {
+      const kind = fixClass(f);
+      return localizeFinding(kind ? { ...f, fix_class: kind, auto_fixable: kind === 'safe' } : f, language);
+    }),
     metrics: analysis.metrics,
-    measures,
+    measures: measures.map((m) => localizeMeasure(m, language)),
     thresholds: evaluateThresholds(performance.thresholds ?? {}, analysis.metrics, measures, {
       areas: analysis.areas,
       gaps: analysis.gaps,
       requested: Boolean(options.requireMeasures),
       ...(options.defaults === false ? { defaults: false } : {}),
     }),
-    truncated: analysis.truncated,
+    truncated: analysis.truncated.map((t) => translate(t, language)),
   };
 }
 
@@ -76,17 +86,42 @@ export async function thresholdsNeedMeasures(root: string, configPath?: string):
   );
 }
 
-export async function fixPerformance(
-  root: string,
-  report: PerformanceReport,
-  options: { dryRun?: boolean; configPath?: string | undefined } = {},
-): Promise<{ applied: Fix[]; dry_run: boolean }> {
-  const { loaded, performance } = await settings(root, options.configPath);
-  return applyFixes(root, report.findings, {
+export interface FixRequest {
+  dryRun?: boolean;
+  only?: readonly string[];
+  configPath?: string | undefined;
+  language?: Language;
+}
+
+async function fixOptions(root: string, request: FixRequest) {
+  const { loaded, performance } = await settings(root, request.configPath);
+  return {
     secretGlobs: loaded.policy.secret_globs,
     protectedPaths: loaded.policy.protected_paths,
     exclude: performance.exclude ?? [],
     ...(performance.lang ? { lang: performance.lang } : {}),
-    ...(options.dryRun ? { dryRun: true } : {}),
-  });
+    ...(request.dryRun ? { dryRun: true } : {}),
+    ...(request.only?.length ? { only: request.only } : {}),
+    ...(request.language ? { language: request.language } : {}),
+    checks: Object.keys(loaded.config.validation.checks ?? {}),
+  };
+}
+
+/** `validate`: what a person should run afterwards. Nothing is run here. */
+export async function fixPerformance(
+  root: string,
+  report: PerformanceReport,
+  request: FixRequest = {},
+): Promise<FixResult & { validate: string[] }> {
+  const { checks, ...options } = await fixOptions(root, request);
+  const result = await applyFixes(root, report.findings, options);
+  return { ...result, validate: result.applied.length && checks.length ? ['foker validate'] : [] };
+}
+
+export async function restorePerformance(
+  root: string,
+  request: FixRequest & { id?: string | undefined } = {},
+): Promise<RestoreResult> {
+  const { checks: _checks, ...options } = await fixOptions(root, request);
+  return restoreFixes(root, { ...options, id: request.id });
 }

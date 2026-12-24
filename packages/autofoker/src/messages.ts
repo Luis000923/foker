@@ -46,7 +46,52 @@ export const MESSAGES = {
 
   // Performance Engine (ADR-059).
   'optimize.area': { es: '--area: una de {areas}', en: '--area: one of {areas}' },
-  'optimize.dryRun': { es: '--dry-run requiere --fix', en: '--dry-run requires --fix' },
+  'optimize.only': { es: '--only requiere --fix o --dry-run', en: '--only requires --fix or --dry-run' },
+  'optimize.restoreAlone': {
+    es: '--restore solo se combina con --dry-run',
+    en: '--restore only combines with --dry-run',
+  },
+  'optimize.argument': {
+    es: 'Solo --restore admite un argumento (el id de la corrección)',
+    en: 'Only --restore takes an argument (the fix id)',
+  },
+  'optimize.explain': { es: 'Qué significa y cómo resolverlo:', en: 'What it means and how to solve it:' },
+  'optimize.consequence': { es: 'Consecuencia', en: 'Consequence' },
+  'optimize.solution': { es: 'Solución', en: 'Solution' },
+  'optimize.class.safe': { es: '--fix la corrige', en: '--fix corrects it' },
+  'optimize.class.review': { es: 'revisar: --fix --only {id}', en: 'review: --fix --only {id}' },
+  'optimize.class.manual': { es: 'manual', en: 'manual' },
+  'optimize.limit': { es: 'límite', en: 'limit' },
+  'optimize.reason.exceeded': { es: 'superado', en: 'exceeded' },
+  'optimize.reason.below': { es: 'por debajo', en: 'below' },
+  'optimize.reason.unmeasured': { es: 'sin medir', en: 'unmeasured' },
+  'optimize.reason.partial': { es: 'datos parciales', en: 'partial data' },
+  'optimize.reason.not_evaluated': { es: 'no evaluado', en: 'not evaluated' },
+  'optimize.status.measured': { es: 'medida', en: 'measured' },
+  'optimize.status.failed': { es: 'fallida', en: 'failed' },
+  'optimize.status.unavailable': { es: 'no disponible', en: 'unavailable' },
+  'optimize.status.untrusted': { es: 'sin confianza', en: 'untrusted' },
+  'optimize.status.invalid': { es: 'no válida', en: 'invalid' },
+  'optimize.skipped': { es: '{count} sin aplicar:', en: '{count} not applied:' },
+  'optimize.undo': { es: 'Para revertir: foker optimize --restore {id}', en: 'To undo: foker optimize --restore {id}' },
+  'optimize.install': {
+    es: 'Actualiza el lockfile (Foker no ejecuta gestores de paquetes): {command}',
+    en: 'Update the lockfile (Foker runs no package manager): {command}',
+  },
+  'optimize.validate': { es: 'Valida ahora: {command}', en: 'Validate now: {command}' },
+  'optimize.validateManual': {
+    es: 'El proyecto no tiene checks configurados: ejecuta sus pruebas y build antes de confirmar el cambio',
+    en: 'The project has no configured checks: run its tests and build before committing the change',
+  },
+  'optimize.conflict': {
+    es: 'No se restauró nada de {id}: estos archivos cambiaron después de la corrección:',
+    en: 'Nothing of {id} was restored: these files changed after the fix:',
+  },
+  'optimize.wouldRestore': {
+    es: 'Se restaurarían {count} archivos de {id}:',
+    en: '{count} files of {id} would be restored:',
+  },
+  'optimize.restored': { es: '{count} archivos restaurados de {id}:', en: '{count} files restored from {id}:' },
   'optimize.gateRecord': {
     es: 'el registro de errores previos (.foker/performance/gate.json) falta o cambió; una persona puede salir con "foker autofoker cancel O01"',
     en: 'the record of pre-existing errors (.foker/performance/gate.json) is missing or changed; a person can leave with "foker autofoker cancel O01"',

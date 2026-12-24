@@ -31,7 +31,7 @@ function isReport(data: unknown): data is PerformanceReport {
   );
 }
 
-export async function loadBaseline(root: string): Promise<PerformanceReport | null> {
+export async function loadBaseline(root: string, language: 'es' | 'en' = 'en'): Promise<PerformanceReport | null> {
   const bytes = await readBytes(root, BASELINE_PATH, MAX_BASELINE);
   if (!bytes) return null;
   try {
@@ -39,9 +39,10 @@ export async function loadBaseline(root: string): Promise<PerformanceReport | nu
     if (!isReport(data)) throw new Error('unexpected shape');
     return data;
   } catch (error) {
+    const hint = language === 'es' ? 'ejecuta' : 'run';
     throw new FokerError(
       'FKR-INP-001',
-      `${BASELINE_PATH}: ${(error as Error).message}; run "foker optimize --baseline"`,
+      `${BASELINE_PATH}: ${(error as Error).message}; ${hint} "foker optimize --baseline"`,
     );
   }
 }

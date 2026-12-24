@@ -1,34 +1,107 @@
-1 correcciones aplicadas:
-  PERF-SEO-003 public/index.html: lang="en"
-Rendimiento: 2 errores, 15 avisos, 6 notas en 9 archivos (análisis estático).
-  error   PERF-A11Y-001 public/index.html:9 Image without alt
+$ foker optimize --fix
+ public/index.html | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+$ foker optimize --fix --only PERF-SEO-007 --only PERF-SEO-005 --only PERF-INF-003 --only PERF-DEP-001
+3 fixes applied:
+  PERF-INF-003 .dockerignore: .git, .env, .env.*, node_modules, npm-debug.log
+  PERF-SEO-007 public/index.html: <meta charset="utf-8">
+  PERF-SEO-005 public/index.html: <meta name="viewport" content="width=device-width, initial-scale=1">
+1 not applied:
+  PERF-DEP-001 package.json: it is not installed, so its commands and peers cannot be checked
+Performance: 2 errors, 13 warnings, 6 notes in 10 files (static analysis).
+  error   PERF-A11Y-001 public/index.html:11 Image without alt
   error   PERF-SEO-001 public/index.html Page without <title>
-  warning PERF-A11Y-002 public/index.html:11 Form control without label
-  warning PERF-A11Y-004 public/index.html:10 Button or link without accessible name
+  warning PERF-A11Y-002 public/index.html:13 Form control without label
+  warning PERF-A11Y-004 public/index.html:12 Button or link without accessible name
   warning PERF-DB-002 src/api/orders.ts:6 Query inside a loop (N+1)
   warning PERF-DB-003 schema.sql:1 Foreign key or filter column without index
   warning PERF-DEP-001 package.json:6 Dependency declared and not referenced
-  warning PERF-FE-003 public/index.html:9 <img> without width and height (layout shift)
-  warning PERF-FE-006 public/index.html:3 Render-blocking script in <head>
+  warning PERF-FE-003 public/index.html:11 <img> without width and height (layout shift)
+  warning PERF-FE-006 public/index.html:5 Render-blocking script in <head>
   warning PERF-FE-007 public/app.css:1 @font-face without font-display
   warning PERF-FE-009 src/api/orders.ts:1 Whole-library import
   warning PERF-INF-001 Dockerfile:1 Dockerfile without multi-stage build
-  warning PERF-INF-003 Dockerfile Missing .dockerignore
   warning PERF-INF-004 Dockerfile:3 Development dependencies in the final image
   warning PERF-INF-005 Dockerfile:2 COPY order busts the install cache
   warning PERF-SEO-002 public/index.html Page without meta description
-  warning PERF-SEO-005 public/index.html Page without viewport meta
-  info    PERF-A11Y-003 public/index.html:8 Heading level skipped
+  info    PERF-A11Y-003 public/index.html:10 Heading level skipped
   info    PERF-BE-003 src/api/orders.ts:4 List query without a limit
-  info    PERF-FE-004 public/index.html:9 <img> without a loading attribute
+  info    PERF-FE-004 public/index.html:11 <img> without a loading attribute
   info    PERF-INF-002 Dockerfile:1 Base image is not slim
   info    PERF-SEO-004 public/index.html Page without canonical link
   info    PERF-SEO-006 public/index.html No robots.txt or sitemap
-Umbrales: NO cumplidos
+What it means and how to solve it:
+  PERF-A11Y-001 Image without alt [manual]
+    Consequence: Screen reader users do not know what it shows.
+    Solution: Add alt text (empty for decoration)
+  PERF-SEO-001 Page without <title> [manual]
+    Consequence: Search results, tabs and screen readers cannot name the page.
+    Solution: Add a descriptive title
+  PERF-A11Y-002 Form control without label [manual]
+    Consequence: Screen reader users do not know what to type.
+    Solution: Add a label or aria-label
+  PERF-A11Y-004 Button or link without accessible name [manual]
+    Consequence: It is announced only as "button" or "link".
+    Solution: Name it
+  PERF-DB-002 Query inside a loop (N+1) [manual]
+    Consequence: One database round trip per item multiplies latency and load.
+    Solution: Batch it in one query
+  PERF-DB-003 Foreign key or filter column without index [manual]
+    Consequence: Joins and filters on it scan the whole table.
+    Solution: Add an index
+  PERF-DEP-001 Dependency declared and not referenced [review: --fix --only PERF-DEP-001]
+    Consequence: It slows installs, grows the image and widens the supply chain.
+    Solution: Confirm that no tool loads it, then remove it
+  PERF-FE-003 <img> without width and height (layout shift) [manual]
+    Consequence: The page jumps when the image arrives, which hurts CLS and clicks.
+    Solution: Add width="1200" height="600" and check the layout
+  PERF-FE-006 Render-blocking script in <head> [manual]
+    Consequence: Nothing is painted until the script has been downloaded and run.
+    Solution: Add defer or async, or move it to the end of <body>
+  PERF-FE-007 @font-face without font-display [manual]
+    Consequence: Text can stay invisible while the font downloads.
+    Solution: Add font-display: swap
+  PERF-FE-009 Whole-library import [manual]
+    Consequence: The whole library can end up in the bundle for a few functions.
+    Solution: Import only the functions used, or use a lighter library
+  PERF-INF-001 Dockerfile without multi-stage build [manual]
+    Consequence: Build tools and sources stay in the shipped image.
+    Solution: Use stages
+  PERF-INF-004 Development dependencies in the final image [manual]
+    Consequence: The image is larger and ships tools that production never runs.
+    Solution: Install production dependencies only in the last stage
+  PERF-INF-005 COPY order busts the install cache [manual]
+    Consequence: Any source change reinstalls every dependency.
+    Solution: Copy manifests, install, then copy the sources
+  PERF-SEO-002 Page without meta description [manual]
+    Consequence: Search engines invent the snippet, often badly.
+    Solution: Add a meta description
+  PERF-A11Y-003 Heading level skipped [manual]
+    Consequence: Navigation by headings becomes confusing.
+    Solution: Use consecutive heading levels
+  PERF-BE-003 List query without a limit [manual]
+    Consequence: Memory and latency grow with the table.
+    Solution: Paginate the result
+  PERF-FE-004 <img> without a loading attribute [manual]
+    Consequence: Images outside the first screen are downloaded before they are needed.
+    Solution: Add loading="lazy" to images below the fold
+  PERF-INF-002 Base image is not slim [manual]
+    Consequence: It uses more storage and transfer and has more software to patch.
+    Solution: Use a -slim or -alpine image
+  PERF-SEO-004 Page without canonical link [manual]
+    Consequence: Duplicate URLs split the ranking of the page.
+    Solution: Add rel="canonical"
+  PERF-SEO-006 No robots.txt or sitemap [manual]
+    Consequence: Crawlers discover fewer pages.
+    Solution: Add robots.txt and a sitemap
+Thresholds: FAILED
   max_errors: exceeded 2 (limit 0)
-  Métrica                           Antes    Después
+  Metric                           Before      After
   findings.error                        2          2
-  findings.info                         6          6
-  findings.warning                     16         15
+  findings.info                         7          6
+  findings.warning                     16         13
   images.total_bytes                 2048       2048
-Resueltos: 1 · nuevos: 0 · regresiones: 0
+Resolved: 4 · new: 0 · regressions: 0
+To undo: foker optimize --restore 20261224T010632478Z-ce61a2
+The project has no configured checks: run its tests and build before committing the change

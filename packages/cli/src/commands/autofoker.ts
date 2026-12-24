@@ -1089,8 +1089,9 @@ async function runAutofoker(ctx: Context): Promise<Result> {
  * project command: measures need `foker optimize --measure` and trust.
  */
 async function optimizeProject(ctx: Context, root: string): Promise<Result> {
-  const report = await runPerformance(root);
-  const previous = await loadBaseline(root);
+  const language = await applyUiLanguage(root);
+  const report = await runPerformance(root, { language });
+  const previous = await loadBaseline(root, language);
   if (ctx.flags['dry-run']) {
     const tasks = performanceTasks(report);
     return {
