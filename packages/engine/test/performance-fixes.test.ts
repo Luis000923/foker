@@ -192,6 +192,19 @@ describe('unused dependencies', () => {
     expect(p.read('package.json')).toBe(manifest());
   });
 
+  it('reads installed manifests through the links of a pnpm layout', async () => {
+    const stored = 'node_modules/.pnpm/store/node_modules';
+    const p = project({
+      '.gitignore': 'node_modules\n',
+      'package.json': manifest(),
+      'index.js': "require('used');\n",
+      [`${stored}/left-pad/package.json`]: '{"name":"left-pad"}',
+      ...installed('used'),
+    });
+    symlinkSync('.pnpm/store/node_modules/left-pad', join(p.root, 'node_modules/left-pad'), 'junction');
+    expect((await fix(p.root, { only: ['PERF-DEP-001'] })).applied).toHaveLength(1);
+  });
+
   it('plain --fix never removes a dependency', async () => {
     const p = project(base());
     expect((await fix(p.root)).applied).toEqual([]);
