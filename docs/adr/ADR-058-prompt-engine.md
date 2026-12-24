@@ -38,8 +38,8 @@ Issue #21: people without technical knowledge write short, ambiguous requests. F
   blind set 4, and per-skill word lists 0.63/0.49, against 0.95/0.99 on the requests they were tuned on.
 - The decomposition gave 0.88/0.84 on 80 control requests written by its author before the code, which is not
   an independent measurement.
-- Reserved measurement: pending.
-  <!-- RESERVED-RESULTS -->
+- Independent measurement on 60 unseen requests: precision 0.66, recall 0.44, F1 0.53 (before: 0.54, 0.24, 0.33).
+  The goals of 0.85 and 0.80 are not met. Accepting this ADR means accepting a suggestion, not a reliable selection.
 - A new included skill, word or rule is a data change in `lexicon.ts`. Floors are pinned by a test over a labelled
   corpus with a held-out third.
 
