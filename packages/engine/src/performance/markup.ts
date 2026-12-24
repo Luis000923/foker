@@ -17,6 +17,14 @@ function named(body: string): boolean {
   return body.replace(/<[^<>]*>/g, ' ').trim().length > 0;
 }
 
+/** A link that opens a new window without saying what the opened page may reach. */
+export const opensUnprotected = (tag: Tag): boolean =>
+  /^(a|area)$/i.test(tag.name) &&
+  !tag.spread &&
+  tag.attrs.has('href') &&
+  tag.attrs.get('target')?.toLowerCase() === '_blank' &&
+  (!tag.attrs.has('rel') || /^(?!.*\b(noopener|noreferrer|opener)\b)/i.test(tag.attrs.get('rel') ?? 'noopener'));
+
 export async function analyzeMarkup(c: Collection): Promise<Finding[]> {
   const findings: Finding[] = [];
   let pages = 0;
@@ -48,6 +56,15 @@ export async function analyzeMarkup(c: Collection): Promise<Finding[]> {
       if (!all.some((t) => t.name === 'link' && t.attrs.get('rel')?.toLowerCase() === 'canonical'))
         add(RULES.noCanonical);
       if (!meta(all, 'name', 'viewport')) add(RULES.noViewport);
+      if (
+        /\.html?$/i.test(file.path) &&
+        !all.some(
+          (t) =>
+            t.name === 'meta' &&
+            (t.attrs.has('charset') || t.attrs.get('http-equiv')?.toLowerCase() === 'content-type'),
+        )
+      )
+        add(RULES.noCharset);
     }
     const labelled = new Set(
       all.filter((t) => t.name === 'label').map((t) => t.attrs.get('for') ?? t.attrs.get('htmlfor') ?? ''),
@@ -66,6 +83,7 @@ export async function analyzeMarkup(c: Collection): Promise<Finding[]> {
     };
     let level = 0;
     for (const tag of all) {
+      if (opensUnprotected(tag)) add(RULES.noopener, tag);
       if (tag.name === 'img' && !has(tag, 'alt', 'aria-label', 'aria-hidden', 'role')) add(RULES.noAlt, tag);
       if (
         ['input', 'select', 'textarea'].includes(tag.name) &&

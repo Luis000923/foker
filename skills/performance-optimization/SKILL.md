@@ -11,7 +11,7 @@ metadata:
 # performance-optimization
 
 ## Procedure
-Task from `foker optimize`: `npx foker optimize --area <area> --json` lists the findings. `--fix` only adds `lang` to static HTML (clean tree, `--dry-run` previews); fix the rest by hand. Done when those ids are gone.
+Task from `foker optimize`: `npx foker optimize --area <area> --json` lists the findings. `--dry-run` previews the diff, `--fix` applies the safe corrections, `--fix --only ID` the ones to review, `--restore` undoes. Fix the rest by hand. Done when those ids are gone.
 
 1. Choose one metric and a reproducible command.
 2. Measure the baseline several times and note the spread.
