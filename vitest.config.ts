@@ -22,7 +22,8 @@ export default defineConfig({
     exclude: [...configDefaults.exclude],
     environment: 'node',
     // Private temporary directory per run (namespace tmpfs, or kept and reported); reports writes outside it.
-    globalSetup: ['./scripts/test-tmp.ts'],
+    // Then a temporary HOME and configuration inside it, with a tripwire on the real files (scripts/test-home.ts).
+    globalSetup: ['./scripts/test-tmp.ts', './scripts/test-home.ts'],
     // Tests de integración (git, addon nativo, servidor MCP por stdio) necesitan más que el default de 5 s.
     testTimeout: 60_000,
     hookTimeout: 60_000,

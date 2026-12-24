@@ -23,6 +23,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { isolateProcess } from './lib/isolation.mjs';
 import { packLocal } from './pack-local.mjs';
 
 const keep = process.argv.includes('--keep');
@@ -30,6 +31,8 @@ const work = mkdtempSync(join(tmpdir(), 'foker zero config ñ '));
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 const shell = process.platform === 'win32';
 let failures = 0;
+// Temporary HOME and configuration for everything this script starts (scripts/lib/isolation.mjs).
+isolateProcess(work);
 
 /** @param {string} label @param {boolean} ok @param {string} [detail] */
 function check(label, ok, detail = '') {
