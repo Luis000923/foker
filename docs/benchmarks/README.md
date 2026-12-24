@@ -1,5 +1,7 @@
 # Benchmarks
 
+El contexto de la 0.1.6, en este repositorio y en 20 ajenos, está en [context-0.1.6.md](context-0.1.6.md).
+
 ## Resumen de 0.1.5
 
 Medido el 2026-12-14 sobre `bd1fdcc`. Máquina: Intel i7-13620H con 16 hilos, Linux x64 y Node 22.23.2.
