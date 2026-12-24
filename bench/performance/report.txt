@@ -1,32 +1,33 @@
-1 fixes applied:
-  PERF-SEO-003 public/index.html: lang="en"
-4 not applied:
-  PERF-SEO-007 public/index.html: needs a person: select it with --only PERF-SEO-007
-  PERF-SEO-005 public/index.html: needs a person: select it with --only PERF-SEO-005
-  PERF-INF-003 Dockerfile: needs a person: select it with --only PERF-INF-003
-  PERF-DEP-001 package.json: needs a person: select it with --only PERF-DEP-001
-Performance: 2 errors, 16 warnings, 6 notes in 9 files (static analysis).
-  error   PERF-A11Y-001 public/index.html:9 Image without alt
+$ foker optimize --fix
+ public/index.html | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+$ foker optimize --fix --only PERF-SEO-007 --only PERF-SEO-005 --only PERF-INF-003 --only PERF-DEP-001
+3 fixes applied:
+  PERF-INF-003 .dockerignore: .git, .env, .env.*, node_modules, npm-debug.log
+  PERF-SEO-007 public/index.html: <meta charset="utf-8">
+  PERF-SEO-005 public/index.html: <meta name="viewport" content="width=device-width, initial-scale=1">
+1 not applied:
+  PERF-DEP-001 package.json: it is not installed, so its commands and peers cannot be checked
+Performance: 2 errors, 13 warnings, 6 notes in 10 files (static analysis).
+  error   PERF-A11Y-001 public/index.html:11 Image without alt
   error   PERF-SEO-001 public/index.html Page without <title>
-  warning PERF-A11Y-002 public/index.html:11 Form control without label
-  warning PERF-A11Y-004 public/index.html:10 Button or link without accessible name
+  warning PERF-A11Y-002 public/index.html:13 Form control without label
+  warning PERF-A11Y-004 public/index.html:12 Button or link without accessible name
   warning PERF-DB-002 src/api/orders.ts:6 Query inside a loop (N+1)
   warning PERF-DB-003 schema.sql:1 Foreign key or filter column without index
   warning PERF-DEP-001 package.json:6 Dependency declared and not referenced
-  warning PERF-FE-003 public/index.html:9 <img> without width and height (layout shift)
-  warning PERF-FE-006 public/index.html:3 Render-blocking script in <head>
+  warning PERF-FE-003 public/index.html:11 <img> without width and height (layout shift)
+  warning PERF-FE-006 public/index.html:5 Render-blocking script in <head>
   warning PERF-FE-007 public/app.css:1 @font-face without font-display
   warning PERF-FE-009 src/api/orders.ts:1 Whole-library import
   warning PERF-INF-001 Dockerfile:1 Dockerfile without multi-stage build
-  warning PERF-INF-003 Dockerfile Missing .dockerignore
   warning PERF-INF-004 Dockerfile:3 Development dependencies in the final image
   warning PERF-INF-005 Dockerfile:2 COPY order busts the install cache
   warning PERF-SEO-002 public/index.html Page without meta description
-  warning PERF-SEO-005 public/index.html Page without viewport meta
-  warning PERF-SEO-007 public/index.html Page without charset declaration
-  info    PERF-A11Y-003 public/index.html:8 Heading level skipped
+  info    PERF-A11Y-003 public/index.html:10 Heading level skipped
   info    PERF-BE-003 src/api/orders.ts:4 List query without a limit
-  info    PERF-FE-004 public/index.html:9 <img> without a loading attribute
+  info    PERF-FE-004 public/index.html:11 <img> without a loading attribute
   info    PERF-INF-002 Dockerfile:1 Base image is not slim
   info    PERF-SEO-004 public/index.html Page without canonical link
   info    PERF-SEO-006 public/index.html No robots.txt or sitemap
@@ -67,9 +68,6 @@ What it means and how to solve it:
   PERF-INF-001 Dockerfile without multi-stage build [manual]
     Consequence: Build tools and sources stay in the shipped image.
     Solution: Use stages
-  PERF-INF-003 Missing .dockerignore [review: --fix --only PERF-INF-003]
-    Consequence: The whole directory, including .git and local secrets, is sent to the build and can end in the image.
-    Solution: Add a .dockerignore
   PERF-INF-004 Development dependencies in the final image [manual]
     Consequence: The image is larger and ships tools that production never runs.
     Solution: Install production dependencies only in the last stage
@@ -79,12 +77,6 @@ What it means and how to solve it:
   PERF-SEO-002 Page without meta description [manual]
     Consequence: Search engines invent the snippet, often badly.
     Solution: Add a meta description
-  PERF-SEO-005 Page without viewport meta [review: --fix --only PERF-SEO-005]
-    Consequence: Phones render the desktop layout scaled down.
-    Solution: Add the viewport meta
-  PERF-SEO-007 Page without charset declaration [review: --fix --only PERF-SEO-007]
-    Consequence: Without a server header the browser guesses the encoding and can show garbled text.
-    Solution: Add <meta charset="utf-8"> at the start of <head>
   PERF-A11Y-003 Heading level skipped [manual]
     Consequence: Navigation by headings becomes confusing.
     Solution: Use consecutive heading levels
@@ -108,8 +100,8 @@ Thresholds: FAILED
   Metric                           Before      After
   findings.error                        2          2
   findings.info                         6          6
-  findings.warning                     17         16
+  findings.warning                     17         13
   images.total_bytes                 2048       2048
-Resolved: 1 · new: 0 · regressions: 0
-To undo: foker optimize --restore 20261224T005944356Z-3dd9cc
+Resolved: 4 · new: 0 · regressions: 0
+To undo: foker optimize --restore 20261224T005951357Z-eb097f
 The project has no configured checks: run its tests and build before committing the change
