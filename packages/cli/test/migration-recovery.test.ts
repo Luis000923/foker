@@ -423,7 +423,7 @@ describe('recovering the workspace', () => {
     // A link here; in Windows the short name of a folder (`RUNNER~1`) does the same.
     const other = join(base(), 'link');
     symlinkSync(p.work, other, 'junction');
-    expect((await findMigration(other)).home).toBe(p.work);
+    expect((await findMigration(other)).home).toBe(realpathSync.native(p.work));
     expect((await createCheckpoint(other, undefined, 'by another name')).id).toBe('CP-002');
     develop(p.work);
     const back = await restoreCheckpoint(other, undefined, 'CP-001');
