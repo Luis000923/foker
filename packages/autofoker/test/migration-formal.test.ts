@@ -342,6 +342,11 @@ describe('migration (formal/core/MigrationRun.tla)', () => {
       expect(readFileSync(other, 'utf8')).toBe('<?p');
       expect(left()).toEqual([]);
       rmSync(db);
+      symlinkSync(other, part);
+      await again();
+      expect(readFileSync(other, 'utf8')).toBe('<?p');
+      expect(readFileSync(db, 'utf8')).toBe(FILES['lib/db.php']);
+      expect(left()).toEqual([]);
     }
 
     // Emptied by a person: there is no part, so it stays.

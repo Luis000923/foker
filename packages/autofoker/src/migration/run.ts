@@ -543,20 +543,20 @@ async function copyMissing(from: string, to: string, path: string): Promise<void
         `${target} parece a medio copiar: solo tiene el comienzo del original. Bórralo para copiarlo de nuevo o, si lo quieres así, borra ${part}. Después repite --start`,
       );
     }
-    // It may be read-only, like its original: it is removed, not written again.
-    await rm(part, { force: true });
   }
   await mkdir(dirname(target), { recursive: true }).catch((error: NodeJS.ErrnoException) => {
     if (error.code !== 'EEXIST' && error.code !== 'ENOTDIR') throw error;
     throw bad(`Hay un archivo donde va la carpeta ${dirname(target)}: muévelo y repite --start`);
   });
   await mkdir(dirname(part), { recursive: true, mode: 0o700 });
+  // An old part is removed, never written again: it may be read-only, or a link to another file.
+  await rm(part, { force: true });
   const failed = (code: string) => (error: NodeJS.ErrnoException) => {
     if (error.code !== code) throw error;
     return undefined;
   };
   // The start checked the original for changes, so one that is gone is a file such as .gitignore: it is not needed.
-  await copyFile(join(from, path), part, constants.COPYFILE_FICLONE).catch(failed('ENOENT'));
+  await copyFile(join(from, path), part, constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE).catch(failed('ENOENT'));
   // Neither way replaces a file that is there. Nobody asks first: the answer could be old when it is used.
   try {
     await link(part, target);
