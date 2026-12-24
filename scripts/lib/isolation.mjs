@@ -5,7 +5,8 @@
 // 1. Redirected environment (`isolatedEnv`, `isolateProcess`): built from an allow-list, with a temporary HOME, XDG,
 //    package manager and git configuration, and no tokens, API keys, session bus or agent sockets. It stops programs
 //    that follow the environment. It is NOT a security sandbox: a program can still find the real home through the
-//    password database (getpwuid) and open any file the user can.
+//    password database (getpwuid) and open any file the user can. The host clients of the person (`CLIENTS`) are
+//    taken out of PATH, so that a run finds them as absent, as in CI, and cannot start one by name.
 // 2. Tripwire (`createTripwire`): compares metadata of real configuration files before and after a run. It detects
 //    changes, never reads contents and never prevents or restores anything.
 // 3. Bubblewrap sandbox (`runInSandbox`, Linux only): no network, empty /home, /tmp and /run. The only mode in which
@@ -22,6 +23,7 @@ import {
   readlinkSync,
   realpathSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { homedir, networkInterfaces, userInfo } from 'node:os';
@@ -164,6 +166,62 @@ function corepackHome(env) {
 }
 
 /**
+ * Clients of a person's accounts. Starting one, even to ask for its version, can create sessions, renew tokens or
+ * leave a service running, whatever HOME says.
+ */
+export const CLIENTS = [
+  'claude',
+  'codex',
+  'opencode',
+  'agy',
+  'antigravity',
+  'gemini',
+  'devin',
+  'cursor-agent',
+  'copilot',
+];
+const EXTENSIONS = process.platform === 'win32' ? ['', '.exe', '.cmd', '.bat', '.ps1', '.com'] : [''];
+
+/** The client a file name starts, if any. @param {string} file */
+const clientOf = (file) => CLIENTS.find((name) => EXTENSIONS.some((ext) => file.toLowerCase() === name + ext));
+
+/**
+ * A PATH without the clients: a directory that holds one is replaced by `<into>/<n>`, with every other program of it
+ * (a link, or a wrapper on Windows). Directories without clients are kept as they are.
+ * @param {string} path @param {string} into
+ */
+export function hideClients(path, into) {
+  return path
+    .split(delimiter)
+    .filter(Boolean)
+    .map((dir, index) => {
+      /** @type {string[]} */
+      let names;
+      try {
+        names = readdirSync(dir);
+      } catch {
+        return dir;
+      }
+      if (!names.some(clientOf)) return dir;
+      const clean = join(into, String(index));
+      mkdirSync(clean, { recursive: true, mode: 0o700 });
+      for (const name of names) {
+        const program = resolve(dir, name);
+        if (clientOf(name) || !runnable(program)) continue;
+        if (process.platform !== 'win32') symlinkSync(program, join(clean, name));
+        else if (/\.(?:exe|cmd|bat|com)$/i.test(name))
+          // Links need a privilege there, and a copied .cmd loses the files next to it.
+          writeFileSync(
+            join(clean, `${name.replace(/\.[^.]+$/, '')}.cmd`),
+            `@"${program.replaceAll('%', '%%')}" %*\r\n`,
+          );
+      }
+      return clean;
+    })
+    .join(delimiter);
+}
+
+/**
  * Creates `<root>/home` and returns the environment that points every known configuration location into it.
  * @param {{ root: string, base?: NodeJS.ProcessEnv, extra?: NodeJS.ProcessEnv }} options `extra` wins over everything:
  * synthetic credentials go there, and so does anything real a caller needs, visibly.
@@ -197,6 +255,8 @@ export function isolatedEnv({ root, base = process.env, extra = {} }) {
   env['GIT_CONFIG_NOSYSTEM'] = '1';
   env['GIT_TERMINAL_PROMPT'] = '0';
   env['COREPACK_ENABLE_DOWNLOAD_PROMPT'] = '0';
+  const path = Object.keys(env).find((name) => name.toUpperCase() === 'PATH');
+  if (path) env[path] = hideClients(/** @type {string} */ (env[path]), join(resolve(root), 'path'));
   const shared = corepackHome(base);
   if (shared) env['COREPACK_HOME'] = shared;
   return { home, env: { ...env, ...extra } };
