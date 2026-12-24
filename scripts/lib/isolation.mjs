@@ -25,7 +25,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { homedir, networkInterfaces, userInfo } from 'node:os';
-import { delimiter, dirname, join, relative, resolve, sep } from 'node:path';
+import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 /**
  * The only variables taken from the outside. Everything else, known secret or not, is dropped: tokens, `*_API_KEY`,
@@ -205,15 +205,22 @@ export function isolatedEnv({ root, base = process.env, extra = {} }) {
 /** @param {string} parent @param {string} child */
 const contains = (parent, child) => {
   const rel = relative(parent, child);
-  return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && resolve(parent, rel) === resolve(child));
+  // Between two Windows drives the relative path is the absolute one.
+  return rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
 };
 
-/** @param {string} path */
+/**
+ * The path without links. What does not exist yet is resolved from its nearest existing parent: macOS reaches its
+ * temporary directory through a link, and an unresolved path would look like another place.
+ * @param {string} path @returns {string}
+ */
 const real = (path) => {
   try {
     return realpathSync(path);
   } catch {
-    return resolve(path);
+    const full = resolve(path);
+    const parent = dirname(full);
+    return parent === full ? full : join(real(parent), basename(full));
   }
 };
 

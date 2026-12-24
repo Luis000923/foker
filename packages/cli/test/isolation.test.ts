@@ -115,6 +115,12 @@ describe('the guard', () => {
     expect(() => assertIsolated(env, home, { realHomes: [join(home, 'me')] })).toThrow(/real home/);
   });
 
+  it.skipIf(process.platform === 'win32')('recognises a real home that does not exist yet behind a link', () => {
+    const link = join(temp(), 'link');
+    symlinkSync(home, link);
+    expect(() => assertIsolated(env, home, { realHomes: [join(link, 'me')] })).toThrow(/real home/);
+  });
+
   it('refuses when a child does not see the new HOME', () => {
     expect(() => assertIsolated(env, home, { homedirOf: () => realHome() })).toThrow(/cannot be redirected/);
     expect(() => assertIsolated(env, home, { homedirOf: () => '' })).toThrow(/cannot be redirected/);
