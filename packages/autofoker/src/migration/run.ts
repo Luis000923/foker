@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { constants, existsSync } from 'node:fs';
-import { copyFile, link, lstat, mkdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, link, lstat, mkdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import {
   type ActionOrigin,
@@ -516,30 +516,33 @@ async function copyMissing(from: string, to: string, path: string): Promise<void
   // project is used. The name is always the same for a path, so that a repeated start finds what a cut one left.
   const part = join(to, '.foker', `part-${sha(path)}`);
   const found = await lstat(target).catch(() => undefined);
-  // An empty file next to its part is a name that was reserved below by a copy that did not end.
-  const reserved = found?.isFile() === true && found.size === 0 && existsSync(part);
-  if (found && !reserved) return await rm(part, { force: true });
+  if (found) {
+    if (found.isFile() && existsSync(part)) {
+      // A copy without links that was cut holds the start of the original, and nothing that a person wrote.
+      const [whole, half] = [await readFile(join(from, path)), await readFile(target)];
+      if (half.length < whole.length && whole.subarray(0, half.length).equals(half)) {
+        await writeFile(target, whole, { flag: 'r+' });
+      }
+    }
+    return await rm(part, { force: true });
+  }
   await mkdir(dirname(target), { recursive: true });
   await mkdir(dirname(part), { recursive: true, mode: 0o700 });
   await copyFile(join(from, path), part, constants.COPYFILE_FICLONE);
-  if (reserved) return await rename(part, target);
   // Neither way replaces a file that appeared meanwhile.
-  const taken = (error: unknown) => (error as NodeJS.ErrnoException).code === 'EEXIST';
-  try {
-    await link(part, target);
-  } catch (error) {
-    if (!taken(error)) {
-      // This file system has no links: reserve the name, then put the finished copy there.
-      const free = await writeFile(target, '', { flag: 'wx' }).then(
-        () => true,
-        (e: unknown) => {
-          if (taken(e)) return false;
-          throw e;
-        },
-      );
-      if (free) return await rename(part, target);
+  const exists = (error: unknown) => (error as NodeJS.ErrnoException).code === 'EEXIST';
+  await link(part, target).catch(async (error: unknown) => {
+    if (exists(error)) return;
+    // This file system has no links. The part stays until the copy ends, and tells a repeated start to finish it.
+    const { mode } = await stat(part);
+    try {
+      // Writable until it is whole, or a repeated start could not finish a read-only file.
+      await writeFile(target, await readFile(part), { flag: 'wx', mode: mode | 0o200 });
+      await chmod(target, mode);
+    } catch (e) {
+      if (!exists(e)) throw e;
     }
-  }
+  });
   await rm(part, { force: true });
 }
 

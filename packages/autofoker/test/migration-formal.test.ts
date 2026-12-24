@@ -260,12 +260,19 @@ describe('migration (formal/core/MigrationRun.tla)', () => {
     expect(readFileSync(join(work, 'lib/db.php'), 'utf8')).toBe(FILES['lib/db.php']);
     expect(left()).toEqual([]);
 
-    // Cut after the name was reserved: the file is empty and its part is there.
-    writeFileSync(join(work, 'lib/db.php'), '');
-    writeFileSync(join(work, '.foker', `part-${createHash('sha256').update('lib/db.php').digest('hex')}`), '<?p');
-    await again();
-    expect(readFileSync(join(work, 'lib/db.php'), 'utf8')).toBe(FILES['lib/db.php']);
-    expect(left()).toEqual([]);
+    // Cut while the file was written: it holds the start of the original and its part is there.
+    const part = join(work, '.foker', `part-${createHash('sha256').update('lib/db.php').digest('hex')}`);
+    for (const [half, end] of [
+      ['', FILES['lib/db.php']],
+      ['<?p', FILES['lib/db.php']],
+      ['of a person', 'of a person'],
+    ] as const) {
+      writeFileSync(join(work, 'lib/db.php'), half);
+      writeFileSync(part, FILES['lib/db.php']);
+      await again();
+      expect(readFileSync(join(work, 'lib/db.php'), 'utf8')).toBe(end);
+      expect(left()).toEqual([]);
+    }
 
     // Emptied by a person: there is no part, so it stays.
     writeFileSync(join(work, 'lib/db.php'), '');
