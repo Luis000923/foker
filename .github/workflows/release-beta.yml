@@ -153,6 +153,8 @@ jobs:
           path: target/napi-out
       - name: Empaquetar @foker/core y los 5 paquetes de plataforma
         run: node scripts/native-pack.mjs --binaries target/napi-out --out dist-release
+      - name: Sin rutas personales ni archivos ajenos en los paquetes
+        run: node scripts/check-packages.mjs dist-release
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: tarballs-native

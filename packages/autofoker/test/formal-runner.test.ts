@@ -5,9 +5,10 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { realHome } from '../../../scripts/lib/isolation.mjs';
 
 const script = resolve(__dirname, '../../../scripts/verify-formal.mjs');
 const run = (env: Record<string, string>, args: string[] = []) =>
@@ -50,7 +51,8 @@ describe('verify-formal runner', () => {
 // --fetch is exercised with a stub curl on PATH: no network, no real download. POSIX only (the stub
 // is a shell script); the runner itself is platform-neutral.
 const lockFile = JSON.parse(readFileSync(resolve(__dirname, '../../../formal/tlc.lock.json'), 'utf8'));
-const realJar = join(homedir(), '.cache', 'foker-tools', 'tla', `v${lockFile.version}`, 'tla2tools.jar');
+// Real home on purpose, read only: the TLA+ jar a developer already downloaded; tests run with a temporary HOME.
+const realJar = join(realHome(), '.cache', 'foker-tools', 'tla', `v${lockFile.version}`, 'tla2tools.jar');
 const posix = process.platform !== 'win32';
 
 function stubCurl(mode: 'fail-partial' | 'corrupt' | 'copy', source = ''): string {

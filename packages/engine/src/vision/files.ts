@@ -7,6 +7,7 @@ import { lstat, open } from 'node:fs/promises';
 import { isAbsolute, join, relative, sep } from 'node:path';
 import { FokerError, matchGlobs, normalizePath } from '@foker/core';
 import { assertOpenedPathIsRegular, readHandleBounded } from '../fs-bounded.js';
+import { visionError } from './messages.js';
 
 /** Maximum encoded size of a raster image (matches the native default). */
 export const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
@@ -23,7 +24,7 @@ export interface FileStat {
   ctimeMs: number;
 }
 
-const refused = (message: string) => new FokerError('FKR-POL-001', message);
+const refused = (en: string, es: string) => visionError('FKR-POL-001', en, es);
 
 /** Root-relative id of a path given relative to the root or absolute. Outside the root it is refused. */
 export function projectId(root: string, input: string): string {
@@ -43,7 +44,10 @@ export async function inspectPath(
   const id = projectId(root, input);
   // Both spellings: a case-insensitive file system would otherwise open `.ENV`.
   if (matchGlobs(id, secretGlobs) || matchGlobs(id.toLowerCase(), secretGlobs))
-    throw refused(`${id}: secret path, never read (policy.secret_globs)`);
+    throw refused(
+      `${id}: secret path, never read (policy.secret_globs)`,
+      `${id}: ruta de secretos, nunca se lee (policy.secret_globs)`,
+    );
   let current = root;
   const parts = id.split('/');
   for (const [index, part] of parts.entries()) {
@@ -55,11 +59,12 @@ export async function inspectPath(
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { id };
       throw error;
     }
-    if (info.isSymbolicLink()) throw refused(`${id}: symbolic links are not followed`);
+    if (info.isSymbolicLink())
+      throw refused(`${id}: symbolic links are not followed`, `${id}: no se siguen enlaces simbólicos`);
     if (index < parts.length - 1) {
       if (!info.isDirectory()) return { id };
     } else {
-      if (!info.isFile()) throw refused(`${id}: not a regular file`);
+      if (!info.isFile()) throw refused(`${id}: not a regular file`, `${id}: no es un archivo normal`);
       return {
         id,
         stat: { size: Number(info.size), mtimeMs: Number(info.mtimeMs), ctimeMs: Number(info.ctimeMs) },
@@ -76,16 +81,17 @@ export async function readImage(
   secretGlobs: string[],
 ): Promise<{ id: string; bytes: Buffer; stat: FileStat }> {
   const { id, stat } = await inspectPath(root, input, secretGlobs);
-  if (!stat) throw new FokerError('FKR-INP-001', `${id}: file not found`);
-  if (!IMAGE_EXTENSIONS.test(id)) throw new FokerError('FKR-INP-001', `${id}: not a supported image type`);
+  if (!stat) throw visionError('FKR-INP-001', `${id}: file not found`, `${id}: no existe el archivo`);
+  if (!IMAGE_EXTENSIONS.test(id))
+    throw visionError('FKR-INP-001', `${id}: not a supported image type`, `${id}: tipo de imagen no admitido`);
   const max = /\.svg$/i.test(id) ? MAX_SVG_BYTES : MAX_IMAGE_BYTES;
   const path = join(root, id);
   const handle = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
   try {
     if (!(await assertOpenedPathIsRegular(handle, path)) || !(await handle.stat()).isFile())
-      throw refused(`${id}: symbolic links are not followed`);
+      throw refused(`${id}: symbolic links are not followed`, `${id}: no se siguen enlaces simbólicos`);
     const bytes = await readHandleBounded(handle, max);
-    if (!bytes) throw new FokerError('FKR-INP-001', `${id}: larger than ${max} bytes`);
+    if (!bytes) throw visionError('FKR-INP-001', `${id}: larger than ${max} bytes`, `${id}: supera los ${max} bytes`);
     return { id, bytes, stat };
   } finally {
     await handle.close();

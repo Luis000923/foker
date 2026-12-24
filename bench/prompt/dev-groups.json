@@ -1,0 +1,1068 @@
+[
+  {
+    "t": "add a dropdown to choose the country in the header",
+    "group": "ui",
+    "use": "tune",
+    "need": ["frontend-development"],
+    "allow": ["accessibility", "react-component", "ui-design"]
+  },
+  {
+    "t": "añade un carrusel de fotos en la portada",
+    "group": "ui",
+    "use": "tune",
+    "need": ["frontend-development"],
+    "allow": ["accessibility", "ui-design", "responsive-design", "react-component"]
+  },
+  {
+    "t": "the sidebar should collapse on narrow screens",
+    "group": "ui",
+    "use": "tune",
+    "need": ["responsive-design"],
+    "allow": ["frontend-development", "ui-design", "react-component"]
+  },
+  {
+    "t": "haz que las tarjetas se apilen en una sola columna en el teléfono",
+    "group": "ui",
+    "use": "tune",
+    "need": ["responsive-design"],
+    "allow": ["frontend-development", "ui-design"]
+  },
+  {
+    "t": "users with screen readers can't tell what the icons do",
+    "group": "ui",
+    "use": "tune",
+    "need": ["accessibility"],
+    "allow": ["frontend-development", "debugging"]
+  },
+  {
+    "t": "los daltónicos no distinguen los estados en la gráfica",
+    "group": "ui",
+    "use": "tune",
+    "need": ["accessibility"],
+    "allow": ["ui-design", "frontend-development", "debugging"]
+  },
+  {
+    "t": "we want a dark theme across the whole interface",
+    "group": "ui",
+    "use": "tune",
+    "need": ["ui-design"],
+    "allow": ["design-system", "frontend-development", "accessibility"]
+  },
+  {
+    "t": "unifica el estilo de todos los botones de la aplicación",
+    "group": "ui",
+    "use": "tune",
+    "need": ["design-system"],
+    "allow": ["ui-design", "frontend-development", "code-refactoring"]
+  },
+  {
+    "t": "create reusable input and button components with shared tokens",
+    "group": "ui",
+    "use": "tune",
+    "need": ["design-system"],
+    "allow": ["react-component", "frontend-development", "accessibility", "ui-design"]
+  },
+  {
+    "t": "prepara una maqueta de la pantalla de ajustes antes de programarla",
+    "group": "ui",
+    "use": "tune",
+    "need": ["ui-design"],
+    "allow": ["frontend-development", "ux-research", "accessibility"]
+  },
+  {
+    "t": "write a custom hook to debounce the search box",
+    "group": "ui",
+    "use": "tune",
+    "need": ["react-component"],
+    "allow": ["frontend-development", "performance-optimization", "ts-strict-change"]
+  },
+  {
+    "t": "crea un componente de React para valorar con estrellas",
+    "group": "ui",
+    "use": "tune",
+    "need": ["react-component"],
+    "allow": ["accessibility", "frontend-development", "write-tests"]
+  },
+  {
+    "t": "add a new route in the Next.js app router for the blog",
+    "group": "ui",
+    "use": "tune",
+    "need": ["next-route"],
+    "allow": ["frontend-development", "react-component", "backend-development"]
+  },
+  {
+    "t": "the checkout form accepts an empty postcode",
+    "group": "ui",
+    "use": "tune",
+    "need": ["secure-form"],
+    "allow": ["debugging", "frontend-development", "secure-coding"]
+  },
+  {
+    "t": "añade validación al formulario de registro",
+    "group": "ui",
+    "use": "tune",
+    "need": ["secure-form"],
+    "allow": ["secure-coding", "frontend-development", "accessibility"]
+  },
+  {
+    "t": "add a contact form to the site",
+    "group": "ui",
+    "use": "tune",
+    "need": ["secure-form"],
+    "allow": ["accessibility", "frontend-development", "secure-coding", "backend-development"]
+  },
+  {
+    "t": "the text on the banner has very low contrast",
+    "group": "ui",
+    "use": "tune",
+    "need": ["accessibility"],
+    "allow": ["ui-design", "debugging"]
+  },
+  {
+    "t": "quiero que la página de precios se vea más bonita",
+    "group": "ui",
+    "use": "tune",
+    "need": ["ui-design"],
+    "allow": ["frontend-development", "accessibility", "design-system"]
+  },
+  {
+    "t": "the table overflows the screen on a tablet",
+    "group": "ui",
+    "use": "tune",
+    "need": ["responsive-design"],
+    "allow": ["debugging", "frontend-development"]
+  },
+  {
+    "t": "add drag and drop to reorder the cards",
+    "group": "ui",
+    "use": "tune",
+    "need": ["frontend-development"],
+    "allow": ["accessibility", "react-component", "ui-design"]
+  },
+  {
+    "t": "pon un indicador de carga mientras llegan los resultados",
+    "group": "ui",
+    "use": "tune",
+    "need": ["frontend-development"],
+    "allow": ["ui-design", "accessibility", "react-component"]
+  },
+  {
+    "t": "cambia el texto del botón de enviar",
+    "group": "ui",
+    "use": "tune",
+    "need": [],
+    "allow": ["frontend-development"]
+  },
+  { "t": "fix the typo on the about page", "group": "ui", "use": "tune", "need": [], "allow": [] },
+  {
+    "t": "replace the slogan under the logo",
+    "group": "ui",
+    "use": "tune",
+    "need": [],
+    "allow": ["frontend-development"]
+  },
+  {
+    "t": "translate the settings screen into Portuguese",
+    "group": "ui",
+    "use": "tune",
+    "need": [],
+    "allow": ["frontend-development"]
+  },
+  {
+    "t": "expose our catalogue so partner shops can query it",
+    "group": "backend",
+    "use": "tune",
+    "need": ["api-design"],
+    "allow": ["backend-development", "secure-coding"]
+  },
+  {
+    "t": "diseña los endpoints para gestionar reservas",
+    "group": "backend",
+    "use": "tune",
+    "need": ["api-design"],
+    "allow": ["backend-development", "database-design", "secure-coding"]
+  },
+  {
+    "t": "add versioning to the public API",
+    "group": "backend",
+    "use": "tune",
+    "need": ["api-design"],
+    "allow": ["backend-development", "technical-writing"]
+  },
+  {
+    "t": "necesito un webhook que avise cuando cambie un pedido",
+    "group": "backend",
+    "use": "tune",
+    "need": ["api-design"],
+    "allow": ["backend-development", "secure-coding", "integration-testing"]
+  },
+  {
+    "t": "send a weekly summary email to every manager",
+    "group": "backend",
+    "use": "tune",
+    "need": ["backend-development"],
+    "allow": ["integration-testing"]
+  },
+  {
+    "t": "cada noche hay que importar las tarifas desde un CSV",
+    "group": "backend",
+    "use": "tune",
+    "need": ["backend-development"],
+    "allow": ["database-design", "performance-optimization", "secure-coding"]
+  },
+  {
+    "t": "move the invoice generation to a background job",
+    "group": "backend",
+    "use": "tune",
+    "need": ["backend-development"],
+    "allow": ["code-refactoring", "performance-optimization"]
+  },
+  {
+    "t": "add a middleware that logs every request",
+    "group": "backend",
+    "use": "tune",
+    "need": ["backend-development"],
+    "allow": ["secure-coding"]
+  },
+  {
+    "t": "sincroniza el stock con el sistema del almacén",
+    "group": "backend",
+    "use": "tune",
+    "need": ["backend-development"],
+    "allow": ["api-design", "integration-testing", "database-design"]
+  },
+  {
+    "t": "add a column for the delivery date to the orders table",
+    "group": "backend",
+    "use": "tune",
+    "need": ["database-design"],
+    "allow": ["backend-development", "api-design"]
+  },
+  {
+    "t": "guardar el historial de precios de cada artículo",
+    "group": "backend",
+    "use": "tune",
+    "need": ["database-design"],
+    "allow": ["backend-development"]
+  },
+  {
+    "t": "we need a many to many relationship between courses and students",
+    "group": "backend",
+    "use": "tune",
+    "need": ["database-design"],
+    "allow": ["backend-development", "api-design"]
+  },
+  {
+    "t": "write the migration that fills the new status field",
+    "group": "backend",
+    "use": "tune",
+    "need": ["database-design"],
+    "allow": ["backend-development", "write-tests"]
+  },
+  {
+    "t": "los registros borrados deben poder recuperarse, usa borrado lógico",
+    "group": "backend",
+    "use": "tune",
+    "need": ["database-design"],
+    "allow": ["backend-development"]
+  },
+  {
+    "t": "keep track of who edited each document and when",
+    "group": "backend",
+    "use": "tune",
+    "need": ["database-design"],
+    "allow": ["backend-development", "secure-coding"]
+  },
+  {
+    "t": "which database should we use for the analytics data?",
+    "group": "backend",
+    "use": "tune",
+    "need": ["architecture-design"],
+    "allow": ["database-design", "performance-optimization"]
+  },
+  {
+    "t": "¿monolito o microservicios para esta tienda?",
+    "group": "backend",
+    "use": "tune",
+    "need": ["architecture-design"],
+    "allow": ["backend-development"]
+  },
+  {
+    "t": "decide the module boundaries between billing and accounts",
+    "group": "backend",
+    "use": "tune",
+    "need": ["architecture-design"],
+    "allow": ["backend-development", "code-refactoring"]
+  },
+  {
+    "t": "generate a PDF of the monthly statement",
+    "group": "backend",
+    "use": "tune",
+    "need": ["backend-development"],
+    "allow": ["frontend-development"]
+  },
+  {
+    "t": "calcula la comisión de cada vendedor al cerrar el mes",
+    "group": "backend",
+    "use": "tune",
+    "need": ["backend-development"],
+    "allow": ["database-design", "write-tests"]
+  },
+  {
+    "t": "drop the old sessions table",
+    "group": "backend",
+    "use": "tune",
+    "need": ["database-design"],
+    "allow": ["backend-development"]
+  },
+  {
+    "t": "borra los registros de prueba de la base de datos",
+    "group": "backend",
+    "use": "tune",
+    "need": ["database-design"],
+    "allow": ["backend-development"]
+  },
+  { "t": "how does the order export work?", "group": "backend", "use": "tune", "need": [], "allow": [] },
+  { "t": "¿por qué usamos dos colas?", "group": "backend", "use": "tune", "need": [], "allow": [] },
+  { "t": "bump the year in the footer", "group": "backend", "use": "tune", "need": [], "allow": [] },
+  { "t": "what is the difference between PUT and PATCH?", "group": "backend", "use": "tune", "need": [], "allow": [] },
+  { "t": "hola, buenos días", "group": "backend", "use": "tune", "need": [], "allow": [] },
+  {
+    "t": "cambia «Aceptar» por «Guardar» en el diálogo",
+    "group": "backend",
+    "use": "tune",
+    "need": [],
+    "allow": ["frontend-development"]
+  },
+  {
+    "t": "an attacker could change another user's id in the URL",
+    "group": "security",
+    "use": "tune",
+    "need": ["secure-coding"],
+    "allow": ["vulnerability-remediation", "threat-modeling", "api-design", "debugging"]
+  },
+  {
+    "t": "limita los intentos de inicio de sesión",
+    "group": "security",
+    "use": "tune",
+    "need": ["secure-coding"],
+    "allow": ["backend-development", "secure-form"]
+  },
+  {
+    "t": "sanitize the comments before showing them",
+    "group": "security",
+    "use": "tune",
+    "need": ["secure-coding"],
+    "allow": ["vulnerability-remediation", "backend-development", "frontend-development"]
+  },
+  {
+    "t": "los usuarios pueden subir cualquier tipo de archivo, hay que controlarlo",
+    "group": "security",
+    "use": "tune",
+    "need": ["secure-coding"],
+    "allow": ["backend-development", "vulnerability-remediation"]
+  },
+  {
+    "t": "store passwords hashed instead of in plain text",
+    "group": "security",
+    "use": "tune",
+    "need": ["secure-coding"],
+    "allow": ["database-design", "vulnerability-remediation", "backend-development"]
+  },
+  {
+    "t": "patch the XSS reported in the search results",
+    "group": "security",
+    "use": "tune",
+    "need": ["vulnerability-remediation"],
+    "allow": ["secure-coding", "debugging", "regression-testing"]
+  },
+  {
+    "t": "corrige el CVE que ha salido en nuestro parser",
+    "group": "security",
+    "use": "tune",
+    "need": ["vulnerability-remediation"],
+    "allow": ["secure-coding", "dependency-audit", "regression-testing"]
+  },
+  {
+    "t": "the pentest found a security hole in file downloads",
+    "group": "security",
+    "use": "tune",
+    "need": ["vulnerability-remediation"],
+    "allow": ["secure-coding", "regression-testing", "debugging"]
+  },
+  {
+    "t": "someone committed the database password to the repository",
+    "group": "security",
+    "use": "tune",
+    "need": ["secrets-management"],
+    "allow": ["secure-coding", "vulnerability-remediation"]
+  },
+  {
+    "t": "mueve las claves de API a variables de entorno",
+    "group": "security",
+    "use": "tune",
+    "need": ["secrets-management"],
+    "allow": ["secure-coding", "backend-development"]
+  },
+  {
+    "t": "rotate the leaked access token",
+    "group": "security",
+    "use": "tune",
+    "need": ["secrets-management"],
+    "allow": ["secure-coding"]
+  },
+  {
+    "t": "do a threat model of the new partner integration",
+    "group": "security",
+    "use": "tune",
+    "need": ["threat-modeling"],
+    "allow": ["secure-coding", "architecture-design", "asvs-l2-review"]
+  },
+  {
+    "t": "¿qué riesgos de seguridad tiene permitir pagos entre usuarios?",
+    "group": "security",
+    "use": "tune",
+    "need": ["threat-modeling"],
+    "allow": ["secure-coding", "asvs-l2-review"]
+  },
+  {
+    "t": "run an OWASP review of the tenant isolation",
+    "group": "security",
+    "use": "tune",
+    "need": ["asvs-l2-review"],
+    "allow": ["secure-coding", "code-review", "threat-modeling"]
+  },
+  {
+    "t": "haz una auditoría de seguridad del login",
+    "group": "security",
+    "use": "tune",
+    "need": ["asvs-l2-review"],
+    "allow": ["secure-coding", "code-review", "threat-modeling"]
+  },
+  {
+    "t": "only administrators should be able to see the reports",
+    "group": "security",
+    "use": "tune",
+    "need": ["secure-coding"],
+    "allow": ["backend-development", "api-design", "write-tests"]
+  },
+  {
+    "t": "verifica la firma del webhook antes de procesarlo",
+    "group": "security",
+    "use": "tune",
+    "need": ["secure-coding"],
+    "allow": ["backend-development", "api-design"]
+  },
+  {
+    "t": "add CSRF protection",
+    "group": "security",
+    "use": "tune",
+    "need": ["secure-coding"],
+    "allow": ["backend-development", "vulnerability-remediation", "write-tests"]
+  },
+  {
+    "t": "check our npm packages for known problems",
+    "group": "security",
+    "use": "tune",
+    "need": ["dependency-audit"],
+    "allow": ["vulnerability-remediation", "secure-coding"]
+  },
+  {
+    "t": "actualiza la librería de fechas a la última versión",
+    "group": "security",
+    "use": "tune",
+    "need": ["dependency-audit"],
+    "allow": ["write-tests", "debugging"]
+  },
+  {
+    "t": "we want to install a package for image resizing",
+    "group": "security",
+    "use": "tune",
+    "need": ["dependency-audit"],
+    "allow": ["backend-development", "performance-optimization", "secure-coding"]
+  },
+  {
+    "t": "add sign in with GitHub",
+    "group": "security",
+    "use": "tune",
+    "need": ["secure-coding", "secrets-management"],
+    "allow": ["backend-development", "secure-form", "frontend-development"]
+  },
+  {
+    "t": "permite registrarse con correo y contraseña",
+    "group": "security",
+    "use": "tune",
+    "need": ["secure-form", "secure-coding"],
+    "allow": ["frontend-development", "accessibility", "backend-development", "database-design"]
+  },
+  {
+    "t": "encrypt the medical notes at rest",
+    "group": "security",
+    "use": "tune",
+    "need": ["secure-coding"],
+    "allow": ["database-design", "backend-development"]
+  },
+  { "t": "¿qué es un token JWT?", "group": "security", "use": "tune", "need": [], "allow": [] },
+  {
+    "t": "add unit tests for the discount rules",
+    "group": "quality",
+    "use": "tune",
+    "need": ["write-tests"],
+    "allow": ["regression-testing"]
+  },
+  {
+    "t": "escribe pruebas para el módulo de envíos",
+    "group": "quality",
+    "use": "tune",
+    "need": ["write-tests"],
+    "allow": ["integration-testing", "regression-testing"]
+  },
+  {
+    "t": "increase the test coverage of the parser",
+    "group": "quality",
+    "use": "tune",
+    "need": ["write-tests"],
+    "allow": ["regression-testing"]
+  },
+  {
+    "t": "automate the purchase journey in a real browser",
+    "group": "quality",
+    "use": "tune",
+    "need": ["e2e-testing"],
+    "allow": ["write-tests", "integration-testing"]
+  },
+  {
+    "t": "prueba de principio a fin el alta de un cliente",
+    "group": "quality",
+    "use": "tune",
+    "need": ["e2e-testing"],
+    "allow": ["write-tests", "integration-testing", "secure-form"]
+  },
+  {
+    "t": "test the repository layer against a real database",
+    "group": "quality",
+    "use": "tune",
+    "need": ["integration-testing"],
+    "allow": ["write-tests", "database-design"]
+  },
+  {
+    "t": "now that the rounding bug is fixed, make sure it never comes back",
+    "group": "quality",
+    "use": "tune",
+    "need": ["regression-testing"],
+    "allow": ["write-tests"]
+  },
+  {
+    "t": "review my changes before I merge them",
+    "group": "quality",
+    "use": "tune",
+    "need": ["code-review"],
+    "allow": ["secure-coding", "write-tests", "asvs-l2-review"]
+  },
+  {
+    "t": "revisa el PR de la nueva caché",
+    "group": "quality",
+    "use": "tune",
+    "need": ["code-review"],
+    "allow": ["performance-optimization", "write-tests"]
+  },
+  {
+    "t": "split this 900 line file into smaller modules",
+    "group": "quality",
+    "use": "tune",
+    "need": ["code-refactoring"],
+    "allow": ["write-tests"]
+  },
+  {
+    "t": "hay mucho código repetido en los controladores, límpialo",
+    "group": "quality",
+    "use": "tune",
+    "need": ["code-refactoring"],
+    "allow": ["backend-development", "write-tests"]
+  },
+  {
+    "t": "rename the UserMgr class to UserService",
+    "group": "quality",
+    "use": "tune",
+    "need": ["code-refactoring"],
+    "allow": ["ts-strict-change"]
+  },
+  {
+    "t": "simplify the date helpers without changing behaviour",
+    "group": "quality",
+    "use": "tune",
+    "need": ["code-refactoring"],
+    "allow": ["write-tests"]
+  },
+  {
+    "t": "fix the type errors after enabling strict mode",
+    "group": "quality",
+    "use": "tune",
+    "need": ["ts-strict-change"],
+    "allow": ["debugging", "code-refactoring"]
+  },
+  {
+    "t": "elimina los any de los tipos del cliente",
+    "group": "quality",
+    "use": "tune",
+    "need": ["ts-strict-change"],
+    "allow": ["code-refactoring"]
+  },
+  {
+    "t": "write a good commit message for these changes",
+    "group": "quality",
+    "use": "tune",
+    "need": ["git-workflow"],
+    "allow": ["technical-writing"]
+  },
+  {
+    "t": "resuelve los conflictos de merge de mi rama",
+    "group": "quality",
+    "use": "tune",
+    "need": ["git-workflow"],
+    "allow": ["debugging"]
+  },
+  {
+    "t": "document how to set up the development environment",
+    "group": "quality",
+    "use": "tune",
+    "need": ["technical-writing"],
+    "allow": []
+  },
+  {
+    "t": "escribe el manual para los recepcionistas",
+    "group": "quality",
+    "use": "tune",
+    "need": ["technical-writing"],
+    "allow": ["ux-research"]
+  },
+  {
+    "t": "update the changelog and tag version 3.1",
+    "group": "quality",
+    "use": "tune",
+    "need": ["release-management"],
+    "allow": ["technical-writing", "git-workflow"]
+  },
+  {
+    "t": "prepara el pase a producción del viernes con un plan de rollback",
+    "group": "quality",
+    "use": "tune",
+    "need": ["release-management"],
+    "allow": ["project-planning", "technical-writing"]
+  },
+  {
+    "t": "turn these client notes into user stories with acceptance criteria",
+    "group": "quality",
+    "use": "tune",
+    "need": ["requirements-analysis"],
+    "allow": ["ux-research", "project-planning"]
+  },
+  {
+    "t": "ordena el backlog por prioridad y marca los hitos",
+    "group": "quality",
+    "use": "tune",
+    "need": ["project-planning"],
+    "allow": ["requirements-analysis", "task-decomposition"]
+  },
+  {
+    "t": "this epic is too big for one task, break it into steps",
+    "group": "quality",
+    "use": "tune",
+    "need": ["task-decomposition"],
+    "allow": ["project-planning", "requirements-analysis"]
+  },
+  {
+    "t": "interview a few shop owners to understand how they work",
+    "group": "quality",
+    "use": "tune",
+    "need": ["ux-research"],
+    "allow": ["requirements-analysis"]
+  },
+  {
+    "t": "the app closes by itself when I take a photo",
+    "group": "lay",
+    "use": "check",
+    "need": ["debugging"],
+    "allow": ["frontend-development", "regression-testing"]
+  },
+  {
+    "t": "la web va como una tortuga los lunes",
+    "group": "lay",
+    "use": "check",
+    "need": ["performance-optimization"],
+    "allow": ["debugging"]
+  },
+  {
+    "t": "I click save and nothing happens",
+    "group": "lay",
+    "use": "check",
+    "need": ["debugging"],
+    "allow": ["frontend-development", "backend-development"]
+  },
+  {
+    "t": "el precio que se ve no es el que se cobra",
+    "group": "lay",
+    "use": "check",
+    "need": ["debugging"],
+    "allow": ["backend-development", "write-tests", "secure-coding"]
+  },
+  {
+    "t": "my grandma can't read the tiny letters",
+    "group": "lay",
+    "use": "check",
+    "need": ["accessibility"],
+    "allow": ["ui-design", "debugging", "responsive-design"]
+  },
+  {
+    "t": "en mi móvil los botones quedan uno encima de otro",
+    "group": "lay",
+    "use": "check",
+    "need": ["responsive-design"],
+    "allow": ["debugging", "frontend-development", "ui-design"]
+  },
+  {
+    "t": "some people get the same notification three times",
+    "group": "lay",
+    "use": "check",
+    "need": ["debugging"],
+    "allow": ["backend-development", "database-design"]
+  },
+  {
+    "t": "las fotos salen giradas al subirlas",
+    "group": "lay",
+    "use": "check",
+    "need": ["debugging"],
+    "allow": ["backend-development", "frontend-development"]
+  },
+  {
+    "t": "the search takes ages when there are many clients",
+    "group": "lay",
+    "use": "check",
+    "need": ["performance-optimization"],
+    "allow": ["debugging", "database-design", "backend-development"]
+  },
+  {
+    "t": "he puesto mi clave secreta en el código sin querer",
+    "group": "lay",
+    "use": "check",
+    "need": ["secrets-management"],
+    "allow": ["secure-coding", "vulnerability-remediation"]
+  },
+  {
+    "t": "anyone with the link can download the invoices",
+    "group": "lay",
+    "use": "check",
+    "need": ["secure-coding"],
+    "allow": ["vulnerability-remediation", "debugging", "threat-modeling"]
+  },
+  {
+    "t": "no quiero que un empleado pueda ver el sueldo de otro",
+    "group": "lay",
+    "use": "check",
+    "need": ["secure-coding"],
+    "allow": ["database-design", "backend-development", "debugging", "threat-modeling"]
+  },
+  {
+    "t": "pasword reset emails never arive",
+    "group": "lay",
+    "use": "check",
+    "need": ["debugging"],
+    "allow": ["backend-development", "integration-testing"]
+  },
+  {
+    "t": "el formulario de contacto no envia nada",
+    "group": "lay",
+    "use": "check",
+    "need": ["debugging"],
+    "allow": ["secure-form", "backend-development", "frontend-development"]
+  },
+  {
+    "t": "the pagina de inicio is very lento on movil",
+    "group": "lay",
+    "use": "check",
+    "need": ["performance-optimization"],
+    "allow": ["responsive-design", "debugging", "frontend-development"]
+  },
+  {
+    "t": "necesito guardar las alergias de cada paciente",
+    "group": "lay",
+    "use": "check",
+    "need": ["database-design"],
+    "allow": ["backend-development", "secure-form", "secure-coding"]
+  },
+  {
+    "t": "can other programs read our data automatically? we want that",
+    "group": "lay",
+    "use": "check",
+    "need": ["api-design"],
+    "allow": ["backend-development", "secure-coding"]
+  },
+  {
+    "t": "quiero mandar un recordatorio a los clientes el día antes de la cita",
+    "group": "lay",
+    "use": "check",
+    "need": ["backend-development"],
+    "allow": ["database-design", "integration-testing"]
+  },
+  {
+    "t": "the calendar shows the wrong day for people in Mexico",
+    "group": "lay",
+    "use": "check",
+    "need": ["debugging"],
+    "allow": ["backend-development", "frontend-development", "regression-testing"]
+  },
+  {
+    "t": "arregla el fallo del carrito y pon una prueba para que no vuelva a pasar",
+    "group": "lay",
+    "use": "check",
+    "need": ["debugging", "regression-testing"],
+    "allow": ["write-tests", "frontend-development"]
+  },
+  {
+    "t": "fix the slow dashboard and write the docs for it",
+    "group": "lay",
+    "use": "check",
+    "need": ["performance-optimization", "technical-writing"],
+    "allow": ["debugging", "frontend-development", "database-design"]
+  },
+  {
+    "t": "We run a small gym. Members book classes from the website. Since last week some of them see an empty list even though there are classes, and they phone us about it. Please find out why.",
+    "group": "lay",
+    "use": "check",
+    "need": ["debugging"],
+    "allow": ["backend-development", "frontend-development", "database-design"]
+  },
+  {
+    "t": "Tenemos una clínica y la recepción apunta las citas. Queremos que cada cita guarde también el seguro del paciente y su número de póliza.",
+    "group": "lay",
+    "use": "check",
+    "need": ["database-design"],
+    "allow": ["backend-development", "frontend-development", "secure-form"]
+  },
+  {
+    "t": "refacotr the paymnet module, its a mess",
+    "group": "lay",
+    "use": "check",
+    "need": ["code-refactoring"],
+    "allow": ["backend-development", "write-tests"]
+  },
+  {
+    "t": "añade prubas unitarias al calculo de impuestos",
+    "group": "lay",
+    "use": "check",
+    "need": ["write-tests"],
+    "allow": ["regression-testing"]
+  },
+  {
+    "t": "make the whole thing nicer",
+    "group": "lay",
+    "use": "check",
+    "need": [],
+    "allow": ["ui-design", "design-system"]
+  },
+  { "t": "borra eso", "group": "lay", "use": "check", "need": [], "allow": [] },
+  { "t": "what did we change yesterday?", "group": "lay", "use": "check", "need": [], "allow": [] },
+  { "t": "gracias, ya está", "group": "lay", "use": "check", "need": [], "allow": [] },
+  {
+    "t": "cambia el número de teléfono del pie de página",
+    "group": "lay",
+    "use": "check",
+    "need": [],
+    "allow": ["frontend-development"]
+  },
+  {
+    "t": "add export to Excel on the sales screen",
+    "group": "mixed",
+    "use": "check",
+    "need": ["backend-development"],
+    "allow": ["frontend-development", "api-design", "performance-optimization"]
+  },
+  {
+    "t": "los filtros del listado se pierden al volver atrás",
+    "group": "mixed",
+    "use": "check",
+    "need": ["debugging"],
+    "allow": ["frontend-development", "react-component", "regression-testing"]
+  },
+  {
+    "t": "upgrade Node and fix whatever breaks",
+    "group": "mixed",
+    "use": "check",
+    "need": ["dependency-audit"],
+    "allow": ["debugging", "write-tests"]
+  },
+  {
+    "t": "memory keeps growing until the server restarts",
+    "group": "mixed",
+    "use": "check",
+    "need": ["performance-optimization"],
+    "allow": ["debugging", "backend-development"]
+  },
+  {
+    "t": "añade paginación al endpoint de clientes",
+    "group": "mixed",
+    "use": "check",
+    "need": ["api-design"],
+    "allow": ["backend-development", "performance-optimization", "database-design"]
+  },
+  {
+    "t": "the delete account button has no confirmation",
+    "group": "mixed",
+    "use": "check",
+    "need": ["frontend-development"],
+    "allow": ["ui-design", "accessibility", "secure-coding", "debugging"]
+  },
+  {
+    "t": "quiero ver una gráfica de ventas por mes en el panel",
+    "group": "mixed",
+    "use": "check",
+    "need": ["frontend-development"],
+    "allow": ["ui-design", "backend-development", "database-design", "accessibility"]
+  },
+  {
+    "t": "two people can book the same slot at once",
+    "group": "mixed",
+    "use": "check",
+    "need": ["debugging"],
+    "allow": ["backend-development", "database-design", "write-tests"]
+  },
+  {
+    "t": "prepare the runbook for the on call team",
+    "group": "mixed",
+    "use": "check",
+    "need": ["release-management"],
+    "allow": ["technical-writing"]
+  },
+  {
+    "t": "el build falla en el CI desde esta mañana",
+    "group": "mixed",
+    "use": "check",
+    "need": ["debugging"],
+    "allow": ["dependency-audit", "write-tests"]
+  },
+  {
+    "t": "let customers attach receipts to their claims",
+    "group": "mixed",
+    "use": "check",
+    "need": ["secure-coding"],
+    "allow": ["backend-development", "secure-form", "frontend-development", "database-design"]
+  },
+  {
+    "t": "reorganiza la carpeta de servicios",
+    "group": "mixed",
+    "use": "check",
+    "need": ["code-refactoring"],
+    "allow": ["backend-development"]
+  },
+  {
+    "t": "add tests for the signup flow from the browser",
+    "group": "mixed",
+    "use": "check",
+    "need": ["e2e-testing"],
+    "allow": ["write-tests", "secure-form"]
+  },
+  {
+    "t": "escribe la documentación de la API de pedidos",
+    "group": "mixed",
+    "use": "check",
+    "need": ["technical-writing"],
+    "allow": ["api-design"]
+  },
+  {
+    "t": "revisa que el código del pago no tenga agujeros",
+    "group": "mixed",
+    "use": "check",
+    "need": ["asvs-l2-review"],
+    "allow": ["secure-coding", "code-review", "vulnerability-remediation", "threat-modeling"]
+  },
+  {
+    "t": "we should plan the next quarter's features",
+    "group": "mixed",
+    "use": "check",
+    "need": ["project-planning"],
+    "allow": ["requirements-analysis", "ux-research"]
+  },
+  {
+    "t": "haz el pie de página accesible con teclado",
+    "group": "mixed",
+    "use": "check",
+    "need": ["accessibility"],
+    "allow": ["frontend-development"]
+  },
+  {
+    "t": "connect the form to our CRM",
+    "group": "mixed",
+    "use": "check",
+    "need": ["backend-development"],
+    "allow": ["api-design", "integration-testing", "secure-form", "secure-coding"]
+  },
+  {
+    "t": "reduce the size of the javascript bundle",
+    "group": "mixed",
+    "use": "check",
+    "need": ["performance-optimization"],
+    "allow": ["frontend-development", "dependency-audit"]
+  },
+  {
+    "t": "el inicio de sesión con Google devuelve un error 500",
+    "group": "mixed",
+    "use": "check",
+    "need": ["debugging"],
+    "allow": ["secure-coding", "backend-development", "integration-testing", "secrets-management"]
+  },
+  {
+    "t": "lower the image sizes so the gallery loads quicker",
+    "group": "mixed",
+    "use": "check",
+    "need": ["performance-optimization"],
+    "allow": ["frontend-development"]
+  },
+  {
+    "t": "define what the first version of the loyalty program needs",
+    "group": "mixed",
+    "use": "check",
+    "need": ["requirements-analysis"],
+    "allow": ["ux-research", "project-planning"]
+  },
+  {
+    "t": "añade un índice para que la consulta de facturas no tarde tanto",
+    "group": "mixed",
+    "use": "check",
+    "need": ["performance-optimization", "database-design"],
+    "allow": ["backend-development"]
+  },
+  {
+    "t": "quita los estilos que ya no se usan",
+    "group": "mixed",
+    "use": "check",
+    "need": ["code-refactoring"],
+    "allow": ["ui-design", "design-system"]
+  },
+  { "t": "actualiza el copyright a 2027", "group": "mixed", "use": "check", "need": [], "allow": [] },
+  { "t": "run the tests", "group": "mixed", "use": "check", "need": [], "allow": ["write-tests"] },
+  { "t": "explain what this regex does", "group": "mixed", "use": "check", "need": [], "allow": [] },
+  { "t": "¿dónde está configurado el puerto?", "group": "mixed", "use": "check", "need": [], "allow": [] },
+  {
+    "t": "change the label \"Submit\" to \"Send\"",
+    "group": "mixed",
+    "use": "check",
+    "need": [],
+    "allow": ["frontend-development", "secure-form"]
+  },
+  { "t": "ok sounds good", "group": "mixed", "use": "check", "need": [], "allow": [] },
+  { "t": "who wrote this module?", "group": "mixed", "use": "check", "need": [], "allow": [] },
+  {
+    "t": "traduce el mensaje de bienvenida al francés",
+    "group": "mixed",
+    "use": "check",
+    "need": [],
+    "allow": ["frontend-development"]
+  },
+  {
+    "t": "remove the extra comma in the heading",
+    "group": "mixed",
+    "use": "check",
+    "need": [],
+    "allow": ["frontend-development"]
+  }
+]

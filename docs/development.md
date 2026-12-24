@@ -166,6 +166,49 @@ padre es `TMPDIR`/`TMP`/`TEMP` o el temporal del sistema. Ningún modo borra fic
 - **Sin limpieza automática.** Nunca se borra nada fuera del propio directorio de la ejecución: ni otros
   directorios de `/tmp` ni ejecuciones de otras sesiones.
 
+### Aislamiento de tu configuración
+
+Las pruebas automatizadas y los scripts de humo no deben leer ni cambiar tu configuración real
+(`scripts/lib/isolation.mjs`). Son tres mecanismos de fuerza distinta.
+
+- **Entorno redirigido** (todas las plataformas): vitest (`scripts/test-home.ts`), `smoke-install`,
+  `smoke-zero-config`, `smoke-registry-installer`, `smoke-native`, `fkr070-prepare` y `fsde-isolation`.
+  - El entorno se construye desde una lista permitida: `HOME`, `USERPROFILE`, `APPDATA`, `LOCALAPPDATA`,
+    `XDG_*`, `GNUPGHOME`, npm, pnpm, yarn, bun y git apuntan a un directorio temporal. No pasan tokens,
+    `*_API_KEY`, `npm_config_*`, `DBUS_SESSION_BUS_ADDRESS`, `SSH_AUTH_SOCK` ni proxies con contraseña.
+  - Antes de empezar se comprueba que un proceso hijo ve el `HOME` nuevo. Si no, no se ejecuta nada.
+  - Única caché compartida: `COREPACK_HOME` (los gestores que corepack ya descargó), para no bajarlos en cada
+    ejecución.
+  - Un test que necesite algo real lo pide con `realHome()` y dice por qué.
+- **Vigilancia** (todas las plataformas): antes y después se comparan metadatos (existencia, tamaño, fecha,
+  inodo y modo; nunca el contenido) de estos archivos:
+  - `~/.npmrc`, `~/.yarnrc.yml`, `~/.bunfig.toml`, `~/.gitconfig`, `~/.config/git/config`, `~/.config/pnpm/rc`;
+  - `~/.codex/config.toml`, `~/.codex/hooks.json`, `~/.codex/AGENTS.md`, `~/.codex/auth.json`;
+  - `~/.claude/settings.json`, `~/.claude/settings.local.json`, `~/.claude/CLAUDE.md`, `~/.claude.json`;
+  - `~/.config/opencode/opencode.json`, `opencode.jsonc` y `AGENTS.md`, `~/.local/state/opencode`;
+  - `~/.gemini`, `~/.gemini/settings.json`, `~/.gemini/GEMINI.md`, `~/.gemini/antigravity-cli/settings.json`;
+  - `~/.config/foker` hasta dos niveles (en Windows también `%APPDATA%\foker`).
+
+  `XDG_CONFIG_HOME`, `XDG_STATE_HOME`, `CODEX_HOME` y `CLAUDE_CONFIG_DIR` cambian esas rutas. De un enlace
+  simbólico (stow, chezmoi) se comparan su destino y los metadatos de este. No se vigila nada más: ni skills,
+  agentes, comandos o plugins de los hosts. En CI o con `FOKER_TEST_TRIPWIRE=fail` un cambio hace fallar; en local avisa
+  (`warn` lo fuerza en CI). Lo que un host en marcha reescribe solo (`~/.claude.json`, `~/.codex/auth.json`,
+  `~/.gemini`, el estado de OpenCode) se informa como «cannot tell». Detecta, no impide ni restaura, y no atribuye el cambio.
+- **Sandbox de bubblewrap** (solo Linux): sin red, sin bus de sesión y con `/home`, `/tmp` y `/run` vacíos.
+  `verify-host-sessions.mjs`, `packages/cli/test/hosts.smoke.mjs` y la consulta a `claude`/`codex` de
+  `fkr070-prepare check` solo arrancan clientes reales dentro. Sin bubblewrap (también en macOS y Windows) se
+  niegan o los omiten.
+  - El repositorio y los programas necesarios se montan en solo lectura. El resto del sistema de archivos,
+    fuera de esos directorios, sigue legible.
+
+Lo que **no** se garantiza:
+
+- Redirigir `HOME` o usar el espacio de nombres de los temporales no es un sandbox de seguridad. Un programa
+  puede encontrar tu directorio real con `getpwuid` y abrir lo que tu usuario pueda abrir, y tiene red.
+- `PATH` no se filtra: los programas instalados se pueden ejecutar.
+- `fkr070-prepare check` lee tu configuración de Foker (`foker doctor`) para saber si concediste la confianza.
+- Los scripts `bench-*` y las demás sondas no usan este módulo.
+
 ## Addon nativo
 
 `pnpm build:native` ejecuta `napi build --platform --release` en `packages/core`. Genera:

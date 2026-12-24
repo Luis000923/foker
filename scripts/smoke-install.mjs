@@ -15,6 +15,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { isolateProcess } from './lib/isolation.mjs';
 import { packLocal } from './pack-local.mjs';
 
 const keep = process.argv.includes('--keep');
@@ -26,6 +27,8 @@ if (registryAt !== -1 && (!registry || registry.startsWith('--'))) {
 }
 const work = mkdtempSync(join(tmpdir(), 'foker smoke install '));
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+// Temporary HOME and configuration for everything this script starts (scripts/lib/isolation.mjs).
+isolateProcess(work);
 
 /** @param {string} label @param {boolean} ok @param {string} [detail] */
 function check(label, ok, detail = '') {

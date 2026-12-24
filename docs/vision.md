@@ -66,6 +66,9 @@ with `foker/design-tokens.json`.
 The category (screenshot, design-reference, diagram, icon, photo, graphic) is a heuristic over path and
 shape, and the output says which rule matched.
 
+With the project language set to `es` (`foker language`), the human output and the error messages of
+`foker vision` are in Spanish. Keys of `--json`, categories and commands stay as they are.
+
 ## OCR
 
 Used only when `tesseract` is installed with its language data. Without it the output says `text:
@@ -104,4 +107,5 @@ unavailable`; records made that way are completed on the next run that finds it.
 - Measured on these scenes: dimensions, palette colours and blocks all match the ground truth. Flat
   synthetic screens are the easy case; photographs and gradients will segment worse.
 - Times (one Linux x64 run): cold scan of the three images 131 ms, warm 45 ms, cached `show` 14–22 ms.
-- **Not measured**: semantic accuracy of real models with and without the record.
+- **Not measured**: semantic accuracy of real models with and without the record. The method, the spending limit
+  and the script are ready: [benchmark with real models](benchmarks/vision-models.md).
