@@ -1,5 +1,5 @@
 import type { Facet } from './facets.js';
-import { ACTIVITIES, COVERS, GOES_WITH, LEXICON } from './lexicon.js';
+import { ACTIVITIES, COVERS, GOES_WITH, LEXICON, SPECIALISES } from './lexicon.js';
 import type { TaskProfile } from './skills.js';
 import { fold, wordSet, words } from './text.js';
 
@@ -16,7 +16,7 @@ export const THRESHOLD = 3;
 /** Below this the choice rests on the shape of the request, not on its subject. */
 const CONFIDENT = 4;
 /** A skill with less than this share of the leader's points is noise. */
-const SHARE = 0.4;
+const SHARE = 0.35;
 
 export interface Evidence {
   name: string;
@@ -151,24 +151,31 @@ const KIND_SIGNALS: Record<string, readonly Signal[]> = {
 
 /** A change of words on screen: no skill pays for itself. */
 const WORDING =
-  /\b(change|update|replace|edit|fix|remove|delete|cambia\w*|actualiza\w*|reemplaza\w*|edita\w*|corrige|quita\w*|pon)\b.{0,40}\b(word|words|text|wording|title|label|caption|phrase|sentence|slogan|palabra|texto|titulo|etiqueta|frase|eslogan|year|ano|phone number|numero de telefono)\b/;
+  /\b(change|update|replace|edit|fix|remove|delete|bump|cambia\w*|actualiza\w*|reemplaza\w*|edita\w*|corrige|quita\w*|pon)\b.{0,40}\b(word|words|text|wording|title|label|caption|phrase|sentence|slogan|palabra|texto|titulo|etiqueta|frase|eslogan|year|ano|phone number|numero de telefono)\b/;
 /** A question about how things are, not a request to change them. */
 const ASKING =
   /^(what|how|why|which|where|when|can you (explain|tell)|could you (explain|tell)|explain|tell me|que|como|por que|cual|donde|cuando|explica\w*|dime|para que)\b/;
 const CHOOSING = /\b(should (we|i)|deberia\w*|conviene|recomienda\w*|recommend\w*)\b/;
 
-/** What an attacker could do, told as a risk. */
-const THREAT =
-  / (someone|somebody|anyone|alguien|cualquiera) (could|can|may|might|podria|puede)|brute force|fuerza bruta| guess| adivin| attack| atac/;
+/** A security measure, attack or review named by its own words: then signing in is context, not a screen to build. */
+const SECURITY_WORK = ['secure-coding', 'vulnerability-remediation', 'secrets-management', 'asvs-l2-review'];
+/** New wording for something on screen, quoted. */
+const RELABEL = /\b(change|replace|rename|cambia\w*|reemplaza\w*)\b[^"«“]*["«“][^"»”]+["»”] (to|por|with|a)\b/;
+
+/** Skills that answer a question: asking which database to use, or what could go wrong, is work. */
+const ADVISES = ['architecture-design', 'threat-modeling'];
+/** What can be removed with some skill's help. */
+const REMOVAL = ['database-design', 'code-refactoring', 'ts-strict-change', 'secrets-management'];
 
 /** A trivial or purely informative task: it gets no skill. */
-function needsNone({ kind, facets, trivial }: TaskProfile, folded: string, report: boolean): boolean {
+function needsNone({ kind, facets, trivial }: TaskProfile, folded: string, raw: string, report: boolean): boolean {
   if (kind === 'product') return false;
   if (facets.has('translation')) return true;
   if (trivial && kind !== 'refactor' && !facets.has('visual')) return true;
   if (report) return false;
-  if (WORDING.test(folded) && !facets.has('secret') && !facets.has('vulnerability')) return true;
-  return ASKING.test(folded.trim()) && !CHOOSING.test(folded) && !facets.has('docs') && !facets.has('slow');
+  if ((WORDING.test(folded) || RELABEL.test(raw)) && !facets.has('secret') && !facets.has('vulnerability')) return true;
+  if (!ASKING.test(folded.trim()) || CHOOSING.test(folded) || facets.has('docs') || facets.has('slow')) return false;
+  return !COMPILED.some(({ name, terms }) => ADVISES.includes(name) && terms.some((t) => t.pattern.test(folded)));
 }
 
 /** Evidence for every included skill that has some, before the relations are applied. */
@@ -199,6 +206,8 @@ function collect(text: string, profile: TaskProfile, report: boolean): Map<strin
   }
   for (const [facet, signals] of Object.entries(FACET_SIGNALS)) {
     if (!facets.has(facet as Facet)) continue;
+    // A "field" of stored data is not a form unless a form is named.
+    if (facet === 'form' && facets.has('storage') && !/ (form|formulario)/.test(text)) continue;
     for (const signal of signals ?? []) if (!(signal.building && report)) give(signal.skill, signal.points, facet);
   }
   for (const signal of KIND_SIGNALS[kind] ?? []) give(signal.skill, signal.points, `${kind} task`);
@@ -211,12 +220,13 @@ function collect(text: string, profile: TaskProfile, report: boolean): Map<strin
   }
   if (facets.has('keep') && kind === 'data') give('database-design', 5, 'stored data');
   if (facets.has('flow') && (kind === 'test' || facets.has('testing'))) give('e2e-testing', 8, 'user flow');
-  if (facets.has('auth') && (!report || THREAT.test(text))) {
+  if (facets.has('auth')) {
     if (facets.has('external')) {
       give('secure-coding', 6, 'external sign-in');
       give('secrets-management', 5, 'external sign-in');
-    } else if (THREAT.test(text)) give('secure-coding', 5, 'sign-in under attack');
-    else for (const name of SIGN_IN) give(name, 5, 'sign-in');
+    } else if (SECURITY_WORK.some((name) => (out.get(name)?.best ?? 0) >= SURE))
+      give('secure-coding', 3, 'sign-in');
+    else if (!report) for (const name of SIGN_IN) give(name, 5, 'sign-in');
   }
   return out;
 }
@@ -233,14 +243,24 @@ export function includedEvidence(text: string, profile: TaskProfile): (Evidence 
     }));
   const folded = normalized(text);
   const report = kind === 'fix' || action === 'fix' || facets.complaint;
-  if (needsNone(profile, folded, report)) return [];
-  // Removing is data work when data is named, and nothing else otherwise.
-  if (action === 'remove' && kind !== 'refactor' && !facets.has('cleanup') && !facets.has('duplicate'))
-    return facets.has('storage') ? [{ name: 'database-design', score: SURE, best: SURE, reason: 'stored data' }] : [];
+  if (needsNone(profile, folded, fold(text), report)) return [];
+  // Removing something needs help only when what goes is stored data, code, types or a secret.
+  if (action === 'remove' && kind !== 'refactor' && !facets.has('cleanup') && !facets.has('duplicate')) {
+    const evidence = collect(folded, profile, report);
+    return REMOVAL.flatMap((name) => {
+      const found = evidence.get(name);
+      if (name === 'database-design' && facets.has('storage'))
+        return [{ name, score: SURE, best: SURE, reason: 'stored data' }];
+      return found && found.best >= SURE ? [found] : [];
+    });
+  }
   const found = collect(folded, profile, report);
   const enough = () => [...found.values()].filter((e) => e.score >= THRESHOLD);
   const top = Math.max(0, ...enough().map((e) => e.score));
   let chosen = enough().filter((e) => e.score >= top * SHARE || (e.name === 'debugging' && kind === 'fix'));
+  // A subject named by its own words outweighs what only the shape of the request suggests.
+  if (chosen.some((e) => e.best >= SURE))
+    chosen = chosen.filter((e) => e.best >= CONFIDENT || (e.name === 'debugging' && kind === 'fix'));
   // What is done outweighs what it is done to.
   const lead = chosen.filter((e) => ACTIVITIES.has(e.name) && e.score >= top - 1);
   if (lead.length)
@@ -258,6 +278,7 @@ export function includedEvidence(text: string, profile: TaskProfile): (Evidence 
       if (other && other.score <= winner.score && !(loser === 'debugging' && kind === 'fix')) gone.add(loser);
     }
   }
+  for (const { name } of chosen) for (const general of SPECIALISES[name] ?? []) gone.add(general);
   chosen = chosen.filter((e) => !gone.has(e.name));
   if (!report) {
     for (const winner of [...chosen]) {

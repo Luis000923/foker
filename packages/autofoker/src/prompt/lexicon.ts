@@ -33,12 +33,12 @@ export const LEXICON: Record<string, Entry> = {
     some: 'design|disena*|diseno|look|looks|style|styling|estilo*|colour*|color|colores|spacing|espaciado|typograph*|tipograf*|font|fuente|icon|icono*|animation|animacion*|theme|tema|ugly|feo|hero section|landing|aligned|alineado|alinear|align|desalinead*|misaligned',
   },
   'design-system': {
-    sure: 'design system|sistema de diseno|design token*|tokens de diseno|component library|libreria de componentes|biblioteca de componentes|shared component*|componentes compartidos|reusable component*|componentes reutilizables|style guide|guia de estilos|theming|consistent button*|consistent styl*|unify .. styl*|unificar .. estilos|same style everywhere|mismo estilo en todas',
+    sure: 'reusable .. component*|shared .. token*|unify .. style*|unify .. button*|unifica .. estilo*|unifica .. botones|design system|sistema de diseno|design token*|tokens de diseno|component library|libreria de componentes|biblioteca de componentes|shared component*|componentes compartidos|reusable component*|componentes reutilizables|style guide|guia de estilos|theming|consistent button*|consistent styl*|unify .. styl*|unificar .. estilos|same style everywhere|mismo estilo en todas',
     some: 'consistent|consisten*|consistency|palette|paleta|variables css|css variables|tailwind config',
   },
   'frontend-development': {
-    sure: 'front end|frontend|client side|lado del cliente|single page app|css grid|flexbox|browser rendering',
-    some: 'page|pagina|screen|pantalla|view|vista|modal|sidebar|barra lateral|navbar|menu|header|footer|dropdown|desplegable|tooltip|carousel|carrusel|infinite scroll|drag and drop|arrastrar|toast|spinner|loading state|empty state|pestana|wizard|stepper|click*|clic',
+    sure: 'carousel|carrusel|infinite scroll|drag and drop|arrastrar|dropdown|desplegable|tooltip|autocomplete|autocompletar|loading indicator|indicador de carga|front end|frontend|client side|lado del cliente|single page app|css grid|flexbox|browser rendering',
+    some: 'page|pagina|screen|pantalla|view|vista|modal|sidebar|barra lateral|navbar|menu|header|footer|toast|spinner|loading state|empty state|pestana|wizard|stepper|click*|clic',
   },
   'react-component': {
     sure: 'react component|componente react|componente de react|jsx|tsx component|react hook|usestate|useeffect|custom hook|hook personalizado|props',
@@ -52,7 +52,7 @@ export const LEXICON: Record<string, Entry> = {
     some: 'form|formulario*|field|campo*|validat*|valida|validar|validacion|required input|submit button|boton de enviar',
   },
   'secure-coding': {
-    sure: 'sql injection|inyeccion sql|sanitiz*|sanear|escape user input|xss|csrf|ssrf|path traversal|brute force|fuerza bruta|rate limit*|limitar intentos|limite de intentos|authori[sz]ation check*|control de acceso|access control|hash .. password*|hashear|cifrar|encrypt*|harden*|endurecer|security headers|cabeceras de seguridad|content security policy|untrusted input|datos no confiables|impersonat*|suplantar|hijack*|secuestr*|tamper*|manipular .. precio|guess .. password*|adivinar|unauthori[sz]ed|sin autorizacion|sin permiso|without permission|only .. can see|solo .. pueda ver|webhook signature|firma del webhook|someone could|alguien podria|cualquiera puede|anyone can',
+    sure: 'another user*|other user*|otro usuario*|otros usuarios|hashed|hashing|hashea*|plain text|texto plano|only administrators|only admins|only managers|solo los administradores|solo administradores|limit .. attempts|limita* .. intentos|sql injection|inyeccion sql|sanitiz*|sanear|escape user input|xss|csrf|ssrf|path traversal|brute force|fuerza bruta|rate limit*|limitar intentos|limite de intentos|authori[sz]ation check*|control de acceso|access control|hash .. password*|hashear|cifrar|encrypt*|harden*|endurecer|security headers|cabeceras de seguridad|content security policy|untrusted input|datos no confiables|impersonat*|suplantar|hijack*|secuestr*|tamper*|manipular .. precio|guess .. password*|adivinar|unauthori[sz]ed|sin autorizacion|sin permiso|without permission|only .. can see|solo .. pueda ver|webhook signature|firma del webhook|someone could|alguien podria|cualquiera puede|anyone can',
     some: 'security|secure|seguridad|segura|seguro|attacker*|atacante*|hacker*|hack*|malicious|malicios*|permission*|permisos|roles|admin only|solo administradores|private|privad*|personal data|datos personales|session|sesion|cookie*|jwt|token|upload*|subida de archivos',
   },
   'vulnerability-remediation': {
@@ -60,30 +60,30 @@ export const LEXICON: Record<string, Entry> = {
     some: 'patch|parche|advisory|reported .. security|reportaron .. seguridad|scanner|escaner',
   },
   'secrets-management': {
-    sure: 'api key*|apikey*|secret key*|client secret|secrets|secretos|credential*|credencial*|private key*|clave privada|access token*|clave de api|claves de api|env file|archivo env|dotenv|environment variable*|variables de entorno|hardcoded password*|contrasena en el codigo|password in the code|leaked key|clave filtrada|rotate .. key*|rotar .. clave*|vault',
+    sure: 'database password|contrasena de la base|(committed|pushed|subio|subido) .. (password|contrasena|key|clave|token)|api key*|apikey*|secret key*|client secret|secrets|secretos|credential*|credencial*|private key*|clave privada|access token*|clave de api|claves de api|env file|archivo env|dotenv|environment variable*|variables de entorno|hardcoded password*|contrasena en el codigo|password in the code|leaked key|clave filtrada|rotate .. key*|rotar .. clave*|vault',
     some: 'secret|secreto|leak*|filtrad*|filtro|committed|subio al repo|pushed to github|connection string|cadena de conexion|smtp password',
   },
   'threat-modeling': {
-    sure: 'threat model*|modelo de amenaza*|modelado de amenazas|stride|attack surface|superficie de ataque|trust boundar*|fronteras de confianza|abuse case*|casos de abuso|what could go wrong security|que riesgos de seguridad|security risks of|riesgos de seguridad',
+    sure: 'security risk*|riesgo* de seguridad|threat model*|modelo de amenaza*|modelado de amenazas|stride|attack surface|superficie de ataque|trust boundar*|fronteras de confianza|abuse case*|casos de abuso|what could go wrong security|que riesgos de seguridad|security risks of|riesgos de seguridad',
     some: 'threat*|amenaza*|riesgo*|risk*|third party integration|integracion con terceros|multi tenant|multiinquilino',
   },
   'asvs-l2-review': {
     sure: 'asvs|owasp|security review|revision de seguridad|security audit|auditoria de seguridad|audit .. security|audita .. seguridad|review .. security|revisa .. seguridad|compliance check',
   },
   'database-design': {
-    sure: 'database|base de datos|schema|esquema de datos|migration*|migracion*|data model|modelo de datos|foreign key|clave foranea|primary key|primary index|indice*|db table|nueva tabla|tabla nueva|add .. column|nueva columna|columna|normali[sz]*|sql query|consulta sql|postgres*|mysql|sqlite|mongodb|prisma|relationship between|relacion entre|one to many|many to many|uno a muchos|muchos a muchos|soft delete|borrado logico|backfill',
+    sure: '(drop|delete|remove|borra*|elimina*) .. (table|tabla)|database|base de datos|schema|esquema de datos|migration*|migracion*|data model|modelo de datos|foreign key|clave foranea|primary key|primary index|indice*|db table|nueva tabla|tabla nueva|add .. column|nueva columna|columna|normali[sz]*|sql query|consulta sql|postgres*|mysql|sqlite|mongodb|prisma|relationship between|relacion entre|one to many|many to many|uno a muchos|muchos a muchos|soft delete|borrado logico|backfill',
     some: 'query|queries|consultas|table|tabla|nombre|telefono|phone number|direccion|address|date of|fecha de|a cada|to each|to every|for each|para cada|record*|registro*|persist*|store|storing|guardar|almacenar|save|field on|campo en|attribute|atributo|category|categoria*|history of|historial|keep track|llevar registro|rows|filas|entity|entidad*',
   },
   'api-design': {
-    sure: 'api|endpoint*|rest api|graphql|openapi|swagger|webhook*|api contract|contrato de la api|public api|api publica|pagination contract|api version*|versionar la api|status codes|codigos de estado|request body|response format|formato de respuesta|idempoten*|sdk',
+    sure: '(partner|other|third party) .. can (query|read|access|consume|call)|(socios|otros|otras|terceros) .. (consultar|consulten|accedan|lean|consuman)|query our|consultar nuestro*|api|endpoint*|rest api|graphql|openapi|swagger|webhook*|api contract|contrato de la api|public api|api publica|pagination contract|api version*|versionar la api|status codes|codigos de estado|request body|response format|formato de respuesta|idempoten*|sdk',
     some: 'resource*|recurso*|payload|json response|other (apps|companies|systems)|third parties|terceros|otras empresas|otros sistemas|otras aplicaciones|integrate with us|integrarse con nosotros|expose|exponer|expon*|consume*|consult*|service for|servicio para',
   },
   'backend-development': {
-    sure: 'back end|backend|server side|lado del servidor|cron*|scheduled job|background job|tarea programada|trabajo en segundo plano|queue|cola de mensajes|worker|microservice*|microservicio*|middleware|business logic|logica de negocio',
-    some: 'server|servidor|service|servicio|send .. email*|enviar .. correo*|envia* .. correo*|send .. notification*|enviar .. notificacion*|every night|cada noche|every day|cada dia|weekly|semanal*|automaticamente|automatically|import .. csv|export .. (csv|excel|pdf)|generate .. (pdf|report|invoice)|genera* .. (pdf|informe|factura)|calculate|calcula*|integration with|integracion con|sync*|sincroniz*',
+    sure: 'sync*|sincroniz*|back end|backend|server side|lado del servidor|cron*|scheduled job|background job|tarea programada|trabajo en segundo plano|queue|cola de mensajes|worker|microservice*|microservicio*|middleware|business logic|logica de negocio',
+    some: 'monthly|mensual|al cerrar el mes|end of the month|end of month|server|servidor|service|servicio|send .. email*|enviar .. correo*|envia* .. correo*|send .. notification*|enviar .. notificacion*|every night|cada noche|every day|cada dia|weekly|semanal*|automaticamente|automatically|import .. csv|export .. (csv|excel|pdf)|generate .. (pdf|report|invoice)|genera* .. (pdf|informe|factura)|calculate|calcula*|integration with|integracion con|sync*|sincroniz*',
   },
   'dependency-audit': {
-    sure: 'dependenc*|latest version|ultima version|npm package*|paquetes npm|third party librar*|librerias de terceros|outdated|desactualizad*|package json|lockfile|lock file|typosquat*|license of|licencias de las|npm audit|upgrade .. (version|library|package|framework)|actualiza* .. (version|libreria|paquete|framework)|bump|add .. library|anadir .. libreria|install .. package|instala* .. paquete',
+    sure: 'bump .. (version|package|library|framework)|dependenc*|latest version|ultima version|npm package*|paquetes npm|third party librar*|librerias de terceros|outdated|desactualizad*|package json|lockfile|lock file|typosquat*|license of|licencias de las|npm audit|upgrade .. (version|library|package|framework)|actualiza* .. (version|libreria|paquete|framework)|add .. library|anadir .. libreria|install .. package|instala* .. paquete',
     some: 'library|libreria*|package|paquete*|upgrade|node version|version de node|plugin',
   },
   'code-refactoring': {
@@ -91,7 +91,7 @@ export const LEXICON: Record<string, Entry> = {
     some: 'messy|enredad*|hard to maintain|dificil de mantener|cleaner|mas limpio|consolidate|unificar',
   },
   'ts-strict-change': {
-    sure: 'typescript|type error*|errores de tipos|strict mode|tsconfig|type safety|tipado|any type|tipos any|generics|genericos|d ts',
+    sure: 'any .. type*|any .. tipos|typescript|type error*|errores de tipos|strict mode|tsconfig|type safety|tipado|any type|tipos any|generics|genericos|d ts',
     some: 'types|tipos|interface type',
   },
   'write-tests': {
@@ -99,7 +99,7 @@ export const LEXICON: Record<string, Entry> = {
     some: 'test|tests|testing|prueba|pruebas|verify that|comprueba que|assert*|mock*',
   },
   'e2e-testing': {
-    sure: 'e2e|end to end|de principio a fin|de extremo a extremo|playwright|cypress|selenium|user journey*|flujo de usuario|user flow*|browser test*|pruebas en el navegador|acceptance test*|pruebas de aceptacion|smoke test*',
+    sure: 'real browser|navegador real|(automate|automatiza*) .. (journey|flow|recorrido|flujo)|e2e|end to end|de principio a fin|de extremo a extremo|playwright|cypress|selenium|user journey*|flujo de usuario|user flow*|browser test*|pruebas en el navegador|acceptance test*|pruebas de aceptacion|smoke test*',
     some: 'whole flow|flujo completo|full flow|clicking through|recorrido',
   },
   'integration-testing': {
@@ -107,7 +107,7 @@ export const LEXICON: Record<string, Entry> = {
     some: 'modules together|modulos juntos|between services|entre servicios',
   },
   'regression-testing': {
-    sure: 'regression test*|prueba de regresion|pruebas de regresion|does not (come back|happen again)|doesnt (come back|happen again)|never happens again|no vuelva a (pasar|ocurrir|fallar|romperse)|que no se repita|test for the bug|test that reproduces|prueba que reproduzca',
+    sure: 'never (comes back|come back|happens again)|not come back|regression test*|prueba de regresion|pruebas de regresion|does not (come back|happen again)|doesnt (come back|happen again)|never happens again|no vuelva a (pasar|ocurrir|fallar|romperse)|que no se repita|test for the bug|test that reproduces|prueba que reproduzca',
     some: 'already fixed|ya arreglad*|ya corregid*|we fixed|arreglamos',
   },
   'code-review': {
@@ -142,7 +142,7 @@ export const LEXICON: Record<string, Entry> = {
     sure: 'break .. into (tasks|steps|pieces)|split .. into tasks|divid* .. en (tareas|pasos|partes)|subtasks|subtareas|too big for one task|demasiado grande para una tarea|decompose|descompon*',
   },
   'ux-research': {
-    sure: 'user research|investigacion de usuarios|user interview*|entrevistas (a|con) usuarios|persona*s of our users|usability|usabilidad|user needs|necesidades de los usuarios|competitor*|competidores|customer journey map',
+    sure: '(interview|survey) .. (user|customer|client|owner|people)|(entrevista*|encuesta*) .. (usuarios|clientes|duenos|personas)|user research|investigacion de usuarios|user interview*|entrevistas (a|con) usuarios|persona*s of our users|usability|usabilidad|user needs|necesidades de los usuarios|competitor*|competidores|customer journey map',
     some: 'what users want|que quieren los usuarios|confusing for users|confunde a los usuarios',
   },
   'dev-commands': {
@@ -172,6 +172,7 @@ export const ACTIVITIES: ReadonlySet<string> = new Set([
   'release-management',
   'task-decomposition',
   'project-planning',
+  'asvs-l2-review',
 ]);
 
 /** A skill makes these redundant when both are selected and it has at least as much evidence. */
@@ -194,13 +195,19 @@ export const COVERS: Record<string, readonly string[]> = {
     'secure-coding',
   ],
   'ui-design': ['frontend-development'],
-  'secrets-management': ['backend-development', 'api-design', 'debugging'],
+  'secrets-management': ['backend-development', 'api-design', 'debugging', 'database-design'],
   'design-system': ['frontend-development', 'ui-design'],
   'react-component': ['frontend-development'],
-  'e2e-testing': ['write-tests', 'integration-testing'],
-  'integration-testing': ['write-tests'],
-  'regression-testing': ['write-tests', 'debugging'],
+  'e2e-testing': ['integration-testing'],
+  'regression-testing': ['debugging'],
   'vulnerability-remediation': ['debugging'],
+};
+
+/** A narrower skill replaces the general one whatever their points. */
+export const SPECIALISES: Record<string, readonly string[]> = {
+  'e2e-testing': ['write-tests'],
+  'integration-testing': ['write-tests'],
+  'regression-testing': ['write-tests'],
   'asvs-l2-review': ['code-review'],
 };
 
