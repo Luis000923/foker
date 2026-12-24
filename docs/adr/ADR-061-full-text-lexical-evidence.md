@@ -44,7 +44,7 @@ to 0.891, 16k 0.581 to 0.905.
    with weights 1, 0.5 and 0.5 (`content_weight`, `path_weight`, `symbol_weight`). Text is composed to
    NFC and split into identifier subterms, folded (accents, plural) and expanded with the existing
    es/en lexicon (alternatives weigh 0.6). A compound identifier (`fromNative`, `normalize_lexical`) is
-   also indexed and queried whole, so its author file beats files that only hold its parts.
+   also indexed and queried whole, which raises its author file over files that only hold its parts.
 2. A file whose lines average more than 500 bytes (minified or packed) speaks only through its path.
 3. The best 20 files are the lexical seeds, replacing the exports-only index.
 4. The final score is `ppr + lexical_blend × lexical × max(ppr)`, `lexical_blend` = 0.75, only for
@@ -96,8 +96,8 @@ Tried and not adopted:
 
 ## Held-out half
 
-An independent reviewer measured the odd half once, on the first version of this change. It was measured
-once more on the final version, only to check for regressions. It is
+The odd half was measured twice, once per version, by the coordinator of the change and not by its author.
+The second time was only a check for regressions. It is
 **held out, not independent**: it shares gold files with the development half in 47 of 64 tasks.
 
 | Odd half (60 tasks with gold) | Recall | File precision | F1 | Tokens | Files |
@@ -143,13 +143,16 @@ losing the recall. Packs stay within the budget: the baseline simply left much o
 
 ## Limits and costs
 
+- A qualified name (`Engine.fromNative`) or a name with outer underscores (`__init__`) in the request is
+  matched by its parts only. A file that repeats one part in its path can still rank first.
 - The smaller token count holds for this repository only (see above).
 - File precision stays low (0.089) because a pack cites about 25 files for one to six changed ones,
   and on `query` it falls from 0.057 to 0.034.
 - Recall counts a file as found at any level.
 - Every request reads all eligible files from disk. `foker context` p50 on this repository went from
   384 to 391 ms (36 serial runs each). On a project of 6,000 files with a map the reviewer measured
-  1975 to 2502 ms on the first version; the final one was not measured at that size. A persisted term
+  1806 ms for the baseline and 2525 ms for the final version (+40%, median of 9 interleaved runs), with the
+  same memory. A persisted term
   index would be the next step if it matters.
 - retrieval-v2 (arm F, 7 queries) no longer regresses: at 8k, baseline / first version / final: MRR
   1.000 / 0.929 / 1.000, nDCG 0.896 / 0.853 / 0.926, precision 0.748 / 0.745 / 0.769, tokens 1293 /
