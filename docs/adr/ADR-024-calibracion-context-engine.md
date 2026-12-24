@@ -11,7 +11,7 @@ recall macro 0,6889, precisión 0,0323 y mediana 7.545 tokens, inferior al TARGE
 recall ≥ 0,80 de REQ-CTX-003. El evaluador ya excluye L0 del conjunto expuesto
 como prescribe §20.5; no fue necesario corregir la fórmula.
 
-[Diagnóstico](../../benchmarks/reports/ctx-gold-diagnostico.md) enumera todos los
+Diagnóstico (`benchmarks/reports/ctx-gold-diagnostico.md`, no incluido en este repositorio) enumera todos los
 misses y los ocupantes del presupuesto. Los gold existentes que faltan no tienen
 semillas directas y quedan en posiciones 290–311. Core ocupa 777 tokens en los
 casos fallidos; related consume aproximadamente 6.700. Seis archivos gold son
@@ -41,7 +41,7 @@ mediana ≤ 8.000, desempate por precisión macro; empate completo conserva el p
 resultado, incluyendo el baseline. Parámetros sin evidencia de efecto (dirty,
 skill, scope, umbral de ancla) no se ajustan. Los demás mantienen los defaults.
 
-[Informe y tabla completa](../../benchmarks/reports/calibracion-37.md), con JSON
+Informe y tabla completa (`benchmarks/reports/calibracion-37.md`, no incluido en este repositorio), con JSON
 adyacente, registra ids de ambos conjuntos, SHA-256 del dataset y configuraciones.
 
 | Conjunto | Configuración | Recall | Precisión | Mediana tokens |

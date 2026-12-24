@@ -66,10 +66,10 @@ Los tests de ambos lenguajes cubren la web piloto, límites, raíz, más de dos 
 menciones repetidas, dos paquetes y deduplicación con el alcance del pack.
 
 Comandos ejecutados una vez, sin red, con
-`CARGO_TARGET_DIR=/home/luis/.cache/foker-wt/FKR-106/target`:
+`CARGO_TARGET_DIR=$CHECKOUT/target`:
 
 ```sh
-cargo run --release --offline -p foker-context --example fixture_b_eval -- benchmarks/fixture-b/ctx-gold/cases.jsonl /home/luis/.local/share/foker-bench/fixture-b/trees benchmarks/fixture-b/results/adr038-d6-2026-10-05.json
+cargo run --release --offline -p foker-context --example fixture_b_eval -- benchmarks/fixture-b/ctx-gold/cases.jsonl $FOKER_BENCH/fixture-b/trees benchmarks/fixture-b/results/adr038-d6-2026-10-05.json
 node benchmarks/fixtures/fixture-a/generate.mjs /tmp/fkr106/fixture-a
 # /tmp/fkr106/empty.json contiene [], sin overrides.
 cargo run --release --offline -p foker-context --example fixture_a_barrier -- /tmp/fkr106/fixture-a /tmp/fkr106/empty.json benchmarks/fixture-b/results/adr038-d6-fixture-a-2026-10-05.json
@@ -78,7 +78,7 @@ cargo run --release --offline -p foker-context --example fixture_a_barrier -- /t
 Fixture A usa la generación por defecto (324 archivos) y el monorepo del repositorio,
 como en ADR-036 D5. Los árboles de B se leen sin modificarlos.
 
-[Informe B](../../benchmarks/fixture-b/results/adr038-d6-2026-10-05.json):
+Informe B (`benchmarks/fixture-b/results/adr038-d6-2026-10-05.json`, no incluido en este repositorio):
 
 | Split | Casos | Cobertura alcance | Recall flujo | Errores alcance / contexto | Mediana / máximo globs |
 |---|---|---|---|---|---|
@@ -91,7 +91,7 @@ El recall del pack B es 0,802083 / 0,863492 / 0,830741
 La evaluación separada de símbolos registra 7 / 5 / 12 errores; no son errores del flujo
 ni del alcance y no forman parte de las barreras D6.
 
-[Informe A](../../benchmarks/fixture-b/results/adr038-d6-fixture-a-2026-10-05.json):
+Informe A (`benchmarks/fixture-b/results/adr038-d6-fixture-a-2026-10-05.json`, no incluido en este repositorio):
 
 | Split | Casos | Cobertura alcance | Recall flujo | Errores alcance / contexto |
 |---|---|---|---|---|

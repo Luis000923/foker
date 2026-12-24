@@ -59,6 +59,8 @@ jobs:
         run: pnpm typecheck
       - name: Regla de dependencias (REQ-REPO-001)
         run: pnpm check:deps
+      - name: Enlaces y rutas personales en la documentación
+        run: pnpm check:docs
       # T12: CVEs conocidos en dependencias JS (registro npm). Bloquea high y critical.
       - name: Auditoría de dependencias JS (pnpm audit)
         run: pnpm audit --audit-level high

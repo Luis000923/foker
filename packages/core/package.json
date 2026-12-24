@@ -46,7 +46,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "build:native": "napi build --platform --release --manifest-path ../../crates/foker-napi/Cargo.toml --output-dir . --js binding.cjs --dts binding.d.cts --js-package-name @foker/core"
+    "build:native": "node ../../scripts/build-native.mjs"
   },
   "devDependencies": {
     "@napi-rs/cli": "3.10.6"

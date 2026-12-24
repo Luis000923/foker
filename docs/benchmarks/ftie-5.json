@@ -2,7 +2,7 @@
   "schema": "foker.bench.ftie5/1",
   "n": 30,
   "node": "v22.23.2",
-  "tmpdir": "/home/luis/.cache/foker-wt/bench-tmp",
+  "tmpdir": "<tmp>",
   "tmpdir_fs": "ext2/ext3",
   "persistence_ms": {
     "durable": {
