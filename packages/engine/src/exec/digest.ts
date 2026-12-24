@@ -513,8 +513,12 @@ const KIND_LABEL: Record<DiagnosticKind, string> = {
   error: 'error',
   warning: 'aviso',
 };
-function escapeTag(text: string): string {
-  return text.replaceAll('</foker:output', '<\\/foker:output');
+/** A `<` that reads as a tag of Foker: any case, spaces, slashes or characters that a reader does not see. */
+const DELIMITER = new RegExp(`<(?=[\\s/\\p{Cf}]*${[...'foker'].join('\\p{Cf}*')}[\\s\\p{Cf}]*:)`, 'giu');
+
+/** Output of a tool is data: it cannot open or close the tags that delimit it. */
+export function escapeTag(text: string): string {
+  return text.replace(DELIMITER, '&lt;');
 }
 
 /**
