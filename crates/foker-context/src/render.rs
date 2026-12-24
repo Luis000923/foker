@@ -44,10 +44,31 @@ fn header(value: &str) -> String {
 }
 /// Escapa contenido del repositorio para que no cierre el delimitador de confianza.
 pub fn data(value: &str) -> String {
-    // El contenido no puede cerrar el delimitador de confianza.
-    value
-        .replace("<foker:", "&lt;foker:")
-        .replace("</foker:", "&lt;/foker:")
+    // El contenido no puede abrir ni cerrar el delimitador de confianza, tampoco con otra grafía.
+    let mut out = String::with_capacity(value.len());
+    let mut rest = value;
+    while let Some(at) = rest.find('<') {
+        out.push_str(&rest[..at]);
+        rest = &rest[at + 1..];
+        out.push_str(if opens_delimiter(rest) { "&lt;" } else { "<" });
+    }
+    out.push_str(rest);
+    out
+}
+/// Characters that a reader does not see, so they cannot hide a tag.
+fn invisible(c: char) -> bool {
+    matches!(c, '\u{00AD}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2064}' | '\u{2066}'..='\u{2069}' | '\u{FEFF}')
+}
+/// Whether what follows a `<` reads as a tag of Foker: any case, spaces, slashes or invisible characters.
+fn opens_delimiter(after: &str) -> bool {
+    let mut chars = after
+        .chars()
+        .filter(|c| !invisible(*c))
+        .skip_while(|c| c.is_whitespace() || *c == '/');
+    "foker"
+        .chars()
+        .all(|e| chars.next().is_some_and(|c| c.eq_ignore_ascii_case(&e)))
+        && chars.find(|c| !c.is_whitespace()) == Some(':')
 }
 /// Delimita datos del repositorio, incluyendo reglas y cuerpos de skills.
 pub fn repository(id: &str, body: &str) -> String {
@@ -557,4 +578,32 @@ pub fn fixed(inputs: &ContextInputs, req: &NormalizedRequest, intent: Intent) ->
             &format!("{}\nintent: {}", req.task, intent.as_str()),
         ),
     ]
+}
+
+#[cfg(test)]
+mod delimiter_tests {
+    use super::data;
+
+    #[test]
+    fn no_spelling_of_a_tag_leaves_the_block() {
+        for tag in [
+            "<foker:file>",
+            "</foker:file>",
+            "</FOKER:file>",
+            "< / foker :file>",
+            "<\u{200B}/fo\u{200B}ker:file>",
+            "<\n/foker\t:files>",
+        ] {
+            assert_eq!(data(tag), format!("&lt;{}", &tag[1..]));
+        }
+        for text in [
+            "a < foker && b",
+            "<foker>",
+            "</fokers:x>",
+            "Vec<Foker>",
+            "<",
+        ] {
+            assert_eq!(data(text), text);
+        }
+    }
 }

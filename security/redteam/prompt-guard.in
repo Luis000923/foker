@@ -1,0 +1,5 @@
+torch>=2.8,<2.12
+transformers==5.19.0
+protobuf
+sentencepiece
+tiktoken

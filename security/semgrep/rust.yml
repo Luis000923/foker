@@ -1,0 +1,66 @@
+rules:
+  - id: rust-shell-command-injection
+    languages: [rust]
+    severity: ERROR
+    message: A shell receives text built from other values. Run the program directly, with one argument for each value.
+    metadata: { cwe: CWE-78, category: security }
+    patterns:
+      - pattern-either:
+          - pattern: Command::new("$SHELL").arg("$FLAG").arg($X)
+          - pattern: std::process::Command::new("$SHELL").arg("$FLAG").arg($X)
+          - pattern: Command::new("$SHELL").args([..., "$FLAG", $X, ...])
+      - pattern-not: Command::new("$SHELL").arg("$FLAG").arg("...")
+      - pattern-not: std::process::Command::new("$SHELL").arg("$FLAG").arg("...")
+      - pattern-not: Command::new("$SHELL").args([..., "$FLAG", "...", ...])
+      - metavariable-regex: { metavariable: $SHELL, regex: ^(sh|bash|zsh|cmd|cmd\.exe|powershell|pwsh)$ }
+      - metavariable-regex: { metavariable: $FLAG, regex: ^(-c|-lc|/C|/c|-Command)$ }
+
+  - id: rust-path-traversal
+    mode: taint
+    languages: [rust]
+    severity: ERROR
+    message: A path identifier reaches the file system without normalize_path, which keeps it inside the project.
+    metadata: { cwe: CWE-22, category: security }
+    pattern-sources:
+      - patterns:
+          - pattern-inside: "fn $NAME(..., $ID: &str, ...) -> $R { ... }"
+          - focus-metavariable: $ID
+          - metavariable-regex: { metavariable: $ID, regex: ^(id|path|file|name)$ }
+          - pattern: $ID
+    pattern-sanitizers:
+      - pattern: normalize_path(...)
+      - pattern: foker_map::path::normalize_path(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: std::fs::$OP(...)
+              - pattern: fs::$OP(...)
+              - pattern: File::open(...)
+              - pattern: File::create(...)
+          - pattern-not: std::fs::symlink_metadata(...)
+          - pattern-not: fs::symlink_metadata(...)
+
+  - id: rust-unsafe-deserialization
+    languages: [rust]
+    severity: ERROR
+    message: This format trusts the lengths and types of the data. Use serde_json with limits and a schema.
+    metadata: { cwe: CWE-502, category: security }
+    pattern-either:
+      - pattern: bincode::deserialize(...)
+      - pattern: bincode::deserialize_from(...)
+      - pattern: serde_pickle::from_slice(...)
+      - pattern: std::mem::transmute(...)
+
+  - id: rust-environment-leak
+    languages: [rust]
+    severity: ERROR
+    message: The value of an environment variable, which can be a secret, is written out.
+    metadata: { cwe: CWE-532, category: security }
+    pattern-regex: \b(?:e?print(?:ln)?|dbg)!\([^;\n]*\benv::vars?(?:_os)?\(
+
+  - id: rust-new-unsafe
+    languages: [rust]
+    severity: WARNING
+    message: New unsafe code. Explain in a SAFETY comment why it is correct.
+    metadata: { cwe: CWE-119, category: security }
+    pattern: "unsafe { ... }"

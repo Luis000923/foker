@@ -76,6 +76,8 @@ async function worker(input: WorkerInput): Promise<WorkerOutput> {
     scope: { paths: ['**'] },
     profile: 'bench',
   });
+  // The root is a temporary directory of this script.
+  // nosemgrep: ts-path-traversal
   writeFileSync(join(input.root, 'bench-note.md'), `ejecución ${input.run}\n`);
   let tempBytes = 0;
   const options = {
@@ -92,6 +94,7 @@ async function worker(input: WorkerInput): Promise<WorkerOutput> {
   let t = performance.now();
   const submitted = await submitTask(input.root, task_id, options);
   const submitMs = performance.now() - t;
+  // nosemgrep: ts-path-traversal
   const v1 = JSON.parse(readFileSync(join(input.root, submitted.evidence), 'utf8')) as { sealed: { ref: string } };
   const sealed = await loadSealed(join(input.root, v1.sealed.ref, '..'));
   t = performance.now();

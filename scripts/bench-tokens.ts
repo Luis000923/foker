@@ -28,6 +28,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { extractCommit } from './lib/extract-commit.mjs';
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const { values: args } = parseArgs({
@@ -97,7 +98,7 @@ const AURORA_REQUIREMENTS = readFileSync(join(repo, 'examples/aurora-analytics/R
 function fixtures(bin: string, label: string) {
   const self = join(work, label, 'self');
   mkdirSync(self, { recursive: true });
-  execFileSync('sh', ['-c', `git -C "${repo}" archive "${fixtureRef}" | tar -x -C "${self}"`]);
+  extractCommit(repo, fixtureRef, self);
   // Dependencias del repo (solo lectura) para que typecheck sea real en el escenario de validación.
   symlinkSync(join(repo, 'node_modules'), join(self, 'node_modules'));
   for (const pkg of readdirSync(join(self, 'packages'))) {

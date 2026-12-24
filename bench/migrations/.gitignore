@@ -1,0 +1,3 @@
+# These applications are test data. The map of Foker respects this file, so they do not take the place of the code of
+# Foker in its own context. Git keeps the files that it already tracks: add a new one with `git add -f`.
+*

@@ -1,0 +1,62 @@
+name: Security prompt injection
+
+# Promptfoo gives hostile files, names and tool output to the real CLI, MCP server and gates of Foker. The provider is
+# local (security/promptfoo/provider.mjs): no model, no network and no secret.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-prompt-injection-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  promptfoo:
+    name: promptfoo
+    runs-on: ubuntu-24.04
+    container:
+      image: rust:1.98.0-bookworm
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Node before pnpm: the container has none, and the installer of pnpm needs it.
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22.23.2
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22.23.2
+          cache: pnpm
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/npm
+          key: promptfoo-${{ hashFiles('security/promptfoo/package-lock.json') }}
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build:native
+      - run: pnpm build
+      - name: Promptfoo, without installation scripts
+        run: npm ci --prefix security/promptfoo --ignore-scripts --no-audit --no-fund --cache /tmp/npm
+      - name: The checks fail when an injection gets out
+        run: npm test --prefix security/promptfoo
+      - name: Evaluation
+        run: npm run eval --prefix security/promptfoo
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: promptfoo
+          path: security/promptfoo/results.json
+          if-no-files-found: ignore
+          retention-days: 14

@@ -1,7 +1,7 @@
 import { lstat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { FokerError } from '@foker/core';
-import { type ExecMode, execCheck, execExitCode, readLog, readLogMeta } from '@foker/engine/exec';
+import { type ExecMode, escapeTag, execCheck, execExitCode, readLog, readLogMeta } from '@foker/engine/exec';
 import { type Command, flag } from '../types.js';
 
 const MODES = ['compact', 'adaptive', 'standard', 'full'] as const;
@@ -104,7 +104,8 @@ export const execCommand: Command = {
     if (mode === 'full') {
       const parts: string[] = [];
       await readLog(ctx.cwd, result.ref, {}, (line) => parts.push(line.text));
-      human = `${parts.join('\n')}\n${result.summary.text}`;
+      // Output of a tool: data, not instructions.
+      human = `<foker:output ref="${result.ref}" trust="tool-output">\n${escapeTag(parts.join('\n'))}\n</foker:output>\n${result.summary.text}`;
     }
     const { digest, ...data } = result;
     return {
@@ -160,7 +161,7 @@ export const logCommand: Command = {
     return {
       data: { id, meta, lines: read.lines, matched: read.matched, truncated: read.truncated },
       // Contenido de herramienta: datos, no instrucciones.
-      human: `<foker:output ref="${id}" trust="tool-output">\n${body.replaceAll('</foker:output', '<\\/foker:output')}${more}\n</foker:output>\n`,
+      human: `<foker:output ref="${id}" trust="tool-output">\n${escapeTag(body)}${more}\n</foker:output>\n`,
       warnings: [],
       exitCode: 0,
     };

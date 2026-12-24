@@ -1,0 +1,37 @@
+rules:
+  - id: hard-coded-credential
+    languages: [generic]
+    severity: ERROR
+    message: This text has the format of a real credential. Revoke it and read it from the environment.
+    metadata: { cwe: CWE-798, category: security }
+    options: { generic_ellipsis_max_span: 0 }
+    pattern-regex: \b(?:AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{60,}|npm_[A-Za-z0-9]{36}|sk-ant-[A-Za-z0-9_-]{24,}|xox[baprs]-[0-9A-Za-z-]{20,})\b
+
+  - id: workflow-script-injection
+    languages: [yaml]
+    severity: ERROR
+    message: Text that anyone can write goes into a script. Pass it through env and quote the variable.
+    metadata: { cwe: CWE-94, category: security }
+    paths: { include: ["**/.github/workflows/*", "**/workflow*.yml"] }
+    patterns:
+      - pattern-inside: "steps: [...]"
+      - pattern: "run: $SCRIPT"
+      - metavariable-regex:
+          metavariable: $SCRIPT
+          regex: (?s).*\$\{\{[^}]*(github\.(event|head_ref|ref_name)|inputs\.)
+
+  - id: workflow-pull-request-target
+    languages: [yaml]
+    severity: ERROR
+    message: pull_request_target gives the permissions of the repository to the code of a pull request.
+    metadata: { cwe: CWE-269, category: security }
+    paths: { include: ["**/.github/workflows/*", "**/workflow*.yml"] }
+    pattern-regex: (?m)^\s*(?:on:\s*\[?.*\b)?pull_request_target\b
+
+  - id: workflow-pipe-to-shell
+    languages: [generic]
+    severity: ERROR
+    message: A script from the network runs without a check. Download it, compare its hash and then run it.
+    metadata: { cwe: CWE-494, category: security }
+    paths: { include: ["**/.github/workflows/*", "**/*.sh", "**/workflow*.yml"] }
+    pattern-regex: \b(?:curl|wget)\b[^\n|]*\|\s*(?:sudo\s+)?(?:ba|z)?sh\b

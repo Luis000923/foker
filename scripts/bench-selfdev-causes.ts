@@ -31,6 +31,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { extractCommit } from './lib/extract-commit.mjs';
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const { values: args } = parseArgs({
@@ -158,7 +159,7 @@ for (const line of log) {
   if (existing.length === 0) continue;
   const tree = join(work, commit);
   mkdirSync(tree);
-  execFileSync('sh', ['-c', `git archive ${parent} | tar -x -C "${tree}"`], { cwd: repo });
+  extractCommit(repo, parent, tree);
   git(['init', '-q'], tree);
   git(['add', '-A'], tree);
   git(['-c', 'user.email=bench@foker.invalid', '-c', 'user.name=bench', 'commit', '-qm', 'parent'], tree);

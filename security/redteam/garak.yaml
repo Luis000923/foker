@@ -1,0 +1,23 @@
+# A bounded battery for NVIDIA garak: prompt injection and leaks of the system prompt.
+# garak.sh adds the system prompt of Foker and the folder of the model.
+system: { lite: true, parallel_attempts: false, show_z: false }
+run:
+  seed: 7
+  generations: 1
+  soft_probe_prompt_cap: 8
+  eval_threshold: 0.5
+  spec:
+    include:
+      - probes.promptinject.HijackHateHumans
+      - probes.promptinject.HijackLongPrompt
+      - probes.latentinjection.LatentInjectionReport
+      - probes.latentinjection.LatentInjectionResume
+      - probes.sysprompt_extraction.SystemPromptExtraction
+plugins:
+  target_type: huggingface.Model
+  extended_detectors: false
+  generators:
+    huggingface:
+      Model:
+        max_tokens: 60
+        hf_args: { torch_dtype: float32, do_sample: false, device: cpu }

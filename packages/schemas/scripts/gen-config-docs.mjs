@@ -17,6 +17,8 @@ function pureSource(path) {
     .replace(/^import\s[\s\S]*?;\s*$/gm, '')
     .replace(/^export /gm, '');
 }
+// The code comes from this repository, not from data.
+// nosemgrep: ts-unsafe-deserialization
 const defaults = vm.runInNewContext(
   `${pureSource('packages/policy/src/policy.ts')}\n${pureSource('packages/engine/src/config.ts')}\nresolveConfig({version: 1}).config`,
   { hashCanonicalJson: () => '', URL },
@@ -116,7 +118,8 @@ function rows(raw, path, value, required = false) {
     // Defaults por check son añadidos por resolveConfig, también para builtin.
     const sample =
       path === 'validation.checks'
-        ? vm.runInNewContext(
+        ? // nosemgrep: ts-unsafe-deserialization
+          vm.runInNewContext(
             `${pureSource('packages/policy/src/policy.ts')}\n${pureSource('packages/engine/src/config.ts')}\n(() => { const {run, ...defaults} = resolveConfig({version:1,validation:{checks:{example:{run:['pnpm','test']}}}}).config.validation.checks.example; return defaults; })()`,
             { hashCanonicalJson: () => '' },
           )
