@@ -115,6 +115,9 @@ Each one was reproduced by a test that failed, then fixed, and stays as a mutant
 | The tasks of a cut start were not linked | `MigrationRun:losttasks` | `migration-formal.test.ts` |
 | A workspace created again kept links to tasks that were gone | `MigrationRun:staleitems` | `migration-formal.test.ts` |
 | A decision that waited for a start was saved in the wrong folder | `MigrationRun:wronghome` | `migration-formal.test.ts` |
+| The work that a cut restore took away was still called finished | `MigrationRestore:latetasks` | `migration-restore-formal.test.ts` |
+| A repeated restore did not check the state that leads back | `MigrationRestore:noheal` | `migration-restore-formal.test.ts` |
+| A repeated restore replaced a file whose saved content was lost | `MigrationRestore:noheal` | `migration-restore-formal.test.ts` |
 | A claim took a task that a cut claim had cancelled | `RunControl:deadtask` | `claim-formal.test.ts` |
 | The reservation of a cut claim blocked its item for ever | `RunControl:sticky` | `claim-formal.test.ts` |
 | A sync older than one hour lost its lock while it was alive | `SyncTx:agelock` | `sync-transaction.test.ts` |
