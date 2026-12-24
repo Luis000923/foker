@@ -1,12 +1,22 @@
 import { lstat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { ANSWERS_FILE, listSkills, loadConfig, openEngine, REQUIREMENTS_FILE, validSkillName } from '@foker/engine';
+import {
+  ANSWERS_FILE,
+  listSkills,
+  loadConfig,
+  openEngine,
+  REQUIREMENTS_FILE,
+  skillApplies,
+  skillTechnologies,
+  validSkillName,
+} from '@foker/engine';
 import type { ProjectMap } from '@foker/schemas';
 import { parse } from 'yaml';
 import { sanitizeText } from '../protect.js';
 import { recognizeProject } from '../recognize.js';
 import { PATHS, readInside } from '../store.js';
 import type { TaskInput } from '../tasks.js';
+import { technologyIds, technologyProfile } from '../technology/index.js';
 import { describeTasks, type PromptProject } from './index.js';
 import type { SkillInfo } from './skills.js';
 
@@ -40,7 +50,7 @@ export function parseSkillInfo(name: string, markdown: string): SkillInfo | null
 }
 
 /** Every available skill (included and project). A skill that cannot be read safely is left out. */
-export async function loadSkillInfos(root: string): Promise<SkillInfo[]> {
+export async function loadSkillInfos(root: string, technologies?: ReadonlySet<string>): Promise<SkillInfo[]> {
   const out: SkillInfo[] = [];
   let projectSkills = 0;
   for (const entry of await listSkills(root)) {
@@ -51,7 +61,9 @@ export async function loadSkillInfos(root: string): Promise<SkillInfo[]> {
       // Included skills ship with Foker; project skills are read inside the root, bounded and without links.
       const [base, prefix] = entry.source === 'project' ? [root, `foker/skills/${entry.name}/`] : [entry.dir, ''];
       const markdown = await readInside(base, `${prefix}SKILL.md`, MAX_SKILL_BYTES);
-      const info = markdown === undefined ? null : parseSkillInfo(entry.name, markdown);
+      if (markdown === undefined) continue;
+      if (entry.source !== 'project' && !skillApplies(skillTechnologies(markdown), technologies)) continue;
+      const info = parseSkillInfo(entry.name, markdown);
       if (info) out.push({ ...info, source: entry.source === 'project' ? 'project' : 'included' });
     } catch {
       // Unsafe or oversized: ignored.
@@ -85,9 +97,14 @@ export async function loadPromptProject(root: string): Promise<PromptProject> {
     (loaded) => loaded.config,
     () => null,
   );
+  // A PHP project is not offered the skills of React or TypeScript.
+  const technologies = await technologyProfile(root, { save: false }).then(
+    (found) => technologyIds(found.profile),
+    () => undefined,
+  );
   const [recognition, skills, paths, ...documents] = await Promise.all([
     recognizeProject(root, { cache: false }).catch(() => null),
-    loadSkillInfos(root).catch(() => []),
+    loadSkillInfos(root, technologies).catch(() => []),
     mapPaths(root),
     optional(root, REQUIREMENTS_FILE),
     optional(root, ANSWERS_FILE),

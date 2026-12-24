@@ -44,6 +44,7 @@ Inicializa Foker en un repositorio (o crea uno desde plantilla) y ejecuta sync
 | --targets | string | "" | Anfitriones separados por comas (claude-code, opencode, antigravity, codex); por defecto los detectados o todos |
 | --force | boolean | false | Sobrescribe archivos de la plantilla o config/reglas; conserva archivos ajenos |
 | --language | string | "" | Idioma de comunicación de los agentes (es, en). Sin él: el guardado, el selector en TTY o ninguno |
+| --launcher | string | "" | Cómo arrancan Foker los anfitriones (project, external): project usa las devDependencies; external, una carpeta de la persona |
 | --answers | string | "" | Respuestas del asistente de requisitos (JSON o YAML); evita preguntas |
 | --skip-spec | boolean | false | No ejecuta el asistente de requisitos (REQUIREMENTS.md) |
 | --skip-git-hooks | boolean | false | No instala los hooks del Git Commit Sanitizer |
@@ -348,6 +349,15 @@ Rechaza una solicitud de ampliación (exige confirmación humana)
 | Flag | Tipo | Default | Descripción |
 |---|---|---|---|
 
+
+## foker detect
+
+Detecta lenguajes, tecnologías, rutas y comandos del proyecto sin ejecutarlo ni modificarlo
+
+| Flag | Tipo | Default | Descripción |
+|---|---|---|---|
+| --refresh | boolean | false | Recalcula aunque el perfil guardado siga vigente |
+| --no-save | boolean | false | No guarda el perfil en .foker |
 
 ## foker dev
 

@@ -1,8 +1,17 @@
 import { readFileSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { loadModels, roleEfforts, roleModels } from '@foker/autofoker';
-import { FokerError, listSkills, loadConfig, normalizePath, outdatedSkills } from '@foker/engine';
+import { detectTechnology, loadModels, roleEfforts, roleModels, technologyIds } from '@foker/autofoker';
+import { versionInfo } from '@foker/core';
+import {
+  FokerError,
+  listSkills,
+  loadConfig,
+  normalizePath,
+  outdatedSkills,
+  skillApplies,
+  skillTechnologies,
+} from '@foker/engine';
 import { HOST_IDS, type HostId, loadRoles, planSync, type SkillInput } from '@foker/integrations';
 import type { AutofokerModels } from '@foker/schemas';
 import {
@@ -65,8 +74,21 @@ export async function runSync(
     options.config ?? (await loadConfig(root, options.configPath ? { configPath: options.configPath } : {})).config;
   const targets = parseTargets(options.targets, config.integrations.targets ?? []);
   const skills: SkillInput[] = [];
+  // Agents only receive the skills that serve the technologies of the project (ADR-065).
+  const technologies = await detectTechnology(root).then(technologyIds, () => undefined);
+  const notApplicable: string[] = [];
   for (const entry of await listSkills(root, { config })) {
-    skills.push({ name: entry.name, files: await skillFiles(entry.dir) });
+    const files = await skillFiles(entry.dir);
+    const main = files.find((f) => f.path === 'SKILL.md')?.content;
+    if (
+      entry.source !== 'project' &&
+      typeof main === 'string' &&
+      !skillApplies(skillTechnologies(main), technologies)
+    ) {
+      notApplicable.push(entry.name);
+      continue;
+    }
+    skills.push({ name: entry.name, files });
   }
   const roles = await loadRoles();
   // Modelo por rol desde foker/config/models.yaml (Autofoker, ADR-043); sin catálogo no se escribe `model`.
@@ -91,13 +113,16 @@ export async function runSync(
       protectedPaths: config.policy.protected_paths ?? [],
       secretGlobs: config.policy.secret_globs ?? [],
       ...(config.integrations.language ? { language: config.integrations.language } : {}),
+      ...(config.integrations.launcher === 'external'
+        ? { launcher: { kind: 'external' as const, version: versionInfo().coreVersion } }
+        : {}),
     },
     { read: recorded.read },
     { force: options.force ?? false },
   );
   const apply = !options.check && !options.dryRun && plan.conflicts.length === 0;
   if (apply) await applySyncTransaction(root, plan.writes, recorded.baseline, options.txHooks);
-  return { targets, plan, applied: apply, outdated: await outdatedSkills(root, { config }) };
+  return { targets, plan, applied: apply, outdated: await outdatedSkills(root, { config }), notApplicable };
 }
 
 export const syncCommand: Command = {
@@ -110,7 +135,7 @@ export const syncCommand: Command = {
     flag('force', 'boolean', 'Sobrescribe contenido gestionado editado a mano'),
   ],
   async run(ctx) {
-    const { targets, plan, applied, outdated } = await runSync(ctx.cwd, {
+    const { targets, plan, applied, outdated, notApplicable } = await runSync(ctx.cwd, {
       targets: String(ctx.flags['target'] ?? ''),
       check: Boolean(ctx.flags['check']),
       dryRun: Boolean(ctx.flags['dry-run']),
@@ -118,7 +143,14 @@ export const syncCommand: Command = {
       ...(ctx.flags['config'] ? { configPath: String(ctx.flags['config']) } : {}),
     });
     const changes = plan.writes.map((w) => ({ path: w.path, action: w.content === null ? 'delete' : 'write' }));
-    const data = { targets, changes, conflicts: plan.conflicts, applied, outdated_skills: outdated };
+    const data = {
+      targets,
+      changes,
+      conflicts: plan.conflicts,
+      applied,
+      outdated_skills: outdated,
+      skills_not_applicable: notApplicable,
+    };
     const warnings = outdated.length
       ? [
           {

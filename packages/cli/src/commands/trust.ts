@@ -117,7 +117,10 @@ export const trustCommand: Command = {
     if (!ctx.flags['yes'] && (ctx.nonInteractive || !ctx.confirm))
       throw new FokerError(
         'FKR-POL-010',
-        'Trust requiere confirmación por TTY. Sal de la sesión del agente y ejecuta «foker trust» (o «npx foker trust») en un terminal interactivo, en la raíz del proyecto.',
+        (await import('@foker/integrations')).textFor(
+          ctx.cwd,
+          'Trust requiere confirmación por TTY. Sal de la sesión del agente y ejecuta «foker trust» (o «npx foker trust») en un terminal interactivo, en la raíz del proyecto.',
+        ),
       );
     const loaded = await loadConfig(ctx.cwd, configPath ? { configPath } : {});
     for (const [name, check] of Object.entries(loaded.config.validation.checks))

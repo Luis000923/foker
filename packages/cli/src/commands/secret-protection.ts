@@ -9,7 +9,17 @@ import { delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:pa
 import type { MessageLanguage } from '@foker/autofoker';
 import { versionInfo } from '@foker/core';
 import { resolveConfig, TrustStore } from '@foker/engine';
-import { ADAPTERS, detectHosts, type HostId, OPENCODE_PLUGIN_PATH, type SyncInput } from '@foker/integrations';
+import {
+  detectHosts,
+  type HostId,
+  type Launcher,
+  OPENCODE_PLUGIN_PATH,
+  planHost,
+  RUNNER_PATH,
+  runnerSource,
+  runtimeDir,
+  type SyncInput,
+} from '@foker/integrations';
 import { parse } from 'yaml';
 
 export type ProtectionState = 'active' | 'inactive' | 'incomplete' | 'unknown';
@@ -37,7 +47,7 @@ export interface SecretProtection {
 
 export interface PolicyInput {
   targets: string[];
-  policy: { secret_globs: string[]; protected_paths: string[] };
+  policy: { secret_globs: string[]; protected_paths: string[]; launcher?: Launcher | undefined };
 }
 
 type Say = (es: string, en: string) => string;
@@ -123,8 +133,11 @@ function expected(host: HostId, policy: PolicyInput['policy']) {
     roles: [],
     protectedPaths: policy.protected_paths,
     secretGlobs: policy.secret_globs,
+    ...(policy.launcher === 'external'
+      ? { launcher: { kind: 'external' as const, version: versionInfo().coreVersion } }
+      : {}),
   };
-  return ADAPTERS[host].plan(input);
+  return planHost(host, input);
 }
 
 const HOOK_FILES: Partial<Record<HostId, { file: string; path: string[] }>> = {
@@ -385,6 +398,41 @@ async function binaryProblem(
   };
 }
 
+/** The same for a project that starts Foker from the folder of the person (ADR-066). */
+async function externalProblem(
+  root: string,
+  host: HostId,
+  env: NodeJS.ProcessEnv,
+  t: Say,
+): Promise<Omit<Mechanism, 'id'> | undefined> {
+  if (!onPath(root, env, 'node'))
+    return {
+      state: 'inactive',
+      reason: t('node no está en PATH: el hook no puede arrancar', 'node is not on PATH: the hook cannot start'),
+      fix: t('Instala Node.js y añádelo al PATH', 'Install Node.js and add it to PATH'),
+    };
+  const version = versionInfo().coreVersion;
+  const runner = await projectFile(root, RUNNER_PATH);
+  if (!('text' in runner) || runner.text.replaceAll('\r\n', '\n') !== runnerSource(version))
+    return {
+      state: 'incomplete',
+      reason: t(
+        `${RUNNER_PATH} falta o no es el que genera esta versión de Foker`,
+        `${RUNNER_PATH} is missing or is not the one this Foker version generates`,
+      ),
+      fix: sync(host),
+    };
+  if (existsSync(join(runtimeDir(env), version, 'node_modules', '@foker', 'cli', 'dist', 'bin.js'))) return undefined;
+  return {
+    state: 'inactive',
+    reason: t(
+      `Foker ${version} no está instalado en este equipo: el hook no puede ejecutarse y la llamada pasa`,
+      `Foker ${version} is not installed on this computer: the hook cannot run and the call goes through`,
+    ),
+    fix: `npx @foker/install@${version}`,
+  };
+}
+
 /** What the host still needs from a person, which no project file records. */
 function approval(host: HostId, t: Say): { reason: string; fix: string } | undefined {
   if (host === 'claude-code')
@@ -430,7 +478,10 @@ async function toolHook(
   const file =
     host === 'opencode' ? await openCodePlugin(root, input.policy, t) : await hookFile(root, host, input.policy, t);
   if (file.state !== 'active') return file;
-  const binary = await binaryProblem(root, host, env, t);
+  const binary =
+    input.policy.launcher === 'external'
+      ? await externalProblem(root, host, env, t)
+      : await binaryProblem(root, host, env, t);
   if (binary) return { id: file.id, ...binary };
   const pending = approval(host, t);
   return pending ? { id: file.id, state: 'unknown', ...pending } : file;

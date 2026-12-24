@@ -3,6 +3,7 @@ import { claudeCode } from './adapters/claude-code.js';
 import { codex } from './adapters/codex.js';
 import { opencode } from './adapters/opencode.js';
 import { deleteAt, formatJson, getAt, isObject, type Json, type JsonObject, pointerString, setAt } from './json.js';
+import { externalItem, RUNNER_PATH, runnerFile } from './launcher.js';
 import { findBlock, removeBlock, upsertBlock } from './markdown.js';
 import { canonical, hashText } from './text.js';
 import { tomlBlockText, tomlConflict, tomlText } from './toml.js';
@@ -17,6 +18,12 @@ export const ADAPTERS: Record<HostId, HostAdapter> = {
   antigravity,
   codex,
 };
+
+/** What one host needs in this project, with the way of starting Foker already applied. */
+export function planHost(id: HostId, input: SyncInput): Desired[] {
+  const items = ADAPTERS[id].plan(input);
+  return input.launcher?.kind === 'external' ? items.map(externalItem) : items;
+}
 
 /** Qué generó `sync` en cada archivo, para poder actualizarlo o retirarlo sin tocar lo del usuario. */
 export type ManifestEntry =
@@ -88,8 +95,10 @@ function parsePointer(pointer: string): string[] {
 /** Agrupa lo deseado por ruta: bloques y archivos deben coincidir; JSON se fusiona. */
 function collect(targets: HostId[], input: SyncInput): Map<string, Desired> {
   const byPath = new Map<string, Desired>();
+  if (input.launcher?.kind === 'external' && targets.length)
+    byPath.set(RUNNER_PATH, runnerFile(input.launcher.version));
   for (const id of [...targets].sort()) {
-    for (const item of ADAPTERS[id].plan(input)) {
+    for (const item of planHost(id, input)) {
       const previous = byPath.get(item.path);
       if (!previous) {
         byPath.set(item.path, structuredClone(item));

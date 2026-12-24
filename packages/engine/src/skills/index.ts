@@ -139,6 +139,25 @@ export async function listSkills(
     .filter((e) => !config.skills.disabled.includes(e.name))
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
+/** Technologies a skill is written for (`metadata.foker-applies-to`). None: it serves any project. */
+export function skillTechnologies(markdown: string): string[] {
+  const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(markdown);
+  if (!match) return [];
+  try {
+    const metadata = (parse(match[1] ?? '', { maxAliasCount: 0 }) as { metadata?: Record<string, unknown> } | null)
+      ?.metadata;
+    const value = metadata?.['foker-applies-to'];
+    return typeof value === 'string' ? value.split(/[\s,]+/).filter(Boolean) : [];
+  } catch {
+    return [];
+  }
+}
+/**
+ * Whether an included skill is of use here. Without known technologies (a new project) every skill is; what the
+ * project keeps in `foker/skills/` is its own decision and is never filtered.
+ */
+export const skillApplies = (applies: readonly string[], technologies: ReadonlySet<string> | undefined): boolean =>
+  !applies.length || !technologies?.size || applies.some((t) => technologies.has(t));
 export async function loadSkill(root: string, name: string, options: { configPath?: string } = {}) {
   if (!validSkillName(name)) throw new FokerError('FKR-SKL-001', `Skill inexistente: ${name}`);
   const entry = (await listSkills(root, options)).find((e) => e.name === name);

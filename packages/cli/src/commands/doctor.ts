@@ -462,7 +462,12 @@ export async function runDoctor(
   const protection = await secretProtection(
     root,
     env,
-    loaded ? { targets: loaded.config.integrations.targets ?? [], policy: loaded.policy } : undefined,
+    loaded
+      ? {
+          targets: loaded.config.integrations.targets ?? [],
+          policy: { ...loaded.policy, launcher: loaded.config.integrations.launcher },
+        }
+      : undefined,
     { language, trustBaseDir: options.trustBaseDir },
   );
   const open = [...protection.hosts.flatMap((h) => h.mechanisms), ...protection.mechanisms].filter(

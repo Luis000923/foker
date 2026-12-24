@@ -26,6 +26,17 @@ export {
 } from './content.js';
 export * from './execution.js';
 export { formatJson } from './json.js';
+export {
+  EXTERNAL_COMMAND,
+  externalText,
+  FIND_RUNNER,
+  LAUNCHERS,
+  type Launcher,
+  RUNNER_PATH,
+  runnerSource,
+  runtimeDir,
+  textFor,
+} from './launcher.js';
 export { findBlock, removeBlock, upsertBlock } from './markdown.js';
 export { OPENCODE_PLUGIN_PATH } from './opencode-plugin.js';
 export { loadRoles, parseRole } from './roles.js';
@@ -38,6 +49,7 @@ export {
   MANIFEST_PATH,
   type ManifestEntry,
   parseManifest,
+  planHost,
   planSync,
   type SyncManifest,
   type SyncPlan,

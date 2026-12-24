@@ -14,9 +14,14 @@ const WEB_STACKS = new Set(['nextjs', 'next', 'react']);
  * Resuelve los nombres de skills a partir de `architecture` en `foker.md`.
  * Tabla fija y determinista: sin red ni heurísticas.
  */
-export function resolveSkillNames(spec: Pick<FokerMdFrontmatter, 'architecture'>): string[] {
+export function resolveSkillNames(
+  spec: Pick<FokerMdFrontmatter, 'architecture'>,
+  /** Technologies of the project, when it already has code: TypeScript is not assumed then. */
+  technologies?: ReadonlySet<string>,
+): string[] {
   const arch = spec.architecture;
   const names = new Set(BASE);
+  if (technologies?.size && !technologies.has('typescript')) names.delete('ts-strict-change');
   if (arch?.stack?.some((s) => WEB_STACKS.has(s))) for (const n of ['next-route', 'react-component']) names.add(n);
   if (arch?.auth || arch?.security?.owasp_asvs) names.add('secure-form');
   if (arch?.security?.owasp_asvs === 'L2' || arch?.security?.owasp_asvs === 'L3') names.add('asvs-l2-review');

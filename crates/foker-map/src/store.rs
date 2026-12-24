@@ -93,7 +93,7 @@ pub struct SaveReport {
 /// Escribe `bytes` en `path` de forma atómica.
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
     if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
+        create_private(parent)?;
     }
     let n = TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
     let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("file");
@@ -138,7 +138,7 @@ impl MapLock {
     pub fn open(root: &Path) -> Result<Self, StoreError> {
         let path = root.join(LOCK_FILE);
         if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent).map_err(|e| StoreError::Lock(e.to_string()))?;
+            create_private(parent).map_err(|e| StoreError::Lock(e.to_string()))?;
         }
         let file = OpenOptions::new()
             .create(true)
@@ -216,7 +216,7 @@ fn load_map_with(root: &Path, move_corrupt: bool) -> Loaded {
                 };
             }
             let target = corrupt_name();
-            let moved = fs::create_dir_all(root.join(".foker/cache"))
+            let moved = create_private(&root.join(".foker/cache"))
                 .and_then(|()| fs::rename(&path, root.join(&target)))
                 .is_ok();
             Loaded::Corrupt {
@@ -269,4 +269,12 @@ pub fn save_parse_cache(root: &Path, cache: &ParseCache) -> io::Result<()> {
 /// Ruta absoluta de un archivo de estado.
 pub fn state_path(root: &Path, id: &str) -> PathBuf {
     root.join(id)
+}
+/// Creates the missing folders of the state for this person only: a map quotes the source of the project.
+fn create_private(path: &std::path::Path) -> std::io::Result<()> {
+    let mut builder = fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    builder.create(path)
 }

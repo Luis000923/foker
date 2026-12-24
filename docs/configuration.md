@@ -86,7 +86,7 @@ Los defaults de objetos resumen la configuración efectiva sin archivo. `<nombre
 | validation.checks.<nombre> (variante 1).cwd | string | Sin default | Directorio relativo al root. Opcional. Patrón: ^(?!/)[^\\\u0000]+$. Longitud mínima: 1. Longitud máxima: 512. |
 | validation.checks.<nombre> (variante 1).parser | "tsc" / "eslint" / "vitest" / "generic" | "generic" | Parser de hallazgos de la salida. Opcional. Valores: ["tsc","eslint","vitest","generic"]. |
 | validation.checks.<nombre> (variante 2) | object | {"timeout_s":300,"network":false,"parser":"generic"} | Verificador integrado de Foker. Opcional. |
-| validation.checks.<nombre> (variante 2).builtin | "secret-scan" / "static-security" / "dependency-security" | Sin default | Obligatoria si existe el objeto padre. Valores: ["secret-scan","static-security","dependency-security"]. |
+| validation.checks.<nombre> (variante 2).builtin | "secret-scan" / "static-security" / "dependency-security" / "syntax" | Sin default | Obligatoria si existe el objeto padre. Valores: ["secret-scan","static-security","dependency-security","syntax"]. |
 | validation.checks.<nombre> (variante 2).timeout_s | integer | 300 | Opcional. Mínimo: 1. Máximo: 3600. |
 
 ## performance
@@ -198,6 +198,7 @@ Los defaults de objetos resumen la configuración efectiva sin archivo. `<nombre
 | integrations.targets | array | [] | Anfitriones para generar integraciones mediante sync. Opcional. |
 | integrations.targets[] | "claude-code" / "opencode" / "antigravity" / "codex" | Sin default | Opcional. Valores: ["claude-code","opencode","antigravity","codex"]. |
 | integrations.language | "es" / "en" | Sin default | Idioma en que los agentes se comunican con el usuario de este proyecto (es o en). Sin valor, sync no fija idioma y cada anfitrión conserva su comportamiento. Se cambia con foker language. Opcional. Valores: ["es","en"]. |
+| integrations.launcher | "project" / "external" | Sin default | Cómo arrancan Foker los anfitriones. project (por defecto): desde las devDependencies del proyecto, con npx. external: desde una carpeta de la persona, con foker/run.mjs, sin package.json ni node_modules en el proyecto (ADR-066). Lo elige npx @foker/install. Opcional. Valores: ["project","external"]. |
 
 ## commit_sanitizer
 

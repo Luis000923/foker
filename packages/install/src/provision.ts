@@ -120,7 +120,7 @@ export interface Plan {
  * Specs to install. FOKER_INSTALL_SOURCE (a directory with locally packed tarballs) replaces the registry for
  * offline and pre-release testing; the registry spec is pinned to this build's version.
  */
-function spec(name: string, env: NodeJS.ProcessEnv): string {
+export function spec(name: string, env: NodeJS.ProcessEnv): string {
   const dir = env['FOKER_INSTALL_SOURCE'];
   if (dir) return `${name}@file:${resolve(dir, `${name.replace('@', '').replace('/', '-')}-${OWN_VERSION}.tgz`)}`;
   return `${name}@${OWN_VERSION}`;

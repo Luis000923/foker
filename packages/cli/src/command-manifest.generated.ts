@@ -45,6 +45,13 @@ export const MANIFEST: ManifestEntry[] = [
         default: '',
       },
       {
+        name: 'launcher',
+        type: 'string',
+        description:
+          'Cómo arrancan Foker los anfitriones (project, external): project usa las devDependencies; external, una carpeta de la persona',
+        default: '',
+      },
+      {
         name: 'answers',
         type: 'string',
         description: 'Respuestas del asistente de requisitos (JSON o YAML); evita preguntas',
@@ -670,6 +677,22 @@ export const MANIFEST: ManifestEntry[] = [
     maxArgs: 1,
     exportName: 'budgetCommands',
     load: () => import('./commands/budget.js'),
+  },
+  {
+    name: 'detect',
+    description: 'Detecta lenguajes, tecnologías, rutas y comandos del proyecto sin ejecutarlo ni modificarlo',
+    flags: [
+      {
+        name: 'refresh',
+        type: 'boolean',
+        description: 'Recalcula aunque el perfil guardado siga vigente',
+        default: false,
+      },
+      { name: 'no-save', type: 'boolean', description: 'No guarda el perfil en .foker', default: false },
+    ],
+    maxArgs: 0,
+    exportName: 'detectCommand',
+    load: () => import('./commands/detect.js'),
   },
   {
     name: 'dev',

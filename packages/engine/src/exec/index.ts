@@ -13,6 +13,7 @@ import { trustDenialMessage, trustOptions, trustState } from '../authz/trust.js'
 import { loadConfig } from '../config.js';
 import { runDependencyCheck } from '../dependencies.js';
 import { checkSecurity } from '../security.js';
+import { checkSyntax, summarizeSyntax } from '../syntax.js';
 import { assertChecksExist } from '../tasks/gates.js';
 import {
   classifyOperation,
@@ -110,6 +111,20 @@ class LineSplitter {
   }
 }
 
+async function syntaxOutcome(root: string, name: string) {
+  const report = await checkSyntax(root);
+  if (!report.checked && report.missing.length)
+    throw new FokerError(
+      'FKR-VAL-004',
+      `Check no ejecutable: ${name} (falta ${report.missing.map((m) => m.binary).join(', ')})`,
+    );
+  return {
+    failed: report.findings.length > 0 || report.missing.length > 0,
+    findings: report.findings,
+    tail: summarizeSyntax(report),
+  };
+}
+
 export async function execCheck(root: string, name: string, options: ExecOptions = {}): Promise<ExecResult> {
   const loaded = await loadConfig(root, options.configPath ? { configPath: options.configPath } : {});
   if (options.expectedCommandsHash !== undefined && loaded.commandsHash !== options.expectedCommandsHash)
@@ -203,11 +218,13 @@ export async function execCheck(root: string, name: string, options: ExecOptions
             findings: report.findings,
             tail: `Static Automatable Security Controls (OWASP ASVS L2 Subset): ${report.scanned} archivos analizados.`,
           }))
-        : await runDependencyCheck(root, name, loaded.policy.dependency_security).then((r) => ({
-            failed: r.status !== 'pass',
-            findings: r.findings,
-            tail: r.output_tail,
-          }));
+        : check.builtin === 'syntax'
+          ? await syntaxOutcome(root, name)
+          : await runDependencyCheck(root, name, loaded.policy.dependency_security).then((r) => ({
+              failed: r.status !== 'pass',
+              findings: r.findings,
+              tail: r.output_tail,
+            }));
     // Misma forma de línea que mide el benchmark; el resumidor la reconoce (FOKER_FINDING).
     for (const f of outcome.findings)
       record(

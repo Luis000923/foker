@@ -5,6 +5,7 @@ license: MIT
 metadata:
   foker-skill-version: "1.1.0"
   foker-contract: "foker.skill.yaml"
+  foker-applies-to: "nextjs"
 ---
 
 # next-route
