@@ -42,6 +42,16 @@ describe('verify-formal runner', () => {
     expect(r.stderr).toContain('NOT_VERIFIED');
   });
 
+  it('an unknown option or --help starts no check', () => {
+    const wrong = run({}, ['--profle', 'fast']);
+    expect(wrong.status).toBe(2);
+    expect(wrong.stderr).toContain('--profle');
+    const help = run({}, ['--help']);
+    expect(help.status).toBe(0);
+    expect(help.stdout).toContain('--profile extended');
+    expect(help.stdout).not.toContain('Profile ');
+  });
+
   it('rejects an unknown profile', () => {
     const r = run({ TLA2TOOLS_JAR: join(tmpdir(), 'absent.jar') }, ['--profile', 'nope', '--optional']);
     expect(r.status).toBe(0);

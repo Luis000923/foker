@@ -19,7 +19,8 @@
 //
 // Env: TLA2TOOLS_JAR (jar path), FOKER_TLC_TIMEOUT (seconds per check, default of the profile),
 // FOKER_TLC_JOBS (small checks at the same time), FOKER_TLC_SMALL_XMX (their heap, default 1g),
-// FOKER_TLC_XMX (heap of a large check, default 4g), FOKER_TLC_WORKERS (its workers, default auto).
+// FOKER_TLC_XMX (heap of a large check, default 4g), FOKER_TLC_WORKERS (its workers, default auto),
+// FOKER_TLC_STATES (where TLC writes its states: a disk with some 10 GB free, default ~/.cache/foker-tools/tla/states).
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -42,6 +43,21 @@ const profiles = JSON.parse(readFileSync(join(root, 'formal', 'profiles.json'), 
 const args = process.argv.slice(2);
 const has = (/** @type {string} */ f) => args.includes(f);
 const flagValue = (/** @type {string} */ f) => (args.includes(f) ? args[args.indexOf(f) + 1] : undefined);
+const usage = readFileSync(fileURLToPath(import.meta.url), 'utf8')
+  .split('\n')
+  .slice(1)
+  .filter((_line, i, all) => all.slice(0, i + 1).every((l) => l.startsWith('//')))
+  .map((line) => line.slice(3))
+  .join('\n');
+const VALUED = ['--profile', '--only', '--json', '--traces'];
+const PLAIN = ['--', '--full', '--fetch', '--optional', '--matrix', '--help'];
+// A wrong option must not start minutes of work.
+const unknown = args.find((a, i) => !PLAIN.includes(a) && !VALUED.includes(a) && !VALUED.includes(args[i - 1] ?? ''));
+if (unknown !== undefined || has('--help')) {
+  if (unknown !== undefined) console.error(`Unknown option: ${unknown}\n`);
+  console.log(usage);
+  process.exit(unknown === undefined ? 0 : 2);
+}
 const optional = has('--optional');
 if (has('--matrix')) {
   // Renews the table of docs/formal/traceability.md. Needs neither Java nor TLC.
@@ -209,13 +225,16 @@ function peakRssMb(pid) {
   }
 }
 
+// TLC writes gigabytes of states there. Not the temporary folder: on many systems it is memory, and a full one ends TLC.
+const stateDir = process.env['FOKER_TLC_STATES'] || join(homedir(), '.cache', 'foker-tools', 'tla', 'states');
+mkdirSync(stateDir, { recursive: true });
 // Coverage makes a large model slower, so only fast measures it for all of them. Another profile judges the dead
 // actions of a model only when it measured every configuration of that model.
 const covered = (/** @type {import('./lib/formal-suite.mjs').Check} */ c) =>
   c.expect === 'pass' && (!c.heavy || profile === 'fast');
 /** @param {import('./lib/formal-suite.mjs').Check} check @returns {Promise<{code: number | null, signal: string | null, out: string, seconds: number, peak_rss_mb: number | null}>} */
 function runTlc(check) {
-  const meta = mkdtempSync(join(process.env['TMPDIR'] || tmpdir(), 'foker-tlc-'));
+  const meta = mkdtempSync(join(stateDir, 'foker-tlc-'));
   const started = Date.now();
   return new Promise((done) => {
     const child = spawn(
@@ -281,7 +300,12 @@ async function verify(check) {
   if (run.signal) verdict = `TIMEOUT after ${run.seconds.toFixed(0)}s`;
   else if (p.errorText) verdict = 'MODEL_ERROR';
   else if (check.expect === 'pass')
-    verdict = p.completed && run.code === 0 ? 'OK' : `UNEXPECTED_VIOLATION ${p.violated ?? `exit ${run.code}`}`;
+    verdict =
+      p.completed && run.code === 0
+        ? 'OK'
+        : p.violated
+          ? `UNEXPECTED_VIOLATION ${p.violated}`
+          : `BROKEN_RUN exit ${run.code}`;
   // TLC ends with 12 (safety) or 13 (temporal) when a property fails; any other code is a run that broke.
   else if (p.violated && run.code !== 12 && run.code !== 13) verdict = `MODEL_ERROR exit ${run.code}`;
   else if (!p.violated) verdict = check.kind === 'witness' ? 'UNREACHABLE' : 'MISSED_VIOLATION';
