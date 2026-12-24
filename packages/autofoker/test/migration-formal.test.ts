@@ -236,7 +236,7 @@ describe('migration (formal/core/MigrationRun.tla)', () => {
     expect(readdirSync(join(work, '.foker')).filter((n) => n.startsWith('part-'))).toEqual([]);
   }, 60_000);
 
-  it('without hard links, a copy keeps a file that appears meanwhile and finishes one that was cut', async () => {
+  it('without hard links, a copy keeps a file that appears meanwhile and reports one that was cut', async () => {
     const f = await planned();
     const work = await f.start();
     const again = async () => {
@@ -260,18 +260,26 @@ describe('migration (formal/core/MigrationRun.tla)', () => {
     expect(readFileSync(join(work, 'lib/db.php'), 'utf8')).toBe(FILES['lib/db.php']);
     expect(left()).toEqual([]);
 
-    // Cut while the file was written: it holds the start of the original and its part is there.
+    // Cut while the file was written: it holds the start of the original and its part is there. It is reported.
+    const db = join(work, 'lib/db.php');
     const part = join(work, '.foker', `part-${createHash('sha256').update('lib/db.php').digest('hex')}`);
-    for (const [half, end] of [
-      ['', FILES['lib/db.php']],
-      ['<?p', FILES['lib/db.php']],
-      ['of a person', 'of a person'],
-    ] as const) {
-      rmSync(join(work, 'lib/db.php'));
-      writeFileSync(join(work, 'lib/db.php'), half, { mode: 0o444 });
+    for (const half of ['', '<?p']) {
+      rmSync(db);
+      writeFileSync(db, half, { mode: 0o444 });
+      writeFileSync(part, FILES['lib/db.php']);
+      await expect(again()).rejects.toThrow(/lib.db\.php quedó a medio copiar/);
+      expect(readFileSync(db, 'utf8')).toBe(half);
+      rmSync(db);
+      await f.start();
+      expect(readFileSync(db, 'utf8')).toBe(FILES['lib/db.php']);
+      expect(left()).toEqual([]);
+    }
+    // A whole copy, or what a person wrote, stays.
+    for (const text of [FILES['lib/db.php'], 'of a person']) {
+      writeFileSync(db, text);
       writeFileSync(part, FILES['lib/db.php']);
       await again();
-      expect(readFileSync(join(work, 'lib/db.php'), 'utf8')).toBe(end);
+      expect(readFileSync(db, 'utf8')).toBe(text);
       expect(left()).toEqual([]);
     }
 

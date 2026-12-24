@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { constants, existsSync } from 'node:fs';
-import { chmod, copyFile, link, lstat, mkdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, link, lstat, mkdir, open, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import {
   type ActionOrigin,
@@ -510,6 +510,7 @@ async function checkedOut(target: string): Promise<boolean> {
   return changed !== null && changed.trim() === '';
 }
 
+/** Copies a file that is not there yet. It never writes in a file that exists: one that was cut is reported. */
 async function copyMissing(from: string, to: string, path: string): Promise<void> {
   const target = join(to, path);
   // Written aside first, in Foker's ignored folder: an interrupted copy never looks finished, and no name of the
@@ -518,13 +519,10 @@ async function copyMissing(from: string, to: string, path: string): Promise<void
   const found = await lstat(target).catch(() => undefined);
   if (found) {
     if (found.isFile() && existsSync(part)) {
-      // A copy without links that was cut holds the start of the original, and nothing that a person wrote.
+      // Only a copy without links can be cut in its place. A person may have emptied the file too, so a person decides.
       const [whole, half] = [await readFile(join(from, path)), await readFile(target)];
       if (half.length < whole.length && whole.subarray(0, half.length).equals(half)) {
-        const { mode } = await stat(join(from, path));
-        await chmod(target, mode | 0o600);
-        await writeFile(target, whole, { flag: 'r+' });
-        await chmod(target, mode);
+        throw bad(`${target} quedó a medio copiar: bórralo y repite --start`);
       }
     }
     return await rm(part, { force: true });
@@ -535,18 +533,24 @@ async function copyMissing(from: string, to: string, path: string): Promise<void
   await rm(part, { force: true });
   await copyFile(join(from, path), part, constants.COPYFILE_FICLONE);
   // Neither way replaces a file that appeared meanwhile.
-  const exists = (error: unknown) => (error as NodeJS.ErrnoException).code === 'EEXIST';
-  await link(part, target).catch(async (error: unknown) => {
-    if (exists(error)) return;
-    // This file system has no links. The part stays until the copy ends, and tells a repeated start to finish it.
-    const { mode } = await stat(part);
-    try {
-      await writeFile(target, await readFile(part), { flag: 'wx', mode });
-      await chmod(target, mode);
-    } catch (e) {
-      if (!exists(e)) throw e;
+  const existing = (error: unknown) => {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+  };
+  try {
+    await link(part, target);
+  } catch (error) {
+    // Without links the file is written in its place. The part stays until the end, and tells that it was cut.
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {
+      const { mode } = await stat(part);
+      const file = await open(target, 'wx', mode).catch(existing);
+      try {
+        await file?.chmod(mode);
+        await file?.writeFile(await readFile(part));
+      } finally {
+        await file?.close();
+      }
     }
-  });
+  }
   await rm(part, { force: true });
 }
 
