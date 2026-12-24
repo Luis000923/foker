@@ -379,12 +379,12 @@ const report = flagValue('--json');
 if (report)
   writeFileSync(
     report,
-    `${JSON.stringify({ tool: PIN, profile: only ? null : profile, xmx, workers, jobs, seconds: total, peak_rss_mb: peak, results }, null, 2)}\n`,
+    `${JSON.stringify({ tool: PIN, profile: only ? null : profile, skipped: skip ? [skip] : [], xmx, workers, jobs, seconds: total, peak_rss_mb: peak, results }, null, 2)}\n`,
   );
 if (failed) {
   console.error(`FORMAL_CHECK_FAILED: ${failed} of ${checks.length} check(s).`);
   process.exit(1);
 }
 console.log(
-  `FORMALLY_CHECKED_MODEL (${only ? only : profile}): ${checks.length} check(s) as expected with TLC ${results[0]?.['tlc'] ?? PIN.version}. Bounded model checking of formal/, not a proof of the TypeScript code.`,
+  `FORMALLY_CHECKED_MODEL (${only ? only : profile}${skip ? ` without ${skip}` : ''}): ${checks.length} check(s) as expected with TLC ${results[0]?.['tlc'] ?? PIN.version}. Bounded model checking of formal/, not a proof of the TypeScript code.`,
 );
