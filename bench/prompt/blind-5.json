@@ -1,62 +1,454 @@
 [
-  {"t": "holaa, sigues ahí?", "need": [], "allow": [], "optional_skills": [], "q": false},
-  {"t": "morning! hope you're doing well", "need": [], "allow": [], "optional_skills": [], "q": false},
-  {"t": "perfecto, mil gracias, ya está todo por hoy", "need": [], "allow": [], "optional_skills": [], "q": false},
-  {"t": "swap 'Buy' for 'Add to basket' on the product card label", "tasks": 1, "need": [], "allow": ["frontend-development"], "optional_skills": ["frontend-development"], "q": false},
-  {"t": "en la cabecera falta la tilde en 'Catalogo'", "tasks": 1, "need": [], "allow": ["frontend-development"], "optional_skills": ["frontend-development"], "q": false},
-  {"t": "translate 'Recuérdame' into French for me", "tasks": 1, "need": [], "allow": [], "optional_skills": [], "q": false},
-  {"t": "pon el horario nuevo en el pie: de lunes a sábado de 9 a 20", "tasks": 1, "need": [], "allow": ["frontend-development"], "optional_skills": ["frontend-development"], "q": false},
-  {"t": "what does CORS actually stand for?", "tasks": 1, "need": [], "allow": [], "optional_skills": [], "q": false},
-  {"t": "cuál es la diferencia entre rebase y merge?", "tasks": 1, "need": [], "allow": [], "optional_skills": [], "q": false},
-  {"t": "is JSON allowed to have trailing commas?", "tasks": 1, "need": [], "allow": [], "optional_skills": [], "q": false},
-  {"t": "cuántos píxeles tiene una imagen 4K?", "tasks": 1, "need": [], "allow": [], "optional_skills": [], "q": false},
-  {"t": "rename the 'Misc' tab to 'Other'", "tasks": 1, "need": [], "allow": ["frontend-development"], "optional_skills": ["frontend-development"], "q": false},
-  {"t": "corrige la falta de ortografía del comentario en utils.ts", "tasks": 1, "need": [], "allow": ["ts-strict-change"], "optional_skills": ["ts-strict-change"], "q": false},
-  {"t": "give me a shorter version of this sentence: 'At this point in time we are not able to proceed.'", "tasks": 1, "need": [], "allow": [], "optional_skills": [], "q": false},
-  {"t": "people keep getting charged twice and I have no idea why", "tasks": 1, "need": ["debugging"], "allow": ["regression-testing", "backend-development"], "optional_skills": ["regression-testing", "backend-development"], "q": false},
-  {"t": "las tablas de precios se salen de la pantalla en el móvil y hay que arrastrar de lado", "tasks": 1, "need": ["responsive-design"], "allow": ["frontend-development", "ui-design"], "optional_skills": ["frontend-development", "ui-design"], "q": false},
-  {"t": "model tenants, seats and subscriptions in postgres with the right foreign keys", "tasks": 1, "need": ["database-design"], "allow": ["performance-optimization"], "optional_skills": ["performance-optimization"], "q": false},
-  {"t": "vamos a cambiar la respuesta de GET /pedidos para paginarla sin romper a los clientes actuales, define cómo queda", "tasks": 1, "need": ["api-design"], "allow": ["backend-development", "secure-coding"], "optional_skills": ["backend-development", "secure-coding"], "q": false},
-  {"t": "our JS bundle went past 900 kB, trim it down", "tasks": 1, "need": ["performance-optimization"], "allow": ["frontend-development"], "optional_skills": ["frontend-development"], "q": false},
-  {"t": "este fichero del CLI tiene 1200 líneas, trocéalo sin que cambie nada de lo que hace", "tasks": 1, "need": ["code-refactoring"], "allow": ["ts-strict-change", "write-tests"], "optional_skills": ["ts-strict-change", "write-tests"], "q": false},
-  {"t": "are any of the libraries we pull in abandoned or carrying known CVEs?", "tasks": 1, "need": ["dependency-audit"], "allow": [], "optional_skills": [], "q": false},
-  {"t": "necesito usar la clave de la api del proveedor de sms, dónde la pongo para que no la vea nadie?", "tasks": 1, "need": ["secrets-management"], "allow": ["backend-development", "secure-coding"], "optional_skills": ["backend-development", "secure-coding"], "q": false},
-  {"t": "write up a how-to for people installing our library for the first time", "tasks": 1, "need": ["technical-writing"], "allow": [], "optional_skills": [], "q": false},
-  {"t": "revisa los cambios de la rama de mi compañero y dime qué fallos ves", "tasks": 1, "need": ["code-review"], "allow": ["secure-coding", "asvs-l2-review"], "optional_skills": ["secure-coding", "asvs-l2-review"], "q": false},
-  {"t": "what should I name the branch and how should I word the PR for this hotfix?", "tasks": 1, "need": ["git-workflow"], "allow": [], "optional_skills": [], "q": false},
-  {"t": "mi padre no puede usar ratón y con el tabulador no consigue abrir el desplegable de la tienda", "tasks": 1, "need": ["accessibility"], "allow": ["frontend-development", "ui-design"], "optional_skills": ["frontend-development", "ui-design"], "q": false},
-  {"t": "I need people to be able to sign up for the waiting list by typing their email, with a message if it's wrong", "tasks": 1, "need": ["secure-form"], "allow": ["frontend-development", "backend-development", "secure-coding", "react-component"], "optional_skills": ["frontend-development", "backend-development", "secure-coding", "react-component"], "q": false},
-  {"t": "crea la página app/blog/[slug] en Next y que dé 404 si el slug no existe", "tasks": 1, "need": ["next-route"], "allow": ["frontend-development", "backend-development", "ts-strict-change"], "optional_skills": ["frontend-development", "backend-development", "ts-strict-change"], "q": false},
-  {"t": "the <DatePicker> loses the selected day every time its parent re-renders, rework how it holds state", "tasks": 1, "need": ["react-component"], "allow": ["frontend-development", "accessibility", "ts-strict-change", "design-system"], "optional_skills": ["frontend-development", "accessibility", "ts-strict-change", "design-system"], "q": false},
-  {"t": "el tipo de retorno de loadConfig en TypeScript es `unknown` y obliga a castear en todas partes, tipalo bien", "tasks": 1, "need": ["ts-strict-change"], "allow": ["write-tests"], "optional_skills": ["write-tests"], "q": false},
-  {"t": "script a browser run that walks a new customer from landing page to paid order", "tasks": 1, "need": ["e2e-testing"], "allow": ["write-tests"], "optional_skills": ["write-tests"], "q": false},
-  {"t": "prueba que la API, la base de datos y los permisos funcionan juntos, incluido el caso de usuario sin acceso", "tasks": 1, "need": ["integration-testing"], "allow": ["write-tests", "backend-development"], "optional_skills": ["write-tests", "backend-development"], "q": false},
-  {"t": "this 'multi-currency support' ticket is way too big for one go, slice it up with what each piece touches", "tasks": 1, "need": ["task-decomposition"], "allow": ["project-planning"], "optional_skills": ["project-planning"], "q": false},
-  {"t": "el cliente dice que quiere 'algo para gestionar el almacén' y nada más, ayúdame a concretar qué tiene que hacer", "tasks": 1, "need": ["requirements-analysis"], "allow": ["ux-research"], "optional_skills": ["ux-research"], "q": false},
-  {"t": "choose between a message queue and plain cron for the data pipeline's stages and record why", "tasks": 1, "need": ["architecture-design"], "allow": ["database-design"], "optional_skills": ["database-design"], "q": false},
-  {"t": "vamos a permitir que agencias externas entren al panel de nuestros clientes, analiza qué podría salir mal en seguridad", "tasks": 1, "need": ["threat-modeling"], "allow": ["architecture-design", "secure-coding"], "optional_skills": ["architecture-design", "secure-coding"], "q": false},
-  {"t": "we're handing the MVP over on Friday, get the runbook and changelog ready", "tasks": 1, "need": ["release-management"], "allow": ["technical-writing", "git-workflow"], "optional_skills": ["technical-writing", "git-workflow"], "q": false},
-  {"t": "antes de entregar, pasa el webhook de pagos y el login por el nivel 2 de OWASP", "tasks": 1, "need": ["asvs-l2-review"], "allow": ["code-review", "secure-coding"], "optional_skills": ["code-review", "secure-coding"], "q": false},
-  {"t": "sketch how the booking screens should look before anyone codes them", "tasks": 1, "need": ["ui-design"], "allow": ["design-system", "ux-research", "frontend-development"], "optional_skills": ["design-system", "ux-research", "frontend-development"], "q": false},
-  {"t": "cada pantalla usa su propio azul y sus propios márgenes, unifica los colores y espaciados en un solo sitio", "tasks": 1, "need": ["design-system"], "allow": ["ui-design", "frontend-development"], "optional_skills": ["ui-design", "frontend-development"], "q": false},
-  {"t": "the requirements shifted, reshuffle the plan and tell me which chain of tasks now sets the delivery date", "tasks": 1, "need": ["project-planning"], "allow": ["task-decomposition"], "optional_skills": ["task-decomposition"], "q": false},
-  {"t": "la función que calcula los portes no está cubierta, añade casos para pedidos vacíos y envíos al extranjero", "tasks": 1, "need": ["write-tests"], "allow": [], "optional_skills": [], "q": false},
-  {"t": "close the SQL injection in the search box and check whether our ORM version has any advisories", "tasks": 2, "need": ["vulnerability-remediation", "dependency-audit"], "allow": ["secure-coding", "regression-testing"], "optional_skills": ["secure-coding", "regression-testing"], "q": false},
-  {"t": "las fotos que suben los usuarios salen giradas, soluciónalo y asegúrate de que no vuelva", "tasks": 2, "need": ["debugging", "regression-testing"], "allow": ["frontend-development", "backend-development"], "optional_skills": ["frontend-development", "backend-development"], "q": false},
-  {"t": "add a service that expires unused coupons every night and test it", "tasks": 2, "need": ["backend-development", "write-tests"], "allow": ["database-design", "secure-coding"], "optional_skills": ["database-design", "secure-coding"], "q": false},
-  {"t": "la landing va lentísima y además en la tablet el titular se corta", "tasks": 2, "need": ["performance-optimization", "responsive-design"], "allow": ["frontend-development"], "optional_skills": ["frontend-development"], "q": false},
-  {"t": "design the endpoints for a public read-only catalogue and write the reference docs for them", "tasks": 2, "need": ["api-design", "technical-writing"], "allow": ["backend-development"], "optional_skills": ["backend-development"], "q": false},
-  {"t": "elimina el código duplicado de los dos adaptadores y prepárame el texto de la PR", "tasks": 2, "need": ["code-refactoring", "git-workflow"], "allow": ["ts-strict-change"], "optional_skills": ["ts-strict-change"], "q": false},
-  {"t": "let shop owners tag orders as 'gift' and filter the order list by that tag", "tasks": 2, "need": ["database-design", "frontend-development"], "allow": ["backend-development", "secure-form", "ui-design"], "optional_skills": ["backend-development", "secure-form", "ui-design"], "q": false},
-  {"t": "lo de los usuarios no va, ya sabes", "tasks": 1, "need": [], "allow": ["debugging", "backend-development", "frontend-development"], "optional_skills": ["debugging", "backend-development", "frontend-development"], "q": true},
-  {"t": "clean up the old stuff", "tasks": 1, "need": [], "allow": ["database-design", "code-refactoring"], "optional_skills": ["database-design", "code-refactoring"], "q": true},
-  {"t": "I run a small gym and members keep messaging me to book classes. I want a page where they see the weekly timetable, grab a spot, and get told when its full, max 12 per class, and I need to see who is coming", "tasks": 3, "need": ["database-design", "backend-development", "frontend-development"], "allow": ["api-design", "secure-form", "secure-coding", "react-component"], "optional_skills": ["api-design", "secure-form", "secure-coding", "react-component"], "q": false},
-  {"t": "oye el boton de descargar factura no ase nada en safari y ademas el texto gris clarito casi no se lee, mira las dos cosas", "tasks": 2, "need": ["debugging", "accessibility"], "allow": ["frontend-development", "regression-testing", "ui-design"], "optional_skills": ["frontend-development", "regression-testing", "ui-design"], "q": false},
-  {"t": "el build del monorepo falla en CI con `Cannot find module '@acme/utils'` pero en mi máquina pasa", "tasks": 1, "need": ["debugging"], "allow": ["regression-testing"], "optional_skills": ["regression-testing"], "q": false},
-  {"t": "show something sensible on the dashboard while the numbers load and when there's nothing yet", "tasks": 1, "need": ["frontend-development"], "allow": ["ui-design", "design-system", "accessibility", "react-component"], "optional_skills": ["ui-design", "design-system", "accessibility", "react-component"], "q": false},
-  {"t": "que el worker de la pipeline descarte los registros duplicados antes de escribirlos", "tasks": 1, "need": ["backend-development"], "allow": ["secure-coding", "database-design", "write-tests"], "optional_skills": ["secure-coding", "database-design", "write-tests"], "q": false},
-  {"t": "the CLI takes a path from the user and reads whatever it points to, lock it down to the workspace folder", "tasks": 1, "need": ["secure-coding"], "allow": ["vulnerability-remediation", "backend-development", "asvs-l2-review"], "optional_skills": ["vulnerability-remediation", "backend-development", "asvs-l2-review"], "q": false},
-  {"t": "que la galería se vea de una columna en el teléfono y de tres en el ordenador", "tasks": 1, "need": ["responsive-design"], "allow": ["frontend-development", "ui-design"], "optional_skills": ["frontend-development", "ui-design"], "q": false},
-  {"t": "someone spotted our maps API key sitting in the page source", "tasks": 1, "need": ["secrets-management"], "allow": ["vulnerability-remediation", "secure-coding"], "optional_skills": ["vulnerability-remediation", "secure-coding"], "q": false},
-  {"t": "acabo de arreglar el fallo del redondeo del IVA, deja un test que salte si reaparece", "tasks": 1, "need": ["regression-testing"], "allow": ["write-tests"], "optional_skills": ["write-tests"], "q": false}
+  { "t": "holaa, sigues ahí?", "need": [], "allow": [], "optional_skills": [], "q": false },
+  { "t": "morning! hope you're doing well", "need": [], "allow": [], "optional_skills": [], "q": false },
+  { "t": "perfecto, mil gracias, ya está todo por hoy", "need": [], "allow": [], "optional_skills": [], "q": false },
+  {
+    "t": "swap 'Buy' for 'Add to basket' on the product card label",
+    "tasks": 1,
+    "need": [],
+    "allow": ["frontend-development"],
+    "optional_skills": ["frontend-development"],
+    "q": false
+  },
+  {
+    "t": "en la cabecera falta la tilde en 'Catalogo'",
+    "tasks": 1,
+    "need": [],
+    "allow": ["frontend-development"],
+    "optional_skills": ["frontend-development"],
+    "q": false
+  },
+  {
+    "t": "translate 'Recuérdame' into French for me",
+    "tasks": 1,
+    "need": [],
+    "allow": [],
+    "optional_skills": [],
+    "q": false
+  },
+  {
+    "t": "pon el horario nuevo en el pie: de lunes a sábado de 9 a 20",
+    "tasks": 1,
+    "need": [],
+    "allow": ["frontend-development"],
+    "optional_skills": ["frontend-development"],
+    "q": false
+  },
+  { "t": "what does CORS actually stand for?", "tasks": 1, "need": [], "allow": [], "optional_skills": [], "q": false },
+  {
+    "t": "cuál es la diferencia entre rebase y merge?",
+    "tasks": 1,
+    "need": [],
+    "allow": [],
+    "optional_skills": [],
+    "q": false
+  },
+  {
+    "t": "is JSON allowed to have trailing commas?",
+    "tasks": 1,
+    "need": [],
+    "allow": [],
+    "optional_skills": [],
+    "q": false
+  },
+  {
+    "t": "cuántos píxeles tiene una imagen 4K?",
+    "tasks": 1,
+    "need": [],
+    "allow": [],
+    "optional_skills": [],
+    "q": false
+  },
+  {
+    "t": "rename the 'Misc' tab to 'Other'",
+    "tasks": 1,
+    "need": [],
+    "allow": ["frontend-development"],
+    "optional_skills": ["frontend-development"],
+    "q": false
+  },
+  {
+    "t": "corrige la falta de ortografía del comentario en utils.ts",
+    "tasks": 1,
+    "need": [],
+    "allow": ["ts-strict-change"],
+    "optional_skills": ["ts-strict-change"],
+    "q": false
+  },
+  {
+    "t": "give me a shorter version of this sentence: 'At this point in time we are not able to proceed.'",
+    "tasks": 1,
+    "need": [],
+    "allow": [],
+    "optional_skills": [],
+    "q": false
+  },
+  {
+    "t": "people keep getting charged twice and I have no idea why",
+    "tasks": 1,
+    "need": ["debugging"],
+    "allow": ["regression-testing", "backend-development"],
+    "optional_skills": ["regression-testing", "backend-development"],
+    "q": false
+  },
+  {
+    "t": "las tablas de precios se salen de la pantalla en el móvil y hay que arrastrar de lado",
+    "tasks": 1,
+    "need": ["responsive-design"],
+    "allow": ["frontend-development", "ui-design"],
+    "optional_skills": ["frontend-development", "ui-design"],
+    "q": false
+  },
+  {
+    "t": "model tenants, seats and subscriptions in postgres with the right foreign keys",
+    "tasks": 1,
+    "need": ["database-design"],
+    "allow": ["performance-optimization"],
+    "optional_skills": ["performance-optimization"],
+    "q": false
+  },
+  {
+    "t": "vamos a cambiar la respuesta de GET /pedidos para paginarla sin romper a los clientes actuales, define cómo queda",
+    "tasks": 1,
+    "need": ["api-design"],
+    "allow": ["backend-development", "secure-coding"],
+    "optional_skills": ["backend-development", "secure-coding"],
+    "q": false
+  },
+  {
+    "t": "our JS bundle went past 900 kB, trim it down",
+    "tasks": 1,
+    "need": ["performance-optimization"],
+    "allow": ["frontend-development"],
+    "optional_skills": ["frontend-development"],
+    "q": false
+  },
+  {
+    "t": "este fichero del CLI tiene 1200 líneas, trocéalo sin que cambie nada de lo que hace",
+    "tasks": 1,
+    "need": ["code-refactoring"],
+    "allow": ["ts-strict-change", "write-tests"],
+    "optional_skills": ["ts-strict-change", "write-tests"],
+    "q": false
+  },
+  {
+    "t": "are any of the libraries we pull in abandoned or carrying known CVEs?",
+    "tasks": 1,
+    "need": ["dependency-audit"],
+    "allow": [],
+    "optional_skills": [],
+    "q": false
+  },
+  {
+    "t": "necesito usar la clave de la api del proveedor de sms, dónde la pongo para que no la vea nadie?",
+    "tasks": 1,
+    "need": ["secrets-management"],
+    "allow": ["backend-development", "secure-coding"],
+    "optional_skills": ["backend-development", "secure-coding"],
+    "q": false
+  },
+  {
+    "t": "write up a how-to for people installing our library for the first time",
+    "tasks": 1,
+    "need": ["technical-writing"],
+    "allow": [],
+    "optional_skills": [],
+    "q": false
+  },
+  {
+    "t": "revisa los cambios de la rama de mi compañero y dime qué fallos ves",
+    "tasks": 1,
+    "need": ["code-review"],
+    "allow": ["secure-coding", "asvs-l2-review"],
+    "optional_skills": ["secure-coding", "asvs-l2-review"],
+    "q": false
+  },
+  {
+    "t": "what should I name the branch and how should I word the PR for this hotfix?",
+    "tasks": 1,
+    "need": ["git-workflow"],
+    "allow": [],
+    "optional_skills": [],
+    "q": false
+  },
+  {
+    "t": "mi padre no puede usar ratón y con el tabulador no consigue abrir el desplegable de la tienda",
+    "tasks": 1,
+    "need": ["accessibility"],
+    "allow": ["frontend-development", "ui-design"],
+    "optional_skills": ["frontend-development", "ui-design"],
+    "q": false
+  },
+  {
+    "t": "I need people to be able to sign up for the waiting list by typing their email, with a message if it's wrong",
+    "tasks": 1,
+    "need": ["secure-form"],
+    "allow": ["frontend-development", "backend-development", "secure-coding", "react-component"],
+    "optional_skills": ["frontend-development", "backend-development", "secure-coding", "react-component"],
+    "q": false
+  },
+  {
+    "t": "crea la página app/blog/[slug] en Next y que dé 404 si el slug no existe",
+    "tasks": 1,
+    "need": ["next-route"],
+    "allow": ["frontend-development", "backend-development", "ts-strict-change"],
+    "optional_skills": ["frontend-development", "backend-development", "ts-strict-change"],
+    "q": false
+  },
+  {
+    "t": "the <DatePicker> loses the selected day every time its parent re-renders, rework how it holds state",
+    "tasks": 1,
+    "need": ["react-component"],
+    "allow": ["frontend-development", "accessibility", "ts-strict-change", "design-system"],
+    "optional_skills": ["frontend-development", "accessibility", "ts-strict-change", "design-system"],
+    "q": false
+  },
+  {
+    "t": "el tipo de retorno de loadConfig en TypeScript es `unknown` y obliga a castear en todas partes, tipalo bien",
+    "tasks": 1,
+    "need": ["ts-strict-change"],
+    "allow": ["write-tests"],
+    "optional_skills": ["write-tests"],
+    "q": false
+  },
+  {
+    "t": "script a browser run that walks a new customer from landing page to paid order",
+    "tasks": 1,
+    "need": ["e2e-testing"],
+    "allow": ["write-tests"],
+    "optional_skills": ["write-tests"],
+    "q": false
+  },
+  {
+    "t": "prueba que la API, la base de datos y los permisos funcionan juntos, incluido el caso de usuario sin acceso",
+    "tasks": 1,
+    "need": ["integration-testing"],
+    "allow": ["write-tests", "backend-development"],
+    "optional_skills": ["write-tests", "backend-development"],
+    "q": false
+  },
+  {
+    "t": "this 'multi-currency support' ticket is way too big for one go, slice it up with what each piece touches",
+    "tasks": 1,
+    "need": ["task-decomposition"],
+    "allow": ["project-planning"],
+    "optional_skills": ["project-planning"],
+    "q": false
+  },
+  {
+    "t": "el cliente dice que quiere 'algo para gestionar el almacén' y nada más, ayúdame a concretar qué tiene que hacer",
+    "tasks": 1,
+    "need": ["requirements-analysis"],
+    "allow": ["ux-research"],
+    "optional_skills": ["ux-research"],
+    "q": false
+  },
+  {
+    "t": "choose between a message queue and plain cron for the data pipeline's stages and record why",
+    "tasks": 1,
+    "need": ["architecture-design"],
+    "allow": ["database-design"],
+    "optional_skills": ["database-design"],
+    "q": false
+  },
+  {
+    "t": "vamos a permitir que agencias externas entren al panel de nuestros clientes, analiza qué podría salir mal en seguridad",
+    "tasks": 1,
+    "need": ["threat-modeling"],
+    "allow": ["architecture-design", "secure-coding"],
+    "optional_skills": ["architecture-design", "secure-coding"],
+    "q": false
+  },
+  {
+    "t": "we're handing the MVP over on Friday, get the runbook and changelog ready",
+    "tasks": 1,
+    "need": ["release-management"],
+    "allow": ["technical-writing", "git-workflow"],
+    "optional_skills": ["technical-writing", "git-workflow"],
+    "q": false
+  },
+  {
+    "t": "antes de entregar, pasa el webhook de pagos y el login por el nivel 2 de OWASP",
+    "tasks": 1,
+    "need": ["asvs-l2-review"],
+    "allow": ["code-review", "secure-coding"],
+    "optional_skills": ["code-review", "secure-coding"],
+    "q": false
+  },
+  {
+    "t": "sketch how the booking screens should look before anyone codes them",
+    "tasks": 1,
+    "need": ["ui-design"],
+    "allow": ["design-system", "ux-research", "frontend-development"],
+    "optional_skills": ["design-system", "ux-research", "frontend-development"],
+    "q": false
+  },
+  {
+    "t": "cada pantalla usa su propio azul y sus propios márgenes, unifica los colores y espaciados en un solo sitio",
+    "tasks": 1,
+    "need": ["design-system"],
+    "allow": ["ui-design", "frontend-development"],
+    "optional_skills": ["ui-design", "frontend-development"],
+    "q": false
+  },
+  {
+    "t": "the requirements shifted, reshuffle the plan and tell me which chain of tasks now sets the delivery date",
+    "tasks": 1,
+    "need": ["project-planning"],
+    "allow": ["task-decomposition"],
+    "optional_skills": ["task-decomposition"],
+    "q": false
+  },
+  {
+    "t": "la función que calcula los portes no está cubierta, añade casos para pedidos vacíos y envíos al extranjero",
+    "tasks": 1,
+    "need": ["write-tests"],
+    "allow": [],
+    "optional_skills": [],
+    "q": false
+  },
+  {
+    "t": "close the SQL injection in the search box and check whether our ORM version has any advisories",
+    "tasks": 2,
+    "need": ["vulnerability-remediation", "dependency-audit"],
+    "allow": ["secure-coding", "regression-testing"],
+    "optional_skills": ["secure-coding", "regression-testing"],
+    "q": false
+  },
+  {
+    "t": "las fotos que suben los usuarios salen giradas, soluciónalo y asegúrate de que no vuelva",
+    "tasks": 2,
+    "need": ["debugging", "regression-testing"],
+    "allow": ["frontend-development", "backend-development"],
+    "optional_skills": ["frontend-development", "backend-development"],
+    "q": false
+  },
+  {
+    "t": "add a service that expires unused coupons every night and test it",
+    "tasks": 2,
+    "need": ["backend-development", "write-tests"],
+    "allow": ["database-design", "secure-coding"],
+    "optional_skills": ["database-design", "secure-coding"],
+    "q": false
+  },
+  {
+    "t": "la landing va lentísima y además en la tablet el titular se corta",
+    "tasks": 2,
+    "need": ["performance-optimization", "responsive-design"],
+    "allow": ["frontend-development"],
+    "optional_skills": ["frontend-development"],
+    "q": false
+  },
+  {
+    "t": "design the endpoints for a public read-only catalogue and write the reference docs for them",
+    "tasks": 2,
+    "need": ["api-design", "technical-writing"],
+    "allow": ["backend-development"],
+    "optional_skills": ["backend-development"],
+    "q": false
+  },
+  {
+    "t": "elimina el código duplicado de los dos adaptadores y prepárame el texto de la PR",
+    "tasks": 2,
+    "need": ["code-refactoring", "git-workflow"],
+    "allow": ["ts-strict-change"],
+    "optional_skills": ["ts-strict-change"],
+    "q": false
+  },
+  {
+    "t": "let shop owners tag orders as 'gift' and filter the order list by that tag",
+    "tasks": 2,
+    "need": ["database-design", "frontend-development"],
+    "allow": ["backend-development", "secure-form", "ui-design"],
+    "optional_skills": ["backend-development", "secure-form", "ui-design"],
+    "q": false
+  },
+  {
+    "t": "lo de los usuarios no va, ya sabes",
+    "tasks": 1,
+    "need": [],
+    "allow": ["debugging", "backend-development", "frontend-development"],
+    "optional_skills": ["debugging", "backend-development", "frontend-development"],
+    "q": true
+  },
+  {
+    "t": "clean up the old stuff",
+    "tasks": 1,
+    "need": [],
+    "allow": ["database-design", "code-refactoring"],
+    "optional_skills": ["database-design", "code-refactoring"],
+    "q": true
+  },
+  {
+    "t": "I run a small gym and members keep messaging me to book classes. I want a page where they see the weekly timetable, grab a spot, and get told when its full, max 12 per class, and I need to see who is coming",
+    "tasks": 3,
+    "need": ["database-design", "backend-development", "frontend-development"],
+    "allow": ["api-design", "secure-form", "secure-coding", "react-component"],
+    "optional_skills": ["api-design", "secure-form", "secure-coding", "react-component"],
+    "q": false
+  },
+  {
+    "t": "oye el boton de descargar factura no ase nada en safari y ademas el texto gris clarito casi no se lee, mira las dos cosas",
+    "tasks": 2,
+    "need": ["debugging", "accessibility"],
+    "allow": ["frontend-development", "regression-testing", "ui-design"],
+    "optional_skills": ["frontend-development", "regression-testing", "ui-design"],
+    "q": false
+  },
+  {
+    "t": "el build del monorepo falla en CI con `Cannot find module '@acme/utils'` pero en mi máquina pasa",
+    "tasks": 1,
+    "need": ["debugging"],
+    "allow": ["regression-testing"],
+    "optional_skills": ["regression-testing"],
+    "q": false
+  },
+  {
+    "t": "show something sensible on the dashboard while the numbers load and when there's nothing yet",
+    "tasks": 1,
+    "need": ["frontend-development"],
+    "allow": ["ui-design", "design-system", "accessibility", "react-component"],
+    "optional_skills": ["ui-design", "design-system", "accessibility", "react-component"],
+    "q": false
+  },
+  {
+    "t": "que el worker de la pipeline descarte los registros duplicados antes de escribirlos",
+    "tasks": 1,
+    "need": ["backend-development"],
+    "allow": ["secure-coding", "database-design", "write-tests"],
+    "optional_skills": ["secure-coding", "database-design", "write-tests"],
+    "q": false
+  },
+  {
+    "t": "the CLI takes a path from the user and reads whatever it points to, lock it down to the workspace folder",
+    "tasks": 1,
+    "need": ["secure-coding"],
+    "allow": ["vulnerability-remediation", "backend-development", "asvs-l2-review"],
+    "optional_skills": ["vulnerability-remediation", "backend-development", "asvs-l2-review"],
+    "q": false
+  },
+  {
+    "t": "que la galería se vea de una columna en el teléfono y de tres en el ordenador",
+    "tasks": 1,
+    "need": ["responsive-design"],
+    "allow": ["frontend-development", "ui-design"],
+    "optional_skills": ["frontend-development", "ui-design"],
+    "q": false
+  },
+  {
+    "t": "someone spotted our maps API key sitting in the page source",
+    "tasks": 1,
+    "need": ["secrets-management"],
+    "allow": ["vulnerability-remediation", "secure-coding"],
+    "optional_skills": ["vulnerability-remediation", "secure-coding"],
+    "q": false
+  },
+  {
+    "t": "acabo de arreglar el fallo del redondeo del IVA, deja un test que salte si reaparece",
+    "tasks": 1,
+    "need": ["regression-testing"],
+    "allow": ["write-tests"],
+    "optional_skills": ["write-tests"],
+    "q": false
+  }
 ]
