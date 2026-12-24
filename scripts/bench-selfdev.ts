@@ -12,11 +12,22 @@
  *    árbol del commit padre se construye el mapa y un Context Pack con el presupuesto por defecto, y se
  *    mide recall (oro presente en el pack), tokens del pack y tokens de leer completos esos archivos.
  *
+ * Opciones que no cambian lo medido (consulta, oro, presupuesto ni árboles):
+ *
+ * - `--jobs N`: árboles en paralelo; el orden de las tareas en la salida no cambia.
+ * - `--hash-parity even|odd`: solo las tareas cuyo hash empieza por un dígito hexadecimal par o impar
+ *   (partición desarrollo/reservado). El filtro actúa antes de leer el commit.
+ * - `--cache DIR`: conserva los árboles padre entre ejecuciones; `--reuse-map` además no los reindexa
+ *   (válido solo si no cambió `foker-map`).
+ *
+ * Las métricas adicionales del JSON (recall L1+, precisión, F1, latencia) no entran en la tabla
+ * Markdown. La latencia es la del proceso CLI completo y con `--jobs` > 1 incluye contención.
+ *
  * Tokens: estimador `bytes-lf/3.2@1` de Foker (ceil(bytes UTF-8 tras CRLF→LF × 5/16)). Son
  * estimaciones, no tokens medidos por el tokenizador de ningún anfitrión.
  */
-import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { execFile, execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -33,8 +44,14 @@ const { values: args } = parseArgs({
     out: { type: 'string' },
     json: { type: 'string' },
     keep: { type: 'boolean', default: false },
+    jobs: { type: 'string', default: '1' },
+    'hash-parity': { type: 'string' },
+    cache: { type: 'string' },
+    'reuse-map': { type: 'boolean', default: false },
   },
 });
+const parity = args['hash-parity'];
+if (parity !== undefined && parity !== 'even' && parity !== 'odd') throw new Error('--hash-parity: even | odd');
 
 const CODE = /\.(ts|tsx|mts|cts|js|mjs|cjs|rs)$/;
 /** Binario (NUL en los primeros 8 KiB, criterio de git): no cuenta tokens. */
@@ -97,11 +114,23 @@ const instructions = ['AGENTS.md', 'CLAUDE.md', '.mcp.json', 'foker.config.yaml'
 
 // 2. Oráculo del historial --------------------------------------------------------------------
 const work = mkdtempSync(join(tmpdir(), 'foker-selfdev-'));
-const env = { ...process.env, XDG_CONFIG_HOME: join(work, 'xdg'), CI: '1', NO_COLOR: '1' };
+// El CLI medido no debe leer la configuración del usuario que ejecuta el benchmark.
+const env = {
+  ...process.env,
+  HOME: join(work, 'home'),
+  XDG_CONFIG_HOME: join(work, 'xdg'),
+  XDG_DATA_HOME: join(work, 'data'),
+  XDG_STATE_HOME: join(work, 'state'),
+  XDG_CACHE_HOME: join(work, 'cache'),
+  CI: '1',
+  NO_COLOR: '1',
+};
+mkdirSync(env.HOME);
 const maxFiles = Number(args['max-files']);
 const log = git(['log', '--no-merges', `-${Number(args.commits)}`, '--format=%h%x09%s', args.ref])
   .trim()
-  .split('\n');
+  .split('\n')
+  .filter((l) => parity === undefined || Number.parseInt(l.charAt(0), 16) % 2 === (parity === 'even' ? 0 : 1));
 
 type Case = {
   commit: string;
@@ -118,23 +147,39 @@ type Case = {
   pack_files: number;
   gold_full_tokens: number;
   pack_files_full_tokens: number;
+  recall_l1: number | null;
+  precision: number | null;
+  f1: number | null;
+  latency_ms: number | null;
   error?: string;
 };
-const cases: Case[] = [];
-for (const line of log) {
+const cli = (a: string[], cwd: string): Promise<{ status: number; stdout: string }> =>
+  new Promise((done) => {
+    execFile(process.execPath, [args.bin, ...a], { cwd, env, encoding: 'utf8', maxBuffer: 1 << 26 }, (e, stdout) =>
+      done({ status: e === null ? 0 : typeof e.code === 'number' ? e.code : 1, stdout }),
+    );
+  });
+const run = async (line: string): Promise<Case | null> => {
   const [commit, query] = line.split('\t') as [string, string];
   const changed = git(['diff-tree', '--no-commit-id', '--name-only', '-r', commit])
     .trim()
     .split('\n')
     .filter((p) => CODE.test(p));
-  if (changed.length === 0 || changed.length > maxFiles) continue;
+  if (changed.length === 0 || changed.length > maxFiles) return null;
   const parent = `${commit}^`;
-  const tree = join(work, commit);
-  mkdirSync(tree);
-  execFileSync('sh', ['-c', `git archive ${parent} | tar -x -C "${tree}"`], { cwd: repo });
-  git(['init', '-q'], tree);
-  git(['add', '-A'], tree);
-  git(['-c', 'user.email=bench@foker.invalid', '-c', 'user.name=bench', 'commit', '-qm', 'parent'], tree);
+  const tree = args.cache ? join(resolve(args.cache), commit) : join(work, commit);
+  const cached = args.cache !== undefined && existsSync(tree);
+  if (!cached) {
+    // Con caché, el árbol solo aparece con su nombre final cuando está completo.
+    const staging = args.cache ? `${tree}.tmp` : tree;
+    rmSync(staging, { recursive: true, force: true });
+    mkdirSync(staging, { recursive: true });
+    execFileSync('sh', ['-c', `git archive ${parent} | tar -x -C "${staging}"`], { cwd: repo });
+    git(['init', '-q'], staging);
+    git(['add', '-A'], staging);
+    git(['-c', 'user.email=bench@foker.invalid', '-c', 'user.name=bench', 'commit', '-qm', 'parent'], staging);
+    if (staging !== tree) renameSync(staging, tree);
+  }
   const existing = changed.filter(
     (p) => spawnSync('git', ['cat-file', '-e', `${parent}:${p}`], { cwd: repo }).status === 0,
   );
@@ -154,33 +199,52 @@ for (const line of log) {
     pack_files: 0,
     gold_full_tokens: full(existing),
     pack_files_full_tokens: 0,
+    recall_l1: null,
+    precision: null,
+    f1: null,
+    latency_ms: null,
   };
-  const map = spawnSync(process.execPath, [args.bin, 'map', '--json'], { cwd: tree, env, encoding: 'utf8' });
-  const ctx = spawnSync(process.execPath, [args.bin, 'context', query, '--json'], {
-    cwd: tree,
-    env,
-    encoding: 'utf8',
-    maxBuffer: 1 << 26,
-  });
+  const reuse = cached && args['reuse-map'] && existsSync(join(tree, '.foker/project-map.json'));
+  if (args.cache && !reuse) rmSync(join(tree, '.foker'), { recursive: true, force: true });
+  const map = reuse ? { status: 0 } : await cli(['map', '--json'], tree);
+  const start = performance.now();
+  const ctx = await cli(['context', query, '--json'], tree);
+  const elapsed = performance.now() - start;
   if (map.status !== 0 || ctx.status !== 0) {
     c.error = `map=${map.status} context=${ctx.status}`;
   } else {
-    const pack = JSON.parse(ctx.stdout).data as { budget: { used: number }; files: { id: string }[] };
+    const pack = JSON.parse(ctx.stdout).data as { budget: { used: number }; files: { id: string; level: string }[] };
     const ids = new Set(pack.files.map((f) => f.id));
     c.hit = existing.filter((p) => ids.has(p));
     const r = (ps: string[]) => (ps.length ? ps.filter((p) => ids.has(p)).length / ps.length : null);
     c.recall = r(existing);
     c.recall_ts = r(existing.filter((p) => lang(p) === 'ts'));
     c.recall_rust = r(existing.filter((p) => lang(p) === 'rust'));
+    // L1+: el archivo aporta al menos firmas; una referencia L0 no cuenta.
+    const deep = new Set(pack.files.filter((f) => f.level !== 'L0').map((f) => f.id));
+    c.recall_l1 = existing.length ? existing.filter((p) => deep.has(p)).length / existing.length : null;
+    if (existing.length) {
+      c.precision = ids.size ? c.hit.length / ids.size : 0;
+      c.f1 = c.hit.length ? (2 * c.precision * (c.recall ?? 0)) / (c.precision + (c.recall ?? 0)) : 0;
+    }
+    c.latency_ms = Math.round(elapsed);
     c.pack_tokens = pack.budget.used;
     c.pack_files = ids.size;
     c.pack_files_full_tokens = full(
       [...ids].filter((p) => spawnSync('git', ['cat-file', '-e', `${parent}:${p}`], { cwd: repo }).status === 0),
     );
   }
-  if (!args.keep) rmSync(tree, { recursive: true, force: true });
-  cases.push(c);
-}
+  if (!args.keep && !args.cache) rmSync(tree, { recursive: true, force: true });
+  return c;
+};
+const results: (Case | null)[] = new Array(log.length).fill(null);
+let next = 0;
+await Promise.all(
+  Array.from({ length: Math.max(1, Number(args.jobs)) }, async () => {
+    for (let i = next++; i < log.length; i = next++) results[i] = await run(log[i] as string);
+  }),
+);
+const cases = results.filter((c): c is Case => c !== null);
 if (!args.keep) rmSync(work, { recursive: true, force: true });
 
 // Agregados -----------------------------------------------------------------------------------
@@ -199,12 +263,17 @@ const summary = {
   pack_tokens_mean: mean(ok.map((c) => c.pack_tokens)),
   gold_full_tokens_mean: mean(ok.map((c) => c.gold_full_tokens)),
   pack_files_full_tokens_mean: mean(ok.map((c) => c.pack_files_full_tokens)),
+  recall_l1_mean: mean(ok.map((c) => c.recall_l1)),
+  precision_mean: mean(ok.map((c) => c.precision)),
+  f1_mean: mean(ok.map((c) => c.f1)),
+  pack_files_mean: mean(ok.map((c) => c.pack_files)),
+  latency_ms_p50: ok.map((c) => c.latency_ms ?? 0).sort((a, b) => a - b)[Math.floor(ok.length / 2)] ?? null,
 };
 const result = {
   schema: 'foker.bench.selfdev/v1',
   rev,
   estimator: 'bytes-lf/3.2@1',
-  params: { commits: Number(args.commits), max_files: maxFiles },
+  params: { commits: Number(args.commits), max_files: maxFiles, ...(parity ? { hash_parity: parity } : {}) },
   inventory: {
     files: entries.length,
     tokens: [...blobTokens.values()].reduce((a, b) => a + b, 0),
