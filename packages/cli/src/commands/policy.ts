@@ -336,55 +336,77 @@ interface HookInput {
 interface PolicyScope {
   /** The paths of this policy are relative to this directory. */
   root: string;
+  /** The outermost scope around the project: the one that refuses paths outside it. */
+  outer: boolean;
   protectedPaths: string[];
   secretGlobs: string[];
 }
 
-/** Directories with a `foker.config.yaml` from `start` up to the Git root (or the file system root without Git). */
-function configRoots(start: string): string[] {
+/**
+ * Directories with a `foker.config.yaml` from `start` up to the Git root, which a nested repository or submodule
+ * sets. Without Git only those up to `project` count, so that a stray file in the home directory or above is not
+ * picked up.
+ */
+function configRoots(start: string, project: string): string[] {
   const found: string[] = [];
   for (let dir = resolve(start); ; dir = dirname(dir)) {
     if (existsSync(join(dir, PROJECT_MARKER))) found.push(dir);
-    if (existsSync(join(dir, '.git')) || dirname(dir) === dir) return found;
+    if (existsSync(join(dir, '.git'))) return found;
+    if (dirname(dir) === dir) return found.filter((config) => inside(relative(project, config)));
   }
 }
 
 /**
  * The policies a call must satisfy: the project's and those of every configuration above the session, so that a
- * configuration in a subfolder can tighten the filter but never relax it. With several of them, an invalid one
- * counts as the defaults; a single invalid one is an error, as for every other command.
+ * configuration in a subfolder can tighten the filter but never relax it. An invalid one counts as the defaults.
+ * Outside a hook, a single invalid configuration is an error, as for every other command.
  */
-export async function policyScopes(root: string, base: string): Promise<PolicyScope[]> {
-  const roots = [...new Set([resolve(root), ...configRoots(base), ...configRoots(root)])];
-  const alone = roots.every((dir) => dir === resolve(root) || !existsSync(join(dir, PROJECT_MARKER)));
+export async function policyScopes(root: string, base: string, hook = false): Promise<PolicyScope[]> {
+  const project = resolve(root);
+  const roots = [...new Set([project, ...configRoots(base, project), ...configRoots(project, project)])];
+  const alone = roots.every((dir) => dir === project || !existsSync(join(dir, PROJECT_MARKER)));
+  // Only the outermost scope around the project refuses what lies outside it.
+  const [outer] = roots.filter((dir) => inside(relative(dir, project))).sort((a, b) => a.length - b.length);
   return Promise.all(
     roots.map(async (dir) => {
       let policy: { protected_paths: string[]; secret_globs: string[] };
       try {
         policy = (await loadConfig(dir)).policy;
       } catch (error) {
-        if (alone) throw error;
+        if (alone && !hook) throw error;
         policy = resolveConfig({ version: 1 }).policy;
       }
-      return { root: dir, protectedPaths: policy.protected_paths, secretGlobs: policy.secret_globs };
+      return {
+        root: dir,
+        outer: dir === outer,
+        protectedPaths: policy.protected_paths,
+        secretGlobs: policy.secret_globs,
+      };
     }),
   );
 }
 
-/** The decision on one tool call: the first objection of any scope. */
+/** The decision on one tool call: the first objection of any scope. A nested scope judges only paths inside it. */
 export async function decide(
   scopes: PolicyScope[],
   base: string,
   action: (root: string) => ToolAction,
 ): Promise<Decision> {
-  for (const { root, protectedPaths, secretGlobs } of scopes) {
+  for (const { root, outer, protectedPaths, secretGlobs } of scopes) {
     const call = action(root);
-    const searched = call.search ? await evaluateSearch(root, call.search, secretGlobs, base) : undefined;
+    const within = (path: string) => outer || projectNames(root, base, path).length > 0;
+    let search = call.search;
+    if (search && !within(search.path)) {
+      // A search from above also walks this scope; one elsewhere does not.
+      search = inside(relative(resolve(base, search.path), root)) ? { ...search, path: root } : undefined;
+    }
+    const searched = search ? await evaluateSearch(root, search, secretGlobs, base) : undefined;
     const checks: (() => Decision)[] = [
       ...(call.unclear ? [() => ({ allowed: false, reason: call.unclear as string })] : []),
       ...(searched ? [() => searched] : []),
-      ...call.writes.map((p) => () => evaluatePath(root, p, protectedPaths, base)),
-      ...call.reads.map((p) => () => evaluateSecretPath(root, p, secretGlobs, base)),
+      ...call.writes.filter(within).map((p) => () => evaluatePath(root, p, protectedPaths, base)),
+      ...call.reads.filter(within).map((p) => () => evaluateSecretPath(root, p, secretGlobs, base)),
+      // The text of a command names no root: every scope reads it whole.
       ...(call.command
         ? [
             () => evaluateCommand(call.command as string, protectedPaths),
@@ -430,7 +452,7 @@ export const policyCheckCommand: Command = {
     const root = ctx.flags['cwd'] ? ctx.cwd : input.cwd ? findProjectRoot(input.cwd) : ctx.cwd;
     // The paths of a tool call are relative to the directory of the session; those of --path, to the project.
     const base = hook && input.cwd ? resolve(root, input.cwd) : root;
-    const scopes = await policyScopes(root, base);
+    const scopes = await policyScopes(root, base, Boolean(hook));
 
     if (hook && (ctx.flags['event'] === 'stop' || input.hook_event_name === 'Stop')) {
       if (input.stop_hook_active) return { data: { allowed: true }, warnings: [], human: '', exitCode: 0 };

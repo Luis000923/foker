@@ -243,7 +243,7 @@ describe('doctor: secret protection', () => {
     expect((await narrow.general('protected_paths'))?.state).toBe('incomplete');
   });
 
-  it('invalid configuration: hooks are inactive, policy unknown, doctor fails as before', async () => {
+  it('invalid configuration: hooks keep the defaults only, policy unknown, doctor fails as before', async () => {
     const p = await project(['codex']);
     await p.sync();
     await put(p.root, 'foker.config.yaml', 'version: 7\n');
@@ -251,6 +251,8 @@ describe('doctor: secret protection', () => {
     expect(result.code).toBe(1);
     expect((await p.host('codex'))?.state).toBe('inactive');
     expect((await p.general('secret_globs'))?.state).toBe('unknown');
+    await p.install();
+    expect(await p.host('codex')).toMatchObject({ state: 'incomplete', reason: expect.stringContaining('foker.config.yaml') });
   });
 
   it.skipIf(win)('state and approval files open to other users', async () => {

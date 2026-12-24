@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { decide, policyScopes } from '../src/commands/policy.js';
+import { decide, policyScopes, toolAction } from '../src/commands/policy.js';
 
 let repo: string;
 let sub: string;
@@ -57,5 +57,53 @@ describe('nested configurations', () => {
     await config(repo);
     await config(inner);
     expect((await policyScopes(inner, inner)).map((s) => s.root)).toEqual([inner]);
+  });
+
+  it('writing outside a nested folder but inside the project stays allowed', async () => {
+    await config(repo);
+    await config(sub);
+    await mkdir(join(repo, 'lib'));
+    const call = async (hook: string, project: string, path: string) => {
+      const input =
+        hook === 'opencode'
+          ? { tool_name: 'write', tool_input: { path }, cwd: sub }
+          : { tool_name: 'Write', tool_input: { file_path: path }, cwd: sub };
+      const scopes = await policyScopes(project, sub, true);
+      return (await decide(scopes, sub, (root) => toolAction(hook, root, input, sub))).allowed;
+    };
+    // OpenCode passes the root of its plugin; Claude Code resolves the nearest configuration.
+    for (const [hook, project] of [
+      ['opencode', repo],
+      ['claude-code', sub],
+    ] as const) {
+      expect(await call(hook, project, '../notes.txt')).toBe(true);
+      expect(await call(hook, project, '../lib/a.ts')).toBe(true);
+      expect(await call(hook, project, '../../elsewhere.txt')).toBe(false);
+      expect(await call(hook, project, '../.git/config')).toBe(false);
+    }
+  });
+
+  it('without a nested configuration, outside the project is refused as before', async () => {
+    await config(sub);
+    const scopes = await policyScopes(sub, sub, true);
+    expect((await decide(scopes, sub, () => ({ reads: [], writes: ['../notes.txt'] }))).allowed).toBe(false);
+  });
+
+  it('without Git, a configuration above the project is not picked up', async () => {
+    await rm(join(repo, '.git'), { recursive: true });
+    await config(repo);
+    await config(sub);
+    const inner = join(sub, 'inner');
+    await mkdir(inner);
+    await config(inner);
+    expect((await policyScopes(sub, inner)).map((s) => s.root).sort()).toEqual([sub, inner]);
+  });
+
+  it('a single invalid configuration: defaults in a hook, an error otherwise', async () => {
+    await writeFile(join(sub, 'foker.config.yaml'), 'version: 7\n');
+    await expect(policyScopes(sub, sub)).rejects.toThrow();
+    const scopes = await policyScopes(sub, sub, true);
+    expect((await decide(scopes, sub, () => ({ reads: ['.env'], writes: [] }))).allowed).toBe(false);
+    expect((await decide(scopes, sub, () => ({ reads: ['notes.txt'], writes: [] }))).allowed).toBe(true);
   });
 });

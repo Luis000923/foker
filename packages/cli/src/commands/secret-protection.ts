@@ -761,18 +761,23 @@ export async function secretProtection(
   const hosts: HostProtection[] = [];
   for (const host of ids) {
     if (!input) {
+      // The hook still runs, with the default rules only.
+      const policy = resolveConfig({ version: 1 }).policy;
+      const hook = await toolHook(root, host, { targets: [host], policy }, env, t);
       hosts.push({
         host,
         mechanisms: [
-          {
-            id: 'tool-hook',
-            state: 'inactive',
-            reason: t(
-              'con foker.config.yaml no válido la comprobación falla y la llamada pasa',
-              'with an invalid foker.config.yaml the check fails and the call goes through',
-            ),
-            fix: t('Corrige foker.config.yaml', 'Fix foker.config.yaml'),
-          },
+          hook.state === 'inactive'
+            ? hook
+            : {
+                id: hook.id,
+                state: 'incomplete',
+                reason: t(
+                  'foker.config.yaml no es válido: el hook aplica solo las reglas por defecto, no las del proyecto',
+                  'foker.config.yaml is not valid: the hook applies the default rules only, not those of the project',
+                ),
+                fix: t('Corrige foker.config.yaml', 'Fix foker.config.yaml'),
+              },
         ],
       });
       continue;
@@ -793,8 +798,8 @@ export async function secretProtection(
       'Hosts without a hook adapter (Devin, Gemini CLI, Cursor…): only the redaction of `foker exec` output and of Foker MCP responses applies; reading secret files is not blocked.',
     ),
     fail_open: t(
-      'Un hook que no puede ejecutarse (sin Node o binario, configuración no válida, tiempo agotado) deja pasar la llamada.',
-      'A hook that cannot run (no Node or binary, invalid configuration, timeout) lets the call through.',
+      'Un hook que no puede ejecutarse (sin Node o binario, tiempo agotado) deja pasar la llamada.',
+      'A hook that cannot run (no Node or binary, timeout) lets the call through.',
     ),
     mechanisms: [
       ...policyMechanisms(input?.policy, hosts.length, t),

@@ -216,7 +216,7 @@ NODE_ENV=development
   comandos que añadas a `opencode.json` se convierte en pregunta dentro de esos roles.
 - El plugin se ejecuta antes de `shell`, `read`, `grep`, `edit`, `write` y `patch` (≈85 ms por llamada, medido en
   Linux x64). Las llamadas hechas desde `execute` (modo código) a otras herramientas no pasan por el filtro.
-- Si la comprobación no puede ejecutarse (CLI ausente, configuración no válida, más de 30 s), la llamada **pasa**,
+- Si la comprobación no puede ejecutarse (CLI ausente, más de 30 s), la llamada **pasa**,
   igual que en los demás anfitriones; las reglas de `opencode.json` siguen vigentes.
 - En los patrones de OpenCode `*` también cruza `/`, así que `*.pem` o `*/.env` cubren cualquier profundidad.
   Las plantillas `.env.example` y `.env.<nombre>.example` (también `sample` y `template`) se leen a cualquier
@@ -260,8 +260,8 @@ el comando o paso que lo corrige:
 | Estado (`--json`) | Significado |
 |---|---|
 | `active` | Lo que Foker puede leer está completo y el anfitrión no exige un paso que Foker no vea |
-| `inactive` | No actúa: no instalado, desactivado (`disableAllHooks`), sin binario o `node`, `foker.config.yaml` no válido, sin anfitrión |
-| `incomplete` | Instalado en parte o modificado: archivo del anfitrión que no es JSON válido, comando, matcher, reglas (también las que anulan una denegación), versión de `@foker/cli`, política o permisos |
+| `inactive` | No actúa: no instalado, desactivado (`disableAllHooks`), sin binario o `node`, sin anfitrión |
+| `incomplete` | Instalado en parte o modificado: `foker.config.yaml` no válido (solo se aplican los valores por defecto), archivo del anfitrión que no es JSON válido, comando, matcher, reglas (también las que anulan una denegación), versión de `@foker/cli`, política o permisos |
 | `unknown` | No se puede saber con los archivos del proyecto y de Foker |
 
 - Un hook de Claude Code, Codex o Antigravity bien instalado queda en `unknown`: su confianza o aprobación vive en
@@ -278,10 +278,18 @@ el comando o paso que lo corrige:
 
 ## Configuraciones anidadas
 
-`foker policy check` aplica el `foker.config.yaml` más cercano a la sesión y además los de cada directorio superior
-hasta la raíz de Git: una llamada se deniega si cualquiera la deniega, con las rutas de cada uno relativas a su
-propia raíz. Un archivo en un subdirectorio solo puede endurecer la política. Si uno no es válido, se aplican para
-él los valores por defecto. Los demás comandos siguen usando solo el más cercano.
+`foker policy check` aplica el `foker.config.yaml` del proyecto y además los de cada directorio entre la sesión y la
+raíz de Git: una llamada se deniega si cualquiera la deniega. Un archivo en un subdirectorio solo puede endurecer
+la política.
+
+- En las herramientas de lectura, escritura y búsqueda, las rutas de cada archivo son relativas a su raíz, y uno
+  anidado solo juzga rutas de su carpeta. Solo el más externo que contiene el proyecto deniega lo que queda fuera.
+- En los comandos de shell no hay raíz: los patrones de cada archivo, también los de un superior, se aplican por
+  sufijo de la ruta escrita, no relativos a su raíz.
+- Un repositorio Git anidado o un submódulo detiene la búsqueda hacia arriba.
+- Sin Git solo cuentan el proyecto y los anidados bajo él: un archivo suelto en `HOME` o más arriba no se aplica.
+- Un archivo no válido cuenta como los valores por defecto cuando lo llama un hook; sin `--hook`, un único archivo
+  no válido es un error. Los demás comandos siguen usando solo el más cercano.
 
 ## Plataformas verificadas
 

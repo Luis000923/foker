@@ -3,7 +3,7 @@
  * step (opencode.ai/docs/build/plugins). It adds the session context that `foker-install session` computes, and asks
  * `foker policy check` before a tool that reads, writes or runs a command.
  *
- * If the check cannot run (CLI missing, invalid configuration, timeout) the call goes through, as with the hooks of
+ * If the check cannot run (CLI missing, timeout) the call goes through, as with the hooks of
  * the other hosts: the permission rules of opencode.json stay in force and a broken install does not block the agent.
  */
 export const OPENCODE_PLUGIN_PATH = '.opencode/plugins/foker.js';
