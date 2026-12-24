@@ -12,6 +12,8 @@
 //    real host clients may be started.
 import { spawnSync } from 'node:child_process';
 import {
+  accessSync,
+  constants,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -278,9 +280,11 @@ export function protectedPaths(env = process.env, homes = realHomes(env)) {
     add(join(env['CLAUDE_CONFIG_DIR'] || home, '.claude.json'), true);
     add(join(config, 'opencode', 'opencode.json'));
     add(join(config, 'opencode', 'opencode.jsonc'));
+    add(join(config, 'opencode', 'AGENTS.md'));
     add(join(state, 'opencode'), true);
     add(join(home, '.gemini'), true);
     add(join(home, '.gemini', 'settings.json'));
+    add(join(home, '.gemini', 'GEMINI.md'));
     add(join(home, '.gemini', 'antigravity-cli', 'settings.json'));
     // Foker's own trust, grants and anchors.
     for (const base of process.platform === 'win32' ? [roaming, config] : [config]) add(join(base, 'foker'), false, 2);
@@ -429,6 +433,17 @@ export function replaceEnv(env) {
 
 // --- Sandbox -------------------------------------------------------------------------------------------------------
 
+/** A regular file (followed through links) that can be run; Windows has no execute bit. @param {string} path */
+function runnable(path) {
+  try {
+    if (!statSync(path).isFile()) return false;
+    if (process.platform !== 'win32') accessSync(path, constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * The PATH entry of a program, as it is named there (it may be a symbolic link); only looks, never runs it.
  * @param {string} name @param {string} [path]
@@ -436,7 +451,7 @@ export function replaceEnv(env) {
 export function findOnPath(name, path = process.env['PATH'] ?? '') {
   const exts = process.platform === 'win32' ? ['.exe', '.cmd', ''] : [''];
   for (const dir of path.split(delimiter).filter(Boolean))
-    for (const ext of exts) if (existsSync(join(dir, name + ext))) return resolve(dir, name + ext);
+    for (const ext of exts) if (runnable(join(dir, name + ext))) return resolve(dir, name + ext);
   return undefined;
 }
 

@@ -185,8 +185,8 @@ Las pruebas automatizadas y los scripts de humo no deben leer ni cambiar tu conf
   - `~/.npmrc`, `~/.yarnrc.yml`, `~/.bunfig.toml`, `~/.gitconfig`, `~/.config/git/config`, `~/.config/pnpm/rc`;
   - `~/.codex/config.toml`, `~/.codex/hooks.json`, `~/.codex/AGENTS.md`, `~/.codex/auth.json`;
   - `~/.claude/settings.json`, `~/.claude/settings.local.json`, `~/.claude/CLAUDE.md`, `~/.claude.json`;
-  - `~/.config/opencode/opencode.json` y `opencode.jsonc`, `~/.local/state/opencode`;
-  - `~/.gemini`, `~/.gemini/settings.json`, `~/.gemini/antigravity-cli/settings.json`;
+  - `~/.config/opencode/opencode.json`, `opencode.jsonc` y `AGENTS.md`, `~/.local/state/opencode`;
+  - `~/.gemini`, `~/.gemini/settings.json`, `~/.gemini/GEMINI.md`, `~/.gemini/antigravity-cli/settings.json`;
   - `~/.config/foker` hasta dos niveles (en Windows también `%APPDATA%\foker`).
 
   `XDG_CONFIG_HOME`, `XDG_STATE_HOME`, `CODEX_HOME` y `CLAUDE_CONFIG_DIR` cambian esas rutas. De un enlace

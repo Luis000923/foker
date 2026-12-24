@@ -12,7 +12,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { join, sep } from 'node:path';
+import { delimiter, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
@@ -155,6 +155,8 @@ describe('the tripwire', () => {
       expect(watched).toContain(join(home, '.claude', file));
     for (const file of ['config.toml', 'hooks.json', 'AGENTS.md'])
       expect(watched).toContain(join(home, '.codex', file));
+    expect(watched).toContain(join(home, '.config', 'opencode', 'AGENTS.md'));
+    expect(watched).toContain(join(home, '.gemini', 'GEMINI.md'));
   });
 
   // Creating links needs a privilege on Windows that a test run does not have.
@@ -227,6 +229,20 @@ process.exit(0);
 });
 
 describe('scripts that start real host clients', () => {
+  it('take a client from PATH only when it is a regular executable file', () => {
+    const [directory, plain, good] = [temp(), temp(), temp()];
+    mkdirSync(join(directory, 'codex'));
+    writeFileSync(join(plain, 'codex'), '', { mode: 0o600 });
+    writeFileSync(join(good, 'codex'), '', { mode: 0o700 });
+    const path = (...dirs: string[]) => dirs.join(delimiter);
+    expect(findOnPath('codex', directory)).toBeUndefined();
+    // Windows has no execute bit: any regular file counts there.
+    if (process.platform !== 'win32') {
+      expect(findOnPath('codex', plain)).toBeUndefined();
+      expect(findOnPath('codex', path(directory, plain, good))).toBe(join(good, 'codex'));
+    }
+  });
+
   /** A PATH with fakes of every client and package manager: each records its call. `bwrap` fails if present. */
   function fakes(bwrap: boolean) {
     const dir = temp();
