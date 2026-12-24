@@ -260,6 +260,8 @@ describe('restore', () => {
   it('puts the exact bytes and mode back, once', async () => {
     const p = project(files);
     chmodSync(join(p.root, 'a.html'), 0o755);
+    const { mode } = statSync(join(p.root, 'a.html')); // Windows has no executable bit
+    if (process.platform !== 'win32') expect(mode & 0o777).toBe(0o755);
     p.save();
     const { restore_id } = await fix(p.root);
     const preview = await restorePerformance(p.root, { dryRun: true });
@@ -268,7 +270,7 @@ describe('restore', () => {
     expect(p.read('a.html')).not.toBe(PAGE);
     expect((await restorePerformance(p.root, { id: restore_id })).restored).toEqual(['a.html', 'b.html']);
     expect(p.read('a.html')).toBe(PAGE);
-    expect(statSync(join(p.root, 'a.html')).mode & 0o777).toBe(0o755);
+    expect(statSync(join(p.root, 'a.html')).mode).toBe(mode);
     await expect(restorePerformance(p.root)).rejects.toThrow(/nothing to restore/);
   });
 
