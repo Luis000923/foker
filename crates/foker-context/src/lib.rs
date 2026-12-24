@@ -2,6 +2,7 @@
 pub mod bm25;
 pub mod cache;
 pub mod compact;
+mod excerpt;
 pub mod focal;
 pub mod intent;
 pub mod lexical;
@@ -60,7 +61,7 @@ pub(crate) fn build_with_seed_counts(
     } else {
         Default::default()
     };
-    let seeds = seeds::build(&state.map, &normalized, inputs, &tokens, content)?;
+    let seeds = seeds::build(&state.map, root, &normalized, inputs, &tokens, content)?;
     let ranked = rank::rank_with_params(&state.map, &seeds, intent, &params);
     let fixed = render::fixed(inputs, &normalized, intent);
     let selection =

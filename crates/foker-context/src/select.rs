@@ -166,6 +166,49 @@ fn related_focal_candidate(
     file.tokens = estimate_tokens(&text);
     Some((file, text))
 }
+/// Lines of a file that its symbols do not describe, below the signatures it does have.
+#[allow(clippy::too_many_arguments)]
+fn excerpt_candidate(
+    index: &render::RenderIndex<'_>,
+    root: &Path,
+    candidate: &Candidate,
+    level: RenderLevel,
+    terms: &crate::excerpt::Terms,
+    limit: usize,
+    explain: bool,
+) -> Result<Option<RenderedFile>, ContextError> {
+    let source = render::read(root, &candidate.id)?;
+    let excerpt = crate::excerpt::excerpt(&source, terms, limit);
+    if excerpt.shown == 0 {
+        return Ok(None);
+    }
+    let mut body = String::new();
+    if excerpt.shown < excerpt.total {
+        let signatures = render::file_body_indexed(index, root, &candidate.id, RenderLevel::L1)?;
+        if !signatures.is_empty() && estimate_tokens(&signatures) <= limit / 2 {
+            body = format!("{signatures}\n");
+        }
+    }
+    body.push_str(&excerpt.body);
+    let mut file = PackFile {
+        id: candidate.id.clone(),
+        level,
+        tokens: 0,
+        score: candidate.score,
+        reasons: candidate.reasons.clone(),
+        note: (excerpt.shown < excerpt.total).then(|| {
+            format!(
+                "extracto: {} de {} líneas; léalo completo si necesita más",
+                excerpt.shown, excerpt.total
+            )
+        }),
+        hash: String::new(),
+        unchanged: false,
+    };
+    let text = render::file(&file, &body, explain);
+    file.tokens = estimate_tokens(&text);
+    Ok(Some((file, text)))
+}
 /// Reduced view of a related file after the first `l2_count` (ADR-062): the signatures that match the
 /// request or, without any, the path with a few names. The complete list is kept when it is small or
 /// not dearer. What is left out is always counted, so that the reader knows there is more to open.
@@ -259,6 +302,10 @@ fn tail_candidate(
         full
     })
 }
+/// Share of the budget that the excerpt of one related file may take.
+const EXCERPT_FRACTION: usize = 6;
+/// Tokens of the excerpt of a file after the first `l2_count`.
+const TAIL_EXCERPT: usize = 120;
 const OVERFLOW_OMITTED: &str =
     "contenido omitido por presupuesto; léalo con su herramienta de lectura";
 const OMITTED: &str =
@@ -326,6 +373,7 @@ pub fn select(
         .iter()
         .map(|f| (f.id.as_str(), f.kind))
         .collect();
+    let terms = crate::excerpt::Terms::new(&request.task, params);
     let mut targets = Vec::new();
     let mut symbols_by_file: Option<BTreeMap<&str, Vec<&foker_map::model::MapSymbol>>> = None;
     for candidate in ranked.iter().filter(|c| c.anchor) {
@@ -397,6 +445,25 @@ pub fn select(
                 }
             }
         }
+        if crate::excerpt::is_loose(
+            state,
+            &candidate.id,
+            &index.declared(&candidate.id),
+            index.exported(&candidate.id),
+        ) && let Some(pair) = excerpt_candidate(
+            &index,
+            root,
+            candidate,
+            RenderLevel::L2,
+            &terms,
+            fraction.saturating_mul(3) / 4,
+            explain,
+        )? {
+            targets[position] = pair;
+            if fits(&targets) {
+                continue;
+            }
+        }
         targets[position] = render(candidate, RenderLevel::L2, Some(OMITTED.into()))?;
         if !fits(&targets) {
             targets[position] = minimum_pair;
@@ -453,6 +520,36 @@ pub fn select(
         {
             omitted.insert(candidate.id.clone(), "RANK_CUTOFF");
             continue;
+        }
+        // ADR-064: a page or a script without functions is shown by its matching lines.
+        if crate::excerpt::is_loose(
+            state,
+            &candidate.id,
+            &index.declared(&candidate.id),
+            index.exported(&candidate.id),
+        ) {
+            let limit = if accepted_count < params.l2_count || neighbor(candidate) {
+                (budget / EXCERPT_FRACTION).min(per_file_limit)
+            } else {
+                TAIL_EXCERPT
+            };
+            if let Some(pair) = excerpt_candidate(
+                &index,
+                root,
+                candidate,
+                RenderLevel::L2,
+                &terms,
+                limit,
+                explain,
+            )? {
+                related.push(pair);
+                if used + section("related", &related).section.tokens <= capacity {
+                    included.insert(candidate.id.clone());
+                    accepted_count += 1;
+                    continue;
+                }
+                related.pop();
+            }
         }
         // ADR-062: detail follows relevance. Direct neighbours of an anchor keep their signatures.
         if accepted_count >= params.l2_count && !neighbor(candidate) {

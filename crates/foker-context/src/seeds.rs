@@ -4,6 +4,7 @@ use crate::{
 };
 use foker_map::{glob::GlobMatcher, model::ProjectMap, parse::Exported};
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 
 /// Vector de teletransporte y trazas por archivo.
 #[derive(Debug, Clone)]
@@ -103,6 +104,7 @@ pub(crate) fn expanded_terms(tokens: &Tokens, params: &crate::ContextParams) -> 
 /// Reúne las seis fuentes y required_context como anclas débiles.
 pub fn build(
     map: &ProjectMap,
+    root: &Path,
     req: &NormalizedRequest,
     inputs: &ContextInputs,
     tokens: &Tokens,
@@ -118,7 +120,18 @@ pub fn build(
     };
     for id in &req.anchors.files {
         if !seeds.add(map, id, params.w_anchor, "ANCHOR") {
-            seeds.warn("FKR-CTX-102", Some(id), "ancla de archivo inexistente");
+            // The file may exist: say which of the two it is.
+            let exists = foker_map::path::normalize_path(root, id)
+                .is_ok_and(|path| root.join(path).is_file());
+            seeds.warn(
+                "FKR-CTX-102",
+                Some(id),
+                if exists {
+                    "el archivo existe pero no está en el mapa (tipo no indexado, excluido, ignorado o secreto); léalo directamente"
+                } else {
+                    "ancla de archivo inexistente"
+                },
+            );
         }
     }
     for name in &req.anchors.symbols {

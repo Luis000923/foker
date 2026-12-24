@@ -12,6 +12,7 @@ use crate::canonical::{hash_bytes, to_canonical_string};
 use crate::config::MapConfig;
 use crate::discover::{Candidate, DiscoveryError, Language, discover};
 use crate::glob::{GlobError, GlobMatcher};
+use crate::language::is_test;
 use crate::model::{
     Confidence, EdgeKind, FileKind, MapDiagnostic, MapEdge, MapFile, MapPackage, MapStats,
     MapSymbol, ProjectMap,
@@ -21,12 +22,13 @@ use crate::parse::{
     Exported, ImportKind, Imported, ParseStatus, ParsedFile, Relation, count_lines,
     grammar_versions, parse_source,
 };
+use crate::polyglot::{PolyglotResolver, manifest_name};
 use crate::project::{Workspace, load_workspace};
 use crate::resolve::{Outcome, ResolverSet};
 use crate::rust::RustResolver;
 
 /// Versión del extractor: forma parte de la clave de caché de parseo.
-pub const EXTRACTOR_VERSION: u32 = 2;
+pub const EXTRACTOR_VERSION: u32 = 3;
 
 /// Resultado de parseo reutilizable mientras no cambie el contenido.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -160,7 +162,9 @@ impl Kinds {
             FileKind::Declaration
         } else if self.generated.is_match(id) {
             FileKind::Generated
-        } else if self.test.is_match(id) {
+        } else if self.test.is_match(id)
+            || Language::from_id(id).is_some_and(|language| is_test(id, language))
+        {
             FileKind::Test
         } else if self.config.is_match(id) {
             FileKind::Config
@@ -226,7 +230,7 @@ fn parse_candidate(
             import_refs: BTreeMap::new(),
         }
     } else {
-        let language = Language::from_id(&candidate.id).unwrap_or(Language::TypeScript);
+        let language = Language::from_id(&candidate.id).unwrap_or(Language::Text);
         parse_source(&candidate.id, language, &bytes)
     };
     (
@@ -250,6 +254,7 @@ impl ExportIndex<'_> {
     fn target_file(&self, file: &str, specifier: &str) -> Option<&str> {
         match self.outcomes.get(&(file.to_owned(), specifier.to_owned())) {
             Some(Outcome::File(id)) => Some(id.as_str()),
+            Some(Outcome::Likely(ids)) if ids.len() == 1 => Some(ids[0].as_str()),
             _ => None,
         }
     }
@@ -337,6 +342,17 @@ impl ExportIndex<'_> {
         None
     }
 
+    /// Class that a PHP file knows by its short name: its imports carry the qualified one.
+    fn resolve_php_class(&self, file: &str, name: &str) -> Option<String> {
+        let parsed = self.parsed.get(file)?;
+        let import = parsed
+            .imports
+            .iter()
+            .find(|i| i.specifier.starts_with('\\') && crate::php::short(&i.specifier) == name)?;
+        let target = self.target_file(file, &import.specifier)?;
+        self.resolve(target, name, &mut HashSet::new())
+    }
+
     /// Todos los nombres exportados por `file` (incluidos los de `export *`, salvo `default`).
     fn names(&self, file: &str, visited: &mut HashSet<String>) -> BTreeSet<String> {
         let mut names = BTreeSet::new();
@@ -419,6 +435,7 @@ pub fn build(
         .and_then(|n| n.to_str())
         .unwrap_or("root")
         .to_owned();
+    let root_name = manifest_name(&discovery.manifests).unwrap_or(root_name);
     let workspace = load_workspace(
         &discovery,
         &root_name,
@@ -452,6 +469,7 @@ pub fn build(
     let resolver = ResolverSet::new(&root_real, &discovery, &workspace, config)?;
     let source_ids: BTreeSet<String> = discovery.sources.iter().map(|c| c.id.clone()).collect();
     let rust = RustResolver::new(&source_ids, &discovery.manifests, &parsed);
+    let polyglot = PolyglotResolver::new(&source_ids, &discovery.manifests, &parsed);
     let resolved: Vec<Vec<((String, String), Outcome)>> = parsed
         .par_iter()
         .map(|(id, file)| {
@@ -474,11 +492,22 @@ pub fn build(
                     .map(|(s, kind)| ((id.clone(), s.to_owned()), rust.resolve(id, s, kind)))
                     .collect();
             }
-            let specifiers: BTreeSet<&str> =
-                file.imports.iter().map(|i| i.specifier.as_str()).collect();
+            let own = Language::from_id(id).is_none_or(Language::has_own_imports);
+            let specifiers: BTreeMap<&str, ImportKind> = file
+                .imports
+                .iter()
+                .map(|i| (i.specifier.as_str(), i.kind))
+                .collect();
             specifiers
                 .into_iter()
-                .map(|s| ((id.clone(), s.to_owned()), resolver.resolve(id, s)))
+                .map(|(s, kind)| {
+                    let outcome = if s.starts_with("url:") || own {
+                        polyglot.resolve(id, s, kind)
+                    } else {
+                        resolver.resolve(id, s)
+                    };
+                    ((id.clone(), s.to_owned()), outcome)
+                })
                 .collect()
         })
         .collect();
@@ -518,8 +547,17 @@ pub fn build(
             let Some(outcome) = outcomes.get(&(id.clone(), import.specifier.clone())) else {
                 continue;
             };
-            match outcome {
-                Outcome::File(target) => {
+            let (targets, confidence) = match outcome {
+                Outcome::File(target) => (std::slice::from_ref(target), Confidence::Resolved),
+                Outcome::Likely(targets) => (targets.as_slice(), Confidence::Heuristic),
+                _ => (&[][..], Confidence::Resolved),
+            };
+            for target in targets {
+                // A page that links to itself says nothing.
+                if confidence == Confidence::Heuristic && target == id {
+                    continue;
+                }
+                {
                     let all_types = import.type_only
                         || (!import.bindings.is_empty()
                             && import.bindings.iter().all(|b| b.type_only));
@@ -528,7 +566,7 @@ pub fn build(
                         ImportKind::Static if all_types => EdgeKind::ImportsType,
                         _ => EdgeKind::Imports,
                     };
-                    add_edge(edge(kind, id, target, Confidence::Resolved, None));
+                    add_edge(edge(kind, id, target, confidence, None));
                     if import.kind == ImportKind::Static {
                         for binding in &import.bindings {
                             let Some(local) = binding.local.as_deref() else {
@@ -548,13 +586,16 @@ pub fn build(
                                     EdgeKind::UsesSymbol,
                                     id,
                                     &symbol,
-                                    Confidence::Resolved,
+                                    confidence,
                                     Some(refs),
                                 ));
                             }
                         }
                     }
                 }
+            }
+            match outcome {
+                Outcome::File(_) | Outcome::Likely(_) | Outcome::NotSource(_) => {}
                 Outcome::External(module) => {
                     externals.insert(module.clone());
                     add_edge(edge(
@@ -565,7 +606,6 @@ pub fn build(
                         None,
                     ));
                 }
-                Outcome::NotSource(_) => {}
                 Outcome::Unresolved(reason) => {
                     if reported.insert(import.specifier.clone()) {
                         unresolved += 1;
@@ -588,7 +628,8 @@ pub fn build(
                         .iter()
                         .find(|s| s.parent.is_none() && s.name == heritage.name)
                         .map(|s| format!("{id}#{}", s.qualified))
-                        .or_else(|| index.resolve_binding(id, &heritage.name, &mut HashSet::new())),
+                        .or_else(|| index.resolve_binding(id, &heritage.name, &mut HashSet::new()))
+                        .or_else(|| index.resolve_php_class(id, &heritage.name)),
                     Some((ns, member)) if !member.contains('.') => file
                         .imports
                         .iter()
@@ -663,7 +704,7 @@ pub fn build(
             MapFile {
                 id: candidate.id.clone(),
                 package: workspace.package_of(&candidate.id).map(|p| p.id.clone()),
-                language: Language::from_id(&candidate.id).unwrap_or(Language::TypeScript),
+                language: Language::from_id(&candidate.id).unwrap_or(Language::Text),
                 kind: kinds.classify(&candidate.id),
                 hash: entry.hash.clone(),
                 size_bytes: candidate.size,

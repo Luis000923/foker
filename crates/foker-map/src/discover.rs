@@ -11,6 +11,8 @@ use ignore::WalkBuilder;
 use crate::FokerCode;
 use crate::config::MapConfig;
 use crate::glob::{GlobError, GlobMatcher};
+pub use crate::language::Language;
+use crate::language::is_library_copy;
 use crate::path::normalize_lexical;
 
 /// Directorios que nunca se recorren, a cualquier profundidad.
@@ -19,45 +21,64 @@ const ALWAYS_SKIPPED_DIRS: [&str; 3] = ["node_modules", ".git", ".foker"];
 /// Source files that Foker itself writes into a project: they say nothing about the project.
 const GENERATED: [&str; 1] = [".opencode/plugins/foker.js"];
 
-/// Lenguaje según la extensión (FOKER-SPEC §8.3, paso 3).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Language {
-    /// `.ts`, `.mts`, `.cts`, `.d.ts`.
-    TypeScript,
-    /// `.tsx`.
-    Tsx,
-    /// `.js`, `.mjs`, `.cjs`.
-    JavaScript,
-    /// `.jsx`.
-    Jsx,
-    /// `.rs`.
-    Rust,
+/// Largest unknown file that is opened to see whether it is text.
+const MAX_SNIFFED_BYTES: u64 = 512 * 1024;
+
+/// Dependencies that legacy projects keep inside their own tree. Each one is recognised by a file that only the
+/// dependency has, not by the name of the directory alone.
+fn is_bundled_dependency(dir: &Path) -> bool {
+    let has = |path: &str| fs::symlink_metadata(dir.join(path)).is_ok();
+    match dir.file_name().and_then(|n| n.to_str()) {
+        Some("vendor") => has("autoload.php") || has("composer") || has("modules.txt"),
+        Some("wp-includes") => has("version.php"),
+        Some("wp-admin") => has("admin-ajax.php") && has("includes"),
+        // CodeIgniter 3.
+        Some("system") => has("core/CodeIgniter.php"),
+        Some("bower_components" | "__pycache__") => true,
+        _ => has("pyvenv.cfg"),
+    }
 }
 
-impl Language {
-    /// Lenguaje de un id por su extensión, o `None` si no es código TS/JS.
-    pub fn from_id(id: &str) -> Option<Self> {
-        let ext = id.rsplit_once('.')?.1;
-        match ext {
-            "ts" | "mts" | "cts" => Some(Language::TypeScript),
-            "tsx" => Some(Language::Tsx),
-            "js" | "mjs" | "cjs" => Some(Language::JavaScript),
-            "jsx" => Some(Language::Jsx),
-            "rs" => Some(Language::Rust),
-            _ => None,
-        }
-    }
+/// `true` when the start of the file is text with lines.
+fn looks_like_text(path: &Path) -> bool {
+    use std::io::Read;
+    let mut head = Vec::new();
+    fs::File::open(path)
+        .and_then(|f| f.take(4096).read_to_end(&mut head))
+        .is_ok_and(|n| {
+            n > 0
+                && !head
+                    .iter()
+                    .any(|b| *b < 0x20 && !matches!(b, b'\n' | b'\r' | b'\t' | 0x0c))
+                && head.contains(&b'\n')
+        })
+}
 
-    /// Valor en el esquema (`typescript`, `tsx`, `javascript`, `jsx`).
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Language::TypeScript => "typescript",
-            Language::Tsx => "tsx",
-            Language::JavaScript => "javascript",
-            Language::Jsx => "jsx",
-            Language::Rust => "rust",
+/// Whether pages, styles, SQL, scripts and unknown text are part of the application: always, except in a
+/// repository that is mainly npm or Cargo. One Python script does not turn a TypeScript monorepo into something
+/// else, so the other languages have to be at least a tenth of the code.
+fn companions_belong(
+    sources: &BTreeMap<String, Candidate>,
+    manifests: &BTreeMap<String, Candidate>,
+) -> bool {
+    let native_manifest = manifests.keys().any(|id| {
+        let name = id.rsplit('/').next().unwrap_or(id);
+        name == "package.json" || name == "Cargo.toml"
+    });
+    if !native_manifest {
+        return true;
+    }
+    let mut native = 0usize;
+    let mut other = 0usize;
+    for id in sources.keys() {
+        match Language::from_id(id) {
+            Some(l) if l.is_ecosystem_native() => native += 1,
+            Some(Language::Vue | Language::Svelte | Language::Astro) => native += 1,
+            Some(l) if !l.is_companion() => other += 1,
+            _ => {}
         }
     }
+    other * 10 >= (native + other).max(1)
 }
 
 /// Archivo candidato encontrado en el árbol.
@@ -134,6 +155,9 @@ fn is_manifest(id: &str) -> bool {
     let name = id.rsplit('/').next().unwrap_or(id);
     name == "package.json"
         || name == "Cargo.toml"
+        || name == "composer.json"
+        || name == "go.mod"
+        || name == "pubspec.yaml"
         || name == "pnpm-workspace.yaml"
         || ((name.starts_with("tsconfig") || name.starts_with("jsconfig"))
             && name.ends_with(".json"))
@@ -235,6 +259,8 @@ pub fn discover(root: &Path, config: &MapConfig) -> Result<Discovery, DiscoveryE
 
     let nested: Arc<Mutex<Vec<PathBuf>>> = Arc::default();
     let nested_sink = Arc::clone(&nested);
+    let bundled: Arc<Mutex<Vec<PathBuf>>> = Arc::default();
+    let bundled_sink = Arc::clone(&bundled);
     let walker = WalkBuilder::new(&root_real)
         .hidden(false)
         .parents(false)
@@ -262,12 +288,19 @@ pub fn discover(root: &Path, config: &MapConfig) -> Result<Discovery, DiscoveryE
                 }
                 return false;
             }
+            if is_bundled_dependency(entry.path()) {
+                if let Ok(mut skipped) = bundled_sink.lock() {
+                    skipped.push(entry.path().to_path_buf());
+                }
+                return false;
+            }
             true
         })
         .build();
 
     let mut sources = BTreeMap::new();
     let mut manifests = BTreeMap::new();
+    let mut texts: BTreeMap<String, Candidate> = BTreeMap::new();
     let mut oversized = Vec::new();
     let mut diagnostics = Vec::new();
 
@@ -316,11 +349,12 @@ pub fn discover(root: &Path, config: &MapConfig) -> Result<Discovery, DiscoveryE
             continue;
         }
         let manifest = is_manifest(&id);
-        let language = Language::from_id(&id);
-        if !manifest && language.is_none() {
+        let known = Language::from_id(&id);
+        let unknown = !manifest && known.is_none();
+        if unknown && !Language::may_be_text(&id) {
             continue;
         }
-        if language.is_some() && !filters.selected(&id) {
+        if !manifest && !filters.selected(&id) {
             continue;
         }
 
@@ -369,6 +403,10 @@ pub fn discover(root: &Path, config: &MapConfig) -> Result<Discovery, DiscoveryE
         };
         if manifest {
             manifests.insert(id, candidate);
+        } else if unknown {
+            if candidate.size <= MAX_SNIFFED_BYTES && texts.len() <= config.max_files {
+                texts.insert(id, candidate);
+            }
         } else {
             if candidate.size > config.max_file_bytes {
                 diagnostics.push(DiscoveryDiagnostic {
@@ -387,6 +425,35 @@ pub fn discover(root: &Path, config: &MapConfig) -> Result<Discovery, DiscoveryE
                     limit: config.max_files,
                 });
             }
+        }
+    }
+
+    if companions_belong(&sources, &manifests) {
+        texts.retain(|_, c| looks_like_text(&c.path));
+        sources.append(&mut texts);
+        sources.retain(|id, _| !is_library_copy(id));
+        if sources.len() > config.max_files {
+            return Err(DiscoveryError::TooManyFiles {
+                limit: config.max_files,
+            });
+        }
+    } else {
+        // An explicit `map.include` is a decision of the project and wins.
+        sources.retain(|id, _| {
+            !filters.include.is_empty() || !Language::from_id(id).is_none_or(Language::is_companion)
+        });
+    }
+    diagnostics.retain(|d| d.code != "FKR-MAP-102" || sources.contains_key(&d.subject));
+    oversized.retain(|id| sources.contains_key(id));
+
+    let bundled = bundled.lock().map(|v| v.clone()).unwrap_or_default();
+    for dir in bundled {
+        if let Ok(relative) = dir.strip_prefix(&root_real) {
+            diagnostics.push(DiscoveryDiagnostic {
+                code: "FKR-MAP-103",
+                subject: relative.to_string_lossy().replace('\\', "/"),
+                message: "dependencias incluidas en el proyecto: no se indexan".into(),
+            });
         }
     }
 

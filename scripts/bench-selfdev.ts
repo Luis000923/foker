@@ -20,6 +20,8 @@
  * - `--cache DIR`: conserva los árboles padre entre ejecuciones; `--reuse-map` además no los reindexa
  *   (válido solo si no cambió `foker-map`).
  *
+ * - `--repo DIR`: mide otro repositorio en lugar de este; `--code 'php|py|html'` dice qué extensiones son oro.
+ *
  * Las métricas adicionales del JSON (recall L1+, precisión, F1, latencia) no entran en la tabla
  * Markdown. La latencia es la del proceso CLI completo y con `--jobs` > 1 incluye contención.
  *
@@ -33,11 +35,11 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
-const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const self = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const { values: args } = parseArgs({
   args: process.argv.slice(2).filter((a) => a !== '--'),
   options: {
-    bin: { type: 'string', default: join(repo, 'packages/cli/dist/bin.js') },
+    bin: { type: 'string', default: join(self, 'packages/cli/dist/bin.js') },
     ref: { type: 'string', default: 'HEAD' },
     commits: { type: 'string', default: '40' },
     'max-files': { type: 'string', default: '6' },
@@ -48,12 +50,15 @@ const { values: args } = parseArgs({
     'hash-parity': { type: 'string' },
     cache: { type: 'string' },
     'reuse-map': { type: 'boolean', default: false },
+    repo: { type: 'string' },
+    code: { type: 'string', default: 'ts|tsx|mts|cts|js|mjs|cjs|rs' },
   },
 });
+const repo = args.repo ? resolve(args.repo) : self;
 const parity = args['hash-parity'];
 if (parity !== undefined && parity !== 'even' && parity !== 'odd') throw new Error('--hash-parity: even | odd');
 
-const CODE = /\.(ts|tsx|mts|cts|js|mjs|cjs|rs)$/;
+const CODE = new RegExp(`\\.(${args.code})$`);
 /** Binario (NUL en los primeros 8 KiB, criterio de git): no cuenta tokens. */
 const binary = (buf: Buffer): boolean => buf.subarray(0, 8000).includes(0);
 const est = (buf: Buffer): number =>

@@ -216,7 +216,34 @@
           ]
         },
         "language": {
-          "enum": ["typescript", "tsx", "javascript", "jsx", "rust"]
+          "enum": [
+            "typescript",
+            "tsx",
+            "javascript",
+            "jsx",
+            "rust",
+            "php",
+            "python",
+            "vue",
+            "svelte",
+            "astro",
+            "java",
+            "kotlin",
+            "csharp",
+            "go",
+            "ruby",
+            "dart",
+            "swift",
+            "c",
+            "cpp",
+            "html",
+            "css",
+            "sql",
+            "shell",
+            "powershell",
+            "config",
+            "text"
+          ]
         },
         "kind": {
           "enum": ["source", "test", "declaration", "config", "generated"]
