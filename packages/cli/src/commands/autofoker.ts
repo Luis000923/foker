@@ -431,7 +431,10 @@ async function action(ctx: Context, root: string, name: string, id: string | und
           ? {
               ...rest,
               context_bytes: Buffer.byteLength(brief.context),
-              handoff: `npx --no-install foker autofoker brief ${brief.id}${routingHost(ctx) ? ` --host ${routingHost(ctx)}` : ''} --json`,
+              handoff: (await import('@foker/integrations')).textFor(
+                ctx.cwd,
+                `npx --no-install foker autofoker brief ${brief.id}${routingHost(ctx) ? ` --host ${routingHost(ctx)}` : ''} --json`,
+              ),
             }
           : brief;
       return ok(

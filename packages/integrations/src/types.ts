@@ -59,6 +59,8 @@ export interface SyncInput {
    * (proyectos anteriores conservan su salida byte a byte).
    */
   language?: Language;
+  /** `external`: Foker is not in the project and the hosts start it through `foker/run.mjs` (ADR-066). */
+  launcher?: { kind: 'project' } | { kind: 'external'; version: string };
 }
 
 /** Lo que un adaptador quiere que exista en el proyecto. */

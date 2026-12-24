@@ -15,8 +15,9 @@ const VERSION = (createRequire(import.meta.url)('../package.json') as { version:
 const HELP = `foker-install ${VERSION}: set up Foker in this project with the existing engine.
 
 Usage:
-  npx @foker/install            one command: adds @foker/install and @foker/cli as devDependencies
-                                with the project's package manager, then sets up Foker
+  npx @foker/install            one command, in a project of any language. With a package.json it adds
+                                @foker/install and @foker/cli as devDependencies with the project's package
+                                manager; without one it installs Foker for you, outside the project
   npx foker-install [command]   same engine, once the package is installed
 
 Commands:
@@ -31,6 +32,8 @@ Options:
   --host <list>      Hosts to configure: claude-code, codex, opencode, antigravity (default: detected)
   --language <es|en> Framework language (also FOKER_LANGUAGE); never the language of your app
   --pm <manager>     npm, pnpm, yarn or bun (default: from the lockfile)
+  --launcher <kind>  project: devDependencies of the project; external: a folder of yours, no npm files here
+                     (default: external in a project without package.json)
   --cwd <dir>        Project directory
   --dry-run          Show what would change, write nothing
   --json             JSON output
@@ -38,12 +41,15 @@ Options:
 `;
 
 const { values, positionals } = parseArgs({
+  // Explicit: under `node -e` (the runner of a host hook) the default would start one argument earlier.
+  args: process.argv.slice(2),
   allowPositionals: true,
   strict: false,
   options: {
     host: { type: 'string' },
     language: { type: 'string' },
     pm: { type: 'string' },
+    launcher: { type: 'string' },
     cwd: { type: 'string' },
     'dry-run': { type: 'boolean' },
     json: { type: 'boolean' },
@@ -122,7 +128,8 @@ async function sessionCommand(): Promise<number> {
  * `npx @foker/install` from a temporary cache: add the direct devDependencies with the project's package
  * manager, then hand over to the project's own copy so hooks and later runs use the pinned version.
  */
-async function provisionAndHandOver(root: string): Promise<number | undefined> {
+async function provisionAndHandOver(root: string, external: boolean): Promise<number | undefined> {
+  if (external) return externalHandOver(root);
   const {
     localBin,
     nodeSupported,
@@ -162,8 +169,29 @@ async function provisionAndHandOver(root: string): Promise<number | undefined> {
     err('note: the project copy of @foker/install is not resolvable from node_modules; continuing with this one');
     return undefined;
   }
-  const args = process.argv.slice(2).filter((a, i, all) => a !== '--cwd' && all[i - 1] !== '--cwd');
-  const child = spawnSync(process.execPath, [bin, ...args, '--cwd', root], {
+  return handOver(bin, root);
+}
+
+/** The same for a project that is not of Node: Foker is installed for the person, and the project keeps its files. */
+async function externalHandOver(root: string): Promise<number | undefined> {
+  if (process.env['FOKER_INSTALL_CHILD'] === '1') return undefined;
+  const { nodeSupported } = await import('./provision.js');
+  if (!nodeSupported()) throw new Error(`Node.js ${process.versions.node} is not supported: Foker needs >= 22.14`);
+  const { provisionRuntime } = await import('./runtime.js');
+  if (values['dry-run']) {
+    if (!json) err('would install Foker for this person, outside the project (no package.json or node_modules here)');
+    return undefined;
+  }
+  const bin = await provisionRuntime(process.env, (line) => {
+    if (!json) err(`> ${line}`);
+  });
+  return handOver(bin, root, ['--launcher', 'external']);
+}
+
+function handOver(bin: string, root: string, extra: string[] = []): number {
+  const own = ['--cwd', ...(extra.length ? ['--launcher'] : [])];
+  const args = process.argv.slice(2).filter((a, i, all) => !own.includes(a) && !own.includes(all[i - 1] ?? ''));
+  const child = spawnSync(process.execPath, [bin, ...args, '--cwd', root, ...extra], {
     stdio: 'inherit',
     env: { ...process.env, FOKER_INSTALL_CHILD: '1' },
   });
@@ -195,11 +223,14 @@ async function run(): Promise<number> {
   try {
     const isSetup = command === 'setup' || command === 'repair';
     const { root } = resolveProjectRoot(cwd, { allowNew: isSetup });
+    const { chooseLauncher } = await import('./runtime.js');
+    const { launcher } = chooseLauncher(root, typeof values.launcher === 'string' ? values.launcher : undefined);
     if (isSetup) {
-      const handed = await provisionAndHandOver(root);
+      const handed = await provisionAndHandOver(root, launcher === 'external');
       if (handed !== undefined) return handed;
     }
     const { setup, status, uninstall } = await import('./bootstrap.js');
+    const { EXTERNAL_COMMAND } = await import('@foker/integrations');
     const { parseHosts } = await import('./hosts.js');
     const base = {
       root,
@@ -208,6 +239,7 @@ async function run(): Promise<number> {
       ...(values.host ? { hosts: parseHosts(String(values.host)) } : {}),
       ...(values.language ? { language: String(values.language) as 'es' | 'en' } : {}),
       ...(values['dry-run'] ? { dryRun: true } : {}),
+      ...(isSetup ? { launcher } : {}),
       ...(prompt ? { prompt } : {}),
     };
     switch (command) {
@@ -218,6 +250,9 @@ async function run(): Promise<number> {
           `Foker ${r.version} ${values['dry-run'] ? 'would update' : 'ready'} in ${r.root}`,
           `  hosts: ${r.targets.join(', ')} (${r.target_source}; active: ${r.hosts.active.join(', ') || 'none'})`,
           `  language: ${r.language ?? 'not set'}`,
+          ...(r.launcher === 'external'
+            ? [`  foker command: ${EXTERNAL_COMMAND} <command>   (no npm files in this project)`]
+            : []),
           `  changes: ${summarize(r.writes)}`,
           ...(r.recovered ? ['  recovered an interrupted previous run'] : []),
           `  trust: ${r.trust.state}${r.trust.action ? ` — ${r.trust.action}` : ''}`,
@@ -226,7 +261,9 @@ async function run(): Promise<number> {
           '',
           `Next: open your agent (${r.targets.map((t) => (t === 'claude-code' ? 'claude' : t)).join(', ')}) in this directory.`,
           ...(r.target_source !== 'explicit'
-            ? ['Another agent later: npx foker-install --host <claude-code|codex|opencode|antigravity>']
+            ? [
+                `Another agent later: ${r.launcher === 'external' ? `${EXTERNAL_COMMAND} installer` : 'npx foker-install'} --host <claude-code|codex|opencode|antigravity>`,
+              ]
             : []),
           '',
         ];
@@ -274,7 +311,7 @@ async function run(): Promise<number> {
         const u = await uninstall({ ...base, purge: Boolean(values.purge) });
         out(
           u,
-          `${values['dry-run'] ? 'Would clean' : 'Cleaned'}: ${summarize(u.removed)}\n${u.kept.map((k) => `Kept: ${k.path} (${k.reason})`).join('\n')}${u.kept.length ? '\n' : ''}Then remove the packages with your package manager (for example: npm uninstall @foker/install @foker/cli)\n`,
+          `${values['dry-run'] ? 'Would clean' : 'Cleaned'}: ${summarize(u.removed)}\n${u.kept.map((k) => `Kept: ${k.path} (${k.reason})`).join('\n')}${u.kept.length ? '\n' : ''}${launcher === 'external' ? 'Foker itself stays in your own folder, for your other projects' : 'Then remove the packages with your package manager (for example: npm uninstall @foker/install @foker/cli)'}\n`,
         );
         return 0;
       }

@@ -15,7 +15,7 @@ import {
   trustState,
   writeFileAtomic,
 } from '@foker/engine';
-import { type HostId, OPENCODE_PLUGIN_PATH } from '@foker/integrations';
+import { externalText, type HostId, type Launcher, OPENCODE_PLUGIN_PATH } from '@foker/integrations';
 import { parseDocument } from 'yaml';
 import { cachedSession, managedFilesPresent, sessionKey } from './fast.js';
 import { type HostReport, reportHosts, selectTargets } from './hosts.js';
@@ -52,6 +52,8 @@ export interface Options {
   /** Interactive prompt; absent in non-interactive runs (CI, hooks, no TTY). */
   prompt?: (message: string) => Promise<string>;
   trustBaseDir?: string;
+  /** `external`: the project gets no npm files and starts Foker through `foker/run.mjs` (ADR-066). */
+  launcher?: Launcher;
 }
 
 export interface TrustStatus {
@@ -66,6 +68,7 @@ export interface TrustStatus {
 export interface Report {
   root: string;
   version: string;
+  launcher: Launcher;
   hosts: HostReport;
   targets: HostId[];
   target_source: string;
@@ -104,12 +107,13 @@ async function cli(argv: string[], env: NodeJS.ProcessEnv): Promise<{ code: numb
   return { code, data: (parsed['data'] as Record<string, unknown>) ?? parsed };
 }
 
-async function configTargets(root: string): Promise<{ targets: HostId[]; language?: Language }> {
+async function configTargets(root: string): Promise<{ targets: HostId[]; language?: Language; launcher?: Launcher }> {
   try {
     const { config } = await loadConfig(root);
     return {
       targets: (config.integrations.targets ?? []) as HostId[],
       ...(config.integrations.language ? { language: config.integrations.language as Language } : {}),
+      ...(config.integrations.launcher ? { launcher: config.integrations.launcher } : {}),
     };
   } catch {
     return { targets: [] };
@@ -128,6 +132,14 @@ async function addTargets(root: string, hosts: HostId[], dryRun: boolean): Promi
   doc.setIn(['integrations', 'targets'], next);
   if (!dryRun) await writeFileAtomic(root, 'foker.config.yaml', doc.toString());
   return true;
+}
+
+async function setLauncher(root: string, launcher: Launcher, dryRun: boolean): Promise<void> {
+  const doc = parseDocument(await readFile(join(root, 'foker.config.yaml'), 'utf8'));
+  if (doc.errors.length) throw new Error(`foker.config.yaml: ${doc.errors[0]?.message}`);
+  if (launcher === 'external') doc.setIn(['integrations', 'launcher'], launcher);
+  else doc.deleteIn(['integrations', 'launcher']);
+  if (!dryRun) await writeFileAtomic(root, 'foker.config.yaml', doc.toString());
 }
 
 export async function trustStatus(root: string, trustBaseDir?: string): Promise<TrustStatus> {
@@ -211,9 +223,11 @@ export async function offerTrust(
     options.language ?? (await configTargets(options.root).catch(() => ({ language: undefined }))).language;
   const es = language === 'es';
   const action = status.action ? ` (${status.action})` : '';
-  const instruction = es
+  const pending = es
     ? `confianza pendiente: ejecuta "npx foker trust" en tu propia terminal${action}`
     : `trust pending: run "npx foker trust" in your own terminal${action}`;
+  const { launcher } = await configTargets(options.root);
+  const instruction = launcher === 'external' ? externalText(pending) : pending;
   const human = isHumanTerminal(options.env, options.tty);
   if (
     options.suppress ||
@@ -302,6 +316,7 @@ export async function setup(options: Options & { keepTargets?: boolean }): Promi
     // First interactive point without a saved preference; never asked again once stored.
     if (!language) language = await askLanguage(options.prompt);
 
+    const external = (options.launcher ?? saved.launcher) === 'external';
     let conflicts: Report['conflicts'] = [];
     const newFiles = new Set(state.new_files);
     const noteNew = (paths: string[]) => {
@@ -318,6 +333,7 @@ export async function setup(options: Options & { keepTargets?: boolean }): Promi
         '--skip-attribution',
         '--skip-git-hooks',
         ...(language ? ['--language', language] : []),
+        ...(external ? ['--launcher', 'external'] : []),
       ];
       const preview = (await cli([...initArgs, '--dry-run'], env)).data;
       noteNew([...((preview['files'] as string[]) ?? []), ...((preview['synced'] as string[]) ?? [])]);
@@ -325,7 +341,7 @@ export async function setup(options: Options & { keepTargets?: boolean }): Promi
       actions.push(`init (${targets.join(', ')})`);
       for (const f of [...((data['files'] as string[]) ?? []), ...((data['synced'] as string[]) ?? [])]) writes.add(f);
       if (!dryRun)
-        for (const f of ['foker.config.yaml', 'foker/rules.md']) {
+        for (const f of ['foker.config.yaml', 'foker/rules.md', 'foker/.htaccess']) {
           const hash = fileHash(join(root, f));
           if (hash && (data['files'] as string[] | undefined)?.includes(f)) state.created[f] = hash;
         }
@@ -333,6 +349,11 @@ export async function setup(options: Options & { keepTargets?: boolean }): Promi
       if (language && language !== saved.language) {
         await cli(['language', language, '--cwd', root, ...(dryRun ? ['--dry-run'] : [])], env);
         actions.push(`language ${language}`);
+        writes.add('foker.config.yaml');
+      }
+      if (options.launcher && options.launcher !== (saved.launcher ?? 'project')) {
+        await setLauncher(root, options.launcher, dryRun);
+        actions.push(`launcher ${options.launcher}`);
         writes.add('foker.config.yaml');
       }
       if (await addTargets(root, targets, dryRun)) {
@@ -365,7 +386,7 @@ export async function setup(options: Options & { keepTargets?: boolean }): Promi
       noteNew([hook.file]);
       let changed = false;
       try {
-        changed = await ensureSessionHook(root, hook, dryRun);
+        changed = await ensureSessionHook(root, hook, dryRun, external);
       } catch (error) {
         // A file of a host nobody named now does not stop the session of the one that was.
         if (targets.includes(hook.host)) throw error;
@@ -387,7 +408,12 @@ export async function setup(options: Options & { keepTargets?: boolean }): Promi
       if (dryRun) continue;
       await removeSessionHook(root, hook);
     }
-    if (!existsSync(join(root, 'node_modules', '.bin', process.platform === 'win32' ? 'foker.cmd' : 'foker')))
+    // In a dry run nothing is installed yet, so the missing link says nothing.
+    if (
+      !external &&
+      !dryRun &&
+      !existsSync(join(root, 'node_modules', '.bin', process.platform === 'win32' ? 'foker.cmd' : 'foker'))
+    )
       warnings.push(
         'the "foker" command is not linked in node_modules/.bin (pnpm, Yarn and Bun link only direct dependencies): add @foker/cli as a devDependency so hooks and MCP can start it',
       );
@@ -409,19 +435,22 @@ export async function setup(options: Options & { keepTargets?: boolean }): Promi
       state.updated_at = new Date().toISOString();
       await writeState(root, state);
     }
+    const said = external ? externalText : (text: string) => text;
+    if (trust.action) trust.action = said(trust.action);
     return {
       root,
       version: VERSION,
+      launcher: external ? 'external' : 'project',
       hosts,
       targets,
       target_source: source,
       language: finalLanguage ?? null,
       trust,
-      actions,
+      actions: actions.map(said),
       writes: [...writes].sort(),
       conflicts,
       recovered,
-      warnings,
+      warnings: warnings.map(said),
     };
   } finally {
     await release();
@@ -457,7 +486,7 @@ export async function session(options: Options): Promise<{ context: string; ran:
   // Key taken before reading config and trust: if either changes while the context is built, the keys differ and
   // nothing is cached.
   const keyBefore = sessionKey(options.root, options.env, VERSION);
-  const { targets, language } = await configTargets(options.root);
+  const { targets, language, launcher } = await configTargets(options.root);
   const trust = await trustStatus(options.root, options.trustBaseDir);
   const lines = [
     `Foker ${VERSION} is set up in this project (hosts: ${targets.join(', ') || 'none'}).`,
@@ -481,7 +510,8 @@ export async function session(options: Options): Promise<{ context: string; ran:
   // Approval notes are for the person (setup, status, doctor): the agent cannot act on them.
   const forAgent = warnings.filter((w) => !SESSION_HOOKS.some((h) => h.approval === w));
   for (const w of forAgent) lines.push(`Note: ${w}.`);
-  const context = `${lines.join('\n')}\n`;
+  const text = `${lines.join('\n')}\n`;
+  const context = launcher === 'external' ? externalText(text) : text;
   // Cache the block for the zero-write fast path; written only when something changed since the last session.
   const key = sessionKey(options.root, options.env, VERSION);
   const latest = await readState(options.root);
@@ -535,6 +565,7 @@ export async function status(options: Options) {
     root: options.root,
     version: VERSION,
     configured,
+    launcher: saved.launcher ?? 'project',
     state: state ?? null,
     interrupted: state?.stage === 'started',
     hosts: reportHosts(options.root, options.env, saved.targets),

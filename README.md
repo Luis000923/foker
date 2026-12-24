@@ -81,7 +81,7 @@ El detalle está en el [CHANGELOG](CHANGELOG.md) y en [docs/versions/0.1.6.md](d
 - **Confianza ligada a los comandos reales**: si cambia lo que ejecuta `npm test` (scripts, `.npmrc`,
   workspaces), la confianza se renueva con `foker trust` ([ADR-056](docs/adr/ADR-056-trust-bound-to-effective-commands.md)).
 - **Instalación con un solo comando**: `npx @foker/install` sustituye a `npm install`, `foker init` y `foker sync`
-  ([guía](docs/install.md)).
+  ([guía](docs/install.md)). En un proyecto PHP, Python o estático no crea `package.json` ni `node_modules`.
 - **Verificación formal**: modelos TLA+ de presupuestos y autonomía comprobados con TLC
   ([autonomía](docs/autonomy/formal-verification.md), [presupuestos](docs/budget/formal-verification.md)).
 - **Inglés primero en el código**: instrucciones de agentes, skills y código nuevo en inglés; Foker responde en

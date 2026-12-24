@@ -980,6 +980,10 @@ targets?: ("claude-code" | "opencode" | "antigravity" | "codex")[]
  * Idioma en que los agentes se comunican con el usuario de este proyecto (es o en). Sin valor, sync no fija idioma y cada anfitrión conserva su comportamiento. Se cambia con foker language.
  */
 language?: ("es" | "en")
+/**
+ * Cómo arrancan Foker los anfitriones. project (por defecto): desde las devDependencies del proyecto, con npx. external: desde una carpeta de la persona, con foker/run.mjs, sin package.json ni node_modules en el proyecto (ADR-066). Lo elige npx @foker/install.
+ */
+launcher?: ("project" | "external")
 }
 /**
  * Git Commit Sanitizer (ADR-045): limpia menciones internas de agentes (@claude, @codex…) de los mensajes de commit mediante los hooks prepare-commit-msg y commit-msg.

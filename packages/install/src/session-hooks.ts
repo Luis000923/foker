@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { writeFileAtomic } from '@foker/engine';
-import type { HostId } from '@foker/integrations';
+import { FIND_RUNNER, type HostId, RUNNER_PATH } from '@foker/integrations';
 
 /**
  * Session-start hooks (issue #43), one per host that documents the event. OpenCode has no hook file: its plugin is
@@ -32,6 +32,21 @@ export const ANTIGRAVITY_HOOK = {
   timeout: 60,
 };
 
+/** The same hooks where Foker is not in the project (ADR-066). */
+const EXTERNAL_HOOKS: Partial<Record<HostId, Hook>> = {
+  'claude-code': {
+    type: 'command',
+    command: 'node',
+    args: [`\${CLAUDE_PROJECT_DIR}/${RUNNER_PATH}`, 'installer', 'session', '--host', 'claude-code'],
+  },
+  codex: { type: 'command', command: `node -e "${FIND_RUNNER}" installer session --host codex` },
+  antigravity: {
+    type: 'command',
+    command: `node -e "${FIND_RUNNER}" installer session --host antigravity`,
+    timeout: 60,
+  },
+};
+
 type Hook = { type?: string; command?: string; args?: string[]; timeout?: number };
 type Doc = Record<string, unknown>;
 
@@ -41,6 +56,7 @@ const OWN = new Set(
     CLAUDE_HOOK,
     CODEX_HOOK,
     ANTIGRAVITY_HOOK,
+    ...Object.values(EXTERNAL_HOOKS),
     { command: 'node node_modules/@foker/install/dist/bin.js session --host claude-code' },
     { command: 'npx --no-install foker-install session --host claude-code' },
     {
@@ -61,7 +77,7 @@ interface Group {
 const isObject = (value: unknown): value is Doc => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** `{hooks: {SessionStart: [{hooks: [...]}]}}`, shared by Claude Code and Codex. */
-function matcherFormat(wanted: Hook) {
+function matcherFormat() {
   const read = (doc: Doc) => {
     const hooks = doc['hooks'] ?? {};
     const groups = isObject(hooks) ? (hooks['SessionStart'] ?? []) : undefined;
@@ -76,7 +92,7 @@ function matcherFormat(wanted: Hook) {
       return rest.length ? [{ ...g, hooks: rest }] : [];
     });
   return {
-    add(doc: Doc): boolean | undefined {
+    add(doc: Doc, wanted: Hook): boolean | undefined {
       const found = read(doc);
       if (!found) return undefined;
       if (found.groups.some((g) => g.hooks?.some((h) => identity(h) === identity(wanted)))) return false;
@@ -106,12 +122,12 @@ function namedSet(doc: Doc): { set: Doc; start: Hook[] } | undefined {
 }
 
 const antigravityFormat = {
-  add(doc: Doc): boolean {
+  add(doc: Doc, wanted: Hook): boolean {
     const found = namedSet(doc);
     // Another command under our name is the person's: it is left alone.
     if (!found?.start.every(ours)) return false;
-    if (found.start.some((h) => identity(h) === identity(ANTIGRAVITY_HOOK))) return false;
-    doc[NAMED] = { ...found.set, SessionStart: [ANTIGRAVITY_HOOK] };
+    if (found.start.some((h) => identity(h) === identity(wanted))) return false;
+    doc[NAMED] = { ...found.set, SessionStart: [wanted] };
     return true;
   },
   remove(doc: Doc): boolean {
@@ -130,22 +146,26 @@ export interface SessionHook {
   file: string;
   /** What the person must still do before the host runs it; absent when the host runs it by itself. */
   approval?: string;
-  format: { add(doc: Doc): boolean | undefined; remove(doc: Doc): boolean };
+  /** What this installer writes in a Node project. */
+  entry: Hook;
+  format: { add(doc: Doc, wanted: Hook): boolean | undefined; remove(doc: Doc): boolean };
 }
 
 export const SESSION_HOOKS: SessionHook[] = [
-  { host: 'claude-code', file: '.claude/settings.json', format: matcherFormat(CLAUDE_HOOK) },
+  { host: 'claude-code', file: '.claude/settings.json', entry: CLAUDE_HOOK, format: matcherFormat() },
   {
     host: 'codex',
     file: '.codex/hooks.json',
     approval:
       'Codex skips Foker hooks until a person trusts the project and reviews them in "/hooks" (again after every change of a hook)',
-    format: matcherFormat(CODEX_HOOK),
+    entry: CODEX_HOOK,
+    format: matcherFormat(),
   },
   {
     host: 'antigravity',
     file: '.agents/hooks.json',
     approval: 'Antigravity loads workspace hooks once the person trusts the folder',
+    entry: ANTIGRAVITY_HOOK,
     format: antigravityFormat,
   },
 ];
@@ -163,9 +183,14 @@ async function readDoc(root: string, file: string): Promise<Doc | undefined> {
 }
 
 /** Idempotently adds the hook. Returns true if the file changed (or would change, in a dry run). */
-export async function ensureSessionHook(root: string, hook: SessionHook, dryRun: boolean): Promise<boolean> {
+export async function ensureSessionHook(
+  root: string,
+  hook: SessionHook,
+  dryRun: boolean,
+  external = false,
+): Promise<boolean> {
   const doc = (await readDoc(root, hook.file)) ?? {};
-  const changed = hook.format.add(doc);
+  const changed = hook.format.add(doc, (external && EXTERNAL_HOOKS[hook.host]) || hook.entry);
   if (changed === undefined) throw new Error(`${hook.file}: "hooks.SessionStart" is not a list; fix it`);
   if (changed && !dryRun) await writeFileAtomic(root, hook.file, `${JSON.stringify(doc, null, 2)}\n`);
   return changed;
@@ -174,7 +199,7 @@ export async function ensureSessionHook(root: string, hook: SessionHook, dryRun:
 /** Whether a file that cannot be parsed still names the installer, so the person has to clean it by hand. */
 export async function mentionsInstaller(root: string, hook: SessionHook): Promise<boolean> {
   const text = await readFile(join(root, hook.file), 'utf8').catch(() => '');
-  return /@foker\/install|foker-install/.test(text);
+  return /@foker\/install|foker-install|run\.mjs/.test(text);
 }
 
 export async function removeSessionHook(root: string, hook: SessionHook): Promise<boolean> {

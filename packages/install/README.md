@@ -14,6 +14,10 @@ lockfile, with lifecycle scripts disabled, restores `package.json` and the lockf
 fails, and then sets up Foker. Versions you already declared are kept. Two-step alternative:
 `npm install -D @foker/install` and `npx foker-install`.
 
+In a project without `package.json` (PHP, Python, static sites…) no npm file is created: Foker is installed once per
+version in your own data folder, and `node foker/run.mjs <command>` starts it. `--launcher project|external` overrides
+the choice.
+
 The package has no lifecycle scripts: installing it alone writes no Foker files. It never grants workspace
 trust. Yarn Plug'n'Play is not supported.
 

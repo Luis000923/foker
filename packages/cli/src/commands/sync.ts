@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { detectTechnology, loadModels, roleEfforts, roleModels, technologyIds } from '@foker/autofoker';
+import { versionInfo } from '@foker/core';
 import {
   FokerError,
   listSkills,
@@ -112,6 +113,9 @@ export async function runSync(
       protectedPaths: config.policy.protected_paths ?? [],
       secretGlobs: config.policy.secret_globs ?? [],
       ...(config.integrations.language ? { language: config.integrations.language } : {}),
+      ...(config.integrations.launcher === 'external'
+        ? { launcher: { kind: 'external' as const, version: versionInfo().coreVersion } }
+        : {}),
     },
     { read: recorded.read },
     { force: options.force ?? false },

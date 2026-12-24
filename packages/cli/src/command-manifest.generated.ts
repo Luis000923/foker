@@ -45,6 +45,13 @@ export const MANIFEST: ManifestEntry[] = [
         default: '',
       },
       {
+        name: 'launcher',
+        type: 'string',
+        description:
+          'Cómo arrancan Foker los anfitriones (project, external): project usa las devDependencies; external, una carpeta de la persona',
+        default: '',
+      },
+      {
         name: 'answers',
         type: 'string',
         description: 'Respuestas del asistente de requisitos (JSON o YAML); evita preguntas',

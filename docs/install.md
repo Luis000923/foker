@@ -29,7 +29,30 @@ un proyecto pnpm instala con pnpm. Con varios lockfiles se detiene y pide `--pm`
 
 Alternativa en dos pasos (equivalente): `npm install -D @foker/install` y `npx foker-install`.
 
+### Proyectos que no son de Node
+
+En un proyecto sin `package.json` (PHP, Python, HTML estático, Go…) el mismo comando **no crea `package.json`,
+lockfile ni `node_modules`** ([ADR-066](adr/ADR-066-foker-outside-the-project.md)). Foker se instala una vez por
+versión en una carpeta de la persona y el proyecto recibe `foker/run.mjs`, que arranca esa versión exacta:
+
+```sh
+npx @foker/install
+node foker/run.mjs doctor      # cualquier comando de foker
+node foker/run.mjs installer status
+```
+
+- Carpeta: `~/.local/share/foker/runtime` (o `$XDG_DATA_HOME`), `%LOCALAPPDATA%\foker\runtime` en Windows.
+  `FOKER_RUNTIME_DIR` la cambia. Node.js 22.14 sigue siendo necesario en el equipo, no en el servidor.
+- Cada persona del equipo ejecuta `npx @foker/install` una vez por versión; `foker/run.mjs` lo recuerda si falta.
+- No uses `npx foker` en estos proyectos: sin copia local, npm ofrece descargar otro paquete con ese nombre.
+- `--launcher project` instala como en un proyecto de Node; `--launcher external` hace lo contrario. La elección se
+  guarda en `integrations.launcher`. Una carpeta vacía sigue siendo un proyecto nuevo de npm.
+- Si la raíz del proyecto es la carpeta que publica el servidor, no subas `.foker/`, `foker/`, `foker.config.yaml` ni la
+  configuración de los agentes. Para Apache, `foker init` añade `foker/.htaccess`, que deniega el acceso a esa carpeta.
+
 ### Qué hace el comando único
+
+En un proyecto con `package.json` (o en una carpeta vacía):
 
 1. Busca la raíz del proyecto y comprueba Node ≥ 22.14 y que el gestor esté en `PATH`.
 2. Si `@foker/install` y `@foker/cli` no están declarados en el proyecto, los añade como `devDependencies` con
@@ -96,7 +119,8 @@ instala servicios persistentes y no ejecuta scripts del proyecto.
 | Hooks `SessionStart` en `.claude/settings.json`, `.codex/hooks.json` y `.agents/hooks.json` | instalador |
 | `.opencode/plugins/foker.js` (contexto de sesión y política) | `foker sync` |
 | `.foker/install/state.json`, `.foker/install/lock.<n>`, `.foker/install/backup/` (solo si falla el gestor) | instalador |
-| `package.json` (devDependencies), lockfile | gestor del proyecto, desde el comando único |
+| `package.json` (devDependencies), lockfile | gestor del proyecto, desde el comando único; nunca en proyectos sin `package.json` |
+| `foker/run.mjs`, `foker/.htaccess` | `foker sync` y `foker init`, solo en proyectos que no son de Node |
 
 `foker init` desde el instalador no instala hooks de Git ni aplica Foker Attribution (modifican `.git/hooks` y
 el README): actívalos con `npx foker git-sanitizer install` y `npx foker attribution`.
