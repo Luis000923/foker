@@ -318,7 +318,7 @@ La configuración congelada tras **calibration solamente** es `0.25 / true / fal
 ese orden. ADR-036 está **aceptada con excepción**: validation de Fixture B 0,6238 → 0,8635 (los 45 casos, 0,4078 → 0,8307). D5 cambia el alcance derivado de `foker_task_begin` para que cuente L1/L2 con señal directa (0 errores de alcance en B), a costa de un caso de Fixture A (a-48). D3 reduce los errores de símbolos a cero en calibration, pero queda desactivada
 porque no aumenta el recall pack (criterio fijado en el ADR). Tabla y resultados por caso:
 [ADR-036](adr/ADR-036-presupuesto-y-archivos-grandes-en-repos-reales.md) y
-[medición](../benchmarks/fixture-b/results/adr036-calibration-2026-10-05.json).
+medición (`benchmarks/fixture-b/results/adr036-calibration-2026-10-05.json`, no incluido en este repositorio).
 
 El evaluador B acepta opcionalmente un JSON con configuraciones adicionales, por ejemplo:
 
@@ -327,9 +327,9 @@ El evaluador B acepta opcionalmente un JSON con configuraciones adicionales, por
 ```
 
 ```sh
-export CARGO_TARGET_DIR=/home/luis/Documentos/Foker-097/target
+export CARGO_TARGET_DIR=$CHECKOUT/target
 cargo run --release --offline -p foker-context --example fixture_b_eval -- \
-  benchmarks/fixture-b/ctx-gold/cases.jsonl /home/luis/.local/share/foker-bench/fixture-b/trees \
+  benchmarks/fixture-b/ctx-gold/cases.jsonl $FOKER_BENCH/fixture-b/trees \
   /tmp/b-calibration.json /tmp/configs.json calibration
 cargo run --release --offline -p foker-context --example fixture_a_barrier -- \
   /tmp/fixture-a /tmp/configs.json /tmp/a-barrier.json

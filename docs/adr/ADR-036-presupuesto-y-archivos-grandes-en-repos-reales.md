@@ -179,8 +179,8 @@ El property test de presupuesto cubre ahora combinaciones de los cuatro parámet
 }
 ```
 
-[Parámetros congelados](../../benchmarks/fixture-b/results/adr036-frozen-params.json) e
-[informe con métricas, casos y barreras](../../benchmarks/fixture-b/results/adr036-calibration-2026-10-05.json).
+Parámetros congelados (`benchmarks/fixture-b/results/adr036-frozen-params.json`, no incluido en este repositorio) e
+informe con métricas, casos y barreras (`benchmarks/fixture-b/results/adr036-calibration-2026-10-05.json`, no incluido en este repositorio).
 La selección no implica aceptación del ADR: se mantiene el criterio validation ≥ 0,724 y
 las demás barreras fijadas arriba. Validation B corresponde al siguiente paso humano, una sola vez.
 
@@ -194,7 +194,7 @@ los cuatro valores desactivados de la base, porque el default final ya es el con
 `fixture_a_barrier <fixture-a generada> <configs.json> <salida>` evalúa los 60 casos, pack/flujo
 y pérdidas de archivos gold. `focal_eval` admite el archivo de overrides por
 `FOKER_EVAL_PARAMS`, conservando su salida original sin la variable; usar umbral `500`.
-Ver [instrucciones y modos internos](../context-engine.md#propuesta-para-repositorios-reales--adr-036-fkr-097).
+Ver [instrucciones y modos internos](../context-engine.md#repositorios-reales--adr-036-fkr-097).
 
 ### Identidad previa a congelar defaults
 
@@ -231,7 +231,7 @@ habitual: `cargo test --release -p foker-context --test perf_large --offline -- 
 ## Resultado de validation (medido una vez, 2026-10-05)
 
 Medido por Claude con la configuración congelada (defaults del motor), los 45 casos de B y
-`fixture_b_eval`; [resultados](../../benchmarks/fixture-b/results/adr036-validation-2026-10-05.json).
+`fixture_b_eval`; resultados (`benchmarks/fixture-b/results/adr036-validation-2026-10-05.json`, no incluido en este repositorio).
 
 | Split | Recall pack | Recall flujo | Recall símbolos | Errores símbolos | Cobertura de alcance | Errores de alcance |
 |---|---|---|---|---|---|---|
@@ -283,9 +283,9 @@ Implementación idéntica en TS y Rust: L3 si existe; sin L3, ranking conjunto L
 directa, después L2 sin señal, corte a tres archivos antes de deduplicar directorios. L0 excluido.
 `benchmarks/src/ctx-gold.ts` importa `deriveScopePaths` de `@foker/engine`.
 
-Fixture B: `CARGO_TARGET_DIR=/home/luis/Documentos/Foker-097/target cargo run --release --offline
+Fixture B: `CARGO_TARGET_DIR=$CHECKOUT/target cargo run --release --offline
 -p foker-context --example fixture_b_eval -- benchmarks/fixture-b/ctx-gold/cases.jsonl
-/home/luis/.local/share/foker-bench/fixture-b/trees benchmarks/fixture-b/results/adr036-d5-2026-10-05.json`.
+$FOKER_BENCH/fixture-b/trees benchmarks/fixture-b/results/adr036-d5-2026-10-05.json`.
 Los árboles se leen sin modificarlos; no se crea `.foker/`. No se ajustan parámetros del motor.
 
 Cada celda sigue el orden **main / validation D1–D4 / D5**:
@@ -296,9 +296,9 @@ Cada celda sigue el orden **main / validation D1–D4 / D5**:
 | validation (21) | 0,623810 / 0,863492 / 0,863492 | 0,574603 / 0,815873 / 0,911111 | 0,619048 / 0,476190 / 0,714286 | 0 / 1 / 0 |
 | todos (45) | 0,407778 / 0,830741 / 0,830741 | 0,395926 / 0,714074 / 0,830741 | 0,544444 / 0,355556 / 0,622222 | 0 / 5 / 0 |
 
-[Medición D5](../../benchmarks/fixture-b/results/adr036-d5-2026-10-05.json),
-[comparación de los 45 casos](../../benchmarks/fixture-b/results/adr036-d5-comparacion-2026-10-05.md)
-y [detalle de flujos y alcances](../../benchmarks/fixture-b/results/adr036-d5-comparacion-2026-10-05.json).
+Medición D5 (`benchmarks/fixture-b/results/adr036-d5-2026-10-05.json`, no incluido en este repositorio),
+comparación de los 45 casos (`benchmarks/fixture-b/results/adr036-d5-comparacion-2026-10-05.md`, no incluido en este repositorio)
+y detalle de flujos y alcances (`benchmarks/fixture-b/results/adr036-d5-comparacion-2026-10-05.json`, no incluido en este repositorio).
 `offline-eval-2026-10-05.json` solo contiene agregados: para el detalle main se ejecutó el
 binario aislado de `e749daa` conservado de la prueba de identidad en `/tmp/fkr097`;
 recall pack/flujo, cobertura y errores por split reproducen el informe publicado (tolerancia
@@ -313,7 +313,7 @@ la Fixture A generada en `/tmp/fkr097/fixture-a`, el monorepo del repositorio y
 `/tmp/fkr097/empty.json` (`[]`, sin overrides). Comando: `cargo run --release --offline
 -p foker-context --example fixture_a_barrier -- /tmp/fkr097/fixture-a /tmp/fkr097/empty.json
 benchmarks/fixture-b/results/adr036-d5-fixture-a-2026-10-05.json`, con el mismo `CARGO_TARGET_DIR`.
-[Resultado A](../../benchmarks/fixture-b/results/adr036-d5-fixture-a-2026-10-05.json):
+Resultado A (`benchmarks/fixture-b/results/adr036-d5-fixture-a-2026-10-05.json`, no incluido en este repositorio):
 cobertura **0,822222** (base 0,831944), recall flujo **0,744444** (base 0,761111),
 recall pack **0,744444** (sin cambios), cero errores de alcance.
 Frente a la medición A anterior conservada en `/tmp/fkr097/d4-a.json`, el recall solo baja
