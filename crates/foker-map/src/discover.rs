@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::UNIX_EPOCH;
 
@@ -148,6 +148,9 @@ fn mtime_ns(meta: &fs::Metadata) -> u64 {
 }
 
 /// Compilado de los filtros de una configuración.
+/// Links followed before giving up, as the kernel does.
+const MAX_LINKS: usize = 40;
+
 struct Filters {
     include: GlobMatcher,
     exclude: GlobMatcher,
@@ -155,14 +158,51 @@ struct Filters {
 }
 
 impl Filters {
-    /// Whether a real path inside `root` is a secret file.
-    fn hides(&self, root: &Path, target: &Path) -> bool {
-        target
-            .strip_prefix(root)
-            .is_ok_and(|inside| match inside.to_str() {
-                Some(inside) => self.secrets.is_match(&inside.replace('\\', "/")),
-                None => true,
-            })
+    /// Whether a path inside `root` is a secret file. What has no valid id is not trusted.
+    fn hides(&self, root: &Path, path: &Path) -> bool {
+        path.strip_prefix(root).is_ok_and(|inside| {
+            inside
+                .to_str()
+                .and_then(|inside| normalize_lexical(inside).ok())
+                .is_none_or(|id| self.secrets.is_match(&id))
+        })
+    }
+
+    /// Whether the link `id`, or any link met on the way to its destination, names a secret file.
+    fn link_hides(&self, root: &Path, id: &str) -> bool {
+        let mut at = root.to_path_buf();
+        let mut rest: Vec<std::ffi::OsString> = id.split('/').rev().map(Into::into).collect();
+        let mut hops = 0;
+        while let Some(name) = rest.pop() {
+            if name == ".." {
+                at.pop();
+                continue;
+            }
+            let next = at.join(&name);
+            let Ok(target) = fs::read_link(&next) else {
+                at = next;
+                continue;
+            };
+            hops += 1;
+            let named = rest.iter().rev().fold(next, |path, part| path.join(part));
+            if hops > MAX_LINKS || self.hides(root, &named) {
+                return true;
+            }
+            for part in target.components().rev() {
+                match part {
+                    Component::Normal(part) => rest.push(part.into()),
+                    Component::ParentDir => rest.push("..".into()),
+                    Component::CurDir | Component::RootDir | Component::Prefix(_) => {}
+                }
+            }
+            if target.is_absolute() {
+                at = target
+                    .components()
+                    .take_while(|c| matches!(c, Component::Prefix(_) | Component::RootDir))
+                    .collect();
+            }
+        }
+        self.hides(root, &at)
     }
 
     fn new(config: &MapConfig) -> Result<Self, GlobError> {
@@ -288,7 +328,10 @@ pub fn discover(root: &Path, config: &MapConfig) -> Result<Discovery, DiscoveryE
         if file_type.is_symlink() {
             match fs::canonicalize(&path) {
                 // The link has an innocent name; what would be read is its destination.
-                Ok(target) if filters.hides(&root_real, &target) => {
+                Ok(target)
+                    if filters.hides(&root_real, &target)
+                        || filters.link_hides(&root_real, &id) =>
+                {
                     diagnostics.push(DiscoveryDiagnostic {
                         code: "FKR-MAP-103",
                         subject: id,

@@ -76,6 +76,7 @@ export {
   protectedPathsInScope,
   rankPackFiles,
 } from './scope.js';
+export { readProjectDocument } from './secret-links.js';
 export { checkSecurity, type SecurityReport } from './security.js';
 export * from './skills/index.js';
 export * from './tasks/index.js';

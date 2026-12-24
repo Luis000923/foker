@@ -115,8 +115,17 @@ fn a_link_to_a_secret_file_is_not_read() {
     symlink("../vault/data.ts", root.join("src/direct.ts")).unwrap();
     symlink("direct.ts", root.join("src/chain.ts")).unwrap();
     symlink("a.ts", root.join("src/allowed.ts")).unwrap();
+    // The secret name is itself a link, met on the way; and a folder link that leads into the secret one.
+    write(root, "other/real.txt", "export const canary = 2;\n");
+    symlink("../other/real.txt", root.join("vault/link.ts")).unwrap();
+    symlink("../vault/link.ts", root.join("src/hop.ts")).unwrap();
+    symlink("../vault", root.join("src/folder")).unwrap();
+    symlink("folder/link.ts", root.join("src/through.ts")).unwrap();
+    // A decomposed name on disk and a composed one in the glob.
+    write(root, "bo\u{301}veda/x.ts", "export const canary = 3;\n");
+    symlink("../bo\u{301}veda/x.ts", root.join("src/accent.ts")).unwrap();
     let config = MapConfig {
-        secret_globs: vec!["vault/**".into()],
+        secret_globs: vec!["vault/**".into(), "b\u{f3}veda/**".into()],
         ..MapConfig::default()
     };
     let found = discover(root, &config).unwrap();
@@ -125,9 +134,19 @@ fn a_link_to_a_secret_file_is_not_read() {
     let skipped: Vec<_> = found
         .diagnostics
         .iter()
+        .filter(|d| d.message.contains("secreto"))
         .map(|d| d.subject.as_str())
         .collect();
-    assert_eq!(skipped, ["src/chain.ts", "src/direct.ts"]);
+    assert_eq!(
+        skipped,
+        [
+            "src/accent.ts",
+            "src/chain.ts",
+            "src/direct.ts",
+            "src/hop.ts",
+            "src/through.ts"
+        ]
+    );
 }
 
 #[test]

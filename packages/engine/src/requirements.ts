@@ -1,6 +1,4 @@
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
-import { normalizePath } from '@foker/core';
+import { readProjectDocument } from './secret-links.js';
 
 /** Documentos de requisitos, en orden de preferencia (PROJECT.md de Autofoker es el más completo, ADR-043). `REQUERIMIENTOS.md` es la variante en español (ADR-054). */
 export const REQUIREMENTS_FILES = [
@@ -89,11 +87,12 @@ export function selectRequirements(markdown: string, task: string, maxTokens = R
 export async function gatherRequirements(
   root: string,
   task: string,
+  configPath?: string,
 ): Promise<{ id: string; body: string } | undefined> {
   for (const id of REQUIREMENTS_FILES) {
     let text: string;
     try {
-      text = await readFile(join(root, normalizePath(root, id)), 'utf8');
+      text = await readProjectDocument(root, id, configPath);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue;
       throw error;

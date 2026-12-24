@@ -24,6 +24,7 @@ import {
   openEngine,
   originReason,
   projectBaseline,
+  readProjectDocument,
   resolveTask,
   shrinkPayload,
   submitTask,
@@ -634,7 +635,7 @@ function serverFactory(options: FokerServerOptions) {
       let mimeType = 'text/markdown';
       let ttlMs = 60000;
       try {
-        if (uri === 'foker://rules') text = await readFile(join(root, normalizePath(root, 'foker/rules.md')), 'utf8');
+        if (uri === 'foker://rules') text = await readProjectDocument(root, 'foker/rules.md');
         else if (uri === 'foker://map/outline') {
           const { engine } = await map();
           const project = JSON.parse(await engine.exportMapJson()) as ProjectMap;
