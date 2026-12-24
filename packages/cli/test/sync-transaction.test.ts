@@ -19,7 +19,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadConfig } from '@foker/engine';
+import { loadConfig, processStartTime } from '@foker/engine';
 import { describe, expect, it } from 'vitest';
 import { syncOrRestore } from '../src/commands/language.js';
 import { runSync } from '../src/commands/sync.js';
@@ -589,6 +589,71 @@ describe('runSync transaction', () => {
     const after = await snapshot(root);
     expect(await readFile(join(root, late), 'utf8')).toBe('changed mid-commit');
     for (const [path, value] of Object.entries(before)) if (path !== late) expect(after[path]).toBe(value);
+    await expectNoLeftovers(root);
+  });
+
+  it('a live owner keeps the sync lock however old it is', async () => {
+    const root = await project();
+    const lock = join(root, SYNC_TX_DIR, 'lock');
+    await mkdir(lock, { recursive: true });
+    await writeFile(
+      join(lock, 'owner.json'),
+      JSON.stringify({ pid: process.pid, txid: 'old', startedAt: Date.now() - 7200000 }),
+    );
+    await expect(runSync(root, { targets: 'codex' })).rejects.toMatchObject({ code: 'FKR-SYN-002' });
+  });
+
+  it('a sync lock whose pid now belongs to another process is taken over', async (ctx) => {
+    const start = processStartTime(process.pid);
+    if (start === null) return ctx.skip();
+    const root = await project();
+    const lock = join(root, SYNC_TX_DIR, 'lock');
+    await mkdir(lock, { recursive: true });
+    await writeFile(
+      join(lock, 'owner.json'),
+      JSON.stringify({ pid: process.pid, txid: 'old', startedAt: Date.now(), start_time: `${start}0` }),
+    );
+    await runSync(root, { targets: 'codex' });
+    expect(existsSync(lock)).toBe(false);
+  });
+
+  it('a lock directory is published with its owner inside', async () => {
+    const root = await project();
+    let observed = false;
+    await runSync(root, {
+      targets: 'codex',
+      txHooks: {
+        beforeLockPublish: async (staged, lock) => {
+          expect(existsSync(lock)).toBe(false);
+          const owner = JSON.parse(await readFile(join(staged, 'owner.json'), 'utf8'));
+          expect(owner.pid).toBe(process.pid);
+          expect(owner).toHaveProperty('start_time');
+          expect(owner).toHaveProperty('boot_id');
+          observed = true;
+        },
+        afterLock: async () => {
+          expect(JSON.parse(await readFile(join(root, SYNC_TX_DIR, 'lock/owner.json'), 'utf8')).pid).toBe(process.pid);
+        },
+      },
+    });
+    expect(observed).toBe(true);
+  });
+
+  it('a staged lock emptied by the cleanup of another sync is not taken for a lock', async () => {
+    const root = await project();
+    let cleaned = 0;
+    await runSync(root, {
+      targets: 'codex',
+      txHooks: {
+        beforeLockPublish: async (staged) => {
+          if (cleaned++ === 0) await rm(join(staged, 'owner.json'));
+        },
+        afterLock: async () => {
+          expect(JSON.parse(await readFile(join(root, SYNC_TX_DIR, 'lock/owner.json'), 'utf8')).pid).toBe(process.pid);
+        },
+      },
+    });
+    expect(cleaned).toBe(2);
     await expectNoLeftovers(root);
   });
 

@@ -1,37 +1,50 @@
 name: Formal (TLA+)
 
-# Bounded model checking of the Token Budget ledger (issue #26). TLC is a dev tool: the pinned jar
-# is downloaded and checked against the sha256 in formal/tlc.lock.json; nothing is added to the
-# product or its packages.
+# Bounded model checking of the ledgers, locks, transactions and migrations of Foker. TLC is a dev tool: the pinned
+# jar is downloaded and checked against the sha256 in formal/tlc.lock.json; nothing is added to the product or its
+# packages.
 #
-# Profiles (formal/budget/checks.json):
-#   pull_request touching the model, the ledger or the runner -> standard
-#   push to main touching the same paths                      -> fast
-#   weekly schedule and manual dispatch                       -> exhaustive (or the chosen profile)
+# Profiles (formal/profiles.json, measures in docs/formal/README.md):
+#   pull_request touching a model, a modelled source or the runner -> fast
+#   push to main touching the same paths                           -> standard
+#   weekly schedule                                                -> deep
+#   manual dispatch                                                -> the chosen profile (release before publishing)
 on:
   pull_request:
     paths:
       - formal/**
       - scripts/verify-formal.mjs
-      - packages/autofoker/src/budget/ledger.ts
-      - packages/autofoker/src/budget/types.ts
+      - scripts/lib/formal-suite.mjs
+      - packages/engine/src/tasks/**
+      - packages/engine/src/authz/**
+      - packages/engine/src/integrity/**
+      - packages/autofoker/src/**
+      - packages/cli/src/sync-transaction.ts
+      - packages/install/src/state.ts
       - .github/workflows/formal.yml
   push:
     branches: [main]
     paths:
       - formal/**
       - scripts/verify-formal.mjs
-      - packages/autofoker/src/budget/ledger.ts
-      - packages/autofoker/src/budget/types.ts
+      - scripts/lib/formal-suite.mjs
+      - packages/engine/src/tasks/**
+      - packages/engine/src/authz/**
+      - packages/engine/src/integrity/**
+      - packages/autofoker/src/**
+      - packages/cli/src/sync-transaction.ts
+      - packages/install/src/state.ts
       - .github/workflows/formal.yml
   schedule:
     - cron: '17 3 * * 0'
   workflow_dispatch:
     inputs:
       profile:
-        description: fast, standard, exhaustive or extended
+        description: Profile to check
+        type: choice
+        options: [release, deep, standard, fast]
         required: true
-        default: exhaustive
+        default: release
 
 permissions:
   contents: read
@@ -47,7 +60,7 @@ jobs:
     # CI isolation policy (scripts/check-ci-sandbox.mjs): Linux jobs run in the pinned Rust image.
     container:
       image: rust:1.98.0-bookworm
-    # The exhaustive core took 22 min on 16 local cores; a 4-vCPU runner needs several times longer.
+    # The deep budget core took 22 min on 16 local cores; a 4-vCPU runner needs several times longer.
     timeout-minutes: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 300 || 60 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -69,20 +82,52 @@ jobs:
           INPUT: ${{ github.event.inputs.profile }}
         run: |
           case "$EVENT" in
-            pull_request) p=standard ;;
-            push) p=fast ;;
+            pull_request) p=fast ;;
+            push) p=standard ;;
             workflow_dispatch) p="$INPUT" ;;
-            *) p=exhaustive ;;
+            *) p=deep ;;
           esac
-          case "$p" in fast|standard|exhaustive|extended) ;; *) echo "unknown profile $p"; exit 2 ;; esac
+          case "$p" in fast|standard|deep|release) ;; *) echo "unknown profile $p"; exit 2 ;; esac
           echo "name=$p" >> "$GITHUB_OUTPUT"
       - name: TLC (pinned, sha256-verified)
         env:
           TLA2TOOLS_JAR: ${{ runner.temp }}/tla/tla2tools.jar
           FOKER_TLC_XMX: 5g
-          FOKER_TLC_TIMEOUT: '15000'
           PROFILE: ${{ steps.profile.outputs.name }}
-        run: node scripts/verify-formal.mjs --fetch --profile "$PROFILE" --json "$RUNNER_TEMP/formal.json"
+        run: >-
+          node scripts/verify-formal.mjs --fetch --profile "$PROFILE"
+          $([ "$PROFILE" = deep ] && echo "--skip Autonomy.cfg")
+          --json "$RUNNER_TEMP/formal.json" --traces "$RUNNER_TEMP/formal-traces"
       - name: Results
         if: always()
-        run: cat "$RUNNER_TEMP/formal.json" || true
+        run: |
+          cat "$RUNNER_TEMP/formal.json" || true
+          # The trace of an unexpected violation: decide first whether the model or the code is wrong.
+          if [ -d "$RUNNER_TEMP/formal-traces" ]; then tail -n 400 "$RUNNER_TEMP"/formal-traces/*; fi
+
+  # 209 million states: with the rest of the deep profile it does not fit in the time of one job.
+  autonomy:
+    name: tlc (deep, Autonomy.cfg)
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.event.inputs.profile == 'deep')
+    runs-on: ubuntu-24.04
+    container:
+      image: rust:1.98.0-bookworm
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22.14.0
+      # Java for TLC from the signed Debian bookworm archive (dev tool only, not a product dependency).
+      - name: Java 17 (Debian bookworm)
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends openjdk-17-jre-headless curl ca-certificates
+          java -version
+      - name: TLC (pinned, sha256-verified)
+        env:
+          TLA2TOOLS_JAR: ${{ runner.temp }}/tla/tla2tools.jar
+          FOKER_TLC_XMX: 5g
+        run: node scripts/verify-formal.mjs --fetch --profile deep --only Autonomy.cfg

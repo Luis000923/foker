@@ -17,7 +17,7 @@ import type { AuthzChallenge, TaskSubject } from '../authz/challenge.js';
 import { listConsuming, settleMarker } from '../authz/replay.js';
 import { NOTES_REF } from '../integrity/commit.js';
 import { gitOptional } from '../integrity/git-io.js';
-import type { TaskStore } from './index.js';
+import { type TaskStore, taskIds } from './index.js';
 import { lockVerdict, readLockOwner } from './storage.js';
 
 export interface RecoveryReport {
@@ -29,8 +29,6 @@ export interface RecoveryReport {
   orphan_attestations: { commit: string; task_id: string | null }[];
   human_required: string[];
 }
-
-const TASK_ID = /^(tsk_[0-9A-Z]{26})\.json$/;
 
 export async function recoverRepository(
   root: string,
@@ -65,16 +63,19 @@ export async function recoverRepository(
   }
 
   // Tareas: journal y commits interrumpidos.
-  const ids = names
-    .map((n) => TASK_ID.exec(n)?.[1])
-    .filter((id): id is string => !!id)
-    .sort();
+  const ids = taskIds(names);
   for (const id of ids) {
     const entry = { task_id: id, journal: 'none', commit: 'none', state: '' };
     try {
       const pending = names.includes(`${id}.txn.json`);
       if (dryRun) entry.journal = pending ? 'pending' : 'none';
       else entry.journal = (await store.recover(id)).action;
+      if (!names.includes(`${id}.json`) && entry.journal !== 'rolled_forward') {
+        // Its creation was cut: there is no record to look at (dry run), or it never existed (undone).
+        entry.state = 'none';
+        report.tasks.push(entry);
+        continue;
+      }
       if (!dryRun) entry.commit = (await store.recoverCommit(id)).action;
       entry.state = (await store.inspect(id)).state;
     } catch (error) {

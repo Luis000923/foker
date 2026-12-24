@@ -1,0 +1,32 @@
+Defect: A task cut before its record is never listed nor recovered (fixed).
+Violates: CommittedIsFound (TaskBegin.tla). Only the variables that change are shown.
+Repeat: node scripts/verify-formal.mjs --profile fast --only TaskBegin:hidden
+
+1. Init
+2. BeginLock(c1)
+     runs = 1
+     beginLock = c1
+     pc = (c1 :> "names" @@ c2 :> "idle" @@ r1 :> "idle")
+     after = (c1 :> "lookup" @@ c2 :> "end" @@ r1 :> "end")
+3. Names(c1)
+     pc = (c1 :> "visit" @@ c2 :> "idle" @@ r1 :> "idle")
+4. Visit(c1)
+     pc = (c1 :> "lookup" @@ c2 :> "idle" @@ r1 :> "idle")
+5. Lookup(c1)
+     taskLock = (s1 :> c1 @@ s2 :> "none")
+     pc = (c1 :> "intent" @@ c2 :> "idle" @@ r1 :> "idle")
+     slot = (c1 :> s1 @@ c2 :> "none" @@ r1 :> "none")
+     used = {s1}
+6. Intent(c1)
+     pc = (c1 :> "append" @@ c2 :> "idle" @@ r1 :> "idle")
+     intent = (s1 :> "begin" @@ s2 :> "none")
+7. Append1(c1)
+     pc = (c1 :> "record" @@ c2 :> "idle" @@ r1 :> "idle")
+     ledger = (s1 :> 1 @@ s2 :> 0)
+8. Crash(c1)
+     taskLock = (s1 :> "none" @@ s2 :> "none")
+     beginLock = "none"
+     pc = (c1 :> "idle" @@ c2 :> "idle" @@ r1 :> "idle")
+     slot = (c1 :> "none" @@ c2 :> "none" @@ r1 :> "none")
+     crashes = 1
+     after = (c1 :> "end" @@ c2 :> "end" @@ r1 :> "end")

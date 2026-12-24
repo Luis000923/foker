@@ -1,0 +1,159 @@
+{
+  "module": "TaskBegin.tla",
+  "source": [
+    "packages/engine/src/tasks/index.ts",
+    "packages/engine/src/tasks/journal.ts",
+    "packages/engine/src/tasks/recover.ts"
+  ],
+  "configs": [
+    {
+      "cfg": "TaskBeginFast.cfg",
+      "profiles": ["fast", "standard", "deep", "release"]
+    },
+    {
+      "cfg": "TaskBeginStandard.cfg",
+      "profiles": ["standard", "deep", "release"]
+    },
+    {
+      "cfg": "TaskBeginDeep.cfg",
+      "profiles": ["deep"],
+      "heavy": true
+    },
+    {
+      "cfg": "TaskBeginLive.cfg",
+      "profiles": ["fast", "standard", "deep", "release"]
+    }
+  ],
+  "mutant_only_actions": [],
+  "mutants": [
+    {
+      "name": "nolock",
+      "base": "TaskBeginFast.cfg",
+      "set": {
+        "Variant": "\"nolock\""
+      },
+      "violates": "NoStolenJournal",
+      "defect": "begin writes its journal without the lock of the task (fixed)."
+    },
+    {
+      "name": "hidden",
+      "base": "TaskBeginFast.cfg",
+      "set": {
+        "Variant": "\"hidden\""
+      },
+      "violates": "CommittedIsFound",
+      "defect": "A task cut before its record is never listed nor recovered (fixed)."
+    },
+    {
+      "name": "notoken",
+      "base": "TaskBeginFast.cfg",
+      "set": {
+        "Variant": "\"notoken\""
+      },
+      "violates": "OneTaskPerToken",
+      "defect": "begin does not look for the client token."
+    },
+    {
+      "name": "nobeginlock",
+      "base": "TaskBeginFast.cfg",
+      "set": {
+        "Variant": "\"nobeginlock\""
+      },
+      "violates": "OneTaskPerToken",
+      "defect": "The token is looked up without begin.lock."
+    },
+    {
+      "name": "forget",
+      "base": "TaskBeginFast.cfg",
+      "set": {
+        "Variant": "\"forget\""
+      },
+      "violates": "CommittedIsReachable",
+      "defect": "Recovery drops an intent without reading the ledger."
+    },
+    {
+      "name": "nolock-files",
+      "base": "TaskBeginFast.cfg",
+      "set": {
+        "Variant": "\"nolock\""
+      },
+      "violates": "FilesAgree",
+      "defect": "begin writes without the lock of the task."
+    },
+    {
+      "name": "nolock-live",
+      "base": "TaskBeginLive.cfg",
+      "set": {
+        "Variant": "\"nolock\""
+      },
+      "violates": "BeginAnswers",
+      "defect": "The journal of a creation is taken away and the caller gets an error."
+    }
+  ],
+  "witnesses": [
+    {
+      "name": "WitnessRolledForward",
+      "base": "TaskBeginFast.cfg",
+      "shows": "Recovery finishes a creation whose event was written."
+    },
+    {
+      "name": "WitnessRolledBack",
+      "base": "TaskBeginFast.cfg",
+      "shows": "Recovery undoes a creation without its event."
+    },
+    {
+      "name": "WitnessTornIntent",
+      "base": "TaskBeginFast.cfg",
+      "shows": "An intent is cut in half."
+    },
+    {
+      "name": "WitnessRetryFinds",
+      "base": "TaskBeginFast.cfg",
+      "shows": "A retry finds the task of the cut attempt."
+    }
+  ],
+  "trace": [
+    {
+      "property": "OneTaskPerToken",
+      "requirement": "Repeating a creation with the same token returns the same task.",
+      "code": ["packages/engine/src/tasks/index.ts#client_token"],
+      "tests": [
+        "packages/engine/test/task-begin-formal.test.ts#before the event: nothing was created; list and recover undo it and a retry creates one task"
+      ]
+    },
+    {
+      "property": "CommittedIsReachable",
+      "requirement": "A task whose creation was committed can always be completed by recovery.",
+      "code": ["packages/engine/src/tasks/recover.ts#export async function recoverRepository"],
+      "tests": ["packages/engine/test/task-begin-formal.test.ts#after the event: foker recover finishes it"]
+    },
+    {
+      "property": "CommittedIsFound",
+      "requirement": "A committed creation is listed and found even when it was cut before the record.",
+      "code": ["packages/engine/src/tasks/index.ts#export function taskIds"],
+      "tests": [
+        "packages/engine/test/task-begin-formal.test.ts#after the event: list finds the task and a retry with the same token returns it"
+      ]
+    },
+    {
+      "property": "FilesAgree",
+      "requirement": "Without a pending journal, the record and the ledger agree.",
+      "code": ["packages/engine/src/tasks/journal.ts#export async function recoverTaskJournal"],
+      "tests": ["packages/engine/test/task-begin-formal.test.ts#after the event: foker recover finishes it"]
+    },
+    {
+      "property": "NoStolenJournal",
+      "requirement": "Nobody consumes the journal of a creation in progress.",
+      "code": ["packages/engine/src/tasks/index.ts#this.locked(id"],
+      "tests": [
+        "packages/engine/test/task-begin-formal.test.ts#writes the first transaction under the lock of the task"
+      ]
+    },
+    {
+      "property": "BeginAnswers",
+      "requirement": "Every creation ends with a task or an error.",
+      "code": ["packages/engine/src/tasks/index.ts#async begin("],
+      "tests": ["packages/engine/test/task-begin-formal.test.ts#before the event: nothing was created"]
+    }
+  ]
+}

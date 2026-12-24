@@ -62,6 +62,7 @@ as zero, cache and reasoning categories were not distinguished, and costs were f
   (`.github/workflows/formal.yml`): `standard` on pull requests and `fast` on pushes to `main` that touch
   the model, the runner, the ledger or its types, and `exhaustive` weekly. It is bounded model checking of
   the model, not a proof of the code; conformance is also tested against the real ledger.
+  (Since [ADR-068](ADR-068-formal-verification.md): `fast` on pull requests, `standard` on `main`, `deep` weekly.)
 - Limits: provider totals are as reported; Foker cannot stop a host from calling a model directly.
 
 ## Amendment: adaptive effects that were advice only (issue #26 follow-up)

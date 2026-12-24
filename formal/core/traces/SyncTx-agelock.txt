@@ -1,0 +1,23 @@
+Defect: A lock older than one hour is taken from a live process (fixed).
+Violates: MutualExclusion (SyncTx.tla). Only the variables that change are shown.
+Repeat: node scripts/verify-formal.mjs --profile fast --only SyncTx:agelock
+
+1. Init
+2. Plan(p1)
+     nextTx = 2
+     pc = (p1 :> "lock" @@ p2 :> "idle")
+     tx = (p1 :> 1 @@ p2 :> 0)
+     base = (p1 :> <<1, 1>> @@ p2 :> <<0, 0>>)
+3. Lock(p1)
+     i = (p1 :> 2 @@ p2 :> 0)
+     pc = (p1 :> "validate" @@ p2 :> "idle")
+     lock = p1
+4. Plan(p2)
+     nextTx = 3
+     pc = (p1 :> "validate" @@ p2 :> "lock")
+     tx = (p1 :> 1 @@ p2 :> 2)
+     base = (p1 :> <<1, 1>> @@ p2 :> <<1, 1>>)
+5. Lock(p2)
+     i = (p1 :> 2 @@ p2 :> 2)
+     pc = (p1 :> "validate" @@ p2 :> "validate")
+     lock = p2

@@ -8,6 +8,25 @@ El detalle de cada versión, con evidencias y límites, está en [docs/versions/
 
 ## [Unreleased]
 
+### Corregido
+
+- Creación de tareas: otro comando podía cerrar el diario de una tarea a medio crear, y una creación cortada tras su
+  evento no aparecía, así que repetirla con el mismo token creaba otra tarea.
+- Aprobaciones firmadas: si la transición fallaba después de confirmarse, la autorización quedaba marcada como abortada
+  contra el ledger.
+- Migraciones: una vuelta atrás interrumpida se completa y se ve desde las dos carpetas; una decisión o una vuelta atrás
+  que esperaba a otro comando no pierde lo que este guardó; repetir un inicio cortado enlaza sus tareas y aparta, sin
+  borrarla, la carpeta a medio crear.
+- Autofoker: un claim interrumpido ya no deja el elemento bloqueado para siempre ni le asigna una tarea cancelada.
+- `foker sync`: un proceso vivo conserva su cerrojo aunque pase una hora. El instalador recupera un cerrojo abandonado
+  cuyo PID usa ahora otro programa.
+
+### Añadido
+
+- Verificación formal interna de los mecanismos críticos ([ADR-068](docs/adr/ADR-068-formal-verification.md),
+  [resultados y límites](docs/formal/README.md)): ocho modelos TLA+ nuevos, mutantes, testigos, trazabilidad y los
+  perfiles `fast`, `standard`, `deep` y `release`. Foker sigue sin necesitar Java ni TLC.
+
 ## [0.1.6] - sin publicar
 
 Candidata. Estado, evidencias y requisitos pendientes: [docs/versions/0.1.6.md](docs/versions/0.1.6.md).

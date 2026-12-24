@@ -1,85 +1,86 @@
 {
   "spec": "Budget.tla",
-  "profiles": {
-    "fast": "local development: smaller domains of every model, every invariant, all negative controls (target < 60 s)",
-    "standard": "related pull requests: fast + 1-session core with limits up to 2, progress, same-agent reservations and the adaptive gate (target < 10 min)",
-    "exhaustive": "schedule, manual, before releases: the largest domains that complete for each model, progress and all negative controls",
-    "extended": "larger bounds that have not completed yet (hours); not part of any gate"
-  },
   "checks": [
     {
       "cfg": "BudgetFast.cfg",
       "expect": "pass",
-      "profiles": ["fast", "standard"],
-      "about": "core invariants and action properties; 1 session, limits up to 1"
+      "profiles": ["fast", "standard", "release"],
+      "about": "core invariants and action properties; 1 session, limits up to 1",
+      "heavy": true
     },
     {
       "cfg": "BudgetUpgradeFast.cfg",
       "expect": "pass",
-      "profiles": ["fast", "standard"],
-      "about": "older compaction + migration; 1 session, limits up to 1"
+      "profiles": ["fast", "standard", "release"],
+      "about": "older compaction + migration; 1 session, limits up to 1",
+      "heavy": true
     },
     {
       "cfg": "BudgetShares.cfg",
       "expect": "pass",
       "about": "phase shares (independent group): conservation and QA protection",
-      "profiles": ["fast", "standard", "exhaustive"]
+      "profiles": ["fast", "standard", "deep", "release"]
     },
     {
       "cfg": "BudgetPreFix.cfg",
       "expect": "violation",
       "property": "UnknownStaysUnknown",
       "about": "regression: relink before the compaction fix loses folded usage",
-      "profiles": ["fast", "standard", "exhaustive"]
+      "profiles": ["fast", "standard", "deep", "release"]
     },
     {
       "cfg": "BudgetNoLock.cfg",
       "expect": "violation",
       "about": "sanity: without the ledger lock two agents can reserve the same budget",
-      "profiles": ["fast", "standard", "exhaustive"],
+      "profiles": ["fast", "standard", "deep", "release"],
       "property": "GrantFits"
     },
     {
       "cfg": "BudgetStandard.cfg",
       "expect": "pass",
-      "profiles": ["standard"],
-      "about": "core invariants and action properties; 1 session, limits up to 2"
+      "profiles": ["standard", "release"],
+      "about": "core invariants and action properties; 1 session, limits up to 2",
+      "heavy": true
     },
     {
       "cfg": "BudgetLive.cfg",
       "expect": "pass",
       "about": "progress under fairness (small bounds, no symmetry)",
-      "profiles": ["standard", "exhaustive"]
+      "profiles": ["standard", "deep", "release"]
     },
     {
       "cfg": "BudgetCore.cfg",
       "expect": "pass",
       "about": "core bounds: every invariant and action property, exhaustive",
-      "profiles": ["exhaustive"]
+      "profiles": ["deep"],
+      "heavy": true
     },
     {
       "cfg": "BudgetUpgrade.cfg",
       "expect": "pass",
       "about": "state compacted by the older code, then migrated: attributable usage and unknowns are kept",
-      "profiles": ["exhaustive"]
+      "profiles": ["deep", "release"],
+      "heavy": true
     },
     {
       "cfg": "Budget.cfg",
       "expect": "pass",
       "about": "standard bounds (2 providers, 2 share units)",
-      "profiles": ["extended"]
+      "profiles": ["extended"],
+      "heavy": true
     },
     {
       "cfg": "BudgetWide.cfg",
       "expect": "pass",
       "about": "wide bounds (limits up to 3); may need hours",
-      "profiles": ["extended"]
+      "profiles": ["extended"],
+      "heavy": true
     },
     {
       "cfg": "BudgetImportFast.cfg",
       "spec": "BudgetImport.tla",
       "expect": "pass",
-      "profiles": ["fast", "standard"],
+      "profiles": ["fast", "standard", "release"],
       "about": "export/import with compaction; tokens and money conserved (2 ledgers, 2 events)"
     },
     {
@@ -87,7 +88,7 @@
       "spec": "BudgetImport.tla",
       "expect": "violation",
       "property": "NoDoubleCount",
-      "profiles": ["fast", "standard", "exhaustive"],
+      "profiles": ["fast", "standard", "deep", "release"],
       "about": "negative control: an import that ignores compacted ids counts an event twice"
     },
     {
@@ -95,35 +96,35 @@
       "spec": "BudgetMulti.tla",
       "expect": "violation",
       "property": "NoOverbook",
-      "profiles": ["fast", "standard", "exhaustive"],
+      "profiles": ["fast", "standard", "deep", "release"],
       "about": "negative control: concurrent reservations of one agent without the lock overbook"
     },
     {
       "cfg": "BudgetMultiAdaptive.cfg",
       "spec": "BudgetMulti.tla",
       "expect": "pass",
-      "profiles": ["standard", "exhaustive"],
+      "profiles": ["standard", "deep", "release"],
       "about": "adaptive claim gate planned outside the lock: QA never deferred or shrunk, never grows"
     },
     {
       "cfg": "BudgetMulti.cfg",
       "spec": "BudgetMulti.tla",
       "expect": "pass",
-      "profiles": ["standard", "exhaustive"],
+      "profiles": ["standard", "deep", "release"],
       "about": "several concurrent reservations of one agent, strict, with the lock"
     },
     {
       "cfg": "BudgetImport.cfg",
       "spec": "BudgetImport.tla",
       "expect": "pass",
-      "profiles": ["exhaustive"],
+      "profiles": ["deep", "release"],
       "about": "export/import with compaction; tokens and money conserved (2 ledgers, 3 events)"
     },
     {
       "cfg": "BudgetFeasibleFast.cfg",
       "spec": "BudgetFeasible.tla",
       "expect": "pass",
-      "profiles": ["fast", "standard"],
+      "profiles": ["fast", "standard", "release"],
       "about": "adaptive claim policy: deferral only when not feasible; QA reserve, idempotence, conservation (3 items, costs up to 3)"
     },
     {
@@ -131,7 +132,7 @@
       "spec": "BudgetFeasible.tla",
       "expect": "violation",
       "property": "NoPrematureDefer",
-      "profiles": ["fast", "standard", "exhaustive"],
+      "profiles": ["fast", "standard", "deep", "release"],
       "about": "negative control: the previous 90 % rule defers work that fits"
     },
     {
@@ -139,56 +140,59 @@
       "spec": "BudgetFeasible.tla",
       "expect": "violation",
       "property": "QAReserveKept",
-      "profiles": ["fast", "standard", "exhaustive"],
+      "profiles": ["fast", "standard", "deep", "release"],
       "about": "negative control: a policy that ignores the QA reserve lets other work consume it"
     },
     {
       "cfg": "BudgetFeasibleLive.cfg",
       "spec": "BudgetFeasible.tla",
       "expect": "pass",
-      "profiles": ["fast", "standard", "exhaustive"],
+      "profiles": ["fast", "standard", "deep", "release"],
       "about": "progress under weak fairness: all work finishes when the plan fits; the run always settles"
     },
     {
       "cfg": "BudgetFeasible.cfg",
       "spec": "BudgetFeasible.tla",
       "expect": "pass",
-      "profiles": ["standard", "exhaustive"],
+      "profiles": ["standard", "deep", "release"],
       "about": "adaptive claim policy, 4 items (1 QA), costs up to 4"
     },
     {
       "cfg": "BudgetFeasibleWide.cfg",
       "spec": "BudgetFeasible.tla",
       "expect": "pass",
-      "profiles": ["exhaustive"],
+      "profiles": ["deep", "release"],
       "about": "adaptive claim policy, 5 items (2 QA), costs up to 3"
     },
     {
       "cfg": "AutonomyFast.cfg",
       "spec": "Autonomy.tla",
       "expect": "pass",
-      "profiles": ["fast", "standard"],
-      "about": "autonomy: no self-authorization, grant expiry and uses, fencing, evidence, work and budget preserved, bounded recovery, cancelled stays, trust block needs a person (2 tasks, 2 sessions)"
+      "profiles": ["fast", "standard", "release"],
+      "about": "autonomy: no self-authorization, grant expiry and uses, fencing, evidence, work and budget preserved, bounded recovery, cancelled stays, trust block needs a person (2 tasks, 2 sessions)",
+      "heavy": true
     },
     {
       "cfg": "AutonomyStandard.cfg",
       "spec": "Autonomy.tla",
       "expect": "pass",
-      "profiles": ["standard", "exhaustive"],
-      "about": "autonomy with 3 epochs (takeovers) and 2 recovery attempts per task"
+      "profiles": ["standard", "deep", "release"],
+      "about": "autonomy with 3 epochs (takeovers) and 2 recovery attempts per task",
+      "heavy": true
     },
     {
       "cfg": "Autonomy.cfg",
       "spec": "Autonomy.tla",
       "expect": "pass",
-      "profiles": ["exhaustive"],
-      "about": "autonomy with 3 tasks (one needs approval), 2 sessions"
+      "profiles": ["deep"],
+      "about": "autonomy with 3 tasks (one needs approval), 2 sessions",
+      "heavy": true
     },
     {
       "cfg": "AutonomyLive.cfg",
       "spec": "Autonomy.tla",
       "expect": "pass",
-      "profiles": ["fast", "standard", "exhaustive"],
+      "profiles": ["fast", "standard", "deep", "release"],
       "about": "progress: independent tasks finish while another waits for a person (fairness, agents only)"
     },
     {
@@ -196,7 +200,7 @@
       "spec": "Autonomy.tla",
       "expect": "violation",
       "property": "NoSelfAuthorization",
-      "profiles": ["fast", "standard", "exhaustive"],
+      "profiles": ["fast", "standard", "deep", "release"],
       "about": "negative control: an agent grants trust"
     },
     {
@@ -204,7 +208,7 @@
       "spec": "Autonomy.tla",
       "expect": "violation",
       "property": "NoExpiredUse",
-      "profiles": ["fast", "standard", "exhaustive"],
+      "profiles": ["fast", "standard", "deep", "release"],
       "about": "negative control: an expired grant is consumed"
     },
     {
@@ -212,7 +216,7 @@
       "spec": "Autonomy.tla",
       "expect": "violation",
       "property": "UsesBounded",
-      "profiles": ["fast", "standard", "exhaustive"],
+      "profiles": ["fast", "standard", "deep", "release"],
       "about": "negative control: grant uses read outside the lock"
     },
     {
@@ -220,7 +224,7 @@
       "spec": "Autonomy.tla",
       "expect": "violation",
       "property": "SingleOwner",
-      "profiles": ["fast", "standard", "exhaustive"],
+      "profiles": ["fast", "standard", "deep", "release"],
       "about": "negative control: takeover without an epoch bump"
     },
     {
@@ -228,7 +232,7 @@
       "spec": "Autonomy.tla",
       "expect": "violation",
       "property": "DoneNeedsEvidence",
-      "profiles": ["fast", "standard", "exhaustive"],
+      "profiles": ["fast", "standard", "deep", "release"],
       "about": "negative control: submit without valid evidence"
     },
     {
@@ -236,7 +240,7 @@
       "spec": "Autonomy.tla",
       "expect": "violation",
       "property": "WorkPreserved",
-      "profiles": ["fast", "standard", "exhaustive"],
+      "profiles": ["fast", "standard", "deep", "release"],
       "about": "negative control: recovery discards user work"
     },
     {
@@ -244,7 +248,7 @@
       "spec": "Autonomy.tla",
       "expect": "violation",
       "property": "BudgetRespected",
-      "profiles": ["fast", "standard", "exhaustive"],
+      "profiles": ["fast", "standard", "deep", "release"],
       "about": "negative control: recovery ignores the budget"
     },
     {
@@ -252,7 +256,7 @@
       "spec": "Autonomy.tla",
       "expect": "violation",
       "property": "BoundedRecovery",
-      "profiles": ["fast", "standard", "exhaustive"],
+      "profiles": ["fast", "standard", "deep", "release"],
       "about": "negative control: recovery without an attempt limit"
     },
     {
@@ -260,7 +264,7 @@
       "spec": "Autonomy.tla",
       "expect": "violation",
       "property": "CancelledStays",
-      "profiles": ["fast", "standard", "exhaustive"],
+      "profiles": ["fast", "standard", "deep", "release"],
       "about": "negative control: a cancelled task resumes by itself"
     },
     {
@@ -268,7 +272,7 @@
       "spec": "Autonomy.tla",
       "expect": "violation",
       "property": "IndependentProgress",
-      "profiles": ["fast", "standard", "exhaustive"],
+      "profiles": ["fast", "standard", "deep", "release"],
       "about": "negative control: one waiting task stops the whole run"
     },
     {
@@ -276,7 +280,7 @@
       "spec": "Autonomy.tla",
       "expect": "violation",
       "property": "LeaseRespected",
-      "profiles": ["fast", "standard", "exhaustive"],
+      "profiles": ["fast", "standard", "deep", "release"],
       "about": "negative control: a session writes after its lease died"
     },
     {
@@ -284,22 +288,23 @@
       "spec": "Autonomy.tla",
       "expect": "violation",
       "property": "BlockNeedsHuman",
-      "profiles": ["fast", "standard", "exhaustive"],
+      "profiles": ["fast", "standard", "deep", "release"],
       "about": "negative control: recovery clears a task that waits for a person"
     },
     {
       "cfg": "AutonomyEnforced.cfg",
       "spec": "Autonomy.tla",
       "expect": "pass",
-      "profiles": ["fast", "standard", "exhaustive"],
-      "about": "enforced mode: grants never approve, only a person"
+      "profiles": ["fast", "standard", "deep", "release"],
+      "about": "enforced mode: grants never approve, only a person",
+      "heavy": true
     },
     {
       "cfg": "AutonomyControlUnbound.cfg",
       "spec": "Autonomy.tla",
       "expect": "violation",
       "property": "GrantMatches",
-      "profiles": ["fast", "standard", "exhaustive"],
+      "profiles": ["fast", "standard", "deep", "release"],
       "about": "negative control: a grant still approves after the commands changed"
     },
     {
@@ -307,7 +312,7 @@
       "spec": "Autonomy.tla",
       "expect": "violation",
       "property": "GrantMatches",
-      "profiles": ["fast", "standard", "exhaustive"],
+      "profiles": ["fast", "standard", "deep", "release"],
       "about": "negative control: a grant approves a task outside its exact scope"
     },
     {
@@ -315,7 +320,7 @@
       "spec": "Autonomy.tla",
       "expect": "violation",
       "property": "ApprovalAuthority",
-      "profiles": ["fast", "standard", "exhaustive"],
+      "profiles": ["fast", "standard", "deep", "release"],
       "about": "negative control: a grant approves in enforced mode"
     },
     {
@@ -323,35 +328,38 @@
       "spec": "Autonomy.tla",
       "expect": "violation",
       "property": "ApprovalAuthority",
-      "profiles": ["fast", "standard", "exhaustive"],
+      "profiles": ["fast", "standard", "deep", "release"],
       "about": "negative control: trust alone completes a task that needs approval"
     },
     {
       "cfg": "AutonomyGrantsFast.cfg",
       "spec": "AutonomyGrants.tla",
       "expect": "pass",
-      "profiles": ["fast", "standard"],
-      "about": "planned-item grants consumed only by their item's task, re-queue only after a valid raise, no reactivation, session host ownership, idempotent reservations (2 items, 2 sessions, 2 hosts)"
+      "profiles": ["fast", "standard", "release"],
+      "about": "planned-item grants consumed only by their item's task, re-queue only after a valid raise, no reactivation, session host ownership, idempotent reservations (2 items, 2 sessions, 2 hosts)",
+      "heavy": true
     },
     {
       "cfg": "AutonomyGrantsStandard.cfg",
       "spec": "AutonomyGrants.tla",
       "expect": "pass",
-      "profiles": ["standard", "exhaustive"],
-      "about": "planned-item grants and budget re-queue with 2 re-queues per item and limit up to 3"
+      "profiles": ["standard", "deep", "release"],
+      "about": "planned-item grants and budget re-queue with 2 re-queues per item and limit up to 3",
+      "heavy": true
     },
     {
       "cfg": "AutonomyGrants.cfg",
       "spec": "AutonomyGrants.tla",
       "expect": "pass",
-      "profiles": ["exhaustive"],
-      "about": "planned-item grants and budget re-queue with 3 items (one dependency) and limit up to 3"
+      "profiles": ["deep"],
+      "about": "planned-item grants and budget re-queue with 3 items (one dependency) and limit up to 3",
+      "heavy": true
     },
     {
       "cfg": "AutonomyGrantsLive.cfg",
       "spec": "AutonomyGrants.tla",
       "expect": "pass",
-      "profiles": ["fast", "standard", "exhaustive"],
+      "profiles": ["fast", "standard", "deep", "release"],
       "about": "progress: after a valid human raise the held item is re-queued (agents only, reconcile fair)"
     },
     {
@@ -359,7 +367,7 @@
       "spec": "AutonomyGrants.tla",
       "expect": "violation",
       "property": "GrantItemMatch",
-      "profiles": ["fast", "standard", "exhaustive"],
+      "profiles": ["fast", "standard", "deep", "release"],
       "about": "negative control: a grant for one planned item approves another item's task"
     },
     {
@@ -367,7 +375,7 @@
       "spec": "AutonomyGrants.tla",
       "expect": "violation",
       "property": "BudgetConserved",
-      "profiles": ["fast", "standard", "exhaustive"],
+      "profiles": ["fast", "standard", "deep", "release"],
       "about": "negative control: a repeated claim token begins another task and reserves again"
     },
     {
@@ -375,7 +383,7 @@
       "spec": "AutonomyGrants.tla",
       "expect": "violation",
       "property": "RequeueNeedsValidRaise",
-      "profiles": ["fast", "standard", "exhaustive"],
+      "profiles": ["fast", "standard", "deep", "release"],
       "about": "negative control: re-queue without a later human raise"
     },
     {
@@ -383,7 +391,7 @@
       "spec": "AutonomyGrants.tla",
       "expect": "violation",
       "property": "RequeueNeedsValidRaise",
-      "profiles": ["fast", "standard", "exhaustive"],
+      "profiles": ["fast", "standard", "deep", "release"],
       "about": "negative control: re-queue without dependencies, trust or the same run"
     },
     {
@@ -391,7 +399,7 @@
       "spec": "AutonomyGrants.tla",
       "expect": "violation",
       "property": "RequeueNeedsValidRaise",
-      "profiles": ["fast", "standard", "exhaustive"],
+      "profiles": ["fast", "standard", "deep", "release"],
       "about": "negative control: re-queue while the session lease has expired"
     },
     {
@@ -399,7 +407,7 @@
       "spec": "AutonomyGrants.tla",
       "expect": "violation",
       "property": "RequeueNeedsValidRaise",
-      "profiles": ["fast", "standard", "exhaustive"],
+      "profiles": ["fast", "standard", "deep", "release"],
       "about": "negative control: re-queue without enough remaining budget"
     },
     {
@@ -407,7 +415,7 @@
       "spec": "AutonomyGrants.tla",
       "expect": "violation",
       "property": "NoReactivation",
-      "profiles": ["fast", "standard", "exhaustive"],
+      "profiles": ["fast", "standard", "deep", "release"],
       "about": "negative control: re-queue also reactivates paused, cancelled or otherwise blocked items"
     },
     {
@@ -415,7 +423,7 @@
       "spec": "AutonomyGrants.tla",
       "expect": "violation",
       "property": "SessionHostExclusive",
-      "profiles": ["fast", "standard", "exhaustive"],
+      "profiles": ["fast", "standard", "deep", "release"],
       "about": "negative control: a session id is accepted from another host"
     },
     {
@@ -423,7 +431,7 @@
       "spec": "AutonomyGrants.tla",
       "expect": "violation",
       "property": "RequeueEventually",
-      "profiles": ["fast", "standard", "exhaustive"],
+      "profiles": ["fast", "standard", "deep", "release"],
       "about": "negative control: reconcile never re-queues a held item"
     }
   ]

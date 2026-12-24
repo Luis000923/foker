@@ -8,6 +8,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { coreSuites, derive, loadSuites, propertiesOf, traceMatrix } from '../../../scripts/lib/formal-suite.mjs';
 import { realHome } from '../../../scripts/lib/isolation.mjs';
 
 const script = resolve(__dirname, '../../../scripts/verify-formal.mjs');
@@ -39,6 +40,32 @@ describe('verify-formal runner', () => {
     const r = run({ TLA2TOOLS_JAR: join(tmpdir(), 'absent.jar') }, ['--only', 'Nope.cfg', '--optional']);
     expect(r.status).toBe(0);
     expect(r.stderr).toContain('NOT_VERIFIED');
+  });
+
+  it('an unknown option or --help starts no check', () => {
+    const wrong = run({}, ['--profle', 'fast']);
+    expect(wrong.status).toBe(2);
+    expect(wrong.stderr).toContain('--profle');
+    for (const args of [
+      ['--json', '--profle'],
+      ['--profile', 'fast', '--skip'],
+      ['--only', '--help'],
+    ]) {
+      const cut = run({}, args);
+      expect(cut.status).toBe(2);
+      expect(cut.stderr).toContain('without a value');
+    }
+    const help = run({}, ['--help']);
+    expect(help.status).toBe(0);
+    expect(help.stdout).toContain('--profile extended');
+    expect(help.stdout).not.toContain('Profile ');
+  });
+
+  it('the weekly job checks apart what it skips', () => {
+    const workflow = readFileSync(resolve(__dirname, '../../../.github/workflows/formal.yml'), 'utf8');
+    const skipped = [...workflow.matchAll(/--skip ([\w.]+)/g)].map((m) => m[1]);
+    expect(skipped).toEqual(['Autonomy.cfg']);
+    for (const cfg of skipped) expect(workflow).toContain(`--profile deep --only ${cfg}`);
   });
 
   it('rejects an unknown profile', () => {
@@ -133,7 +160,6 @@ describe.skipIf(!posix)('verify-formal --fetch (stub curl, no network)', () => {
 describe('formal profiles (formal/budget/checks.json)', () => {
   const dir = resolve(__dirname, '../../../formal/budget');
   const suite = JSON.parse(readFileSync(join(dir, 'checks.json'), 'utf8')) as {
-    profiles: Record<string, string>;
     checks: { cfg: string; expect: 'pass' | 'violation'; profiles: string[] }[];
   };
   /** Names listed under INVARIANTS and PROPERTIES in a TLC configuration. */
@@ -148,9 +174,14 @@ describe('formal profiles (formal/budget/checks.json)', () => {
     return names.sort();
   };
 
-  it('declares the three gate profiles and uses only declared ones', () => {
-    expect(Object.keys(suite.profiles)).toEqual(expect.arrayContaining(['fast', 'standard', 'exhaustive']));
-    for (const c of suite.checks) for (const p of c.profiles) expect(Object.keys(suite.profiles)).toContain(p);
+  const profiles = JSON.parse(readFileSync(resolve(dir, '../profiles.json'), 'utf8')) as Record<
+    string,
+    { about: string; check_timeout_s: number }
+  >;
+
+  it('declares the four gate profiles and uses only declared ones', () => {
+    expect(Object.keys(profiles)).toEqual(expect.arrayContaining(['fast', 'standard', 'deep', 'release']));
+    for (const c of suite.checks) for (const p of c.profiles) expect(Object.keys(profiles)).toContain(p);
   });
 
   it('keeps every negative control in every gate profile', () => {
@@ -191,7 +222,7 @@ describe('formal profiles (formal/budget/checks.json)', () => {
       'BudgetNoLock.cfg',
       'BudgetPreFix.cfg',
     ]);
-    for (const profile of ['fast', 'standard', 'exhaustive'])
+    for (const profile of ['fast', 'standard', 'deep', 'release'])
       expect(
         suite.checks
           .filter((c) => c.expect === 'violation' && c.profiles.includes(profile))
@@ -200,7 +231,7 @@ describe('formal profiles (formal/budget/checks.json)', () => {
       ).toEqual(controls);
   });
 
-  it('smaller domains check exactly the same properties as the exhaustive core', () => {
+  it('smaller domains check exactly the same properties as the deep core', () => {
     const core = properties('BudgetCore.cfg');
     expect(core.length).toBeGreaterThan(15);
     expect(properties('BudgetFast.cfg')).toEqual(core);
@@ -210,5 +241,80 @@ describe('formal profiles (formal/budget/checks.json)', () => {
     expect(properties('BudgetMultiAdaptive.cfg')).toEqual(properties('BudgetMulti.cfg'));
     expect(properties('AutonomyGrantsFast.cfg')).toEqual(properties('AutonomyGrants.cfg'));
     expect(properties('AutonomyGrantsStandard.cfg')).toEqual(properties('AutonomyGrants.cfg'));
+  });
+});
+
+describe('models of formal/core', () => {
+  const root = resolve(__dirname, '../../..');
+  const core = coreSuites(root);
+  const cfg = (name: string) => propertiesOf(readFileSync(join(root, 'formal/core', name), 'utf8'));
+  type Trace = { property: string; requirement: string; code: string[]; tests: string[]; no_mutant?: string };
+
+  it.each(core.map((m) => [m.model, m] as const))(
+    '%s: every property is traced to code and tests that exist',
+    (_, m) => {
+      const checked = new Set<string>();
+      for (const c of m.configs) for (const n of Object.values(cfg(c.cfg)).flat()) if (n !== 'TypeOK') checked.add(n);
+      const trace = m.trace as Trace[];
+      expect(trace.map((t) => t.property).sort()).toEqual([...checked].sort());
+      for (const t of trace) {
+        expect(t.requirement.length).toBeGreaterThan(20);
+        expect(t.code.length).toBeGreaterThan(0);
+        for (const ref of [...t.code, ...t.tests]) {
+          const [file, text] = [ref.slice(0, ref.indexOf('#')), ref.slice(ref.indexOf('#') + 1)];
+          expect(readFileSync(join(root, file), 'utf8').includes(text), ref).toBe(true);
+        }
+        // A property that no known defect violates may be vacuous: that needs a stated reason.
+        const mutants = m.mutants.filter((x: { violates: string }) => x.violates === t.property);
+        if (mutants.length === 0) expect(t.no_mutant, `${m.model}.${t.property} has no mutant`).toMatch(/.{20}/);
+        else expect(t.no_mutant).toBeUndefined();
+      }
+    },
+  );
+
+  it.each(core.map((m) => [m.model, m] as const))('%s: a smaller profile never checks fewer properties', (_, m) => {
+    const safety = m.configs
+      .map((c: { cfg: string }) => cfg(c.cfg))
+      .filter((p: ReturnType<typeof cfg>) => p.properties.length === 0 || p.invariants.length > 2);
+    for (const p of safety) expect(new Set(p.invariants)).toEqual(new Set(safety[0]?.invariants));
+    // Each profile checks every property of the model, in a domain of its own size.
+    const all = new Set(m.trace.map((t: Trace) => t.property));
+    for (const profile of ['standard', 'deep', 'release']) {
+      const configs = m.configs.filter((c: { profiles: string[] }) => c.profiles.includes(profile));
+      const seen = new Set(configs.flatMap((c: { cfg: string }) => Object.values(cfg(c.cfg)).flat()));
+      for (const name of all) expect(seen, `${m.model} ${profile}`).toContain(name);
+    }
+  });
+
+  it('runs every mutant and witness in every gate profile, also in fast', () => {
+    const checks = loadSuites(root, mkdtempSync(join(tmpdir(), 'foker-formal-')));
+    const derived = checks.filter((c) => c.kind !== 'config' && c.dir.endsWith('core'));
+    expect(derived.length).toBeGreaterThan(80);
+    for (const c of derived) expect(c.profiles).toEqual(['fast', 'standard', 'deep', 'release']);
+    expect(new Set(checks.map((c) => c.id)).size).toBe(checks.length);
+  });
+
+  it('a derived configuration checks one property with the changed constant', () => {
+    const base = 'SPECIFICATION Spec\nCONSTANTS\n  Variant = "ok"\n  N = 2\nINVARIANTS\n  A\n  B\n';
+    const text = derive(base, { Variant: '"bad"' }, 'B', true);
+    expect(propertiesOf(text)).toEqual({ invariants: ['B'], properties: [] });
+    expect(text).toContain('Variant = "bad"');
+    expect(() => derive(base, { Missing: '1' }, 'B', true)).toThrow(/Missing/);
+  });
+
+  it('docs/formal/traceability.md is the table of the manifests', () => {
+    // To renew it: node scripts/verify-formal.mjs --matrix
+    const doc = readFileSync(join(root, 'docs/formal/traceability.md'), 'utf8');
+    expect(doc).toContain(traceMatrix(root));
+  });
+
+  it('CI runs the models when any modelled source changes', () => {
+    const workflow = readFileSync(join(root, '.github/workflows/formal.yml'), 'utf8');
+    const globs = [...workflow.matchAll(/^ {6}- (\S+)$/gm)].map((x) => x[1] ?? '');
+    for (const m of core)
+      for (const file of m.source as string[]) {
+        const hit = globs.some((g) => (g.endsWith('/**') ? file.startsWith(g.slice(0, -2)) : g === file));
+        expect(hit, file).toBe(true);
+      }
   });
 });

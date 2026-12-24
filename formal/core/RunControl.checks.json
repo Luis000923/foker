@@ -1,0 +1,205 @@
+{
+  "module": "RunControl.tla",
+  "source": [
+    "packages/autofoker/src/workflow.ts",
+    "packages/autofoker/src/tasks.ts",
+    "packages/autofoker/src/checkpoint.ts",
+    "packages/autofoker/src/budget/ledger.ts"
+  ],
+  "configs": [
+    {
+      "cfg": "RunControlFast.cfg",
+      "profiles": ["fast", "standard", "deep", "release"]
+    },
+    {
+      "cfg": "RunControlStandard.cfg",
+      "profiles": ["standard", "deep", "release"]
+    },
+    {
+      "cfg": "RunControlDeep.cfg",
+      "profiles": ["deep"],
+      "heavy": true
+    },
+    {
+      "cfg": "RunControlLive.cfg",
+      "profiles": ["fast", "standard", "deep", "release"]
+    }
+  ],
+  "mutant_only_actions": [],
+  "mutants": [
+    {
+      "name": "deadtask",
+      "base": "RunControlFast.cfg",
+      "set": {
+        "Variant": "\"deadtask\""
+      },
+      "violates": "ClaimedIsAlive",
+      "defect": "A claim takes the task that a cut claim had cancelled (fixed)."
+    },
+    {
+      "name": "sticky",
+      "base": "RunControlLive.cfg",
+      "set": {
+        "Variant": "\"sticky\""
+      },
+      "violates": "QueueAnswers",
+      "defect": "A reservation left with another estimate refuses every later claim (fixed)."
+    },
+    {
+      "name": "nofence",
+      "base": "RunControlFast.cfg",
+      "set": {
+        "Variant": "\"nofence\""
+      },
+      "violates": "OnlyOwnerWrites",
+      "defect": "The owner of the session is checked only at the start."
+    },
+    {
+      "name": "stalesave",
+      "base": "RunControlFast.cfg",
+      "set": {
+        "Variant": "\"stalesave\""
+      },
+      "violates": "HumanStopHolds",
+      "defect": "The claim saves a state read before the lock."
+    },
+    {
+      "name": "autoresume",
+      "base": "RunControlFast.cfg",
+      "set": {
+        "Variant": "\"autoresume\""
+      },
+      "violates": "HumanStopHolds",
+      "defect": "Reconcile returns a cancelled item to the queue."
+    },
+    {
+      "name": "newtoken",
+      "base": "RunControlFast.cfg",
+      "set": {
+        "Variant": "\"newtoken\""
+      },
+      "violates": "OneActiveTask",
+      "defect": "Every claim uses a new token."
+    },
+    {
+      "name": "nosettle",
+      "base": "RunControlFast.cfg",
+      "set": {
+        "Variant": "\"nosettle\""
+      },
+      "violates": "DoneHoldsNothing",
+      "defect": "The reservation of a finished task is never closed."
+    },
+    {
+      "name": "unreserved",
+      "base": "RunControlFast.cfg",
+      "set": {
+        "Variant": "\"unreserved\""
+      },
+      "violates": "ClaimedHoldsBudget",
+      "defect": "A refused reservation does not stop the claim."
+    },
+    {
+      "name": "release",
+      "base": "RunControlFast.cfg",
+      "set": {
+        "Variant": "\"release\""
+      },
+      "violates": "UncertainHoldsKept",
+      "defect": "The next claim frees the hold that a cut claim left."
+    }
+  ],
+  "witnesses": [
+    {
+      "name": "WitnessCutClaimReused",
+      "base": "RunControlFast.cfg",
+      "shows": "A cut claim is finished with the same task."
+    },
+    {
+      "name": "WitnessRetired",
+      "base": "RunControlFast.cfg",
+      "shows": "The leftovers of a cut claim are retired."
+    },
+    {
+      "name": "WitnessPassedOver",
+      "base": "RunControlFast.cfg",
+      "shows": "A cancelled task is passed over."
+    },
+    {
+      "name": "WitnessTakeoverWaits",
+      "base": "RunControlFast.cfg",
+      "shows": "A provider that lost the session tries to write."
+    },
+    {
+      "name": "WitnessParked",
+      "base": "RunControlFast.cfg",
+      "shows": "An item cancelled by a person is parked."
+    },
+    {
+      "name": "WitnessDone",
+      "base": "RunControlFast.cfg",
+      "shows": "An item is finished."
+    }
+  ],
+  "trace": [
+    {
+      "property": "OneActiveTask",
+      "requirement": "An item never has two active tasks.",
+      "code": [
+        "packages/autofoker/src/workflow.ts#function claimToken",
+        "packages/autofoker/src/workflow.ts#export async function claimItem"
+      ],
+      "tests": [
+        "packages/autofoker/test/claim-formal.test.ts#is finished with the same task and the same reservation",
+        "packages/autofoker/test/claim-formal.test.ts#is not refused for ever when the estimate changed"
+      ]
+    },
+    {
+      "property": "HumanStopHolds",
+      "requirement": "What a person paused or cancelled only a person continues.",
+      "code": ["packages/autofoker/src/workflow.ts#async function parkCancelled"],
+      "tests": [
+        "packages/autofoker/test/continuity-cancel.test.ts#autofoker cancel of a claimed item cancels its task and reconcile never reopens it",
+        "packages/autofoker/test/claim-formal.test.ts#waits for a person when somebody cancelled its task"
+      ]
+    },
+    {
+      "property": "ClaimedIsAlive",
+      "requirement": "A claimed item has a task that can run.",
+      "code": ["packages/autofoker/src/workflow.ts#const OWN_CANCEL"],
+      "tests": [
+        "packages/autofoker/test/claim-formal.test.ts#never claims the task that a cut and refused claim had cancelled"
+      ]
+    },
+    {
+      "property": "OnlyOwnerWrites",
+      "requirement": "A session that lost the ownership writes nothing.",
+      "code": ["packages/autofoker/src/checkpoint.ts#export async function withSessionWriter"],
+      "tests": ["packages/autofoker/test/checkpoint.test.ts#write fence: only the owner writes"]
+    },
+    {
+      "property": "ClaimedHoldsBudget",
+      "requirement": "A claimed item has its reservation.",
+      "code": ["packages/autofoker/src/workflow.ts#async function reserveClaim"],
+      "tests": ["packages/autofoker/test/budget-autofoker.test.ts#a claim reserves, reported usage reconciles it"]
+    },
+    {
+      "property": "DoneHoldsNothing",
+      "requirement": "A finished item holds no budget.",
+      "code": ["packages/autofoker/src/workflow.ts#async function settleClaim"],
+      "tests": ["packages/autofoker/test/budget-autofoker.test.ts#completion settles it"]
+    },
+    {
+      "property": "UncertainHoldsKept",
+      "requirement": "No command frees a hold whose use is unknown.",
+      "code": ["packages/autofoker/src/workflow.ts#async function settleClaim"],
+      "tests": ["packages/autofoker/test/claim-formal.test.ts#is not refused for ever when the estimate changed"]
+    },
+    {
+      "property": "QueueAnswers",
+      "requirement": "A cut claim never blocks the queue for ever.",
+      "code": ["packages/autofoker/src/workflow.ts#export async function claimItem"],
+      "tests": ["packages/autofoker/test/claim-formal.test.ts#is not refused for ever when the estimate changed"]
+    }
+  ]
+}

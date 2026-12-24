@@ -1,0 +1,53 @@
+Defect: begin writes its journal without the lock of the task (fixed).
+Violates: NoStolenJournal (TaskBegin.tla). Only the variables that change are shown.
+Repeat: node scripts/verify-formal.mjs --profile fast --only TaskBegin:nolock
+
+1. Init
+2. BeginLock(c1)
+     runs = 1
+     beginLock = c1
+     pc = (c1 :> "names" @@ c2 :> "idle" @@ r1 :> "idle")
+     after = (c1 :> "lookup" @@ c2 :> "end" @@ r1 :> "end")
+3. Names(c1)
+     pc = (c1 :> "visit" @@ c2 :> "idle" @@ r1 :> "idle")
+4. Visit(c1)
+     pc = (c1 :> "lookup" @@ c2 :> "idle" @@ r1 :> "idle")
+5. Lookup(c1)
+     pc = (c1 :> "intent" @@ c2 :> "idle" @@ r1 :> "idle")
+     slot = (c1 :> s1 @@ c2 :> "none" @@ r1 :> "none")
+     used = {s1}
+6. Intent(c1)
+     pc = (c1 :> "append" @@ c2 :> "idle" @@ r1 :> "idle")
+     intent = (s1 :> "begin" @@ s2 :> "none")
+7. Append1(c1)
+     pc = (c1 :> "record" @@ c2 :> "idle" @@ r1 :> "idle")
+     ledger = (s1 :> 1 @@ s2 :> 0)
+8. Record(c1)
+     pc = (c1 :> "anchor" @@ c2 :> "idle" @@ r1 :> "idle")
+     record = (s1 :> 1 @@ s2 :> 0)
+9. Anchor(c1)
+     pc = (c1 :> "close" @@ c2 :> "idle" @@ r1 :> "idle")
+     anchor = (s1 :> 1 @@ s2 :> 0)
+10. ReaderStart(r1)
+     runs = 2
+     pc = (c1 :> "close" @@ c2 :> "idle" @@ r1 :> "names")
+11. Names(r1)
+     pc = (c1 :> "close" @@ c2 :> "idle" @@ r1 :> "visit")
+     todo = (c1 :> {} @@ c2 :> {} @@ r1 :> {s1})
+12. Visit(r1)
+     taskLock = (s1 :> r1 @@ s2 :> "none")
+     pc = (c1 :> "close" @@ c2 :> "idle" @@ r1 :> "recover")
+     slot = (c1 :> s1 @@ c2 :> "none" @@ r1 :> s1)
+     todo = (c1 :> {} @@ c2 :> {} @@ r1 :> {})
+13. Recover(r1)
+     pc = (c1 :> "close" @@ c2 :> "idle" @@ r1 :> "rrecord")
+14. CloseTxn(c1)
+     pc = (c1 :> "written" @@ c2 :> "idle" @@ r1 :> "rrecord")
+     intent = (s1 :> "none" @@ s2 :> "none")
+15. RRecord(r1)
+     pc = (c1 :> "written" @@ c2 :> "idle" @@ r1 :> "ranchor")
+16. RAnchor(r1)
+     pc = (c1 :> "written" @@ c2 :> "idle" @@ r1 :> "rclose")
+17. RClose(r1)
+     pc = (c1 :> "written" @@ c2 :> "idle" @@ r1 :> "abort")
+     failed = TRUE

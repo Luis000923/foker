@@ -7,7 +7,7 @@ Budget toolchain: the pinned TLC jar, `scripts/verify-formal.mjs` and the profil
 ```sh
 node scripts/verify-formal.mjs --profile fast        # < 2 min, every invariant and every negative control
 node scripts/verify-formal.mjs --profile standard
-node scripts/verify-formal.mjs --profile exhaustive
+node scripts/verify-formal.mjs --profile deep
 ```
 
 This is bounded model checking of a design, not a proof of the TypeScript code.
@@ -84,13 +84,13 @@ TLC 2026.12.16 on 2026-12-21, 16-thread workstation. Every check finished with t
 | Configuration | Profiles | Domain | Distinct states | Depth | Time |
 |---|---|---|---|---|---|
 | `AutonomyFast.cfg` | fast, standard | 2 tasks (1 needs approval), 2 sessions, epochs ≤ 2, 1 attempt, budget 2 | 903,280 | 26 | 13 s |
-| `AutonomyStandard.cfg` | standard, exhaustive | 2 tasks, 2 sessions, epochs ≤ 3, 2 attempts, budget 3 | 7,162,864 | 34 | 98 s |
-| `Autonomy.cfg` | exhaustive | 3 tasks (1 needs approval), 2 sessions, epochs ≤ 2, 1 attempt, budget 2 | 208,832,936 | 34 | 85 min 16 s (5 GB heap) |
+| `AutonomyStandard.cfg` | standard, deep | 2 tasks, 2 sessions, epochs ≤ 3, 2 attempts, budget 3 | 7,162,864 | 34 | 98 s |
+| `Autonomy.cfg` | deep | 3 tasks (1 needs approval), 2 sessions, epochs ≤ 2, 1 attempt, budget 2 | 208,832,936 | 34 | 85 min 16 s (5 GB heap) |
 | `AutonomyEnforced.cfg` | all | as `AutonomyFast`, `Enforced = TRUE` (no grant approves) | 887,320 | 26 | 13 s |
 | `AutonomyLive.cfg` | all | `IndependentProgress`, 2 tasks, trust given | 289 | 11 | 2 s |
 | 16 `AutonomyControl*.cfg` | all | as `AutonomyFast` | 97 – 561,630 | ≤ 14 | ≤ 3 s each |
 
-An earlier exhaustive run, before `Renew` and `LeaseRespected` existed, also passed. An independent review then
+An earlier deep run, before `Renew` and `LeaseRespected` existed, also passed. An independent review then
 found that the model let a session write after its lease died; the fix and the `nolease` control were added and
 every configuration was run again. A later review found that `Recover` cleared a `blocked` task without a person;
 the model now separates `stopped` (agent-recoverable) from `blocked` (human only), adds `BlockNeedsHuman` and the
@@ -159,8 +159,8 @@ TLC 2026.12.16 on 2026-12-21, 16 threads:
 | Configuration | Profiles | Domain | Distinct states | Depth | Time |
 |---|---|---|---|---|---|
 | `AutonomyGrantsFast.cfg` | fast, standard | 2 items (one depends on the other, both need approval), 2 sessions, 2 hosts, 1 re-queue, limit 1 → 2, 2 runs | 142,497 | 17 | 2 s |
-| `AutonomyGrantsStandard.cfg` | standard, exhaustive | as fast, 2 re-queues per item, limit 1 → 3 | 236,929 | 18 | 3 s |
-| `AutonomyGrants.cfg` | exhaustive | 3 items (one dependency, two need approval), 1 re-queue, limit 1 → 3 | 13,262,849 | 24 | 124 s |
+| `AutonomyGrantsStandard.cfg` | standard, deep | as fast, 2 re-queues per item, limit 1 → 3 | 236,929 | 18 | 3 s |
+| `AutonomyGrants.cfg` | deep | 3 items (one dependency, two need approval), 1 re-queue, limit 1 → 3 | 13,262,849 | 24 | 124 s |
 | `AutonomyGrantsLive.cfg` | all | `RequeueEventually`, 1 item, limit 0 → 1 | 20 | 7 | < 1 s |
 | 9 `AutonomyGrantsControl*.cfg` | all | as fast (see above) | 17 – 41,825 | ≤ 10 | < 2 s each |
 

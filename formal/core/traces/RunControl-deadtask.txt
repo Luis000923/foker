@@ -1,0 +1,45 @@
+Defect: A claim takes the task that a cut claim had cancelled (fixed).
+Violates: ClaimedIsAlive (RunControl.tla). Only the variables that change are shown.
+Repeat: node scripts/verify-formal.mjs --profile fast --only RunControl:deadtask
+
+1. Init
+2. Start(h1)
+     pc = (h1 :> "lock" @@ h2 :> "idle")
+     cmd = (h1 :> "claim" @@ h2 :> "none")
+3. Lock(h1)
+     pc = (h1 :> "begin" @@ h2 :> "idle")
+     lock = h1
+4. Begin(h1)
+     pc = (h1 :> "reserve" @@ h2 :> "idle")
+     task = (0 :> "active" @@ 1 :> "none" @@ 2 :> "none")
+5. Exhaust
+     room = FALSE
+     person = 1
+6. Reserve(h1)
+     pc = (h1 :> "refuse" @@ h2 :> "idle")
+7. Refuse(h1)
+     pc = (h1 :> "block" @@ h2 :> "idle")
+     task = (0 :> "budget" @@ 1 :> "none" @@ 2 :> "none")
+8. Crash(h1)
+     pc = (h1 :> "idle" @@ h2 :> "idle")
+     lock = "none"
+     cmd = (h1 :> "none" @@ h2 :> "none")
+     crashes = 1
+9. Start(h1)
+     pc = (h1 :> "lock" @@ h2 :> "idle")
+     cmd = (h1 :> "claim" @@ h2 :> "none")
+10. Raise
+     room = TRUE
+     person = 2
+11. Lock(h1)
+     pc = (h1 :> "begin" @@ h2 :> "idle")
+     lock = h1
+12. Begin(h1)
+     pc = (h1 :> "reserve" @@ h2 :> "idle")
+13. Reserve(h1)
+     pc = (h1 :> "save" @@ h2 :> "idle")
+     res = ( 0 :> [est |-> 0, st |-> "active"] @@ 1 :> [est |-> 0, st |-> "none"] @@ 2 :> [est |-> 0, st |-> "none"] )
+14. Save(h1)
+     deadClaim = TRUE
+     pc = (h1 :> "unlock" @@ h2 :> "idle")
+     item = [tok |-> 0, st |-> "claimed"]

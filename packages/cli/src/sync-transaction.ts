@@ -30,7 +30,7 @@
  *   mutating operation. Only exact journal-derived names are ever deleted.
  * - A journal that exists but cannot be read or fully validated (every field, path and name pattern) is never discarded: recovery stops with FKR-SYN-002
  *   and leaves `.foker/sync-tx/` for manual inspection. Only an absent journal allows orphan cleanup.
- * - Syncs are serialized with an atomic lock directory (`mkdir`) whose owner file holds pid and start time.
+ * - Syncs are serialized with an atomically published lock directory whose owner file holds process identity.
  *
  * Read-only targets: a replacement by `rename` would bypass file permissions, so a write to a target whose owner
  * write bit is clear is refused up front (FKR-INP-001); deleting such a file keeps the old behavior.
@@ -52,7 +52,7 @@
  *   a kill mid-commit the tree is inconsistent until the next sync recovers it (when the journal survived).
  * - There is no compare-and-swap primitive: a write landing between the final hash check and the `rename`
  *   (replace or restore) is not detectable and is overwritten.
- * - The lock is advisory and a stale one (dead pid, or older than one hour) is taken over; takeovers are
+ * - The lock is advisory and a stale one (dead or reused pid) is taken over; takeovers are
  *   serialized by a second mutex directory and verified after the rename.
  * - Tombstones live under `.foker/sync-tx/`: a project whose `.foker` is on another filesystem cannot delete
  *   managed files (the rename fails with EXDEV and the run rolls back).
@@ -82,14 +82,12 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
-import { FokerError, normalizePath } from '@foker/engine';
+import { FokerError, normalizePath, type ProcessIdentity, processEnded, processIdentity } from '@foker/engine';
 import { assertOpenedPathIsRegular, classifyFailedOpen, readHandleBounded } from './fs-bounded.js';
 
 export const SYNC_TX_DIR = '.foker/sync-tx';
 /** Upper bound for a file whose previous content must be saved. */
 export const MAX_TX_FILE_BYTES = 16 * 1024 * 1024;
-/** A live pid older than this is still considered a stale lock (pid reuse protection). */
-const LOCK_STALE_MS = 60 * 60 * 1000;
 /** A lock directory without a readable owner file is "being created" until it is this old. */
 const LOCK_CREATING_MS = 30 * 1000;
 const STAGE_CONCURRENCY = 16;
@@ -106,6 +104,8 @@ export interface TxHooks {
   /** Set `false` to skip fsync (used by benchmarks only). */
   fsync?: boolean;
   afterLock?: () => void | Promise<void>;
+  /** Runs with the owner written and the lock not yet visible. */
+  beforeLockPublish?: (staged: string, lock: string) => void | Promise<void>;
   beforeBackup?: (index: number, path: string) => void | Promise<void>;
   /** Called before each cleanup step; a throw simulates an interruption there. */
   /** Takeover seam: runs after staleness was decided and before the stale lock is renamed away. */
@@ -144,8 +144,7 @@ interface Journal {
   entries: JournalEntry[];
 }
 
-interface LockInfo {
-  pid: number;
+interface LockInfo extends ProcessIdentity {
   txid: string;
   startedAt: number;
 }
@@ -427,15 +426,6 @@ async function mapLimit<T>(items: T[], limit: number, fn: (item: T, index: numbe
   };
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
   if (failed) throw failure;
-}
-
-function pidAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return errno(error) === 'EPERM';
-  }
 }
 
 export interface RecoveryReport {
@@ -847,10 +837,10 @@ async function readOwner(lockDir: string): Promise<LockInfo | undefined> {
   return undefined;
 }
 
-/** True when the lock directory may be taken over: dead owner, expired owner or an abandoned half-created lock. */
+/** True when the lock directory may be taken over: dead or reused owner or an abandoned half-created lock. */
 async function lockIsStale(lockDir: string): Promise<boolean> {
   const owner = await readOwner(lockDir);
-  if (owner) return !pidAlive(owner.pid) || Date.now() - owner.startedAt >= LOCK_STALE_MS;
+  if (owner) return processEnded(owner);
   try {
     return Date.now() - (await lstat(lockDir)).mtimeMs >= LOCK_CREATING_MS;
   } catch {
@@ -910,30 +900,58 @@ async function takeOver(txdir: string, lockDir: string, hooks: TxHooks | undefin
 }
 
 /**
- * Takes the exclusive lock (atomic `mkdir`), recovering an interrupted transaction first when the previous
+ * Takes the exclusive lock (atomic rename), recovering an interrupted transaction first when the previous
  * owner is gone. A stale lock is removed by renaming it away first, so only one contender can win the takeover.
  */
 async function acquireLock(root: string, rootReal: string, txid: string, hooks?: TxHooks) {
   let txdir = await prepareTxDir(root, rootReal);
   for (let attempt = 0; attempt < 8; attempt++) {
     const lockDir = join(txdir, LOCK_NAME);
+    const staged = join(txdir, `lock.stale.${randomBytes(6).toString('hex')}`);
     try {
-      await mkdir(lockDir);
+      await mkdir(staged);
+      await writeFile(
+        join(staged, 'owner.json'),
+        JSON.stringify({ ...processIdentity(), txid, startedAt: Date.now() } satisfies LockInfo),
+      );
+      if (
+        await lstat(lockDir).then(
+          () => true,
+          () => false,
+        )
+      ) {
+        if (!(await lockIsStale(lockDir))) throw busy();
+        await takeOver(txdir, lockDir, hooks);
+        continue;
+      }
+      await hooks?.beforeLockPublish?.(staged, lockDir);
+      await rename(staged, lockDir);
+      // Another sync may have cleaned the staged directory, an orphan by its name, just before the rename.
+      if ((await readOwner(lockDir))?.txid !== txid) {
+        await rmdir(lockDir).catch(() => {}); // only an empty one: never the lock of somebody else
+        continue;
+      }
     } catch (error) {
       if (errno(error) === 'ENOENT') {
         txdir = await prepareTxDir(root, rootReal); // the directory was removed by a finishing sync
         continue;
       }
-      if (errno(error) !== 'EEXIST') throw error;
-      if (!(await lockIsStale(lockDir))) throw busy();
-      await takeOver(txdir, lockDir, hooks);
-      continue;
+      if (
+        ['EEXIST', 'ENOTEMPTY', 'EPERM', 'EACCES'].includes(errno(error) ?? '') &&
+        (await lstat(lockDir).then(
+          () => true,
+          () => false,
+        ))
+      ) {
+        if (!(await lockIsStale(lockDir))) throw busy();
+        await takeOver(txdir, lockDir, hooks);
+        continue;
+      }
+      throw error;
+    } finally {
+      await rm(staged, { recursive: true, force: true }).catch(() => {});
     }
     try {
-      await writeFile(
-        join(lockDir, 'owner.json'),
-        JSON.stringify({ pid: process.pid, txid, startedAt: Date.now() } satisfies LockInfo),
-      );
       const report = await recoverLocked(txdir, hooks);
       return { txdir, lockDir, txid, report };
     } catch (error) {
@@ -947,15 +965,7 @@ async function acquireLock(root: string, rootReal: string, txid: string, hooks?:
 /** Releases the lock only when its owner file still names this transaction. */
 async function releaseLock(txdir: string, lockDir: string, txid: string) {
   const owner = await readOwner(lockDir);
-  if (
-    owner?.txid === txid ||
-    (!owner &&
-      (await lstat(lockDir).then(
-        () => true,
-        () => false,
-      )))
-  )
-    await rm(lockDir, { recursive: true, force: true }).catch(() => {});
+  if (owner?.txid === txid) await rm(lockDir, { recursive: true, force: true }).catch(() => {});
   await rmdir(txdir).catch(() => {});
   // Remove `.foker` only when nothing else lives there (rmdir fails otherwise).
   await rmdir(dirname(txdir)).catch(() => {});

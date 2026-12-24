@@ -1,0 +1,216 @@
+{
+  "module": "SyncTx.tla",
+  "source": ["packages/cli/src/sync-transaction.ts"],
+  "configs": [
+    {
+      "cfg": "SyncTxFast.cfg",
+      "profiles": ["fast", "standard", "deep", "release"]
+    },
+    {
+      "cfg": "SyncTxStandard.cfg",
+      "profiles": ["standard", "deep", "release"]
+    },
+    {
+      "cfg": "SyncTxDeep.cfg",
+      "profiles": ["deep", "release"]
+    },
+    {
+      "cfg": "SyncTxLive.cfg",
+      "profiles": ["fast", "standard", "deep", "release"]
+    }
+  ],
+  "mutant_only_actions": ["RClean"],
+  "mutants": [
+    {
+      "name": "agelock",
+      "base": "SyncTxFast.cfg",
+      "set": {
+        "Variant": "\"agelock\""
+      },
+      "violates": "MutualExclusion",
+      "defect": "A lock older than one hour is taken from a live process (fixed)."
+    },
+    {
+      "name": "nocompare",
+      "base": "SyncTxFast.cfg",
+      "set": {
+        "Variant": "\"nocompare\""
+      },
+      "violates": "EditKept",
+      "defect": "A target is replaced without comparing it."
+    },
+    {
+      "name": "blindrestore",
+      "base": "SyncTxFast.cfg",
+      "set": {
+        "Variant": "\"blindrestore\""
+      },
+      "violates": "EditKept",
+      "defect": "The rollback restores without comparing."
+    },
+    {
+      "name": "nopreserve",
+      "base": "SyncTxFast.cfg",
+      "set": {
+        "Variant": "\"nopreserve\""
+      },
+      "violates": "OriginalsKept",
+      "defect": "An original that cannot be put back is dropped."
+    },
+    {
+      "name": "norecover",
+      "base": "SyncTxFast.cfg",
+      "set": {
+        "Variant": "\"norecover\""
+      },
+      "violates": "AllOrNothing",
+      "defect": "The next sync ignores the journal."
+    },
+    {
+      "name": "earlycommit",
+      "base": "SyncTxFast.cfg",
+      "set": {
+        "Variant": "\"earlycommit\""
+      },
+      "violates": "AllOrNothing",
+      "defect": "The journal is removed before the last target."
+    },
+    {
+      "name": "cleanfirst",
+      "base": "SyncTxFast.cfg",
+      "set": {
+        "Variant": "\"cleanfirst\""
+      },
+      "violates": "AllOrNothing",
+      "defect": "The evidence is deleted before the journal, the commit point."
+    },
+    {
+      "name": "nojournal",
+      "base": "SyncTxFast.cfg",
+      "set": {
+        "Variant": "\"nojournal\""
+      },
+      "violates": "JournalCoversChanges",
+      "defect": "Targets are replaced without a journal."
+    },
+    {
+      "name": "window",
+      "base": "SyncTxFast.cfg",
+      "set": {
+        "Window": "TRUE"
+      },
+      "violates": "EditKept",
+      "defect": "Accepted limitation: an edit between the last comparison and the rename is overwritten."
+    },
+    {
+      "name": "norecover-staging",
+      "base": "SyncTxFast.cfg",
+      "set": {
+        "Variant": "\"norecover\""
+      },
+      "violates": "StagingIsHarmless",
+      "defect": "The next sync does not look at the journal."
+    },
+    {
+      "name": "refuse",
+      "base": "SyncTxLive.cfg",
+      "set": {
+        "Variant": "\"refuse\""
+      },
+      "violates": "InterruptedIsRecovered",
+      "defect": "A journal left behind stops every later sync."
+    }
+  ],
+  "witnesses": [
+    {
+      "name": "WitnessCommitted",
+      "base": "SyncTxFast.cfg",
+      "shows": "A sync commits."
+    },
+    {
+      "name": "WitnessHalfApplied",
+      "base": "SyncTxFast.cfg",
+      "shows": "A sync is killed with some targets replaced."
+    },
+    {
+      "name": "WitnessRestored",
+      "base": "SyncTxFast.cfg",
+      "shows": "A killed sync is undone."
+    },
+    {
+      "name": "WitnessPreserved",
+      "base": "SyncTxFast.cfg",
+      "shows": "An original is kept in the backups."
+    },
+    {
+      "name": "WitnessEditDuring",
+      "base": "SyncTxFast.cfg",
+      "shows": "A person edits during a sync."
+    }
+  ],
+  "trace": [
+    {
+      "property": "MutualExclusion",
+      "requirement": "Two synchronizations never write at the same time.",
+      "code": [
+        "packages/cli/src/sync-transaction.ts#async function acquireLock",
+        "packages/cli/src/sync-transaction.ts#async function lockIsStale"
+      ],
+      "tests": [
+        "packages/cli/test/sync-transaction.test.ts#a live owner keeps the sync lock however old it is",
+        "packages/cli/test/sync-transaction.test.ts#20: the lock is atomic",
+        "packages/cli/test/sync-transaction.test.ts#22: a takeover never displaces a lock"
+      ]
+    },
+    {
+      "property": "AllOrNothing",
+      "requirement": "After recovery the managed files are all new or all previous.",
+      "code": ["packages/cli/src/sync-transaction.ts#async function recoverLocked"],
+      "tests": [
+        "packages/cli/test/sync-transaction.test.ts#35: a real SIGKILL at three points",
+        "packages/cli/test/sync-transaction.test.ts#16: cleanup order: journal first"
+      ]
+    },
+    {
+      "property": "EditKept",
+      "requirement": "An edit made by a person meanwhile is not overwritten (see the accepted window).",
+      "code": ["packages/cli/src/sync-transaction.ts#async function recoverLocked"],
+      "tests": [
+        "packages/cli/test/sync-transaction.test.ts#12b: recovery skips and reports files",
+        "packages/cli/test/sync-transaction.test.ts#7: user text outside managed blocks survives"
+      ]
+    },
+    {
+      "property": "OriginalsKept",
+      "requirement": "Previous content that cannot be put back is kept in a copy.",
+      "code": ["packages/cli/src/sync-transaction.ts#async function preserveOriginal"],
+      "tests": ["packages/cli/test/sync-transaction.test.ts#30: original content that rollback cannot put back"]
+    },
+    {
+      "property": "StagingIsHarmless",
+      "requirement": "Before the journal is published no managed file changes.",
+      "code": ["packages/cli/src/sync-transaction.ts#journal"],
+      "tests": [
+        "packages/cli/test/sync-transaction.test.ts#17: a failure while staging never restores or deletes targets"
+      ]
+    },
+    {
+      "property": "JournalCoversChanges",
+      "requirement": "Every changed file is named in a durable journal.",
+      "code": ["packages/cli/src/sync-transaction.ts#journal"],
+      "tests": [
+        "packages/cli/test/sync-transaction.test.ts#21: recovery only touches entries with filesystem evidence",
+        "packages/cli/test/sync-transaction.test.ts#23: a present but unreadable journal is never discarded"
+      ]
+    },
+    {
+      "property": "InterruptedIsRecovered",
+      "requirement": "An interrupted synchronization is recovered by the next one.",
+      "code": ["packages/cli/src/sync-transaction.ts#async function recoverLocked"],
+      "tests": [
+        "packages/cli/test/sync-transaction.test.ts#12/13: recovery after an interruption",
+        "packages/cli/test/sync-transaction.test.ts#a sync lock whose pid now belongs to another process"
+      ]
+    }
+  ]
+}

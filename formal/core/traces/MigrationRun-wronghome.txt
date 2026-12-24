@@ -1,0 +1,58 @@
+Defect: A decision that waited for a start is saved in the original and not in the workspace (fixed).
+Violates: DecisionsKept (MigrationRun.tla). Only the variables that change are shown.
+Repeat: node scripts/verify-formal.mjs --profile fast --only MigrationRun:wronghome
+
+1. Init
+2. Start(p1)
+     runs = 1
+     pc = (p1 :> "lockO" @@ p2 :> "idle")
+     cmd = (p1 :> "start" @@ p2 :> "none")
+     mem = ( p1 :> [st |-> "planned", ws |-> FALSE, items |-> FALSE, dec |-> 0] @@ p2 :> [st |-> "none", ws |-> FALSE, items |-> FALSE, dec |-> 0] )
+3. LockO(p1)
+     pc = (p1 :> "check" @@ p2 :> "idle")
+     lockO = p1
+4. Check(p1)
+     pc = (p1 :> "starting" @@ p2 :> "idle")
+5. Starting(p1)
+     o = [st |-> "starting", ws |-> TRUE, items |-> FALSE, dec |-> 0]
+     pc = (p1 :> "tree" @@ p2 :> "idle")
+     mem = ( p1 :> [st |-> "starting", ws |-> TRUE, items |-> FALSE, dec |-> 0] @@ p2 :> [st |-> "none", ws |-> FALSE, items |-> FALSE, dec |-> 0] )
+6. MakeTree(p1)
+     tree = "partial"
+7. MakeTree(p1)
+     pc = (p1 :> "tasks" @@ p2 :> "idle")
+     tree = "full"
+8. MakeTasks(p1)
+     tasks = 1
+     pc = (p1 :> "saveW" @@ p2 :> "idle")
+     mem = ( p1 :> [st |-> "starting", ws |-> TRUE, items |-> TRUE, dec |-> 0] @@ p2 :> [st |-> "none", ws |-> FALSE, items |-> FALSE, dec |-> 0] )
+9. Start(p2)
+     runs = 2
+     pc = (p1 :> "saveW" @@ p2 :> "dlock")
+     cmd = (p1 :> "start" @@ p2 :> "decideO")
+     mem = ( p1 :> [st |-> "starting", ws |-> TRUE, items |-> TRUE, dec |-> 0] @@ p2 :> [st |-> "starting", ws |-> TRUE, items |-> FALSE, dec |-> 0] )
+10. SaveW(p1)
+     w = [st |-> "started", ws |-> TRUE, items |-> TRUE, dec |-> 0]
+     pc = (p1 :> "saveO" @@ p2 :> "dlock")
+     mem = ( p1 :> [st |-> "started", ws |-> TRUE, items |-> TRUE, dec |-> 0] @@ p2 :> [st |-> "starting", ws |-> TRUE, items |-> FALSE, dec |-> 0] )
+11. Crash(p1)
+     pc = (p1 :> "idle" @@ p2 :> "dlock")
+     cmd = (p1 :> "none" @@ p2 :> "decideO")
+     lockO = "none"
+     crashes = 1
+     mem = ( p1 :> [st |-> "none", ws |-> FALSE, items |-> FALSE, dec |-> 0] @@ p2 :> [st |-> "starting", ws |-> TRUE, items |-> FALSE, dec |-> 0] )
+12. DLock(p2)
+     pc = (p1 :> "idle" @@ p2 :> "dread")
+     lockO = p2
+13. DRead(p2)
+     pc = (p1 :> "idle" @@ p2 :> "dwrite")
+     mem = ( p1 :> [st |-> "none", ws |-> FALSE, items |-> FALSE, dec |-> 0] @@ p2 :> [st |-> "started", ws |-> TRUE, items |-> TRUE, dec |-> 0] )
+14. DWrite(p2)
+     o = [st |-> "started", ws |-> TRUE, items |-> TRUE, dec |-> 1]
+     pc = (p1 :> "idle" @@ p2 :> "unlock")
+     decided = 1
+15. Unlock(p2)
+     pc = (p1 :> "idle" @@ p2 :> "idle")
+     cmd = (p1 :> "none" @@ p2 :> "none")
+     lockO = "none"
+     mem = ( p1 :> [st |-> "none", ws |-> FALSE, items |-> FALSE, dec |-> 0] @@ p2 :> [st |-> "none", ws |-> FALSE, items |-> FALSE, dec |-> 0] )

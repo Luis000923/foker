@@ -1,0 +1,101 @@
+# Traceability of the formal models
+
+Generated from `formal/core/*.checks.json` with `node scripts/verify-formal.mjs --matrix`; do not edit the tables. A test
+(`packages/autofoker/test/formal-runner.test.ts`) fails when the tables are old, when a property has no mutant, or when
+the code or the test that a row names does not exist. The budget and autonomy models have their own mapping in
+[formal/budget/README.md](../../formal/budget/README.md).
+
+A row says that the property was checked on the bounded model and that the tests exercise the real code. It does not say
+that the code was proved.
+
+## FileLock
+
+| Property | Requirement | Mutants detected | Code | Tests |
+| --- | --- | --- | --- | --- |
+| `MutualExclusion` | At most one live process works under the lock. | `ageonly`, `noright` | engine/src/tasks/storage.ts: function lockVerdict<br>engine/src/tasks/storage.ts: function reclaimRight | engine/test/lock-reclaim.test.ts: keeps contenders exclusive while owners end one after another<br>engine/test/lock-reclaim.test.ts: never moves a live lock taken after the view was read |
+| `HolderKeepsLock` | Nobody removes or moves the lock of a live holder. | `nocheck`, `moveaside`, `blindrel` | engine/src/tasks/storage.ts: function reclaimRight | engine/test/lock-reclaim.test.ts: never moves a live lock taken after the view was read<br>engine/test/ftie5.test.ts: un lock antiguo pero vivo no se rompe por antigüedad |
+| `RightIsExclusive` | Only one process at a time may remove one abandoned lock. | `noright-two` | engine/src/tasks/storage.ts: function reclaimRight | engine/test/lock-reclaim.test.ts: recovers in a single attempt when the right was left behind |
+| `ForeignKept` | A lock written on another computer is never judged by its pid. | `anyhost` | engine/src/tasks/storage.ts: function lockVerdict | engine/test/ftie5.test.ts: otro host o propietario desconocido: falla cerrado, nunca se rompe |
+| `AbandonedRecovered` | A lock whose owner ended (crash, restart, reused pid) is recovered. | `pidonly`, `noboot`, `norightrec` | engine/src/tasks/storage.ts: function lockVerdict<br>engine/src/tasks/storage.ts: function pidReused | engine/test/ftie5.test.ts: PID reutilizado (mismo pid vivo, otra hora de inicio): huérfano<br>engine/test/ftie5.test.ts: reinicio del sistema (boot_id distinto): huérfano aunque el pid exista<br>engine/test/lock-reclaim.test.ts: recovers after several processes ended while removing it |
+| `ContenderFinishes` | A process that asks for the lock gets it or an answer. | `pidonly-live` | engine/src/tasks/storage.ts: function acquireLock | engine/test/ftie7-linearization.test.ts: timeout acotado: registry.lock ajeno retenido |
+
+## InstallLock
+
+| Property | Requirement | Mutants detected | Code | Tests |
+| --- | --- | --- | --- | --- |
+| `MutualExclusion` | At most one live installer holds the lock. | `steal`, `overwrite`, `norelist` | install/src/state.ts: export async function acquireLock | install/test/install.test.ts: serializes concurrent runs and takes over a stale lock |
+| `HolderIsHighest` | The holder always has the newest generation, so nobody can pass it. | `steal-order` | install/src/state.ts: export async function acquireLock | install/test/install.test.ts: serializes concurrent runs and takes over a stale lock |
+| `AbandonedRecovered` | The lock of an installer that ended is passed over, also when its pid was reused. | `pidonly` | install/src/state.ts: async function free<br>engine/src/tasks/storage.ts: function processEnded | install/test/install.test.ts: an abandoned installer lock whose pid was reused is recovered |
+
+## LockOrder
+
+| Property | Requirement | Mutants detected | Code | Tests |
+| --- | --- | --- | --- | --- |
+| `NoCircularWait` | No set of commands waits for each other. | `inverted` | engine/src/tasks/storage.ts: function withLock<br>engine/src/authz/registry.ts: registry.lock | engine/test/ftie7-linearization.test.ts: orden global: registry.lock pedido con un lock de tarea tomado falla al instante<br>engine/test/ftie7-linearization.test.ts: reentrada: registry.lock dentro de registry.lock falla al instante |
+| `CommandsEnd` | Every command that takes several locks ends. | `inverted-live` | engine/src/tasks/storage.ts: function withLock | engine/test/ftie7-linearization.test.ts: timeout acotado: registry.lock ajeno retenido |
+
+## MigrationRun
+
+| Property | Requirement | Mutants detected | Code | Tests |
+| --- | --- | --- | --- | --- |
+| `OriginalUntouched` | No command changes the files of the original project. | `inplace` | autofoker/src/migration/run.ts: export async function startMigration | autofoker/test/migration.test.ts: works in another folder and never changes the original |
+| `StartedIsComplete` | A started migration has a whole workspace and one task per increment. | `gitdir`, `losttasks`, `staleitems`, `duptasks` | autofoker/src/migration/run.ts: export async function startMigration | autofoker/test/migration-formal.test.ts: a half-made worktree is set aside and made again<br>autofoker/test/migration-formal.test.ts: the tasks that a cut start had created are linked<br>autofoker/test/migration-formal.test.ts: a workspace created again gets its own tasks<br>autofoker/test/migration-formal.test.ts: a copy whose first commit was cut |
+| `RollbackIsFinal` | A rollback seen once is seen for ever, from both folders. | `onecopy` | autofoker/src/migration/run.ts: export async function rollbackMigration<br>autofoker/src/migration/run.ts: export async function findMigration | autofoker/test/migration-formal.test.ts: a rollback that was cut between the two copies<br>autofoker/test/migration-formal.test.ts: a rollback written only in the original |
+| `DecisionsKept` | A confirmed decision of a person is not lost. | `staleread`, `wronghome` | autofoker/src/migration/run.ts: export async function decide | autofoker/test/migration-formal.test.ts: a rollback keeps what another command saved<br>autofoker/test/migration-formal.test.ts: a decision that waited for a start is saved |
+| `WorkspaceKnown` | The original always knows the workspace before it exists. | `staleread-ws` | autofoker/src/migration/run.ts: export async function startMigration | autofoker/test/migration-formal.test.ts: a half-made worktree is set aside and made again |
+| `NeverReopened` | A migration that was rolled back never starts again. | `reopen` | autofoker/src/migration/run.ts: export async function startMigration | autofoker/test/migration-formal.test.ts: a rollback that was cut between the two copies |
+| `CommandsEnd` | Every migration command ends. | `leaklock` | autofoker/src/migration/run.ts: withLock | - |
+
+## RunControl
+
+| Property | Requirement | Mutants detected | Code | Tests |
+| --- | --- | --- | --- | --- |
+| `OneActiveTask` | An item never has two active tasks. | `newtoken` | autofoker/src/workflow.ts: function claimToken<br>autofoker/src/workflow.ts: export async function claimItem | autofoker/test/claim-formal.test.ts: is finished with the same task and the same reservation<br>autofoker/test/claim-formal.test.ts: is not refused for ever when the estimate changed |
+| `HumanStopHolds` | What a person paused or cancelled only a person continues. | `stalesave`, `autoresume` | autofoker/src/workflow.ts: async function parkCancelled | autofoker/test/continuity-cancel.test.ts: autofoker cancel of a claimed item cancels its task and reconcile never reopens it<br>autofoker/test/claim-formal.test.ts: waits for a person when somebody cancelled its task |
+| `ClaimedIsAlive` | A claimed item has a task that can run. | `deadtask` | autofoker/src/workflow.ts: const OWN_CANCEL | autofoker/test/claim-formal.test.ts: never claims the task that a cut and refused claim had cancelled |
+| `OnlyOwnerWrites` | A session that lost the ownership writes nothing. | `nofence` | autofoker/src/checkpoint.ts: export async function withSessionWriter | autofoker/test/checkpoint.test.ts: write fence: only the owner writes |
+| `ClaimedHoldsBudget` | A claimed item has its reservation. | `unreserved` | autofoker/src/workflow.ts: async function reserveClaim | autofoker/test/budget-autofoker.test.ts: a claim reserves, reported usage reconciles it |
+| `DoneHoldsNothing` | A finished item holds no budget. | `nosettle` | autofoker/src/workflow.ts: async function settleClaim | autofoker/test/budget-autofoker.test.ts: completion settles it |
+| `UncertainHoldsKept` | No command frees a hold whose use is unknown. | `release` | autofoker/src/workflow.ts: async function settleClaim | autofoker/test/claim-formal.test.ts: is not refused for ever when the estimate changed |
+| `QueueAnswers` | A cut claim never blocks the queue for ever. | `sticky` | autofoker/src/workflow.ts: export async function claimItem | autofoker/test/claim-formal.test.ts: is not refused for ever when the estimate changed |
+
+## SyncTx
+
+| Property | Requirement | Mutants detected | Code | Tests |
+| --- | --- | --- | --- | --- |
+| `MutualExclusion` | Two synchronizations never write at the same time. | `agelock` | cli/src/sync-transaction.ts: async function acquireLock<br>cli/src/sync-transaction.ts: async function lockIsStale | cli/test/sync-transaction.test.ts: a live owner keeps the sync lock however old it is<br>cli/test/sync-transaction.test.ts: 20: the lock is atomic<br>cli/test/sync-transaction.test.ts: 22: a takeover never displaces a lock |
+| `AllOrNothing` | After recovery the managed files are all new or all previous. | `norecover`, `earlycommit`, `cleanfirst` | cli/src/sync-transaction.ts: async function recoverLocked | cli/test/sync-transaction.test.ts: 35: a real SIGKILL at three points<br>cli/test/sync-transaction.test.ts: 16: cleanup order: journal first |
+| `EditKept` | An edit made by a person meanwhile is not overwritten (see the accepted window). | `nocompare`, `blindrestore`, `window` | cli/src/sync-transaction.ts: async function recoverLocked | cli/test/sync-transaction.test.ts: 12b: recovery skips and reports files<br>cli/test/sync-transaction.test.ts: 7: user text outside managed blocks survives |
+| `OriginalsKept` | Previous content that cannot be put back is kept in a copy. | `nopreserve` | cli/src/sync-transaction.ts: async function preserveOriginal | cli/test/sync-transaction.test.ts: 30: original content that rollback cannot put back |
+| `StagingIsHarmless` | Before the journal is published no managed file changes. | `norecover-staging` | cli/src/sync-transaction.ts: journal | cli/test/sync-transaction.test.ts: 17: a failure while staging never restores or deletes targets |
+| `JournalCoversChanges` | Every changed file is named in a durable journal. | `nojournal` | cli/src/sync-transaction.ts: journal | cli/test/sync-transaction.test.ts: 21: recovery only touches entries with filesystem evidence<br>cli/test/sync-transaction.test.ts: 23: a present but unreadable journal is never discarded |
+| `InterruptedIsRecovered` | An interrupted synchronization is recovered by the next one. | `refuse` | cli/src/sync-transaction.ts: async function recoverLocked | cli/test/sync-transaction.test.ts: 12/13: recovery after an interruption<br>cli/test/sync-transaction.test.ts: a sync lock whose pid now belongs to another process |
+
+## TaskBegin
+
+| Property | Requirement | Mutants detected | Code | Tests |
+| --- | --- | --- | --- | --- |
+| `OneTaskPerToken` | Repeating a creation with the same token returns the same task. | `notoken`, `nobeginlock` | engine/src/tasks/index.ts: client_token | engine/test/task-begin-formal.test.ts: before the event: nothing was created; list and recover undo it and a retry creates one task |
+| `CommittedIsReachable` | A task whose creation was committed can always be completed by recovery. | `forget` | engine/src/tasks/recover.ts: export async function recoverRepository | engine/test/task-begin-formal.test.ts: after the event: foker recover finishes it |
+| `CommittedIsFound` | A committed creation is listed and found even when it was cut before the record. | `hidden` | engine/src/tasks/index.ts: export function taskIds | engine/test/task-begin-formal.test.ts: after the event: list finds the task and a retry with the same token returns it |
+| `FilesAgree` | Without a pending journal, the record and the ledger agree. | `nolock-files` | engine/src/tasks/journal.ts: export async function recoverTaskJournal | engine/test/task-begin-formal.test.ts: after the event: foker recover finishes it |
+| `NoStolenJournal` | Nobody consumes the journal of a creation in progress. | `nolock` | engine/src/tasks/index.ts: this.locked(id | engine/test/task-begin-formal.test.ts: writes the first transaction under the lock of the task |
+| `BeginAnswers` | Every creation ends with a task or an error. | `nolock-live` | engine/src/tasks/index.ts: async begin( | engine/test/task-begin-formal.test.ts: before the event: nothing was created |
+
+## TaskTxn
+
+| Property | Requirement | Mutants detected | Code | Tests |
+| --- | --- | --- | --- | --- |
+| `LegalHistory` | The ledger only holds transitions that the state machine allows. | `nolock` | engine/src/tasks/index.ts: transition | engine/test/ftie6-pbt.test.ts: cumplen I1–I4, I9 |
+| `DecidesOnAgreement` | No command decides over a transaction that is half done. | `norecover` | engine/src/tasks/journal.ts: export async function recoverTaskJournal | engine/test/ftie5.test.ts: la recuperación converge y es idempotente |
+| `LedgerFirst` | The record never claims something that the ledger does not hold. | `recordfirst` | engine/src/tasks/journal.ts: export async function recoverTaskJournal | engine/test/ftie5.test.ts: la recuperación converge y es idempotente |
+| `NoSilentDamage` | A torn line is repaired only when its intent is known; otherwise it fails closed. | `keeptorn` | engine/src/tasks/journal.ts: export async function recoverTaskJournal | engine/test/ftie5.test.ts: línea final incompleta del evento de la intención<br>engine/test/ftie5.test.ts: registro incompleto sin intención: falla cerrado |
+| `SingleUse` | A signed authorization has at most one effect. | `nomarker` | engine/src/authz/replay.ts: consume | engine/test/ftie5.test.ts: dos procesos consumen el mismo nonce: un solo consumo<br>engine/test/ftie7-linearization.test.ts: consumo concurrente del mismo nonce<br>engine/test/ftie6-pbt.test.ts: secuencias concurrentes cumplen I6 |
+| `OnlyWhatWasSigned` | A stale, revoked or foreign authorization has no effect. | `noversion`, `norevoke`, `forward` | engine/src/integrity/approval.ts: export async function checkCandidateIntegrity | engine/test/authz.test.ts: revocación: una identidad revocada ya no autoriza<br>engine/test/ftie7-linearization.test.ts: revocación confirmada antes del consumo |
+| `SpentBeforeEffect` | The authorization is spent before the change it allows. | `latemarker` | engine/src/authz/replay.ts: consume | engine/test/authz.test.ts: si la transición falla tras consumir, la autorización queda gastada |
+| `MarkerTruthful` | The marker of a spent authorization never contradicts the ledger. | `blindabort` | engine/src/authz/replay.ts: consume<br>engine/src/tasks/index.ts: appliedAuthorization | engine/test/ftie7-linearization.test.ts: never says aborted when the ledger has the event<br>engine/test/ftie7-linearization.test.ts: consume() records %s when the probe %s |
+| `LedgerAppendOnly` | Committed events are never rewritten or removed. | `overcut` | engine/src/tasks/journal.ts: export async function recoverTaskJournal | engine/test/ftie6-pbt.test.ts: cumplen I1–I4, I9 |
+| `NoExpiredStart` | An expired authorization does not start a change. | `expired` | engine/src/integrity/approval.ts: export async function checkCandidateIntegrity | engine/test/authz.test.ts: caducidad, replay y carrera de consumo |
+| `ApprovedIsCurrent` | Only the content that was validated is approved. | `nocontent` | engine/src/integrity/approval.ts: export async function checkCandidateIntegrity | engine/test/authz.test.ts: caducidad, replay y carrera de consumo |
+| `JournalSettles` | An interrupted transaction is completed or undone. | `stucktorn` | engine/src/tasks/recover.ts: export async function recoverRepository | engine/test/ftie5.test.ts: la recuperación converge y es idempotente |
+| `MarkerSettles` | A marker left open is closed by recovery. | `openmarker` | engine/src/tasks/recover.ts: export async function recoverRepository | engine/test/ftie7-linearization.test.ts: registry.lock huérfano se recupera; recover converge |

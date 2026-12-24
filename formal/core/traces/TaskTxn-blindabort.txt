@@ -1,0 +1,34 @@
+Defect: A failed operation is recorded as aborted although its event was written (fixed).
+Violates: MarkerTruthful (TaskTxn.tla). Only the variables that change are shown.
+Repeat: node scripts/verify-formal.mjs --profile fast --only TaskTxn:blindabort
+
+1. Init
+2. Sign(c1)
+     issued = (c1 :> [to |-> "DONE", content |-> 0, len |-> 1])
+3. Start(p1)
+     seenId = (p1 :> TRUE @@ p2 :> FALSE)
+     op = (p1 :> "approve" @@ p2 :> "none")
+     ch = (p1 :> c1 @@ p2 :> "none")
+     pc = (p1 :> "lock" @@ p2 :> "idle")
+4. Lock(p1)
+     pc = (p1 :> "recover" @@ p2 :> "idle")
+     lock = p1
+5. Recover(p1)
+     pc = (p1 :> "decide" @@ p2 :> "idle")
+6. Decide(p1)
+     pc = (p1 :> "marker" @@ p2 :> "idle")
+7. Marker(p1)
+     pc = (p1 :> "intent" @@ p2 :> "idle")
+     marker = (c1 :> "consuming")
+8. Intent(p1)
+     pc = (p1 :> "append" @@ p2 :> "idle")
+     intent = [to |-> "DONE", ch |-> c1, content |-> 0]
+9. AppendEvent(p1)
+     pc = (p1 :> "record" @@ p2 :> "idle")
+     ledger = << [to |-> "AWAIT", ch |-> "none", content |-> 0], [to |-> "DONE", ch |-> c1, content |-> 0] >>
+10. Fail(p1)
+     pc = (p1 :> "caught" @@ p2 :> "idle")
+     faults = 1
+11. Caught(p1)
+     pc = (p1 :> "unlock" @@ p2 :> "idle")
+     marker = (c1 :> "aborted")

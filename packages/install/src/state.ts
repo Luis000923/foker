@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { link, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { type ProcessIdentity, processEnded, processIdentity } from '@foker/engine';
 
 export const STATE_DIR = '.foker/install';
 export const STATE_FILE = `${STATE_DIR}/state.json`;
@@ -75,16 +76,7 @@ async function renameRetry(from: string, to: string): Promise<void> {
   }
 }
 
-function alive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === 'EPERM';
-  }
-}
-
-type Holder = { pid?: number; released?: boolean };
+type Holder = Partial<ProcessIdentity> & { released?: boolean };
 
 async function generations(dir: string): Promise<number[]> {
   const names = await readdir(dir).catch(() => [] as string[]);
@@ -105,7 +97,8 @@ async function free(path: string): Promise<boolean> {
   try {
     const holder = JSON.parse(text) as Holder;
     // A record without a pid was not written by this lock: it protects nothing.
-    return holder.released === true || typeof holder.pid !== 'number' || !alive(holder.pid);
+    if (holder.released === true || typeof holder.pid !== 'number') return true;
+    return await processEnded({ ...holder, pid: holder.pid });
   } catch {
     // Generations are published complete (link) and rewritten atomically (rename): unreadable means foreign.
     return true;
@@ -124,8 +117,8 @@ async function staged(dir: string, content: string): Promise<string> {
  * generation n+1 by creating it with O_EXCL (exactly one winner), and only when generation n is released or its
  * holder is dead. Nobody ever deletes or rewrites another live process's generation: a slow holder keeps the
  * lock however long it takes. Release marks the own generation as released (idempotent). Superseded
- * generations are deleted by the new holder. Limitation: if the OS reuses a crashed holder's PID, the lock
- * looks held until that process ends; remove `.foker/install/lock.*` by hand then (see docs/install.md).
+ * generations are deleted by the new holder. A PID that
+ * now belongs to another process counts as ended; records of older versions, without a start time, only have the PID.
  */
 export async function acquireLock(root: string, timeoutMs = 30_000): Promise<() => Promise<void>> {
   const dir = join(root, STATE_DIR);
@@ -138,7 +131,7 @@ export async function acquireLock(root: string, timeoutMs = 30_000): Promise<() 
       const next = (current ?? 0) + 1;
       const path = join(dir, `${LOCK_PREFIX}${next}`);
       // Publish the generation complete in one step: link fails with EEXIST if another process won it.
-      const tmp = await staged(dir, JSON.stringify({ pid: process.pid, at: new Date().toISOString() }));
+      const tmp = await staged(dir, JSON.stringify({ ...processIdentity(), at: new Date().toISOString() }));
       let won = false;
       try {
         await link(tmp, path);

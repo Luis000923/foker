@@ -36,7 +36,9 @@
     "bench:vision": "node scripts/bench-vision.ts",
     "verify:formal": "node scripts/verify-formal.mjs",
     "verify:formal:fast": "node scripts/verify-formal.mjs --profile fast",
-    "verify:formal:full": "node scripts/verify-formal.mjs --profile exhaustive"
+    "verify:formal:deep": "node scripts/verify-formal.mjs --profile deep",
+    "verify:formal:release": "node scripts/verify-formal.mjs --profile release",
+    "verify:formal:full": "node scripts/verify-formal.mjs --profile deep"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.15",

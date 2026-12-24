@@ -1,42 +1,79 @@
 #!/usr/bin/env node
-// Dev-only formal verification (issue #26): runs TLC on formal/budget with the pinned tla2tools.jar.
+// Dev-only formal verification: runs TLC on every model of formal/ with the pinned tla2tools.jar.
 // TLC and Java are development tools: they are never product or npm dependencies.
 //
-//   pnpm verify:formal                 STANDARD profile (related PRs; target under 10 minutes)
-//   pnpm verify:formal:fast            FAST profile (local development; target under 60 seconds)
-//   pnpm verify:formal:full            EXHAUSTIVE profile (schedule, manual, before releases)
+//   pnpm verify:formal:fast            FAST: every pull request, local work
+//   pnpm verify:formal                 STANDARD: integrations into main
+//   pnpm verify:formal:deep            DEEP: weekly, manual (--full and --profile exhaustive are aliases)
+//   pnpm verify:formal:release         RELEASE: before publishing
 //   pnpm verify:formal -- --profile extended   larger bounds that have not finished yet (hours)
-//   (--full is kept as an alias of --profile exhaustive)
 //   pnpm verify:formal -- --fetch      download the pinned jar first (sha256-verified) if missing;
 //                                      needs curl (dev only), publishes atomically, never a bad file
-//   pnpm verify:formal -- --only Budget.cfg
+//   pnpm verify:formal -- --only Budget.cfg | TaskTxn | TaskTxn:nomarker    one check, or one model
+//   pnpm verify:formal -- --skip Autonomy.cfg   leaves one check out, and says so
 //   pnpm verify:formal -- --optional   missing tools print NOT_VERIFIED and exit 0 (local hooks)
+//   pnpm verify:formal -- --json FILE --traces DIR
 //
-// Env: TLA2TOOLS_JAR (jar path), FOKER_TLC_XMX (heap, default 4g), FOKER_TLC_TIMEOUT (seconds per
-// check, default 1800), FOKER_TLC_WORKERS (default auto).
+// A check is a configuration that must pass, a mutant (a known defect that must violate one named
+// property) or a witness (an interesting state that must be reachable). Mutants and witnesses come
+// from formal/core/<Model>.checks.json. An action that never happens in a profile is a failure.
+//
+// Env: TLA2TOOLS_JAR (jar path), FOKER_TLC_TIMEOUT (seconds per check, default of the profile),
+// FOKER_TLC_JOBS (small checks at the same time), FOKER_TLC_SMALL_XMX (their heap, default 1g),
+// FOKER_TLC_XMX (heap of a large check, default 4g), FOKER_TLC_WORKERS (its workers, default auto),
+// FOKER_TLC_STATES (where TLC writes its states: a disk with some 10 GB free, default ~/.cache/foker-tools/tla/states).
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { homedir, platform, tmpdir } from 'node:os';
+import { availableParallelism, homedir, platform, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { deadActions, loadSuites, traceMatrix } from './lib/formal-suite.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 // The pin lives in code: the download URL never comes from file data. formal/tlc.lock.json documents
 // it for humans and tools and must match exactly (checked below and in tests).
 const PIN = Object.freeze({
-  version: '1.8.0',
-  url: 'https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar',
-  sha256: 'b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7',
+  version: '1.7.4',
+  url: 'https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar',
+  sha256: '936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88',
   java_min: 11,
 });
 const lock = JSON.parse(readFileSync(join(root, 'formal', 'tlc.lock.json'), 'utf8'));
-const modelDir = join(root, 'formal', 'budget');
-const suite = JSON.parse(readFileSync(join(modelDir, 'checks.json'), 'utf8'));
+const profiles = JSON.parse(readFileSync(join(root, 'formal', 'profiles.json'), 'utf8'));
 const args = process.argv.slice(2);
 const has = (/** @type {string} */ f) => args.includes(f);
 const flagValue = (/** @type {string} */ f) => (args.includes(f) ? args[args.indexOf(f) + 1] : undefined);
+const usage = readFileSync(fileURLToPath(import.meta.url), 'utf8')
+  .split('\n')
+  .slice(1)
+  .filter((_line, i, all) => all.slice(0, i + 1).every((l) => l.startsWith('//')))
+  .map((line) => line.slice(3))
+  .join('\n');
+const VALUED = ['--profile', '--only', '--skip', '--json', '--traces'];
+const PLAIN = ['--', '--full', '--fetch', '--optional', '--matrix', '--help'];
+// A wrong option must not start minutes of work.
+let unknown;
+for (let i = 0; i < args.length && unknown === undefined; i++) {
+  const arg = args[i] ?? '';
+  if (VALUED.includes(arg)) {
+    i += 1;
+    if (!args[i] || args[i]?.startsWith('--')) unknown = `${arg} without a value`;
+  } else if (!PLAIN.includes(arg)) unknown = arg;
+}
+if (unknown !== undefined || has('--help')) {
+  if (unknown !== undefined) console.error(`Unknown option: ${unknown}\n`);
+  console.log(usage);
+  process.exit(unknown === undefined ? 0 : 2);
+}
 const optional = has('--optional');
+if (has('--matrix')) {
+  // Renews the table of docs/formal/traceability.md. Needs neither Java nor TLC.
+  const doc = join(root, 'docs', 'formal', 'traceability.md');
+  const text = readFileSync(doc, 'utf8');
+  writeFileSync(doc, `${text.slice(0, text.indexOf('\n## ') + 1)}${traceMatrix(root)}`);
+  process.exit(0);
+}
 const jar =
   process.env['TLA2TOOLS_JAR'] || join(homedir(), '.cache', 'foker-tools', 'tla', `v${PIN.version}`, 'tla2tools.jar');
 
@@ -139,18 +176,29 @@ const major = Number(/version "(\d+)/.exec(java.stderr)?.[1] ?? 0);
 if (major < PIN.java_min) notVerified(`java ${major} is older than ${PIN.java_min}.`);
 
 // 3. Checks
-const xmx = process.env['FOKER_TLC_XMX'] || '4g';
-const timeout = Number(process.env['FOKER_TLC_TIMEOUT'] || 1800) * 1000;
-const workers = process.env['FOKER_TLC_WORKERS'] || 'auto';
 const only = flagValue('--only');
-const profile = has('--full') ? 'exhaustive' : (flagValue('--profile') ?? 'standard');
-if (!Object.hasOwn(suite.profiles, profile))
-  notVerified(`unknown profile ${profile}; use one of ${Object.keys(suite.profiles).join(', ')}.`);
-const checks = suite.checks.filter((/** @type {{cfg: string, profiles: string[]}} */ c) =>
-  only ? c.cfg === only : c.profiles.includes(profile),
+const asked = has('--full') ? 'deep' : (flagValue('--profile') ?? 'standard');
+const profile = asked === 'exhaustive' ? 'deep' : asked;
+if (!Object.hasOwn(profiles, profile))
+  notVerified(`unknown profile ${profile}; use one of ${Object.keys(profiles).join(', ')}.`);
+// Large models get the whole machine one at a time; the small ones (most) share it.
+const xmx = process.env['FOKER_TLC_XMX'] || '4g';
+const smallXmx = process.env['FOKER_TLC_SMALL_XMX'] || '1g';
+const timeout = Number(process.env['FOKER_TLC_TIMEOUT'] || profiles[profile].check_timeout_s) * 1000;
+const workers = process.env['FOKER_TLC_WORKERS'] || 'auto';
+const jobs = Math.max(1, Number(process.env['FOKER_TLC_JOBS']) || Math.min(8, Math.ceil(availableParallelism() / 2)));
+const generated = mkdtempSync(join(process.env['TMPDIR'] || tmpdir(), 'foker-tlc-cfg-'));
+process.on('exit', () => rmSync(generated, { recursive: true, force: true }));
+const all = loadSuites(root, generated);
+// --only takes one check whatever its profile, or the checks of one model in the profile.
+const skip = flagValue('--skip');
+if (skip && !all.some((c) => c.id === skip)) notVerified(`no check named ${skip}.`);
+const checks = all.filter(
+  (c) => c.id !== skip && ((only && c.id === only) || ((!only || c.model === only) && c.profiles.includes(profile))),
 );
-if (!checks.length) notVerified(`no check named ${only}.`);
-console.log(`Profile ${only ? `--only ${only}` : profile}: ${suite.profiles[profile] ?? ''}`);
+if (!checks.length) notVerified(only === skip ? `--only and --skip name the same check.` : `no check named ${only}.`);
+if (skip) console.log(`NOT CHECKED in this run: ${skip} (--skip)`);
+console.log(`Profile ${only ? `--only ${only}` : profile}: ${profiles[profile].about}`);
 
 /** @param {string} out */
 function parse(out) {
@@ -170,6 +218,7 @@ function parse(out) {
     generated: num(/([\d,]+) states generated, [\d,]+ distinct states found/),
     distinct: num(/states generated, ([\d,]+) distinct states found/),
     depth: num(/depth of the complete state graph search is (\d+)/),
+    dead: deadActions(out),
     completed: /Model checking completed\. No error has been found/.test(out),
     violated,
     errorText: /\*\*\*Parse Error\*\*\*|Semantic errors|TLC threw an unexpected exception/.test(out),
@@ -187,30 +236,41 @@ function peakRssMb(pid) {
   }
 }
 
-/** @param {string} cfg @param {string} spec @returns {Promise<{code: number | null, signal: string | null, out: string, seconds: number, peak_rss_mb: number | null}>} */
-function runTlc(cfg, spec) {
-  const meta = mkdtempSync(join(process.env['TMPDIR'] || tmpdir(), 'foker-tlc-'));
+// TLC writes gigabytes of states there. Not the temporary folder: on many systems it is memory, and a full one ends TLC.
+const stateDir = process.env['FOKER_TLC_STATES'] || join(homedir(), '.cache', 'foker-tools', 'tla', 'states');
+mkdirSync(stateDir, { recursive: true });
+// Coverage makes a large model slower, so only fast measures it for all of them. Another profile judges the dead
+// actions of a model only when it measured every configuration of that model.
+const covered = (/** @type {import('./lib/formal-suite.mjs').Check} */ c) =>
+  c.expect === 'pass' && (!c.heavy || profile === 'fast');
+/** @param {import('./lib/formal-suite.mjs').Check} check @returns {Promise<{code: number | null, signal: string | null, out: string, seconds: number, peak_rss_mb: number | null}>} */
+function runTlc(check) {
+  const meta = mkdtempSync(join(stateDir, 'foker-tlc-'));
   const started = Date.now();
   return new Promise((done) => {
     const child = spawn(
       'java',
       [
         NO_PERF_DATA,
-        `-Xmx${xmx}`,
+        // Mutants and witnesses stop at the first violation: most of their time is the start of the JVM.
+        ...(check.expect === 'pass' ? [] : ['-XX:TieredStopAtLevel=1']),
+        `-Xmx${check.heavy ? xmx : smallXmx}`,
         '-XX:+UseParallelGC',
+        // TLC unpacks its standard modules there under fixed names: two processes must not share it.
+        `-Djava.io.tmpdir=${meta}`,
         '-cp',
         jar,
         'tlc2.TLC',
-        '-noGenerateSpecTE',
         '-workers',
-        workers,
+        check.heavy ? workers : check.expect === 'pass' ? '2' : '1',
+        ...(covered(check) ? ['-coverage', '1'] : []),
         '-metadir',
         meta,
         '-config',
-        cfg,
-        spec,
+        check.path,
+        check.spec,
       ],
-      { cwd: modelDir },
+      { cwd: check.dir },
     );
     let out = '';
     child.stdout.on('data', (d) => {
@@ -236,37 +296,95 @@ function runTlc(cfg, spec) {
 }
 
 let failed = 0;
+/** @type {Record<string, unknown>[]} */
 const results = [];
-for (const check of checks) {
-  process.stdout.write(`TLC ${check.cfg} (expect ${check.expect}) ... `);
-  const run = await runTlc(check.cfg, check.spec ?? suite.spec);
+/** @type {Map<string, Set<string>[]>} dead actions of every passing check of a model */
+const dead = new Map();
+// Without --traces, a private folder that only exists when there is something to keep.
+let traces = flagValue('--traces');
+
+/** @param {import('./lib/formal-suite.mjs').Check} check */
+async function verify(check) {
+  const run = await runTlc(check);
   const p = parse(run.out);
   let verdict;
   if (run.signal) verdict = `TIMEOUT after ${run.seconds.toFixed(0)}s`;
   else if (p.errorText) verdict = 'MODEL_ERROR';
   else if (check.expect === 'pass')
-    verdict = p.completed && run.code === 0 ? 'OK' : `UNEXPECTED_VIOLATION ${p.violated ?? `exit ${run.code}`}`;
-  else if (!p.violated) verdict = 'MISSED_VIOLATION';
-  else if (check.property && p.violated !== check.property) verdict = `OTHER_VIOLATION ${p.violated}`;
-  else verdict = `OK (violates ${p.violated} as expected)`;
+    verdict =
+      p.completed && run.code === 0
+        ? 'OK'
+        : p.violated
+          ? `UNEXPECTED_VIOLATION ${p.violated}`
+          : `BROKEN_RUN exit ${run.code}`;
+  // TLC ends with 12 (safety) or 13 (temporal) when a property fails; any other code is a run that broke.
+  else if (p.violated && run.code !== 12 && run.code !== 13) verdict = `MODEL_ERROR exit ${run.code}`;
+  else if (!p.violated) verdict = check.kind === 'witness' ? 'UNREACHABLE' : 'MISSED_VIOLATION';
+  else if (check.property && p.violated !== check.property && !(p.violated === 'temporal' && check.temporal))
+    verdict = `OTHER_VIOLATION ${p.violated}`;
+  else
+    verdict = check.kind === 'witness' ? 'OK (reached)' : `OK (violates ${check.property ?? p.violated} as expected)`;
   const ok = verdict.startsWith('OK');
   if (!ok) failed++;
+  if (ok && covered(check)) dead.set(check.model, [...(dead.get(check.model) ?? []), p.dead]);
   console.log(
-    `${verdict}  [${p.generated ?? '?'} generated, ${p.distinct ?? '?'} distinct, depth ${p.depth ?? '?'}, ${run.seconds.toFixed(1)}s, peak RSS ${run.peak_rss_mb ?? '?'} MiB]`,
+    `TLC ${check.id} (expect ${check.expect}) ... ${verdict}  [${p.generated ?? '?'} generated, ${p.distinct ?? '?'} distinct, depth ${p.depth ?? '?'}, ${run.seconds.toFixed(1)}s, peak RSS ${run.peak_rss_mb ?? '?'} MiB]`,
   );
-  if (!ok) console.log(run.out.split('\n').slice(-60).join('\n'));
-  results.push({ ...check, verdict, tlc: p.version, ...p, seconds: run.seconds, peak_rss_mb: run.peak_rss_mb });
+  if (!ok) {
+    // The whole counterexample is kept: it is the input of the reproduction test.
+    traces = resolve(traces ?? mkdtempSync(join(tmpdir(), 'foker-formal-traces-')));
+    mkdirSync(traces, { recursive: true });
+    const file = join(traces, `${check.id.replace(/[^\w.-]/g, '-')}.txt`);
+    writeFileSync(file, run.out);
+    console.log(`${run.out.split('\n').slice(-60).join('\n')}\nFull trace: ${file}`);
+  }
+  const { path: _path, dir: _dir, ...named } = check;
+  results.push({
+    ...named,
+    verdict,
+    tlc: p.version,
+    ...p,
+    dead: [...p.dead],
+    seconds: run.seconds,
+    peak_rss_mb: run.peak_rss_mb,
+  });
 }
+
+const begun = Date.now();
+// Passing checks explore everything, so they go first and nothing long starts at the end.
+const queue = checks.filter((c) => !c.heavy).sort((a, b) => Number(a.expect !== 'pass') - Number(b.expect !== 'pass'));
+await Promise.all(
+  Array.from({ length: jobs }, async () => {
+    for (let next = queue.shift(); next; next = queue.shift()) await verify(next);
+  }),
+);
+for (const check of checks.filter((c) => c.heavy)) await verify(check);
+
+// An action that no passing check of its model ever takes makes its invariants say nothing about it.
+if (!only)
+  for (const [model, sets] of dead) {
+    if (checks.some((c) => c.model === model && c.expect === 'pass' && !covered(c))) continue;
+    const allowed = new Set(all.find((c) => c.model === model)?.mutant_only_actions ?? []);
+    const never = [...(sets[0] ?? [])].filter((a) => sets.every((s) => s.has(a)) && !allowed.has(a));
+    if (never.length) {
+      failed++;
+      console.log(`DEAD_ACTIONS ${model}: ${never.join(', ')} never happen in this profile.`);
+    }
+  }
+const total = (Date.now() - begun) / 1000;
+const peak = Math.max(0, ...results.map((r) => Number(r['peak_rss_mb'] ?? 0)));
+const states = results.reduce((n, r) => n + Number(r['distinct'] ?? 0), 0);
+console.log(`${checks.length} checks, ${states} distinct states, ${total.toFixed(1)}s, largest peak RSS ${peak} MiB.`);
 const report = flagValue('--json');
 if (report)
   writeFileSync(
     report,
-    `${JSON.stringify({ tool: PIN, profile: only ? null : profile, xmx, workers, results }, null, 2)}\n`,
+    `${JSON.stringify({ tool: PIN, profile: only ? null : profile, skipped: skip ? [skip] : [], xmx, workers, jobs, seconds: total, peak_rss_mb: peak, results }, null, 2)}\n`,
   );
 if (failed) {
   console.error(`FORMAL_CHECK_FAILED: ${failed} of ${checks.length} check(s).`);
   process.exit(1);
 }
 console.log(
-  `FORMALLY_CHECKED_MODEL (${only ? only : profile}): ${checks.length} check(s) as expected with TLC ${results[0]?.tlc ?? PIN.version}. Bounded model checking of formal/budget, not a proof of the TypeScript code.`,
+  `FORMALLY_CHECKED_MODEL (${only ? only : profile}${skip ? ` without ${skip}` : ''}): ${checks.length} check(s) as expected with TLC ${results[0]?.['tlc'] ?? PIN.version}. Bounded model checking of formal/, not a proof of the TypeScript code.`,
 );

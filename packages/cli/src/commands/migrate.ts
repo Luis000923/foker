@@ -240,6 +240,11 @@ export const migrateCommand: Command = {
       const lines = [
         `${result.migration.id}: ${place?.path} (${place?.kind}${place?.branch ? `, ${place.branch}` : ''})`,
         `${es ? 'Tareas' : 'Tasks'}: ${Object.keys(place?.items ?? {}).length}`,
+        ...(result.set_aside
+          ? [
+              `! ${es ? 'La carpeta a medio crear de un inicio interrumpido se ha apartado, sin borrarla, en' : 'The half-made folder of an interrupted start was moved, not deleted, to'}: ${result.set_aside}`,
+            ]
+          : []),
         ...(result.uncommitted.length
           ? [
               `! ${es ? 'Cambios sin commit que NO se han copiado' : 'Uncommitted changes that were NOT copied'}: ${result.uncommitted.slice(0, 10).join(', ')}`,
