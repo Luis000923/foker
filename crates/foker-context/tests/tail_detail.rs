@@ -144,3 +144,63 @@ fn the_first_files_keep_their_detail_and_the_reduced_view_is_never_dearer() {
         1
     );
 }
+
+#[test]
+fn the_best_matches_win_over_the_first_by_name() {
+    let dir = tempfile::tempdir().unwrap();
+    write(
+        dir.path(),
+        "src/order.ts",
+        &format!(
+            "{}export function aaaInvoices(): void {{}}\nexport function abbInvoices(): void {{}}\nexport function zzzQuarantineExpiredInvoices(): void {{}}\n",
+            noise(12)
+        ),
+    );
+    let pack = build(dir.path(), tail());
+    assert!(pack.rendered.contains("zzzQuarantineExpiredInvoices()"));
+}
+
+#[test]
+fn a_word_in_every_symbol_chooses_none_and_gives_names() {
+    let dir = tempfile::tempdir().unwrap();
+    let all = (0..12).fold(String::new(), |out, i| {
+        out + &format!(
+            "export function quarantineExpiredInvoices{i}(first: string): string {{\n  return first;\n}}\n"
+        )
+    });
+    write(dir.path(), "src/all.ts", &all);
+    let pack = build(dir.path(), tail());
+    assert_eq!(pack.files[0].level, RenderLevel::L0);
+    assert!(pack.rendered.contains("quarantineExpiredInvoices0"));
+    assert!(pack.rendered.contains("(+6 símbolos)"));
+}
+
+#[test]
+fn private_values_stay_out_and_a_file_without_exports_is_counted() {
+    let dir = tempfile::tempdir().unwrap();
+    write(
+        dir.path(),
+        "src/values.ts",
+        &format!(
+            "{}const quarantineInvoiceToken = 'not-a-real-value';\nenum QuarantineInvoice {{ A = 'not-a-real-value' }}\n",
+            noise(12)
+        ),
+    );
+    write(
+        dir.path(),
+        "src/noexport.ts",
+        &format!(
+            "{}// quarantine expired invoices\n",
+            noise(30).replace("export ", "")
+        ),
+    );
+    let pack = build(dir.path(), tail());
+    assert!(!pack.rendered.contains("not-a-real-value"));
+    let hidden = pack
+        .files
+        .iter()
+        .find(|f| f.id == "src/noexport.ts")
+        .unwrap();
+    assert_eq!(hidden.level, RenderLevel::L0);
+    assert!(pack.rendered.contains("(30 símbolos)"));
+}

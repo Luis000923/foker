@@ -125,11 +125,11 @@ Candidata. Estado, evidencias y requisitos pendientes: [docs/versions/0.1.6.md](
   ([ADR-061](docs/adr/ADR-061-full-text-lexical-evidence.md)). En 60 tareas apartadas de este repositorio, no
   independientes de las usadas para ajustarlo, encuentra el
   86 % de los archivos necesarios (antes, el 45 %) con un 6 % menos de tokens. En tres repositorios externos también encontraba más,
-  pero usaba entre 1,1 y 2,1 veces los tokens de antes; lo corrige el punto siguiente.
+  pero usaba entre 1,1 y 2,1 veces los tokens de antes; el punto siguiente lo reduce.
 - `foker context` da menos detalle a los archivos menos relevantes
   ([ADR-062](docs/adr/ADR-062-detail-follows-relevance.md)). En cuatro repositorios externos que no se usaron para
-  diseñarlo gasta entre un 19 % y un 32 % menos de tokens y encuentra entre el 75 % y el 91 % de los archivos (antes de
-  ADR-061, entre el 19 % y el 69 %, con más tokens). En este repositorio: 90 % con 4423 tokens (antes, 88 % con 6196).
+  diseñarlo gasta entre un 19 % y un 31 % menos de tokens y encuentra entre el 75 % y el 91 % de los archivos (antes de
+  ADR-061, entre el 19 % y el 69 %, con más tokens). En este repositorio: 90 % con 4420 tokens (antes, 88 % con 6196).
 - `foker vision` y `foker optimize` responden en español cuando es el idioma del proyecto.
 - `foker env describe`: vista seudonimizada del entorno (`__FOKER_SECRET_<NOMBRE>__`); rechaza enlaces
   simbólicos que salen del proyecto.

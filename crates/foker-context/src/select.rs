@@ -4,7 +4,7 @@ use crate::{
     rank::{Candidate, eligible},
     render::{self, SectionText},
 };
-use foker_map::{build::MapState, model::FileKind};
+use foker_map::{build::MapState, model::FileKind, parse::SymbolKind};
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::Path,
@@ -178,28 +178,66 @@ fn tail_candidate(
 ) -> Result<RenderedFile, ContextError> {
     let explain = request.explain;
     let full = render_candidate(index, root, candidate, RenderLevel::L1, None, explain, None)?;
-    if full.0.tokens <= params.small_full_max_extra {
+    let exported = index.exported(&candidate.id);
+    if !exported.is_empty() && full.0.tokens <= params.small_full_max_extra {
         return Ok(full);
     }
+    // A file may match by what it does not export: its private functions and types are evidence too.
+    // Not its constants and variables, whose signature carries the value.
+    let declared = index.declared(&candidate.id);
+    let private: Vec<_> = declared
+        .iter()
+        .copied()
+        .filter(|s| {
+            !matches!(
+                s.kind,
+                SymbolKind::Variable | SymbolKind::Property | SymbolKind::Enum
+            )
+        })
+        .collect();
     let pick = |symbols: &[&foker_map::model::MapSymbol]| {
-        let mut focal = crate::focal::focal_symbols(symbols, &request.task, &[], params);
-        focal.truncate(TAIL_SYMBOLS);
+        let mut best = crate::focal::ranked_symbols(symbols, &request.task, &[], params);
+        best.truncate(TAIL_SYMBOLS);
         let signatures: Vec<_> = symbols
             .iter()
-            .filter(|s| focal.contains(&s.id))
-            .map(|s| s.signature.clone())
+            .filter(|s| best.contains(&s.id))
+            .map(|s| s.signature.as_str())
             .collect();
         (!signatures.is_empty()).then(|| {
-            let omitted = symbols.len() - signatures.len();
-            format!("{}\n// +{omitted} símbolos", signatures.join("\n"))
+            let mut body = signatures.join("\n");
+            if symbols.len() > signatures.len() {
+                body.push_str(&format!(
+                    "\n// +{} símbolos",
+                    symbols.len() - signatures.len()
+                ));
+            }
+            body
         })
     };
-    let exported = index.exported(&candidate.id);
-    // A file may match by what it does not export: its private functions are evidence too.
-    let (level, body) = match pick(exported).or_else(|| pick(&index.declared(&candidate.id))) {
+    let found = if exported.is_empty() {
+        // Mostly tests: the path says what they are, and their helpers repeat one another.
+        None
+    } else {
+        pick(exported).or_else(|| pick(&private))
+    };
+    let (level, body) = match found {
         Some(body) => (RenderLevel::L1, body),
+        None if exported.is_empty() => {
+            let count = declared.len();
+            let body = if count > 0 {
+                format!("({count} símbolos)")
+            } else {
+                String::new()
+            };
+            (RenderLevel::L0, body)
+        }
         None => {
-            let names: BTreeSet<_> = exported.iter().map(|s| s.name.as_str()).collect();
+            let listed = if exported.is_empty() {
+                &declared
+            } else {
+                exported
+            };
+            let names: BTreeSet<_> = listed.iter().map(|s| s.name.as_str()).collect();
             let shown: Vec<_> = names.iter().take(TAIL_NAMES).copied().collect();
             let mut body = shown.join(", ");
             if names.len() > shown.len() {
@@ -214,7 +252,8 @@ fn tail_candidate(
     };
     let text = render::file(&file, &body, explain);
     file.tokens = estimate_tokens(&text);
-    Ok(if file.tokens < full.0.tokens {
+    // Without exports the complete list is empty: it would be cheaper, and would say nothing.
+    Ok(if exported.is_empty() || file.tokens < full.0.tokens {
         (file, text)
     } else {
         full

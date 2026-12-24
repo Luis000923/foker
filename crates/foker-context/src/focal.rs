@@ -30,9 +30,24 @@ pub fn focal_symbols(
     anchor_symbols: &[String],
     params: &ContextParams,
 ) -> Vec<String> {
+    let focal = ranked_symbols(symbols, task, anchor_symbols, params);
+    focal
+        .into_iter()
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect()
+}
+
+/// The focal symbols, best first: anchors and identifiers of the request, then BM25 order.
+pub(crate) fn ranked_symbols(
+    symbols: &[&MapSymbol],
+    task: &str,
+    anchor_symbols: &[String],
+    params: &ContextParams,
+) -> Vec<String> {
     let tokens = normalize::tokenize(task);
     let identifiers: BTreeSet<_> = tokens.identifiers.iter().map(String::as_str).collect();
-    let mut focal = BTreeSet::new();
+    let mut focal: Vec<String> = Vec::new();
     for symbol in symbols {
         let qualified = symbol.id.split_once('#').map_or("", |(_, q)| q);
         // Un ancla con archivo (`ruta#símbolo`) solo casa por id exacto; sin archivo, por
@@ -45,7 +60,7 @@ pub fn focal_symbols(
             }
         }) || identifiers.contains(symbol.name.as_str())
         {
-            focal.insert(symbol.id.clone());
+            focal.push(symbol.id.clone());
         }
     }
     let terms: BTreeSet<String> = if params.lexical_expansion {
@@ -99,10 +114,12 @@ pub fn focal_symbols(
             .filter(|(score, _)| *score >= max * params.focal_relative)
             .take(room)
         {
-            focal.insert(id.to_owned());
+            if !focal.iter().any(|known| known == id) {
+                focal.push(id.to_owned());
+            }
         }
     }
-    focal.into_iter().collect()
+    focal
 }
 
 struct Tree<'a> {

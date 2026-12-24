@@ -391,10 +391,11 @@ Medición reproducible en [benchmarks/tokens.md](benchmarks/tokens.md) (`pnpm be
   benchmark: 0,5 ya perdía símbolos oro en exploración; 0,4 los conservaba.
 - **El detalle sigue a la relevancia** ([ADR-062](adr/ADR-062-detail-follows-relevance.md)). Tras los `l2_count` (5)
   primeros archivos de related, uno que no sea vecino directo de un ancla muestra sus dos firmas que mejor coinciden con
-  la petición, exportadas o no; si no coincide ninguna, la ruta y seis nombres. Lo omitido se cuenta
+  la petición (de lo no exportado, solo funciones y tipos); si no destaca ninguna, la ruta y seis nombres, o el recuento si no
+  exporta nada. Lo omitido se cuenta
   (`// +12 símbolos`) para que el agente abra el archivo si lo necesita. La lista completa se conserva si cuesta hasta
   `small_full_max_extra` (64) tokens. En cuatro repositorios externos no usados para diseñarlo, gasta entre un 19 % y un
-  32 % menos con el mismo recall o más (el mayor descenso, 0,004).
+  31 % menos con el mismo recall o más (el mayor descenso, 0,004).
 - **Firmas de dependencias limitadas al contrato usado.** En L1/L2, un archivo del que un ancla usa
   símbolos (`uses_symbol`) muestra solo esos símbolos y una marca
   `// foker: N símbolos que el ancla no usa omitidos`.
