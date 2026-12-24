@@ -528,6 +528,8 @@ async function copyMissing(from: string, to: string, path: string): Promise<void
   }
   await mkdir(dirname(target), { recursive: true });
   await mkdir(dirname(part), { recursive: true, mode: 0o700 });
+  // The part of a cut start may be read-only, like its original: it is removed, not written again.
+  await rm(part, { force: true });
   await copyFile(join(from, path), part, constants.COPYFILE_FICLONE);
   // Neither way replaces a file that appeared meanwhile.
   const exists = (error: unknown) => (error as NodeJS.ErrnoException).code === 'EEXIST';

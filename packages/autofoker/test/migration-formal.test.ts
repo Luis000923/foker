@@ -274,6 +274,13 @@ describe('migration (formal/core/MigrationRun.tla)', () => {
       expect(left()).toEqual([]);
     }
 
+    // Cut before the file existed, with the part of a read-only original.
+    rmSync(join(work, 'lib/db.php'));
+    writeFileSync(part, '<?p', { mode: 0o444 });
+    await again();
+    expect(readFileSync(join(work, 'lib/db.php'), 'utf8')).toBe(FILES['lib/db.php']);
+    expect(left()).toEqual([]);
+
     // Emptied by a person: there is no part, so it stays.
     writeFileSync(join(work, 'lib/db.php'), '');
     await again();
