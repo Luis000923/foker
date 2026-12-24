@@ -17,7 +17,8 @@ export async function leadsToSecret(root: string, id: string, globs: string[]): 
   const hidden = (path: string) => {
     const inside = relative(base, path);
     if (inside === '' || inside === '..' || inside.startsWith(`..${sep}`) || isAbsolute(inside)) return false;
-    return matchGlobs(inside.split(sep).join('/').normalize('NFC').toLowerCase(), lower);
+    const id = inside.split(sep).join('/').normalize('NFC');
+    return matchGlobs(id, globs) || matchGlobs(id.toLowerCase(), lower);
   };
   let at = base;
   let hops = 0;
