@@ -545,6 +545,21 @@ export function taskDescription(item: Pick<AutofokerItem, 'id' | 'title'>): stri
   return `${item.id}: ${item.title}`.slice(0, 500);
 }
 
+/** Reasons with which Foker itself cancels the task of a claim that it does not finish. */
+const OWN_CANCEL = new Set(['cancel:budget', 'cancel:claim']);
+
+/** Parks an item whose task was cancelled. The next claim, after `unpause`, uses another token. */
+async function parkCancelled(store: StateStore, tasks: TaskStore, item: AutofokerItem, taskId: string): Promise<void> {
+  item.stop = await cancellationStop(tasks, taskId, store.now());
+  item.attempts += 1;
+  item.paused_from = 'pending';
+  item.status = 'paused';
+  item.task_id = null;
+  item.blocked_reason = null;
+  item.next_action = `foker autofoker unpause ${item.id}`;
+  await store.event('item.released', { id: item.id, reason: 'CANCELLED', task_id: taskId, to: 'paused' });
+}
+
 /** Idempotency token of a claim; a budget re-queue starts a new task (the refused one was cancelled). */
 function claimToken(item: AutofokerItem): string {
   const requeue = item.budget_requeues ? `-r${item.budget_requeues}` : '';
@@ -614,27 +629,47 @@ export async function claimItem(root: string, id: string, options: ClaimOptions 
       return buildBrief(root, item, decision);
     }
     assertUnprotectedScope(item.scope, loaded.policy.protected_paths);
-    const task = await new TaskStore(root, {
+    const tasks = new TaskStore(root, {
       actor: options.actor ?? 'foker',
       maxActive: loaded.policy.tasks.max_active ?? 5,
       ...(options.clock ? { clock: options.clock } : {}),
-    }).begin(
-      {
-        description: taskDescription(item),
-        scope: { paths: item.scope as [string, ...string[]] },
-        profile: 'default',
-        max_attempts: loaded.policy.tasks.max_attempts_default ?? 3,
-        // Cambia con cada escalado o cancelación: un claim repetido tras un fallo de escritura reutiliza la tarea;
-        // uno nuevo tras CANCELLED no recibe la tarea cancelada.
-        client_token: claimToken(item),
-      },
-      undefined,
-      // Binds the task to its item: a grant reserved for this item applies to this task only.
-      { item_id: id },
-    );
+    });
+    const begin = () =>
+      tasks.begin(
+        {
+          description: taskDescription(item),
+          scope: { paths: item.scope as [string, ...string[]] },
+          profile: 'default',
+          max_attempts: loaded.policy.tasks.max_attempts_default ?? 3,
+          // Cambia con cada escalado o cancelación: un claim repetido tras un fallo de escritura reutiliza la tarea;
+          // uno nuevo tras CANCELLED no recibe la tarea cancelada.
+          client_token: claimToken(item),
+        },
+        undefined,
+        // Binds the task to its item: a grant reserved for this item applies to this task only.
+        { item_id: id },
+      );
+    // The state is saved last. A claim that was cut before that left a task that no item names (RunControl.tla).
+    const nextToken = () => {
+      item.budget_requeues = (item.budget_requeues ?? 0) + 1;
+      return begin();
+    };
+    let task = await begin();
+    while (task.state === 'CANCELLED' && OWN_CANCEL.has((await tasks.cancellation(task.task_id))?.reason ?? ''))
+      task = await nextToken();
+    if (task.state === 'CANCELLED') {
+      // Somebody cancelled that task: the item waits for a person, as when reconcile finds it.
+      await parkCancelled(store, tasks, item, task.task_id);
+      state.phase = computePhase(state.items);
+      return buildBrief(root, item, {
+        ...decision,
+        blocked: 'cancelled',
+        reasons: [...decision.reasons, `${task.task_id} was cancelled: ${item.next_action}`],
+      });
+    }
     // ADR-055: reserve the task's estimated budget before work starts. In strict mode a missing
     // budget blocks the item (the task is cancelled, nothing ran); other modes only warn.
-    const budget = await reserveClaim(root, item, task.task_id, decision, runBudgetScope(state), options.clock, {
+    const hints: Parameters<typeof reserveClaim>[6] = {
       independentReady: next.ready.filter((i) => i.id !== id).length,
       runItems: state.items,
       // prefer_cheaper: the same routing input, so the replacement obeys every router rule.
@@ -674,7 +709,17 @@ export async function claimItem(root: string, id: string, options: ClaimOptions 
           },
         };
       },
-    });
+    };
+    const scope = runBudgetScope(state);
+    let budget = await reserveClaim(root, item, task.task_id, decision, scope, options.clock, hints);
+    if (budget.stale) {
+      // The hold of a cut claim has other terms, so it cannot be this one. Its task never reached an agent: both are
+      // closed (the hold as uncertain, still counted: only a person frees it) and the claim starts a new task.
+      await new TaskStore(root, { actor: 'foker' }).cancel(task.task_id, 'cancel:claim');
+      await settleClaim(root, task.task_id, options.clock);
+      task = await nextToken();
+      budget = await reserveClaim(root, item, task.task_id, decision, scope, options.clock, hints);
+    }
     const refusal = budget.rejected ?? budget.deferred;
     if (budget.checkpoint_requested)
       await store.event('item.blocked', { id, checkpoint_requested: true, budget_level: decision.adaptive?.level });
@@ -981,15 +1026,7 @@ export async function reconcile(
       } else if (task.state === 'CANCELLED') {
         // A cancelled task is parked (paused), never re-run automatically; the person decides with `unpause`. Who
         // cancelled it is read from the ledger event: an agent's cancellation is never reported as the person's.
-        const cancelledTask = item.task_id;
-        item.stop = await cancellationStop(tasks, cancelledTask, store.now());
-        item.attempts += 1;
-        item.paused_from = 'pending';
-        item.status = 'paused';
-        item.task_id = null;
-        item.blocked_reason = null;
-        item.next_action = `foker autofoker unpause ${item.id}`;
-        await store.event('item.released', { id: item.id, reason: 'CANCELLED', task_id: cancelledTask, to: 'paused' });
+        await parkCancelled(store, tasks, item, item.task_id);
       } else if (task.state === 'AWAITING_APPROVAL' || task.state === 'BLOCKED') {
         item.status = 'blocked';
         // A gate, trust or a required approval blocked the task: Foker's policy, not anyone's request.
@@ -1263,7 +1300,14 @@ async function reserveClaim(
     runItems?: AutofokerItem[];
     cheaper?: () => Promise<{ model: AutofokerModel; commit: () => Promise<void> } | null>;
   } = {},
-): Promise<{ rejected: string | null; deferred: string | null; checkpoint_requested: boolean; history: number }> {
+): Promise<{
+  rejected: string | null;
+  deferred: string | null;
+  checkpoint_requested: boolean;
+  history: number;
+  /** The task already has a reservation with other terms, left by a claim that was cut. */
+  stale?: boolean;
+}> {
   const { ledger, models } = await openBudget(root, clock ? { clock } : {});
   const { state, totals } = await ledger.snapshot();
   // Ledger history length when the decision was taken: a re-queue needs a human raise after it.
@@ -1403,6 +1447,8 @@ async function reserveClaim(
     return { ...none, checkpoint_requested: plan.applied && plan.checkpoint_requested };
   } catch (error) {
     if (error instanceof FokerError && error.code === 'FKR-BUD-001') return { ...none, rejected: error.message };
+    if (error instanceof FokerError && error.code === 'FKR-INP-001' && state.reservations[`claim-${taskId}`])
+      return { ...none, stale: true };
     throw error;
   }
 }

@@ -143,7 +143,7 @@ export interface RouteDecision {
   host_model: string | null;
   /** `model`: hay modelo concreto; `inherit`: el anfitrión usa el suyo; `manual`: el anfitrión no admite elegirlo. */
   binding: 'model' | 'inherit' | 'manual';
-  blocked: 'budget' | 'no-eligible' | null;
+  blocked: 'budget' | 'cancelled' | 'no-eligible' | null;
   fallback_used: boolean;
   estimated_tokens: number | null;
   estimated_cost: number | null;
