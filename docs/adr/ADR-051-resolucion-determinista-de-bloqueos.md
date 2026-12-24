@@ -83,3 +83,26 @@ firmado vinculado al candidato (ADR-050). No se cambia el protocolo criptográfi
   el hook; OpenCode solo en la herramienta de lectura. Codex y Antigravity usan el mismo filtro mediante sus
   hooks de proyecto, que dependen de que la persona los confíe (detalle y límites en `docs/resolution.md`).
 - (−) Las pruebas de interrupción con `SIGKILL` se omiten en Windows; el benchmark se ha medido solo en Linux x64.
+
+## Revisión: diagnóstico de la protección (issue #24)
+
+`foker doctor` informa del estado de cada mecanismo de secretos (`active`, `inactive`, `incomplete`, `unknown`);
+detalle en [docs/resolution.md](../resolution.md#diagnóstico-en-foker-doctor). Es un filtro heurístico, no
+aislamiento.
+
+**Garantías que se mantienen**: `foker task resolve` solo aprueba lo que cubre una preautorización creada por una
+persona; nunca se preautorizan secretos ni rutas protegidas; `foker env describe` no escribe `.env` ni muestra
+valores que clasifica como secretos; los logs de `foker exec` y las respuestas MCP se redactan; `doctor` no declara
+activo un hook cuya aprobación no puede ver.
+
+**Límites**: el filtro no ve rutas construidas en ejecución, comodines, intérpretes ni programas que no conoce; los
+hooks dejan pasar la llamada si no pueden ejecutarse; Codex y Antigravity dependen de la confianza de la persona;
+los anfitriones sin adaptador no bloquean lecturas; la redacción solo reconoce patrones conocidos.
+
+**Decisiones abiertas para la persona propietaria**:
+
+1. Aceptar, cambiar o rechazar este ADR.
+2. Si los hooks deben denegar (fail-closed) cuando no pueden ejecutarse, a costa de bloquear al agente con una
+   instalación rota.
+3. Si `doctor` debe tener un modo estricto que falle ante `inactive` o `incomplete`.
+4. Si un `foker.config.yaml` en un subdirectorio puede relajar la política de la sesión abierta en él.

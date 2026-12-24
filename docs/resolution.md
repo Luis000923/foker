@@ -250,6 +250,30 @@ versión las ofrece solo las cubre `permissions.deny: Read(...)`, sin verificar)
 (`python3 script.py`). Donde no hay cobertura, los secretos deben quedar fuera del árbol de
 trabajo del agente o en un gestor de secretos.
 
+## Diagnóstico en `foker doctor`
+
+`foker doctor` añade la sección **Protección de secretos** (`data.secret_protection` con `--json`). Los mecanismos
+son un filtro heurístico de lo que el agente pide ejecutar o leer; no son aislamiento. Para cada anfitrión
+configurado o detectado en el proyecto, y para la política, los permisos y la redacción, da un estado, el motivo y
+el comando o paso que lo corrige:
+
+| Estado (`--json`) | Significado |
+|---|---|
+| `active` | Lo que Foker puede leer está completo y el anfitrión no exige un paso que Foker no vea |
+| `inactive` | No actúa: no instalado, desactivado (`disableAllHooks`), sin binario, configuración no válida |
+| `incomplete` | Instalado en parte o modificado: comando, matcher, reglas, versión de `@foker/cli`, política o permisos |
+| `unknown` | No se puede saber con los archivos del proyecto y de Foker |
+
+- Un hook de Claude Code, Codex o Antigravity bien instalado queda en `unknown`: su confianza o aprobación vive en
+  el anfitrión. El plugin de OpenCode puede quedar `active` porque OpenCode lo carga sin aprobación.
+- Solo se leen archivos del proyecto y de Foker (`trust.json` y `approval-grants.json`: permisos). La
+  configuración global de cada anfitrión no se lee; un enlace que sale del proyecto tampoco.
+- `npx` y `foker` se buscan en el `PATH` de `doctor`, que puede no ser el del anfitrión.
+- No se comprueban `opencode.jsonc`, la configuración de Codex que pueda desactivar hooks ni si el anfitrión se
+  abre en un subdirectorio (Claude Code no carga entonces los hooks de la raíz).
+- Los permisos de `.foker/` y de los archivos de autorización se comprueban en POSIX; en Windows, `unknown`.
+- El código de salida no cambia: la sección solo añade el aviso `secret-protection`.
+
 ## Plataformas verificadas
 
 La suite de pruebas se ejecuta en CI en Linux (x64 y arm64), macOS y Windows (último resultado verde de `main`:
