@@ -307,6 +307,7 @@ describe('migration (formal/core/MigrationRun.tla)', () => {
       ['', FILES['lib/db.php']],
       ['<?p', FILES['lib/db.php']],
       ['old', 'old text: the original changed later'],
+      ['x'.repeat(3_000_000), 'x'.repeat(3_000_001)],
     ] as const) {
       rmSync(db);
       writeFileSync(db, half, { mode: 0o444 });
@@ -335,9 +336,13 @@ describe('migration (formal/core/MigrationRun.tla)', () => {
     await f.start();
 
     // A whole copy, or what a person wrote, stays.
-    for (const text of [FILES['lib/db.php'], 'of a person']) {
+    for (const [text, copied] of [
+      [FILES['lib/db.php'], FILES['lib/db.php']],
+      ['of a person', FILES['lib/db.php']],
+      [`${'x'.repeat(3_000_000)}y`, 'x'.repeat(3_000_002)],
+    ] as const) {
       writeFileSync(db, text);
-      writeFileSync(part, FILES['lib/db.php']);
+      writeFileSync(part, copied);
       await again();
       expect(readFileSync(db, 'utf8')).toBe(text);
       expect(left()).toEqual([]);
