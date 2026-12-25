@@ -52,7 +52,7 @@ Every mutant and witness runs in every profile.
 
 `--only TaskTxn` checks one model, `--only TaskTxn:nomarker` one check, `--fetch` downloads the pinned jar the first
 time, `--traces DIR` keeps the trace of an unexpected result. `--profile extended` has larger bounds that never ended; it
-runs only on a developer's computer. The limits per check are in
+runs only on demand. The limits per check are in
 [`formal/profiles.json`](../../formal/profiles.json). Small checks run together (1 GiB each); large ones (4 GiB) run beside them where the computer has room, and alone in CI.
 TLC writes its states to `~/.cache/foker-tools/tla/states` (`FOKER_TLC_STATES`), never to a temporary folder in memory;
 DEEP needs some 10 GB free there. `FOKER_TLC_JOBS`, `FOKER_TLC_SMALL_XMX`, `FOKER_TLC_XMX` and `FOKER_TLC_TIMEOUT`
