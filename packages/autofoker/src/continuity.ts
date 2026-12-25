@@ -5,7 +5,7 @@ import {
   hasRunChecks,
   isPositiveTrust,
   loadConfig,
-  matchGlobs,
+  pathInScope,
   TaskStore,
   type TrustStatus,
   trustState,
@@ -273,7 +273,7 @@ export async function validateContinuity(
   // Evidence: only done items whose scope covers a changed file lose freshness.
   for (const item of state.items) {
     if (item.status !== 'done' || !item.task_id) continue;
-    const files = report.changed_files.filter((f) => matchGlobs(f, item.scope));
+    const files = report.changed_files.filter((f) => pathInScope(f, item.scope));
     // Evidence already marked stale stays stale until `foker autofoker verify` proves it again; an incomplete
     // comparison cannot prove any evidence fresh.
     if (files.length || item.evidence_stale || incomplete)

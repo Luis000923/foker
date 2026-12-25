@@ -2,7 +2,7 @@
  * Integración del subsistema `dependency-security` (FKR-DEP-*) en el motor: check integrado, gate de
  * aprobación de dependencias y auditoría para CLI/MCP. Separado de `static-security` (FKR-SEC-*).
  */
-import { FokerError, matchGlobs } from '@foker/core';
+import { FokerError } from '@foker/core';
 import { auditDependencies, type CheckDependenciesOptions, type DependencyAudit, isBlocking } from '@foker/policy';
 import {
   type CheckResult,
@@ -13,6 +13,7 @@ import {
   resolveDependencyPolicy,
 } from '@foker/schemas';
 import { gitRead } from './git.js';
+import { pathInScope } from './scope.js';
 
 const MAX_DIFF_FINDINGS = 50;
 
@@ -152,7 +153,7 @@ export async function dependencyRequirements(
   policy: { approval_required: { dependency_changes: boolean }; dependency_security?: DependencySecurityPolicy },
 ): Promise<DependencyRequirements | null> {
   const tracked = ((await gitRead(root, ['ls-files', '-z'])) ?? '').split('\0').filter(Boolean);
-  const inScope = (path: string) => matchGlobs(path, scope);
+  const inScope = (path: string) => pathInScope(path, scope);
   const deps = tracked.filter((p) => (DEPENDENCY_MANIFEST.test(p) || LOCKFILE.test(p)) && inScope(p));
   // A scope naming a manifest that does not exist yet can still create it.
   for (const path of scope) if (DEPENDENCY_MANIFEST.test(path) && !deps.includes(path)) deps.push(path);

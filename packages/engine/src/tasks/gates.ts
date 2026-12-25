@@ -27,6 +27,7 @@ import { dependencyGateFindings, runDependencyCheck } from '../dependencies.js';
 import { type FindingParser, runProfileCheck } from '../findings/index.js';
 import { gitDirtyFiles, gitRead } from '../git.js';
 import { type PreexistingChange, preexistingChanges } from '../integrity/baseline-gate.js';
+import { pathInScope } from '../scope.js';
 import { checkSecurity } from '../security.js';
 import { effectiveWritePaths, loadSkill } from '../skills/index.js';
 import { checkSyntax, type SyntaxReport, summarizeSyntax } from '../syntax.js';
@@ -402,8 +403,8 @@ export async function evaluate(
         gates: [
           {
             gate: 'scope',
-            status: matchGlobs(configChange.path, task.scope.paths) ? 'pass' : 'fail',
-            findings: matchGlobs(configChange.path, task.scope.paths)
+            status: pathInScope(configChange.path, task.scope.paths) ? 'pass' : 'fail',
+            findings: pathInScope(configChange.path, task.scope.paths)
               ? []
               : [{ rule: 'scope/out-of-scope', file: configChange.path, message: 'Archivo fuera de alcance' }],
           },

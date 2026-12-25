@@ -81,8 +81,13 @@ export {
   deriveScopePaths,
   directoryScope,
   nonexistentScopePaths,
+  pathInScope,
   protectedPathsInScope,
   rankPackFiles,
+  type ScopeAccess,
+  type SplitScope,
+  scopeAccess,
+  splitScope,
 } from './scope.js';
 export { readProjectDocument } from './secret-links.js';
 export { checkSecurity, type SecurityReport } from './security.js';

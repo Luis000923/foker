@@ -10,11 +10,32 @@ const representative = (glob: string) =>
     .replace(/\{([^}]+)\}/g, (_, choices: string) => choices.split(',')[0] ?? 'x')
     .replace(/\[[^\]]+\]/g, 'x');
 
+/** A scope is a list of globs. One that starts with `!` takes its paths out, whatever its place in the list. */
+const isExclusion = (glob: string) => glob.startsWith('!');
+export const scopeExclusions = (scope: readonly string[]) => scope.filter(isExclusion).map((glob) => glob.slice(1));
+const scopeInclusions = (scope: readonly string[]) => scope.filter((glob) => !isExclusion(glob));
+
+/** Every path of `inner` is a path of `outer`, for the forms where it can be told for sure: otherwise false. */
+function within(inner: string, outer: string): boolean {
+  if (inner === outer) return true;
+  if (literalPrefix(inner) === inner) return matchGlobs(inner, [outer]);
+  const folder = outer.endsWith('/**') ? outer.slice(0, -2) : '';
+  return Boolean(folder) && literalPrefix(folder) === folder && inner.startsWith(folder);
+}
+
+/** The one meaning of a scope: an inclusion matches the path and no exclusion does. */
+export function pathInScope(path: string, scope: readonly string[]): boolean {
+  return matchGlobs(path, scopeInclusions(scope)) && !matchGlobs(path, scopeExclusions(scope));
+}
+
 /** Detecta intersecciones potenciales incluso cuando el mapa omite rutas protegidas. */
 export function protectedPathsInScope(scope: string[], protectedGlobs: string[], files: string[] = []): string[] {
-  const paths = new Set(files.filter((path) => matchGlobs(path, scope) && matchGlobs(path, protectedGlobs)));
-  for (const protectedGlob of protectedGlobs) {
-    for (const glob of scope) {
+  const wanted = scopeInclusions(protectedGlobs);
+  const out = scopeExclusions(scope);
+  const paths = new Set(files.filter((path) => pathInScope(path, scope) && matchGlobs(path, wanted)));
+  for (const protectedGlob of wanted) {
+    if (out.some((glob) => within(protectedGlob, glob))) continue;
+    for (const glob of scopeInclusions(scope)) {
       const prefixes = [literalPrefix(glob), literalPrefix(protectedGlob)];
       if (
         (prefixes[0] && matchGlobs(prefixes[0], [protectedGlob])) ||
@@ -26,6 +47,54 @@ export function protectedPathsInScope(scope: string[], protectedGlobs: string[],
     }
   }
   return [...paths].sort();
+}
+
+export interface SplitScope {
+  /** What an agent may write: every protected path that it could reach is taken out by name. */
+  writable: string[];
+  /** Globs that ask for protected paths and for nothing else. Only a person can change those. */
+  person: string[];
+}
+
+/**
+ * Separates a scope by permission before a task exists. It only takes paths out, so no task gets a permission that
+ * its author did not write, and `assertUnprotectedScope` accepts the writable part.
+ */
+export function splitScope(scope: readonly string[], protectedGlobs: readonly string[]): SplitScope {
+  const inclusions = scopeInclusions(scope);
+  const person = inclusions.filter((glob) => protectedGlobs.some((p) => within(glob, p)));
+  const kept = inclusions.filter((glob) => !person.includes(glob));
+  if (!kept.length) return { writable: [], person };
+  const known = scope.filter(isExclusion);
+  const reached = protectedPathsInScope([...kept, ...known], [...protectedGlobs]);
+  return { writable: [...new Set([...kept, ...known, ...reached.map((glob) => `!${glob}`)])], person };
+}
+
+export interface ScopeAccess {
+  /** Globs that the agent may write, and what is taken out of them. */
+  write: string[];
+  /** Everything else can be read, except secrets. */
+  read_only: 'everything else';
+  /** Never written by an agent. */
+  protected: string[];
+  /** Inside the scope, and a person approves the change before it counts. */
+  approval_required: string[];
+  /** Written by Foker only. */
+  generated: string[];
+}
+
+export function scopeAccess(
+  scope: readonly string[],
+  policy: { protected_paths: string[]; approval_required: { paths: string[] } },
+): ScopeAccess {
+  const generated = policy.protected_paths.filter((glob) => /^\.foker\//.test(glob));
+  return {
+    write: [...scope],
+    read_only: 'everything else',
+    protected: policy.protected_paths.filter((glob) => !generated.includes(glob)),
+    approval_required: protectedPathsInScope([...scope], policy.approval_required.paths),
+    generated,
+  };
 }
 
 export function assertUnprotectedScope(scope: string[], protectedGlobs: string[], files: string[] = []): void {
@@ -51,11 +120,11 @@ function literalDirectory(glob: string): string[] {
  * de primer nivel es nuevo (andamiaje: «src/components/**» en un repo sin src/); no sigue symlinks.
  */
 export async function nonexistentScopePaths(root: string, scope: string[], files: string[]): Promise<string[]> {
-  for (const glob of scope) {
+  for (const glob of [...scopeInclusions(scope), ...scopeExclusions(scope)]) {
     normalizePath(root, glob);
     matchGlobs('validation', [glob]);
   }
-  const unmatched = scope.filter((glob) => !files.some((file) => matchGlobs(file, [glob])));
+  const unmatched = scopeInclusions(scope).filter((glob) => !files.some((file) => matchGlobs(file, [glob])));
   if (!unmatched.length) return [];
   const directories = ['.'];
   async function walk(directory: string) {

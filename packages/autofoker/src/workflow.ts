@@ -12,6 +12,7 @@ import {
   hashCanonicalJson,
   loadConfig,
   matchGlobs,
+  pathInScope,
   type PreflightNotice,
   protectedPathsInScope,
   renderTokensCss,
@@ -416,7 +417,7 @@ const run = promisify(execFile);
  * el plan sin commitear acabaría BLOCKED. Se rechaza antes de crearla, con la causa y la acción.
  */
 async function dirtyOutsideScope(root: string, scope: string[]): Promise<string[]> {
-  return (await uncommittedPaths(root)).filter((p) => !matchGlobs(p, scope));
+  return (await uncommittedPaths(root)).filter((p) => !pathInScope(p, scope));
 }
 
 /** Uncommitted paths (modified or untracked, not ignored), sorted. */
@@ -443,7 +444,7 @@ function blockedOwners(state: AutofokerState, item: AutofokerItem, dirty: string
     ...new Set(
       state.items
         .filter(
-          (o) => o.id !== item.id && o.status === 'blocked' && o.task_id && dirty.some((p) => matchGlobs(p, o.scope)),
+          (o) => o.id !== item.id && o.status === 'blocked' && o.task_id && dirty.some((p) => pathInScope(p, o.scope)),
         )
         .map((o) => o.id),
     ),
@@ -467,16 +468,16 @@ export async function uncommittedSecretWork(
 ): Promise<{ files: string[]; items: string[]; command: string } | null> {
   const loaded = await loadConfig(root);
   const all = await uncommittedPaths(root);
-  const done = state.items.filter((i) => i.status === 'done' && all.some((p) => matchGlobs(p, i.scope)));
+  const done = state.items.filter((i) => i.status === 'done' && all.some((p) => pathInScope(p, i.scope)));
   if (done.length !== 1 || !done[0]?.task_id) return null;
   const item = done[0];
-  const files = all.filter((p) => matchGlobs(p, item.scope));
+  const files = all.filter((p) => pathInScope(p, item.scope));
   if (files.length !== all.length) return null;
   if (!files.some((p) => matchGlobs(p, loaded.policy.secret_globs))) return null;
   if (!files.every((p) => COMMITTABLE_PATH.test(p))) return null;
   // Any other unfinished item (started or only planned) that claims one of the files keeps the decision away.
   const unfinished = state.items.filter((i) => i.id !== item.id && i.status !== 'done');
-  if (files.some((p) => unfinished.some((i) => matchGlobs(p, i.scope)))) return null;
+  if (files.some((p) => unfinished.some((i) => pathInScope(p, i.scope)))) return null;
   const taskId = item.task_id as string;
   if (!(await completedCandidateIntact(root, await tasks.get(taskId), await tasks.ledger(taskId)))) return null;
   const paths = files.join(' ');
@@ -510,7 +511,7 @@ export async function heldByUncommitted(
   for (const id of ids) {
     const item = state.items.find((i) => i.id === id);
     if (!item) continue;
-    const dirty = all.filter((p) => !matchGlobs(p, item.scope));
+    const dirty = all.filter((p) => !pathInScope(p, item.scope));
     if (dirty.length) held.push({ id, owners: blockedOwners(state, item, dirty), files: dirty.length });
   }
   return held;
