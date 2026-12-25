@@ -16,7 +16,7 @@ that the code was proved.
 | `PausesKept` | The retention never removes a pause. | `pauses` | autofoker/src/checkpoint.ts: if (c.reason === 'pause') continue | autofoker/test/checkpoint.test.ts: S11 never prunes pause checkpoints |
 | `AlwaysAPoint` | While a checkpoint can be read there is a recovery point. | `strict` | autofoker/src/checkpoint.ts: const anchor = sorted.findIndex(anchored) | autofoker/test/checkpoint.test.ts: S12 a truncated checkpoint file is ignored |
 | `DamageIsKept` | A damaged checkpoint is kept and its number is not used again. | `reuse` | autofoker/src/checkpoint.ts: seq: Math.max( | autofoker/test/checkpoint.test.ts: S12 a truncated checkpoint file is ignored |
-| `PlantedIsRefused` | A file that no writer made is not a recovery point. | `nochain` | autofoker/src/checkpoint.ts: isolated: predecessor missing | autofoker/test/review-fixes.test.ts: R8 a newer checkpoint whose predecessor is missing |
+| `PlantedIsRefused` | A file that no writer made is not a recovery point. | `nochain`, `headless` | autofoker/src/checkpoint.ts: isolated: predecessor missing | autofoker/test/review-fixes.test.ts: R8 a newer checkpoint whose predecessor is missing<br>autofoker/test/checkpoint.test.ts: a file without prev is not a new start while the one before can be read |
 | `OneFaultIsNotAll` | The retention leaves at least two checkpoints. | `keepone` | autofoker/src/checkpoint.ts: async function prune(<br>schemas/schemas/autofoker-models.schema.json: "retain": { "type": "integer", "minimum": 2 | autofoker/test/checkpoint.test.ts: default retention is 20 without a catalog |
 
 ## FileLock

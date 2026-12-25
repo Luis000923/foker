@@ -15,6 +15,7 @@
 (*   "prevonly"  a checkpoint is good only next to the one before it: after *)
 (*               a damaged file every later one is refused (before the fix) *)
 (*   "nochain"   any readable file is trusted                               *)
+(*   "headless"  a file without prev is always the start of a chain         *)
 (*   "strict"    without a linked file there is no recovery point at all   *)
 (*   "reuse"     the number of a damaged file is used again                 *)
 (*   "pauses"    the retention removes the pauses too                       *)
@@ -51,11 +52,15 @@ Good == {s \in Seqs : file[s].st = "ok"}
 Anchored(s) ==
   LET p == file[s].prev IN
   IF Variant = "prevonly" THEN p = 0 \/ (p = s - 1 /\ p \in Good)
-  ELSE p = 0 \/ IF s - 1 \in Good THEN p \in Good ELSE s - 1 \in Present
+  ELSE IF p = 0 THEN s = 1 \/ Variant = "headless" \/ (s - 1) \in Present \ Good
+  ELSE IF s - 1 \in Good THEN p \in Good ELSE s - 1 \in Present
 Accepted == {s \in Good : Anchored(s) \/ (s - 1) \notin Good}
 Read == LET anc == {s \in Accepted : Anchored(s)} IN
         IF Variant = "nochain" THEN Good ELSE IF anc = {} THEN (IF Variant = "strict" THEN {} ELSE Accepted) ELSE {s \in Accepted : s <= Max(anc)}
-Latest == IF Read = {} THEN 0 ELSE Max(Read)
+\* The newest of Read, without building it: the last linked one, or the last one when none is linked.
+Latest == IF Variant = "nochain" THEN Max(Good \cup {0})
+          ELSE LET anc == {s \in Good : Anchored(s)} IN
+               IF anc # {} THEN Max(anc) ELSE IF Variant = "strict" THEN 0 ELSE Max(Accepted \cup {0})
 -----------------------------------------------------------------------------
 (* writeCheckpoint and prune, under the lock *)
 NextSeq == IF Variant = "reuse" THEN Latest + 1 ELSE IF Present = {} THEN 1 ELSE Max(Present) + 1
@@ -94,11 +99,12 @@ Damage == /\ Fault /\ ~busy /\ \E s \in Good : Harm(s, [file[s] EXCEPT !.st = "b
           /\ UNCHANGED <<doomed, busy, todo, crashes, planted>>
 Lose == /\ Fault /\ ~busy /\ \E s \in Present : Harm(s, Nothing)
         /\ UNCHANGED <<doomed, busy, todo, crashes, planted>>
-\* A file that no writer made: far ahead, naming a real predecessor or one that does not exist.
+\* A file that no writer made: far ahead, naming a real predecessor, or anywhere and naming none.
 Plant ==
-  /\ Fault /\ ~busy /\ planted = {} /\ Present # {} /\ Max(Present) + 2 \in Seqs
-  /\ \E s \in (Max(Present) + 2)..MaxSeq, p \in Present :
-       file' = [file EXCEPT ![s] = [st |-> "ok", prev |-> p, pause |-> FALSE]] /\ planted' = {s}
+  /\ Fault /\ ~busy /\ planted = {} /\ Present # {}
+  /\ \E s \in (Max(Present) + 1)..MaxSeq, p \in Present \cup {0} :
+       /\ p = 0 \/ s > Max(Present) + 1
+       /\ file' = [file EXCEPT ![s] = [st |-> "ok", prev |-> p, pause |-> FALSE]] /\ planted' = {s}
   /\ UNCHANGED <<doomed, busy, todo, crashes, newest, paused>>
 Next == Write \/ Prune \/ Finish \/ Crash \/ Damage \/ Lose \/ Plant
 Spec == Init /\ [][Next]_vars

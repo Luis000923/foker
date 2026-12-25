@@ -485,11 +485,14 @@ export async function readCheckpoints(root: string): Promise<CheckpointRead> {
    * First of its chain, or linked to a file that is here. A writer names the latest checkpoint that it could use,
    * which is an older one when the file just before was refused; it never skips a number, so that file must be here.
    * When that file cannot be read `prev` cannot be checked, and a whole checkpoint is not refused for the damage of
-   * another one. The rule looks only at the neighbours: the retention may have removed any older file.
+   * another one. A file without `prev` starts a chain: it is the first one, or its writer could use none of the files
+   * that it found, so the one just before is here and cannot be used. The rule looks only at the neighbours: the
+   * retention may have removed any older file.
    */
   const anchored = (c: AutofokerCheckpoint) => {
-    if (c.prev === null) return true;
-    if (!bySeq.has(c.seq - 1)) return damaged.has(c.seq - 1);
+    const before = bySeq.get(c.seq - 1)?.length ?? 0;
+    if (c.prev === null) return c.seq === 1 || before > 1 || (before === 0 && damaged.has(c.seq - 1));
+    if (before === 0) return damaged.has(c.seq - 1);
     return (seqOf.get(c.prev) ?? c.seq) < c.seq;
   };
   const accepted: AutofokerCheckpoint[] = [];

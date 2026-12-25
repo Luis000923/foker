@@ -81,6 +81,15 @@
       },
       "violates": "AlwaysAPoint",
       "defect": "History that lost its start has no recovery point."
+    },
+    {
+      "name": "headless",
+      "base": "CheckpointFast.cfg",
+      "set": {
+        "Variant": "\"headless\""
+      },
+      "violates": "PlantedIsRefused",
+      "defect": "A file that names no predecessor is trusted although the one before it can be read."
     }
   ],
   "witnesses": [
@@ -137,7 +146,10 @@
       "property": "PlantedIsRefused",
       "requirement": "A file that no writer made is not a recovery point.",
       "code": ["packages/autofoker/src/checkpoint.ts#isolated: predecessor missing"],
-      "tests": ["packages/autofoker/test/review-fixes.test.ts#R8 a newer checkpoint whose predecessor is missing"]
+      "tests": [
+        "packages/autofoker/test/review-fixes.test.ts#R8 a newer checkpoint whose predecessor is missing",
+        "packages/autofoker/test/checkpoint.test.ts#a file without prev is not a new start while the one before can be read"
+      ]
     },
     {
       "property": "OneFaultIsNotAll",

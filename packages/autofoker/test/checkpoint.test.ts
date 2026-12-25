@@ -181,6 +181,34 @@ describe('writeCheckpoint', () => {
     expect((await readCheckpoints(root)).valid.map((c) => c.seq)).toEqual([4, 2, 1]);
   });
 
+  it('a file without prev is not a new start while the one before can be read', async () => {
+    const { root } = await run();
+    const { checkpoint } = await writeCheckpoint(root, 'manual');
+    const plant = (seq: number) => {
+      const { integrity: _i, ...body } = checkpoint;
+      const planted = { ...body, seq, prev: null };
+      writeFileSync(
+        join(ckDir(root), `${String(seq).padStart(6, '0')}-${planted.id}.json`),
+        JSON.stringify({ ...planted, integrity: sha(canonicalJson(planted)) }),
+      );
+    };
+    plant(2);
+    expect((await readCheckpoints(root)).valid[0]?.seq).toBe(1);
+    plant(9);
+    expect((await readCheckpoints(root)).valid[0]?.seq).toBe(1);
+    await writeCheckpoint(root, 'manual');
+    expect((await readCheckpoints(root)).valid[0]?.seq).toBe(10);
+  });
+
+  it('a writer that could use no file starts a chain that is trusted', async () => {
+    const { root } = await run();
+    await writeCheckpoint(root, 'manual');
+    writeFileSync(join(ckDir(root), files(root)[0] as string), '{"tru');
+    expect((await writeCheckpoint(root, 'manual')).checkpoint).toMatchObject({ seq: 2, prev: null });
+    await writeCheckpoint(root, 'manual');
+    expect((await readCheckpoints(root)).valid.map((c) => c.seq)).toEqual([3, 2]);
+  });
+
   it('nor does one whose predecessor was lost, nor the forks that older versions left', async () => {
     const { root } = await run();
     for (let i = 0; i < 4; i++) await writeCheckpoint(root, 'manual');
