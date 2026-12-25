@@ -227,14 +227,13 @@ export async function applyPlan(
           };
         return item;
       });
-      // A paused item that the new plan drops stays: a later plan could bring it back as pending. What it depends on
-      // stays with it, or it would be ready before its turn when the person resumes it.
-      const planned = new Set(plan.items.map((i) => i.id));
+      // A paused item that the new plan drops stays: a later plan could bring it back as pending. What a paused item
+      // waits for stays too, dropped or not: without it the item would be ready too soon, or never.
+      const planned = new Map(next.map((i) => [i.id, i]));
       const dropped = state.items.filter((i) => i.origin !== 'audit' && !planned.has(i.id));
-      const stays = new Set(dropped.filter((i) => i.status === 'paused').map((i) => i.id));
+      const stays = new Set([...next, ...dropped].filter((i) => i.status === 'paused').map((i) => i.id));
       // A Set also visits what is added while it is walked.
-      for (const id of stays)
-        for (const dep of previous.get(id)?.deps ?? []) if (dropped.some((i) => i.id === dep)) stays.add(dep);
+      for (const id of stays) for (const dep of (planned.get(id) ?? previous.get(id))?.deps ?? []) stays.add(dep);
       const held = dropped.filter((i) => stays.has(i.id));
       kept.push(...held.map((i) => i.id));
       // Las tareas de auditoría no las genera el plan: se conservan.

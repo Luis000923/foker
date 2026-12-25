@@ -155,7 +155,7 @@ describe('a plan and the design gate', () => {
     expect(state.design.approved).toBe(false);
   });
 
-  it('a new plan without a paused item keeps it and what it waits for', async () => {
+  it.each([false, true])('a new plan keeps what a paused item waits for (item in the plan: %s)', async (inPlan) => {
     const env = await project();
     const plan = await planned(env.root, 'guided');
     const find = (id: string) => plan.items.find((i) => i.id === id);
@@ -163,14 +163,14 @@ describe('a plan and the design gate', () => {
     const chain = new Set([last.id]);
     for (const id of chain) for (const dep of find(id)?.deps ?? []) chain.add(dep);
     await pauseItem(env.root, last.id, { origin: { kind: 'terminal' }, actor: 'cli:ana' });
-    const next = { ...plan, items: plan.items.filter((i) => !chain.has(i.id)) };
+    const next = { ...plan, items: plan.items.filter((i) => !chain.has(i.id) || (inPlan && i.id === last.id)) };
     const { replanned } = await applyPlan(env.root, next, { mode: 'guided' });
     expect(replanned?.kept).toEqual(expect.arrayContaining([...chain]));
     const items = (await new StateStore(env.root).load()).items;
     expect(items.find((i) => i.id === last.id)).toMatchObject({ status: 'paused', deps: last.deps });
     for (const id of chain) expect(items.filter((i) => i.id === id)).toHaveLength(1);
     // Nothing else of the old plan stays.
-    expect(items.map((i) => i.id).sort()).toEqual([...next.items.map((i) => i.id), ...chain].sort());
+    expect(items.map((i) => i.id).sort()).toEqual([...new Set([...next.items.map((i) => i.id), ...chain])].sort());
   });
 });
 
