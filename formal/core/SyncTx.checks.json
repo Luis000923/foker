@@ -13,7 +13,8 @@
     },
     {
       "cfg": "SyncTxDeep.cfg",
-      "profiles": ["deep", "release"]
+      "profiles": ["deep", "release"],
+      "heavy": true
     },
     {
       "cfg": "SyncTxLive.cfg",
