@@ -10,6 +10,7 @@ import {
   readdir,
   readFile,
   readlink,
+  rename,
   rm,
   stat,
   symlink,
@@ -25,7 +26,7 @@ import { syncOrRestore } from '../src/commands/language.js';
 import { runSync } from '../src/commands/sync.js';
 import { main } from '../src/main.js';
 import {
-  InjectedStop,
+  placeExclusive,
   recoverSyncTransaction,
   renameWithRetry,
   SYNC_TX_DIR,
@@ -77,14 +78,33 @@ const allPaths = async (root: string) => Object.keys(await snapshot(root));
 async function expectNoLeftovers(root: string) {
   const paths = await allPaths(root);
   expect(
-    paths.filter(
-      (p) => p.endsWith('.tmp') || p.endsWith('.rst') || p.includes('.foker/sync-tx') || p === '.foker/sync-tx/',
-    ),
+    paths.filter((p) => /\.(tmp|rst|old|new)$/.test(p) || p.includes('.foker/sync-tx') || p === '.foker/sync-tx/'),
   ).toEqual([]);
 }
 type LooseJournal = { version: number; state: string; txid: string; entries: Record<string, unknown>[] };
+/** Rewrites the evidence of an interrupted sync the way Foker 0.1.6-beta.4 left it (journal version 1). */
+async function asVersion1(root: string) {
+  const file = join(root, SYNC_TX_DIR, 'journal.json');
+  const journal = JSON.parse(await readFile(file, 'utf8'));
+  await mkdir(join(root, SYNC_TX_DIR, journal.txid), { recursive: true });
+  for (const [n, entry] of journal.entries.entries()) {
+    const moved = entry.tomb as string | null;
+    const attempted = moved !== null && existsSync(moved);
+    const write = entry.newSha256 !== null;
+    entry.tomb = write ? null : `${journal.txid}/${n}.del`;
+    entry.bak = write && entry.existedBefore ? `${journal.txid}/${n}.bak` : null;
+    if (entry.bak) {
+      await writeFile(
+        join(root, SYNC_TX_DIR, entry.bak),
+        await readFile(attempted ? (moved as string) : entry.resolved),
+      );
+      if (attempted) await rm(moved as string);
+    } else if (attempted) await rename(moved as string, join(root, SYNC_TX_DIR, entry.tomb));
+  }
+  await writeFile(file, JSON.stringify({ ...journal, version: 1 }));
+}
 const boom = new Error('injected failure');
-const failAt = (n: number, key: 'beforeCommit' | 'beforeStage' | 'beforeBackup' = 'beforeCommit'): TxHooks => ({
+const failAt = (n: number, key: 'beforeCommit' | 'beforeStage' = 'beforeCommit'): TxHooks => ({
   [key]: (i: number) => {
     if (i === n) throw boom;
   },
@@ -436,14 +456,13 @@ describe('runSync transaction', () => {
     await expect(runSync(dirBad, { targets: 'claude-code' })).rejects.toThrow();
     expect(await readdir(outer)).toEqual(['secret.md']);
   });
-  it('16: cleanup order: journal first, then backups; interruption at each step is recoverable', async () => {
+  it('16: cleanup order: the outcome first, then the leftovers; interruption at each step is recoverable', async () => {
     const root = await project();
     await runSync(root, { targets: 'claude-code' });
     const settled = await snapshot(root);
     const config = await withLanguage(root, 'en');
-    const dirs = async () => await readdir(join(root, SYNC_TX_DIR)).catch(() => [] as string[]);
 
-    // Interrupted after the commit point: the sync is committed, orphan backups are swept by the next run.
+    // Interrupted after the commit point: the sync is committed, the next run removes the leftovers.
     await runSync(root, {
       targets: 'claude-code',
       config,
@@ -454,11 +473,11 @@ describe('runSync transaction', () => {
       },
     });
     const committed = Object.fromEntries(
-      Object.entries(await snapshot(root)).filter(([path]) => !path.startsWith('.foker')),
+      Object.entries(await snapshot(root)).filter(([path]) => !path.startsWith('.foker') && !path.endsWith('.old')),
     );
     expect(committed).not.toEqual(settled);
-    expect(existsSync(join(root, SYNC_TX_DIR, 'journal.json'))).toBe(false);
-    expect((await dirs()).length).toBeGreaterThan(0);
+    expect(JSON.parse(await readFile(join(root, SYNC_TX_DIR, 'journal.json'), 'utf8')).state).toBe('committed');
+    expect((await allPaths(root)).some((p) => p.endsWith('.old'))).toBe(true);
     expect((await runSync(root, { targets: 'claude-code', config })).plan.writes).toEqual([]);
     expect(await snapshot(root)).toEqual(committed);
     await expectNoLeftovers(root);
@@ -505,19 +524,6 @@ describe('runSync transaction', () => {
     expect(await readFile(join(root, 'AGENTS.md'), 'utf8')).toBe(victim?.content);
     expect((await allPaths(root)).filter((p) => p.endsWith('.tmp') || p.includes('.foker'))).toEqual([]);
     await rm(join(root, 'AGENTS.md'));
-
-    // Failure while saving backups: nothing changes and nothing is left.
-    const settled = await project();
-    await runSync(settled, { targets: 'codex' });
-    const before = await snapshot(settled);
-    await expect(
-      runSync(settled, {
-        targets: 'codex',
-        config: await withLanguage(settled, 'en'),
-        txHooks: failAt(0, 'beforeBackup'),
-      }),
-    ).rejects.toBe(boom);
-    expect(await snapshot(settled)).toEqual(before);
 
     // Interrupted while still staging: recovery removes temporaries and keeps the planted file.
     await expect(
@@ -828,95 +834,101 @@ describe('runSync transaction', () => {
     }
   });
 
-  it('25: malformed journals are rejected as a whole and preserved byte for byte', async () => {
-    const entry = (j: LooseJournal, n: number) => j.entries[n] as Record<string, unknown>;
-    const mutations: Record<string, (j: LooseJournal) => void> = {
-      'missing tmp': (j) => {
-        entry(j, 0)['tmp'] = null;
-      },
-      'missing hash': (j) => {
-        delete entry(j, 0)['newSha256'];
-      },
-      'short hash': (j) => {
-        entry(j, 0)['newSha256'] = 'abc';
-      },
-      'wrong type': (j) => {
-        entry(j, 0)['mode'] = 'rw';
-      },
-      'path escape': (j) => {
-        entry(j, 0)['path'] = '../x';
-      },
-      'absolute path': (j) => {
-        entry(j, 0)['path'] = '/etc/passwd';
-      },
-      'resolved outside root': (j) => {
-        entry(j, 0)['resolved'] = join(tmpdir(), 'elsewhere.txt');
-      },
-      'tmp not a sibling': (j) => {
-        entry(j, 0)['tmp'] = join(tmpdir(), 'x.tmp');
-      },
-      'bad state': (j) => {
-        j.state = 'weird';
-      },
-      'bad txid': (j) => {
-        j.txid = '../..';
-      },
-      'bad version': (j) => {
-        j.version = 2;
-      },
-      'duplicate path': (j) => {
-        entry(j, 1)['path'] = entry(j, 0)['path'];
-      },
-      'empty entries': (j) => {
-        j.entries = [];
-      },
-      'write with tombstone': (j) => {
-        entry(j, 0)['tomb'] = `${j.txid}/0.del`;
-      },
-      'existing file without backup': (j) => {
-        entry(j, 0)['bak'] = null;
-      },
-      'created dir outside root': (j) => {
-        entry(j, 0)['createdDirs'] = [tmpdir()];
-      },
-    };
-    const root = await project();
-    await runSync(root, { targets: 'claude-code' });
-    const config = await withLanguage(root, 'en');
-    await expect(
-      runSync(root, {
-        targets: 'claude-code',
-        config,
-        txHooks: {
-          beforeCommit: (i) => {
-            if (i === 2) throw boom;
-          },
-          beforeRollback: () => {
-            throw new Error('simulated kill');
-          },
+  it.each([1, 2])(
+    '25: malformed journals (version %i) are rejected as a whole and preserved byte for byte',
+    async (version) => {
+      const entry = (j: LooseJournal, n: number) => j.entries[n] as Record<string, unknown>;
+      const mutations: Record<string, (j: LooseJournal) => void> = {
+        'missing tmp': (j) => {
+          entry(j, 0)['tmp'] = null;
         },
-      }),
-    ).rejects.toBeTruthy();
-    const journalFile = join(root, SYNC_TX_DIR, 'journal.json');
-    const original = JSON.parse(await readFile(journalFile, 'utf8'));
-    for (const [name, mutate] of Object.entries(mutations)) {
-      const journal = structuredClone(original);
-      mutate(journal);
-      const text = JSON.stringify(journal);
-      await writeFile(journalFile, text);
-      const before = await snapshot(root);
-      await expect(recoverSyncTransaction(root), name).rejects.toMatchObject({ code: 'FKR-SYN-002' });
-      await expect(runSync(root, { targets: 'claude-code', config }), name).rejects.toMatchObject({
-        code: 'FKR-SYN-002',
-      });
-      expect(await readFile(journalFile, 'utf8'), name).toBe(text);
-      expect(await snapshot(root), name).toEqual(before);
-    }
-    // The untouched journal is still valid and recoverable.
-    await writeFile(journalFile, JSON.stringify(original));
-    expect((await recoverSyncTransaction(root)).recovered).toBe(true);
-    await expectNoLeftovers(root);
-  });
+        'missing hash': (j) => {
+          delete entry(j, 0)['newSha256'];
+        },
+        'short hash': (j) => {
+          entry(j, 0)['newSha256'] = 'abc';
+        },
+        'wrong type': (j) => {
+          entry(j, 0)['mode'] = 'rw';
+        },
+        'path escape': (j) => {
+          entry(j, 0)['path'] = '../x';
+        },
+        'absolute path': (j) => {
+          entry(j, 0)['path'] = '/etc/passwd';
+        },
+        'resolved outside root': (j) => {
+          entry(j, 0)['resolved'] = join(tmpdir(), 'elsewhere.txt');
+        },
+        'tmp not a sibling': (j) => {
+          entry(j, 0)['tmp'] = join(tmpdir(), 'x.tmp');
+        },
+        'bad state': (j) => {
+          j.state = 'weird';
+        },
+        'bad txid': (j) => {
+          j.txid = '../..';
+        },
+        'bad version': (j) => {
+          j.version = 3;
+        },
+        'duplicate path': (j) => {
+          entry(j, 1)['path'] = entry(j, 0)['path'];
+        },
+        'empty entries': (j) => {
+          j.entries = [];
+        },
+        'tombstone of another name': (j) => {
+          entry(j, 0)['tomb'] = `${j.txid}/9.del`;
+        },
+        'existing file without a copy of its content': (j) => {
+          if (j.version === 1) entry(j, 0)['bak'] = null;
+          else entry(j, 0)['tomb'] = null;
+        },
+        'created dir outside root': (j) => {
+          entry(j, 0)['createdDirs'] = [tmpdir()];
+        },
+      };
+      const root = await project();
+      await runSync(root, { targets: 'claude-code' });
+      const config = await withLanguage(root, 'en');
+      await expect(
+        runSync(root, {
+          targets: 'claude-code',
+          config,
+          txHooks: {
+            beforeCommit: (i) => {
+              if (i === 2) throw boom;
+            },
+            beforeRollback: () => {
+              throw new Error('simulated kill');
+            },
+          },
+        }),
+      ).rejects.toBeTruthy();
+      if (version === 1) await asVersion1(root);
+      const journalFile = join(root, SYNC_TX_DIR, 'journal.json');
+      const original = JSON.parse(await readFile(journalFile, 'utf8'));
+      expect(original.version).toBe(version);
+      for (const [name, mutate] of Object.entries(mutations)) {
+        const journal = structuredClone(original);
+        mutate(journal);
+        const text = JSON.stringify(journal);
+        await writeFile(journalFile, text);
+        const before = await snapshot(root);
+        await expect(recoverSyncTransaction(root), name).rejects.toMatchObject({ code: 'FKR-SYN-002' });
+        await expect(runSync(root, { targets: 'claude-code', config }), name).rejects.toMatchObject({
+          code: 'FKR-SYN-002',
+        });
+        expect(await readFile(journalFile, 'utf8'), name).toBe(text);
+        expect(await snapshot(root), name).toEqual(before);
+      }
+      // The untouched journal is still valid and recoverable.
+      await writeFile(journalFile, JSON.stringify(original));
+      expect((await recoverSyncTransaction(root)).recovered).toBe(true);
+      await expectNoLeftovers(root);
+    },
+  );
   it.skipIf(!posix)(
     '26: a hostile journal cannot make recovery touch files outside the root or unrelated names',
     async () => {
@@ -1033,46 +1045,39 @@ describe('runSync transaction', () => {
     expect(await readFile(join(txdir, 'notes.txt'), 'utf8')).toBe('user file');
     expect(await readFile(join(txdir, 'mkq0abcd-11111111/user.txt'), 'utf8')).toBe('foreign');
   });
-  it('28: a kill between staging the restore file and renaming it is recovered to the previous content', async () => {
-    const root = await project();
-    await runSync(root, { targets: 'claude-code' });
-    const settled = await snapshot(root);
-    const config = await withLanguage(root, 'en');
-    const crash: TxHooks = {
-      beforeCommit: (i) => {
-        if (i === 2) throw boom;
-      },
-    };
-    // In-process rollback is killed right after the restore file was staged for the first entry it restores.
-    await expect(
-      runSync(root, {
-        targets: 'claude-code',
-        config,
-        txHooks: {
-          ...crash,
-          afterRestoreStage: () => {
-            throw new InjectedStop('killed after staging the restore file');
+  it.each([1, 2])(
+    '28: a kill in the middle of a restore (journal version %i) is recovered to the previous content',
+    async (version) => {
+      const root = await project();
+      await runSync(root, { targets: 'claude-code' });
+      const settled = await snapshot(root);
+      const config = await withLanguage(root, 'en');
+      const killed = { beforeRestore: () => Promise.reject(new Error('killed before the previous content was back')) };
+      await expect(
+        runSync(root, {
+          targets: 'claude-code',
+          config,
+          txHooks: {
+            beforeCommit: (i) => {
+              if (i === 2) throw boom;
+            },
+            beforeRollback: () => {
+              throw new Error('simulated kill');
+            },
           },
-        },
-      }),
-    ).rejects.toBeTruthy();
-    const leftovers = (await allPaths(root)).filter((p) => p.endsWith('.rst'));
-    expect(leftovers.length).toBeGreaterThan(0);
-    expect(existsSync(join(root, SYNC_TX_DIR, 'journal.json'))).toBe(true);
-    // A second kill while recovering, again after staging, leaves the same disposable name behind.
-    await expect(
-      recoverSyncTransaction(root, {
-        afterRestoreStage: () => {
-          throw new InjectedStop('killed again');
-        },
-      }),
-    ).rejects.toBeTruthy();
-    const report = await recoverSyncTransaction(root);
-    expect(report.recovered).toBe(true);
-    expect(await snapshot(root)).toEqual(settled);
-    await expectNoLeftovers(root);
-    expect((await allPaths(root)).filter((p) => p.endsWith('.rst'))).toEqual([]);
-  });
+        }),
+      ).rejects.toBeTruthy();
+      if (version === 1) await asVersion1(root);
+      for (let kills = 0; kills < 2; kills++) {
+        await expect(recoverSyncTransaction(root, killed)).rejects.toMatchObject({ code: 'FKR-SYN-002' });
+        expect((await allPaths(root)).filter((p) => p.endsWith('.new')).length).toBeGreaterThan(0);
+        expect(existsSync(join(root, SYNC_TX_DIR, 'journal.json'))).toBe(true);
+      }
+      expect(await recoverSyncTransaction(root)).toEqual({ recovered: true, external: [], preserved: [] });
+      expect(await snapshot(root)).toEqual(settled);
+      await expectNoLeftovers(root);
+    },
+  );
   it.skipIf(!posix)('29: a symlink swapped before its delete commit is not moved or deleted', async () => {
     for (const kind of ['regular file', 'different symlink'] as const) {
       const root = await project();
@@ -1388,5 +1393,175 @@ await runSync(root, { targets: 'claude-code', config: next, txHooks: hooks });
       expect((await runSync(root, { targets: 'claude-code', config, check: true })).plan.writes).toEqual([]);
       await expectNoLeftovers(root);
     }
+  });
+});
+
+/**
+ * The window between the last comparison of a file and its replacement. Editors and agents take no lock of Foker, so
+ * every test acts as one of them at an exact step.
+ */
+describe('edits that no comparison saw in time', () => {
+  const backups = async (root: string) => {
+    const dir = join(root, '.foker/backups');
+    const files = existsSync(dir) ? await readdir(dir, { recursive: true, withFileTypes: true }) : [];
+    return Promise.all(files.filter((f) => f.isFile()).map((f) => readFile(join(f.parentPath, f.name), 'utf8')));
+  };
+  /** A project whose next sync rewrites, creates and deletes files. */
+  async function pending() {
+    const root = await project();
+    await runSync(root, { targets: 'claude-code' });
+    const config = await withLanguage(root, 'en');
+    const { writes } = (await runSync(root, { targets: 'codex', config, dryRun: true })).plan;
+    const index = {
+      write: writes.findIndex((w) => w.path === 'AGENTS.md'),
+      delete: writes.findIndex((w) => w.path === '.mcp.json' && w.content === null),
+      create: writes.findIndex((w) => w.path === '.codex/config.toml'),
+    };
+    for (const i of Object.values(index)) expect(i).toBeGreaterThanOrEqual(0);
+    const sync = (txHooks: TxHooks) => runSync(root, { targets: 'codex', config, txHooks });
+    return {
+      root,
+      index,
+      sync,
+      before: await snapshot(root),
+      path: (i: number) => join(root, writes[i]?.path as string),
+    };
+  }
+  const only = (n: number, action: () => Promise<unknown>) => async (i: number) => {
+    if (i === n) await action();
+  };
+  const atomicSave = async (file: string, text: string) => {
+    await writeFile(`${file}.editor`, text);
+    await rename(`${file}.editor`, file);
+  };
+
+  for (const kind of ['write', 'delete', 'create'] as const)
+    for (const [how, save] of Object.entries({ 'a write in place': writeFile, 'an atomic save': atomicSave }))
+      it(`36: ${how} between the comparison and the ${kind} stays in its place`, async () => {
+        const { root, index, sync, before, path } = await pending();
+        const file = path(index[kind]);
+        await expect(sync({ afterCompare: only(index[kind], () => save(file, 'MY EDIT')) })).rejects.toMatchObject({
+          code: 'FKR-SYN-001',
+        });
+        expect(await readFile(file, 'utf8')).toBe('MY EDIT');
+        await rm(file);
+        const after = await snapshot(root);
+        for (const [name, value] of Object.entries(before))
+          if (join(root, name) !== file) expect(after[name]).toBe(value);
+        await expectNoLeftovers(root);
+      });
+
+  it('36b: a file deleted or replaced by a directory in the window is respected', async () => {
+    const gone = await pending();
+    const lost = gone.path(gone.index.write);
+    await expect(gone.sync({ afterCompare: only(gone.index.write, () => rm(lost)) })).rejects.toMatchObject({
+      code: 'FKR-SYN-001',
+    });
+    expect(existsSync(lost)).toBe(false);
+    await expectNoLeftovers(gone.root);
+
+    const dir = await pending();
+    const file = dir.path(dir.index.write);
+    const swap = async () => {
+      await rm(file);
+      await mkdir(file);
+      await writeFile(join(file, 'inside'), 'MY FILE');
+    };
+    await expect(dir.sync({ afterCompare: only(dir.index.write, swap) })).rejects.toMatchObject({
+      code: 'FKR-SYN-001',
+    });
+    expect(await readFile(join(file, 'inside'), 'utf8')).toBe('MY FILE');
+    await expectNoLeftovers(dir.root);
+  });
+
+  it('37: a file created while the name is free is not replaced and the previous content is kept', async () => {
+    const { root, index, sync, path } = await pending();
+    const file = path(index.write);
+    const previous = await readFile(file, 'utf8');
+    await expect(sync({ afterDisplace: only(index.write, () => writeFile(file, 'MY EDIT')) })).rejects.toThrow(
+      /cambió durante.*copia conservada en \.foker/s,
+    );
+    expect(await readFile(file, 'utf8')).toBe('MY EDIT');
+    expect(await backups(root)).toEqual([previous]);
+    await expectNoLeftovers(root);
+  });
+
+  // Windows refuses to rename a file that a program holds open without sharing its deletion; Node shares it.
+  it('38: a program that keeps the file open and saves late loses nothing', async () => {
+    for (const late of [false, true]) {
+      const { root, index, sync, path } = await pending();
+      const file = path(index.write);
+      const handle = await open(file, 'r+');
+      const save = async () => {
+        await handle.truncate(0);
+        await handle.write('MY EDIT', 0);
+      };
+      try {
+        if (late) {
+          // After the commit point the new file stays, and the edit is kept and reported.
+          const result = await sync({ afterCommitPoint: save });
+          expect(result.applied).toBe(true);
+          expect(result.preserved).toHaveLength(1);
+          expect(await backups(root)).toEqual(['MY EDIT']);
+          expect(await readFile(file, 'utf8')).not.toBe('MY EDIT');
+        } else {
+          await expect(sync({ afterCommit: only(index.write, save) })).rejects.toMatchObject({ code: 'FKR-SYN-001' });
+          expect(await readFile(file, 'utf8')).toBe('MY EDIT');
+        }
+      } finally {
+        await handle.close();
+      }
+      await expectNoLeftovers(root);
+    }
+  });
+
+  it('38b: an edit found while an interrupted cleanup is finished is kept and reported', async () => {
+    const { root, index, sync, path } = await pending();
+    const handle = await open(path(index.write), 'r+');
+    try {
+      await sync({ cleanupStep: (step) => (step === 'backups' ? Promise.reject(new Error('killed')) : undefined) });
+      await handle.truncate(0);
+      await handle.write('MY EDIT', 0);
+    } finally {
+      await handle.close();
+    }
+    const report = await recoverSyncTransaction(root);
+    expect(report).toMatchObject({ recovered: false, external: [] });
+    expect(report.preserved).toHaveLength(1);
+    expect(await backups(root)).toEqual(['MY EDIT']);
+    await expectNoLeftovers(root);
+  });
+
+  it.each([1, 2])('39: an edit in the window of a rollback (journal version %i) is not replaced', async (version) => {
+    const { root, index, sync, path } = await pending();
+    const file = path(index.write);
+    const previous = await readFile(file, 'utf8');
+    await expect(
+      sync({
+        cleanupStep: () => Promise.reject(boom),
+        beforeRollback: () => Promise.reject(new Error('simulated kill')),
+      }),
+    ).rejects.toBeTruthy();
+    if (version === 1) await asVersion1(root);
+    const report = await recoverSyncTransaction(root, {
+      beforeUndo: only(index.write, () => atomicSave(file, 'MY EDIT')),
+    });
+    expect(report.external).toEqual(['AGENTS.md']);
+    expect(await readFile(file, 'utf8')).toBe('MY EDIT');
+    expect(await backups(root)).toEqual([previous]);
+    await expectNoLeftovers(root);
+  });
+
+  it('40: without hard links the new content still never replaces a name', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'foker-place-'));
+    const [source, target] = [join(dir, 'source'), join(dir, 'target')];
+    await writeFile(source, 'new');
+    const link = () => Promise.reject(Object.assign(new Error('EPERM'), { code: 'EPERM' }));
+    await placeExclusive(source, target, { link });
+    expect(await readFile(target, 'utf8')).toBe('new');
+    await writeFile(target, 'MY EDIT');
+    await expect(placeExclusive(source, target, { link })).rejects.toMatchObject({ code: 'EEXIST' });
+    await expect(placeExclusive(source, target)).rejects.toMatchObject({ code: 'EEXIST' });
+    expect(await readFile(target, 'utf8')).toBe('MY EDIT');
   });
 });

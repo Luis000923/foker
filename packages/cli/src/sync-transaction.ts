@@ -4,26 +4,25 @@
  * What it does:
  * - Every target is validated (inside the root, regular file or absent) and compared with the content the plan
  *   was computed from BEFORE anything is touched. A mismatch aborts with zero changes.
- * - All new contents are staged as temporary siblings and all previous contents are saved under
- *   `.foker/sync-tx/<txid>/` BEFORE the first target is replaced, so staging errors (ENOSPC, EACCES) change nothing.
- *   The journal is in state `staging` until the first replacement; a failure in that state only removes
- *   temporaries, backups and created directories and never restores or deletes a target.
- * - Each target is re-hashed right before its own `rename()` (atomic per file on POSIX). If a step fails, the
- *   targets this run attempted to replace are reverted in reverse order. A target is restored only if its
- *   content is exactly what this run wrote; a target whose content differs is skipped and reported.
- * - The journal (state `committing`) survives a crash. The next non-dry-run sync (or `recoverSyncTransaction`)
- *   applies the same rule to it, idempotently. Removing `journal.json` is the commit point; backups go after it.
- *   Which entries were attempted is decided from filesystem evidence, with no per-entry fsync: a write whose
- *   journal-named temporary still exists was NOT attempted (the temporary is just deleted); a delete is a
- *   `rename` of the target to a journal-named tombstone inside the transaction directory, so an existing
- *   tombstone means it was attempted and a missing one means it was not. Entries that were not attempted are
- *   never touched, even if someone else changed their target meanwhile.
- * - Rollback and recovery perform only the restores, then remove `journal.json` (the completion point), and only
- *   then delete temporaries, tombstones, backups and created empty directories, so an interruption in between
- *   still finds the evidence. A crash after the journal is gone can leave orphan `*.tmp` siblings of targets.
- * - Original content that rollback skips (its slot was taken or the file was changed by someone else) is copied to
- *   `.foker/backups/sync-<txid>/<path>` before the journal is removed and named in the error. If that copy fails
- *   the journal, backups and tombstones are kept and the run fails with FKR-SYN-002.
+ * - The journal is published and all new contents are staged as temporary siblings (`<target>.<txid>.<n>.tmp`) BEFORE
+ *   the first target changes, so staging errors (ENOSPC, EACCES) change nothing. A failure in the state `staging` only
+ *   removes temporaries and created directories.
+ * - No step replaces an existing name. Each target is compared, moved aside (`….old`), and the new file takes the free
+ *   name with a hard link, which fails if somebody took it; then what was moved is compared. An editor or an agent does
+ *   not take Foker's lock, and no comparison can close the window before a `rename`, so the window is made harmless
+ *   instead: an edit that lands in it is moved, not overwritten, and the run is undone with that edit in its place.
+ * - Rollback takes the same steps in the other direction: the new content is moved aside (`….new`), compared, and the
+ *   previous file takes the free name. A name that holds somebody else's content is left alone and reported, and the
+ *   previous content is kept in `.foker/backups/sync-<txid>/<path>`.
+ * - The state `committed` in the journal (one atomic rename) is the commit point. Every moved file is compared right
+ *   before it, and once more before it is removed: one that a program changed through a handle it still had open is
+ *   kept in the backups and named in a warning.
+ * - The journal survives a crash. The next non-dry-run sync (or `recoverSyncTransaction`) finishes a decided
+ *   transaction and undoes an undecided one, idempotently. Which entries were attempted is decided from filesystem
+ *   evidence, with no per-entry fsync: the previous file was moved aside, or the temporary of a new file is gone or is
+ *   the target itself. Entries that were not attempted are never touched. The journal is removed last.
+ * - Journals of version 1 (0.1.6-beta.4 and older: copies and tombstones inside the transaction directory) are still
+ *   recovered, with the same rules. Older versions refuse a journal of version 2 and leave it untouched.
  * - The journal is untrusted input. Besides field validation, recovery recomputes every target from its `path`
  *   against the real filesystem (the real parent chain must stay inside the real root and `resolved` must match),
  *   temporaries must equal `<resolved>.<txid>.<index>.tmp` exactly, and the parent chain is re-checked before each
@@ -32,17 +31,17 @@
  *   and leaves `.foker/sync-tx/` for manual inspection. Only an absent journal allows orphan cleanup.
  * - Syncs are serialized with an atomically published lock directory whose owner file holds process identity.
  *
- * Read-only targets: a replacement by `rename` would bypass file permissions, so a write to a target whose owner
+ * Read-only targets: moving a file aside bypasses its permissions, so a write to a target whose owner
  * write bit is clear is refused up front (FKR-INP-001); deleting such a file keeps the old behavior.
  * New files get the process umask default (0o666 & ~umask); existing files keep their exact mode, also on restore.
  *
  * Durability, by failure class:
  * - Process termination (SIGKILL, crash, OOM): recovered. Demonstrated by tests that kill a real child process
  *   at three points (after staging, mid-commit, mid-rollback) and then recover to the exact previous tree.
- * - OS crash or power loss: NOT claimed. What is done: file contents (temporaries, backups, journal, restore
+ * - OS crash or power loss: NOT claimed. What is done: file contents (temporaries, journal, restore
  *   files) are fsynced before they are renamed; best-effort directory fsync (POSIX only, errors such as
  *   EINVAL/ENOTSUP/EPERM ignored) follows journal publication, staging, the commit renames and the restores,
- *   before `journal.json` is unlinked, and after it is unlinked. The lock owner file is not fsynced on purpose.
+ *   before the outcome is written in the journal, and after it. The lock owner file is not fsynced on purpose.
  *   No test demonstrates ordering or persistence across a power cut; disks or filesystems with volatile write
  *   caches, or that ignore fsync, may reorder or lose writes, and a partially applied tree may then survive a
  *   journal that did not.
@@ -50,13 +49,14 @@
  * What it does NOT guarantee:
  * - Atomicity across files comes from the journal and rollback, not from the filesystem. After a power loss or
  *   a kill mid-commit the tree is inconsistent until the next sync recovers it (when the journal survived).
- * - There is no compare-and-swap primitive: a write landing between the final hash check and the `rename`
- *   (replace or restore) is not detectable and is overwritten.
+ * - A program that opened a file before it was moved and writes to it between the last comparison and the removal
+ *   loses that write: no portable system call removes a file only if nobody has it open.
+ * - For an instant (two system calls) a target has no name. A program that opens it then finds no file.
+ * - Without hard links (FAT, some network mounts) the new content takes the name with an exclusive copy: it still never
+ *   replaces a file, but it is visible while it is written, and a kill in that copy is reported as a changed file.
  * - The lock is advisory and a stale one (dead or reused pid) is taken over; takeovers are
  *   serialized by a second mutex directory and verified after the rename.
- * - Tombstones live under `.foker/sync-tx/`: a project whose `.foker` is on another filesystem cannot delete
- *   managed files (the rename fails with EXDEV and the run rolls back).
- * - On Windows, `rename` over an existing file can fail while another process holds the file open; renames are
+ * - On Windows, `rename` of a file can fail while another process holds it open without sharing it; renames are
  *   retried a few times for EPERM/EBUSY/EACCES (`renameWithRetry`, unit-tested with injected failures and
  *   exercised for real only by the Windows CI job), after which the operation rolls back like any other failure.
  *   Other operations (removing a created file, lock directory rename, tombstone removal) are not retried: a
@@ -65,8 +65,10 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { constants } from 'node:fs';
 import {
+  chmod,
   copyFile,
   type FileHandle,
+  link,
   lstat,
   mkdir,
   open,
@@ -106,17 +108,24 @@ export interface TxHooks {
   afterLock?: () => void | Promise<void>;
   /** Runs with the owner written and the lock not yet visible. */
   beforeLockPublish?: (staged: string, lock: string) => void | Promise<void>;
-  beforeBackup?: (index: number, path: string) => void | Promise<void>;
-  /** Called before each cleanup step; a throw simulates an interruption there. */
   /** Takeover seam: runs after staleness was decided and before the stale lock is renamed away. */
   beforeTakeoverRename?: () => void | Promise<void>;
+  /** Called before each final step; a throw simulates an interruption there. */
   cleanupStep?: (step: 'journal' | 'backups') => void | Promise<void>;
   beforeStage?: (index: number, path: string) => void | Promise<void>;
   afterStaged?: () => void | Promise<void>;
   beforeCommit?: (index: number, path: string) => void | Promise<void>;
+  /** Runs after the last comparison of a target and before its first rename: the window no comparison can close. */
+  afterCompare?: (index: number, path: string) => void | Promise<void>;
+  /** Runs with the previous content moved aside and the name still free. */
+  afterDisplace?: (index: number, path: string) => void | Promise<void>;
   afterCommit?: (index: number, path: string) => void | Promise<void>;
-  /** Runs after the restore file was staged and before it is renamed over the target. */
-  afterRestoreStage?: (index: number, path: string) => void | Promise<void>;
+  /** Runs in a rollback after the last comparison of a target and before its new content is moved aside. */
+  beforeUndo?: (index: number, path: string) => void | Promise<void>;
+  /** Runs in a rollback with the new content moved aside and the previous one not yet back. */
+  beforeRestore?: (index: number, path: string) => void | Promise<void>;
+  /** Runs after the commit point, before the previous contents are checked once more and removed. */
+  afterCommitPoint?: () => void | Promise<void>;
   beforeRollback?: (index: number, path: string) => void | Promise<void>;
 }
 
@@ -129,17 +138,25 @@ interface JournalEntry {
   mode: number | null;
   prevSha256: string | null;
   newSha256: string | null;
+  /** Version 1 only: copy of the previous content, relative to the transaction directory. */
   bak: string | null;
   tmp: string | null;
-  /** Delete entries: tombstone path relative to the transaction directory (target is renamed there). */
+  /**
+   * Where the previous file is moved before the new one takes its name; null for a new file. Version 2: absolute
+   * path of a sibling of the target. Version 1: only deletes, relative to the transaction directory.
+   */
   tomb: string | null;
   createdDirs: string[];
 }
 
 interface Journal {
-  version: 1;
-  /** `staging`: nothing was replaced yet. `committing`: targets may have been replaced. */
-  state: 'staging' | 'committing';
+  /** 1: journal of Foker 0.1.6-beta.4 and older, only recovered, never written. */
+  version: 1 | 2;
+  /**
+   * `staging`: nothing was replaced yet. `committing`: targets may have been replaced. `committed` / `reverted`
+   * (version 2): the outcome is decided and only leftovers remain to be removed.
+   */
+  state: 'staging' | 'committing' | 'committed' | 'reverted';
   txid: string;
   entries: JournalEntry[];
 }
@@ -403,11 +420,6 @@ async function syncDirs(dirs: Iterable<string>, hooks: TxHooks | undefined) {
   await mapLimit([...new Set(dirs)], STAGE_CONCURRENCY, (dir) => fsyncDir(dir, hooks));
 }
 
-/** Directories whose entries this transaction created, replaced or moved (targets' parents and tombstones). */
-function entryDirs(txdir: string, journal: Journal): string[] {
-  return [join(txdir, journal.txid), ...journal.entries.map((entry) => dirname(entry.resolved))];
-}
-
 async function mapLimit<T>(items: T[], limit: number, fn: (item: T, index: number) => Promise<void>) {
   let next = 0;
   let failure: unknown;
@@ -432,7 +444,7 @@ export interface RecoveryReport {
   recovered: boolean;
   /** Paths left untouched because their content was changed by someone else. */
   external: string[];
-  /** Where the original content of each skipped path was preserved (relative to the project root). */
+  /** Copies of content that has no place in the tree (relative to the project root). */
   preserved: string[];
 }
 
@@ -448,12 +460,58 @@ async function fsyncPath(path: string) {
   } catch {}
 }
 
+/** Errors of `link` that mean "no hard links here" (FAT, some network and FUSE mounts, another filesystem). */
+const NO_LINK = new Set(['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'EXDEV', 'EMLINK', 'EACCES', 'UNKNOWN']);
+
 /**
- * Copies original content that rollback could not put back (its slot was taken or changed by someone else) to
- * `.foker/backups/sync-<txid>/<path>` so it survives the cleanup. Never overwrites: a collision gets a numeric
- * suffix. Returns the destination relative to the project root. Failure keeps the journal (caller's `failed`).
+ * Gives the content of `source` the name `target` only if that name is free: fails with EEXIST otherwise and never
+ * replaces anything. A hard link does it in one step and keeps the inode, so what a program still writes through an
+ * open handle stays reachable. Where links do not exist, an exclusive copy does (visible while it is written).
  */
-async function preserveOriginal(
+export async function placeExclusive(source: string, target: string, deps: { link?: typeof link } = {}) {
+  const info = await lstat(source);
+  if (info.isSymbolicLink()) return symlink(await readlink(source), target);
+  if (!info.isFile()) {
+    // Somebody put a directory in the place of the file. It has no links: only its own name can be given back.
+    if (await exists(target)) throw Object.assign(new Error(`EEXIST: ${target}`), { code: 'EEXIST' });
+    return renameRetry(source, target);
+  }
+  try {
+    await (deps.link ?? link)(source, target);
+  } catch (error) {
+    if (!NO_LINK.has(errno(error) ?? '')) throw error;
+    await copyFile(source, target, constants.COPYFILE_EXCL);
+    if (process.platform !== 'win32') await chmod(target, info.mode & 0o7777);
+    await fsyncPath(target);
+  }
+}
+
+/** True when both names are the same file. */
+async function sameFile(a: string, b: string): Promise<boolean> {
+  try {
+    const [x, y] = [await lstat(a, { bigint: true }), await lstat(b, { bigint: true })];
+    return x.ino !== 0n && x.ino === y.ino && x.dev === y.dev;
+  } catch {
+    return false;
+  }
+}
+
+/** True when `path` holds what the plan read for this target (`absent` for a new file). */
+const isPrevious = async (path: string, entry: JournalEntry): Promise<boolean> =>
+  entry.linkTarget !== null
+    ? isSameLink(path, entry.linkTarget)
+    : (await currentHash(path)) === (entry.prevSha256 ?? 'absent');
+
+/** True when `path` holds what this run wrote for the target. */
+const isNew = async (path: string, entry: JournalEntry): Promise<boolean> =>
+  entry.newSha256 !== null && (await currentHash(path)) === entry.newSha256;
+
+/**
+ * Keeps content that has no place in the tree (its name was taken by somebody else) in
+ * `.foker/backups/sync-<txid>/<path>`. Never overwrites: a collision gets a numeric suffix. Returns the destination
+ * relative to the project root. A failure keeps the journal (caller's `failed`).
+ */
+async function preserve(
   txdir: string,
   rootReal: string,
   txid: string,
@@ -464,15 +522,10 @@ async function preserveOriginal(
   const base = join(root, '.foker', 'backups', `sync-${txid}`, entry.path);
   await mkdir(dirname(base), { recursive: true });
   await assertParentInside(rootReal, base);
-  const info = await lstat(source);
   for (let n = 0; ; n++) {
     const dest = n === 0 ? base : `${base}.${n}`;
     try {
-      if (info.isSymbolicLink()) await symlink(await readlink(source), dest);
-      else {
-        await copyFile(source, dest, constants.COPYFILE_EXCL);
-        await fsyncPath(dest);
-      }
+      await placeExclusive(source, dest);
       await fsyncDir(dirname(dest), undefined);
       return relative(root, dest);
     } catch (error) {
@@ -481,12 +534,15 @@ async function preserveOriginal(
   }
 }
 
-/** Exact derived name of the staging file used to restore entry `index`. */
+/** Exact derived names a rollback uses: the new content moved aside, and (version 1) the staged restore. */
+const asideName = (journal: Journal, index: number) =>
+  `${(journal.entries[index] as JournalEntry).resolved}.${journal.txid}.${index}.new`;
 const restoreName = (journal: Journal, index: number) =>
   `${(journal.entries[index] as JournalEntry).resolved}.${journal.txid}.${index}.rst`;
 
-/** Test-only marker: a hook throwing it simulates a kill, so cleanup of the staged file is skipped. */
-export class InjectedStop extends Error {}
+/** Where the previous file of an entry was moved, or null when the entry moves none. */
+const displacedPath = (txdir: string, journal: Journal, entry: JournalEntry) =>
+  entry.tomb === null ? null : journal.version === 1 ? join(txdir, entry.tomb) : entry.tomb;
 
 const exists = (path: string) =>
   lstat(path).then(
@@ -494,11 +550,31 @@ const exists = (path: string) =>
     () => false,
   );
 
+/** Removes a file whose bytes are known. One that changed meanwhile is moved to the backups instead. */
+async function discard(
+  txdir: string,
+  rootReal: string,
+  journal: Journal,
+  entry: JournalEntry,
+  path: string,
+  known: (path: string, entry: JournalEntry) => Promise<boolean>,
+): Promise<string | null> {
+  if (!(await exists(path))) return null;
+  const kept =
+    (await sameFile(path, entry.resolved)) || (await known(path, entry))
+      ? null
+      : await preserve(txdir, rootReal, journal.txid, entry, path);
+  // A directory that took the place of a file was moved, not linked: its name is already gone.
+  await rm(path, { force: true, maxRetries: 3, retryDelay: 25 });
+  return kept;
+}
+
 /**
- * Reverts the entries this run attempted, in reverse order. "Attempted" comes from filesystem evidence:
- * a write whose temporary still exists was not attempted (the temporary is removed); a delete is attempted
- * only if its tombstone exists. A journal still in `staging` never restores anything.
- * Returns paths it skipped because their content differs from what this run wrote, and failures.
+ * Reverts the entries this run attempted, in reverse order. "Attempted" comes from filesystem evidence: the previous
+ * file was moved aside, or the temporary of a new file is gone or is the target itself. A journal still in `staging`
+ * never restores anything. Like the commit, it never replaces a name: the new content is moved aside, compared, and
+ * the previous one takes the free name. Returns the paths it left to somebody else's content, the copies it kept,
+ * and the failures.
  */
 async function rollbackEntries(
   txdir: string,
@@ -508,67 +584,81 @@ async function rollbackEntries(
 ): Promise<{ external: string[]; preserved: string[]; failed: { path: string; error: unknown }[] }> {
   const external: string[] = [];
   const preserved: string[] = [];
-  const keep = async (entry: JournalEntry, source: string | null) => {
-    external.push(entry.path);
-    if (source) preserved.push(await preserveOriginal(txdir, rootReal, journal.txid, entry, source));
-  };
   const failed: { path: string; error: unknown }[] = [];
-  if (journal.state === 'staging') return { external, preserved, failed };
+  if (journal.state !== 'committing') return { external, preserved, failed };
+  const legacy = journal.version === 1;
+  const undo = async (index: number, entry: JournalEntry) => {
+    const { resolved } = entry;
+    const displaced = displacedPath(txdir, journal, entry);
+    const backup = legacy && entry.bak ? join(txdir, entry.bak) : null;
+    const store = async (source: string) => {
+      preserved.push(await preserve(txdir, rootReal, journal.txid, entry, source));
+      if (source !== backup) await rm(source, { force: true, maxRetries: 3, retryDelay: 25 });
+    };
+    // The name belongs to somebody else: leave it and keep the previous content apart.
+    const yieldName = async () => {
+      external.push(entry.path);
+      const source = displaced ?? backup;
+      if (source && (await exists(source))) await store(source);
+    };
+    if (entry.tmp) {
+      const aside = asideName(journal, index);
+      if (!(await exists(aside))) {
+        const staged = await exists(entry.tmp);
+        const attempted =
+          displaced !== null ? await exists(displaced) : !staged || (!legacy && (await sameFile(entry.tmp, resolved)));
+        if (!attempted) return;
+        if (await exists(resolved)) {
+          if (!(await isNew(resolved, entry))) {
+            // Already restored by an earlier recovery, or changed by somebody else.
+            if (!(entry.existedBefore && (await isPrevious(resolved, entry)))) await yieldName();
+            return;
+          }
+          await hooks?.beforeUndo?.(index, entry.path);
+          await renameRetry(resolved, aside).catch((error) => {
+            if (errno(error) !== 'ENOENT') throw error;
+          });
+        } else if (!staged) {
+          // Published and then deleted by somebody else.
+          if (entry.existedBefore) await yieldName();
+          return;
+        }
+      }
+      if ((await exists(aside)) && !(await isNew(aside, entry))) {
+        // An edit landed between the comparison and the rename: it gets its name back.
+        try {
+          await placeExclusive(aside, resolved);
+          await rm(aside, { force: true });
+        } catch (error) {
+          if (errno(error) !== 'EEXIST') throw error;
+          await store(aside);
+        }
+        await yieldName();
+        return;
+      }
+      await hooks?.beforeRestore?.(index, entry.path);
+    } else if (!displaced || !(await exists(displaced))) return; // a delete that was never attempted
+    if (!entry.existedBefore) return;
+    let source = displaced;
+    if (!source) {
+      if (!backup) return;
+      source = restoreName(journal, index);
+      await rm(source, { force: true }); // leftover of an interrupted restore
+      await writeNew(source, await readFile(backup), entry.mode, hooks);
+    }
+    try {
+      await placeExclusive(source, resolved);
+    } catch (error) {
+      if (errno(error) !== 'EEXIST') throw error;
+      if (!(await sameFile(source, resolved)) && !(await isPrevious(resolved, entry))) await yieldName();
+    }
+  };
   for (let index = journal.entries.length - 1; index >= 0; index--) {
     const entry = journal.entries[index] as JournalEntry;
     try {
       await hooks?.beforeRollback?.(index, entry.path);
       await assertParentInside(rootReal, entry.resolved);
-      if (entry.tomb !== null) {
-        const tomb = join(txdir, entry.tomb);
-        if (!(await exists(tomb))) continue; // never attempted
-        if (await exists(entry.resolved)) {
-          await keep(entry, tomb); // something else took the place of the deleted file: keep the original
-        } else {
-          await renameRetry(tomb, entry.resolved);
-        }
-        continue;
-      }
-      if (entry.tmp && (await exists(entry.tmp))) {
-        continue; // staged but never renamed: not attempted. The temporary stays as evidence until the journal is gone
-      }
-      const ours = entry.newSha256 ?? 'absent';
-      const now = await currentHash(entry.resolved);
-      if (now !== ours) {
-        // Already restored by an earlier recovery, or changed by someone else: never overwrite it.
-        const before = entry.existedBefore ? entry.prevSha256 : 'absent';
-        if (now !== before) await keep(entry, entry.bak ? join(txdir, entry.bak) : null);
-        continue;
-      }
-      if (!entry.existedBefore) {
-        await rm(entry.resolved, { force: true, maxRetries: 3, retryDelay: 25 });
-      } else if (entry.bak) {
-        const bytes = await readFile(join(txdir, entry.bak));
-        // Restore staging uses its own derived name, never the `tmp` name that is the "not attempted" evidence.
-        const rst = restoreName(journal, index);
-        const stale = await lstat(rst).then(
-          (info) => info,
-          () => undefined,
-        );
-        if (stale) {
-          if (!stale.isFile()) throw new Error(`${rst}: no es un archivo regular`);
-          await unlink(rst); // leftover of an interrupted restore: disposable
-        }
-        await writeNew(rst, bytes, entry.mode, hooks);
-        try {
-          await hooks?.afterRestoreStage?.(index, entry.path);
-          // Narrow the window: decide again immediately before the replacing rename.
-          if ((await currentHash(entry.resolved)) !== ours) {
-            await rm(rst, { force: true });
-            await keep(entry, entry.bak ? join(txdir, entry.bak) : null);
-            continue;
-          }
-          await renameRetry(rst, entry.resolved);
-        } catch (error) {
-          if (!(error instanceof InjectedStop)) await rm(rst, { force: true });
-          throw error;
-        }
-      }
+      await undo(index, entry);
     } catch (error) {
       failed.push({ path: entry.path, error });
     }
@@ -577,47 +667,69 @@ async function rollbackEntries(
 }
 
 /**
- * Removes the journal-named temporaries and the listed created directories (deepest first; non-empty or
- * symlinked ones are left alone). Only exact journal-derived names are deleted, and only while the parent chain
- * still resolves inside the real root.
+ * The outcome is decided here, in one rename (version 2) or by removing the journal (version 1). Before it, a crash is
+ * undone from the evidence on disk; after it, only leftovers remain.
  */
-async function cleanup(journal: Journal, rootReal: string) {
-  for (const [index, entry] of journal.entries.entries()) {
-    if (!entry.tmp) continue;
-    for (const name of [entry.tmp, restoreName(journal, index)]) {
-      try {
-        await assertParentInside(rootReal, name);
-        if ((await lstat(name)).isFile()) await unlink(name);
-      } catch {}
-    }
-  }
-  const dirs = [...new Set(journal.entries.flatMap((entry) => entry.createdDirs))].sort((a, b) => b.length - a.length);
-  for (const dir of dirs) {
-    try {
-      await assertParentInside(rootReal, dir);
-      if ((await lstat(dir)).isDirectory()) await rmdir(dir);
-    } catch {}
-  }
-}
-
-/** Commit point first: without `journal.json` the transaction no longer exists; backups are best effort. */
-async function removeJournal(txdir: string, journal: Journal, hooks: TxHooks | undefined) {
-  // Make the replaced/restored entries durable (best effort) before the completion point.
-  await syncDirs(entryDirs(txdir, journal), hooks);
+async function settle(txdir: string, journal: Journal, state: 'committed' | 'reverted', hooks: TxHooks | undefined) {
+  // Make the renamed and restored entries durable (best effort) first.
+  await syncDirs(
+    journal.entries.map((entry) => dirname(entry.resolved)),
+    hooks,
+  );
   await hooks?.cleanupStep?.('journal');
-  await rm(join(txdir, 'journal.json'), { force: true });
-  // The journal is gone: this is the completion point. A failing directory fsync here must never surface as a
-  // failure, or the caller would start a rollback that has no journal to recover from.
+  if (journal.version === 1) await rm(join(txdir, 'journal.json'), { force: true });
+  else await writeAtomic(join(txdir, 'journal.json'), JSON.stringify({ ...journal, state }), hooks);
+  journal.state = state;
+  // Past the decision: a failing directory fsync must not look like a failed transaction.
   await fsyncDir(txdir, hooks).catch(() => {});
 }
 
-async function removeBackups(txdir: string, journal: Journal, hooks: TxHooks | undefined) {
-  try {
-    await hooks?.cleanupStep?.('backups');
-    await rm(join(txdir, journal.txid), { recursive: true, force: true });
-  } catch {
-    // Orphan backup directories without a journal are removed by the next recovery.
+/**
+ * Removes what a decided transaction left: the journal-named files and, after a rollback, the directories it created
+ * (deepest first; non-empty or symlinked ones are left alone). Each file is compared once more before it goes, and one
+ * that a program changed through a handle it had open is kept in the backups. Returns those copies. The journal goes
+ * last, so an interrupted run is finished by the next sync.
+ */
+async function finish(
+  txdir: string,
+  rootReal: string,
+  journal: Journal,
+  hooks: TxHooks | undefined,
+): Promise<string[]> {
+  await hooks?.cleanupStep?.('backups');
+  const kept: string[] = [];
+  for (const [index, entry] of journal.entries.entries()) {
+    await assertParentInside(rootReal, entry.resolved);
+    const displaced = displacedPath(txdir, journal, entry);
+    const files: [string | null, typeof isNew][] = [
+      [displaced, isPrevious],
+      [entry.tmp, isNew],
+      [entry.tmp && asideName(journal, index), isNew],
+      [entry.bak && restoreName(journal, index), isPrevious],
+    ];
+    for (const [path, known] of files) {
+      // An interrupted staging leaves a partial temporary: its name is ours and nobody else's content.
+      if (path && path === entry.tmp && journal.state !== 'committed') {
+        await rm(path, { force: true, maxRetries: 3, retryDelay: 25 });
+        continue;
+      }
+      const copy = path && (await discard(txdir, rootReal, journal, entry, path, known));
+      if (copy) kept.push(copy);
+    }
   }
+  if (journal.state !== 'committed') {
+    const dirs = [...new Set(journal.entries.flatMap((entry) => entry.createdDirs))];
+    for (const dir of dirs.sort((a, b) => b.length - a.length)) {
+      try {
+        await assertParentInside(rootReal, dir);
+        if ((await lstat(dir)).isDirectory()) await rmdir(dir);
+      } catch {}
+    }
+  }
+  if (journal.version === 1) await rm(join(txdir, journal.txid), { recursive: true, force: true }).catch(() => {});
+  await rm(join(txdir, 'journal.json'), { force: true });
+  await fsyncDir(txdir, hooks).catch(() => {});
+  return kept;
 }
 
 /** Reverts an interrupted transaction found in `.foker/sync-tx`. The caller must hold the lock. */
@@ -645,6 +757,8 @@ async function recoverLocked(txdir: string, hooks?: TxHooks): Promise<RecoveryRe
   } catch (error) {
     throw unreadableJournal(error);
   }
+  if (journal.state === 'committed')
+    return { recovered: false, external: [], preserved: await finish(txdir, rootReal, journal, hooks) };
   const { external, preserved, failed } = await rollbackEntries(txdir, rootReal, journal, hooks);
   if (failed.length > 0)
     throw new FokerError(
@@ -652,10 +766,8 @@ async function recoverLocked(txdir: string, hooks?: TxHooks): Promise<RecoveryRe
       `No se pudo revertir una sincronización interrumpida: ${failed.map((f) => f.path).join(', ')}; el diario queda en ${SYNC_TX_DIR}`,
       { cause: failed[0]?.error },
     );
-  // Evidence (temporaries, tombstones, backups) is only deleted after the journal, the completion point.
-  await removeJournal(txdir, journal, hooks);
-  await cleanup(journal, rootReal);
-  await removeBackups(txdir, journal, hooks);
+  await settle(txdir, journal, 'reverted', hooks);
+  preserved.push(...(await finish(txdir, rootReal, journal, hooks)));
   return { recovered: true, external, preserved };
 }
 
@@ -677,8 +789,10 @@ function validateJournal(value: unknown, root: string, rootReal: string): Journa
   const hash = (v: unknown, what: string): string | null =>
     v === null ? null : typeof v === 'string' && HEX64.test(v) ? v : bad(what);
   const journal = obj(value, 'raíz');
-  if (journal['version'] !== 1) bad('version');
-  if (journal['state'] !== 'staging' && journal['state'] !== 'committing') bad('state');
+  const version = journal['version'];
+  if (version !== 1 && version !== 2) bad('version');
+  const states = version === 1 ? ['staging', 'committing'] : ['staging', 'committing', 'committed', 'reverted'];
+  if (!states.includes(journal['state'] as string)) bad('state');
   const txid = str(journal['txid'], 'txid');
   if (!TXID.test(txid)) bad('txid');
   const rawEntries = journal['entries'];
@@ -719,7 +833,17 @@ function validateJournal(value: unknown, root: string, rootReal: string): Journa
         bad(at('createdDirs fuera de la raíz'));
       if (!join(root, path).startsWith(`${d}${sep}`)) bad(at('createdDirs no es ancestro del destino'));
     }
-    if (next !== null) {
+    if (version === 2) {
+      // Every previous file is moved to a derived sibling name; there are no backups.
+      if (bak !== null) bad(at('bak'));
+      if (tmp !== (next === null ? null : `${resolved}.${txid}.${n}.tmp`)) bad(at('tmp no coincide con el derivado'));
+      if (tomb !== (e['existedBefore'] ? `${resolved}.${txid}.${n}.old` : null))
+        bad(at('tomb no coincide con el derivado'));
+      if (e['existedBefore']) {
+        if (e['linkTarget'] === null ? !prev || typeof mode !== 'number' : prev !== null || next !== null)
+          bad(at('archivo previo sin hash o modo'));
+      } else if (prev !== null || next === null || e['linkTarget'] !== null) bad(at('archivo nuevo con estado previo'));
+    } else if (next !== null) {
       // Write entry: temporary sibling of the target, no tombstone.
       if (!tmp || tomb !== null) bad(at('escritura sin tmp o con tomb'));
       if (tmp !== `${resolved}.${txid}.${n}.tmp`) bad(at('tmp no coincide con el nombre derivado'));
@@ -1002,8 +1126,8 @@ export async function applySyncTransaction(
   writes: PlannedWrite[],
   baseline: Map<string, string>,
   hooks?: TxHooks,
-): Promise<{ external: string[] }> {
-  if (writes.length === 0) return { external: (await recoverSyncTransaction(root, hooks)).external };
+): Promise<{ preserved: string[] }> {
+  if (writes.length === 0) return { preserved: (await recoverSyncTransaction(root, hooks)).preserved };
   const rootReal = await realpath(root);
   const txid = `${Date.now().toString(36)}-${randomBytes(4).toString('hex')}`;
   const lock = await acquireLock(root, rootReal, txid, hooks);
@@ -1031,7 +1155,7 @@ export async function applySyncTransaction(
       resolved.push(target);
     }
     // 2. Journal entries (deletes of absent targets are no-ops).
-    const entries: { entry: JournalEntry; bytes: Uint8Array | null; prev: Buffer | undefined }[] = [];
+    const entries: { entry: JournalEntry; bytes: Uint8Array | null }[] = [];
     const claimed = new Set<string>();
     writes.forEach((write, i) => {
       const target = resolved[i] as Resolved;
@@ -1042,7 +1166,6 @@ export async function applySyncTransaction(
       const n = entries.length;
       entries.push({
         bytes,
-        prev: target.prev,
         entry: {
           path: target.path,
           resolved: target.resolved,
@@ -1051,23 +1174,18 @@ export async function applySyncTransaction(
           mode: target.mode,
           prevSha256: target.prev ? sha(target.prev) : null,
           newSha256: bytes ? sha(bytes) : null,
-          bak: target.prev && bytes ? `${txid}/${n}.bak` : null,
-          tomb: bytes ? null : `${txid}/${n}.del`,
+          bak: null,
+          tomb: target.exists ? `${target.resolved}.${txid}.${n}.old` : null,
           tmp: bytes ? `${target.resolved}.${txid}.${n}.tmp` : null,
           createdDirs: missingDirs,
         },
       });
     });
-    if (entries.length === 0) return { external: [] };
-    journal = { version: 1, state: 'staging', txid, entries: entries.map((e) => e.entry) };
-    // 3. Save previous contents, then publish the journal (it names every temp and backup).
-    await mkdir(join(txdir, txid), { recursive: true });
-    await mapLimit(entries, STAGE_CONCURRENCY, async ({ entry, prev }, index) => {
-      await hooks?.beforeBackup?.(index, entry.path);
-      if (entry.bak && prev) await writeNew(join(txdir, entry.bak), prev, null, hooks);
-    });
+    if (entries.length === 0) return { preserved: lock.report.preserved };
+    journal = { version: 2, state: 'staging', txid, entries: entries.map((e) => e.entry) };
+    // 3. Publish the journal: it names every file that this run may leave behind.
     await writeAtomic(join(txdir, 'journal.json'), JSON.stringify(journal), hooks);
-    await syncDirs([txdir, join(txdir, txid), dirname(txdir)], hooks);
+    await syncDirs([txdir, dirname(txdir)], hooks);
     // 4. Stage all new contents next to their targets.
     for (const { entry } of entries) for (const dir of entry.createdDirs) await mkdir(dir).catch(mkdirExisting);
     await mapLimit(entries, STAGE_CONCURRENCY, async ({ entry, bytes }, index) => {
@@ -1083,28 +1201,48 @@ export async function applySyncTransaction(
     journal.state = 'committing';
     await writeAtomic(join(txdir, 'journal.json'), JSON.stringify(journal), hooks);
     await fsyncDir(txdir, hooks);
-    // 6. Commit: compare, then replace, one target at a time.
-    for (let index = 0; index < entries.length; index++) {
-      const entry = (entries[index] as { entry: JournalEntry }).entry;
+    // 6. Commit, one target at a time. No step replaces an existing name: the previous file is moved aside, the new
+    // one takes the free name or fails, and what was moved is compared. A change that no comparison saw in time is
+    // therefore still on disk, and the run is undone around it.
+    const changed = (entry: JournalEntry, cause?: unknown) =>
+      new FokerError('FKR-SYN-001', `${entry.path}: cambió durante la sincronización; vuelve a ejecutar foker sync`, {
+        cause,
+      });
+    for (const [index, { entry }] of entries.entries()) {
       await hooks?.beforeCommit?.(index, entry.path);
-      const unchanged =
-        entry.linkTarget === null
-          ? (await currentHash(entry.resolved)) === (entry.prevSha256 ?? 'absent')
-          : await isSameLink(entry.resolved, entry.linkTarget);
-      if (!unchanged)
-        throw new FokerError(
-          'FKR-SYN-001',
-          `${entry.path}: cambió durante la sincronización; vuelve a ejecutar foker sync`,
-        );
-      if (entry.tmp) await renameRetry(entry.tmp, entry.resolved);
-      else if (entry.tomb) await renameRetry(entry.resolved, join(txdir, entry.tomb));
+      if (!(await isPrevious(entry.resolved, entry))) throw changed(entry);
+      await hooks?.afterCompare?.(index, entry.path);
+      if (entry.tomb) {
+        try {
+          await renameRetry(entry.resolved, entry.tomb);
+        } catch (error) {
+          throw errno(error) === 'ENOENT' ? changed(entry, error) : error;
+        }
+        await hooks?.afterDisplace?.(index, entry.path);
+      }
+      if (entry.tmp) {
+        try {
+          await placeExclusive(entry.tmp, entry.resolved);
+        } catch (error) {
+          throw errno(error) === 'EEXIST' ? changed(entry, error) : error;
+        }
+        await unlink(entry.tmp).catch(() => {}); // a second name of the target: `finish` removes it otherwise
+      }
+      if (entry.tomb && !(await isPrevious(entry.tomb, entry))) throw changed(entry);
       await hooks?.afterCommit?.(index, entry.path);
     }
-    await removeJournal(txdir, journal, hooks);
+    // A program that had a file open before it was moved writes to the moved file: look again before the commit point.
+    for (const { entry } of entries) if (entry.tomb && !(await isPrevious(entry.tomb, entry))) throw changed(entry);
+    await settle(txdir, journal, 'committed', hooks);
     committed = true;
-    // Nothing to clean on success: every temporary was renamed and every created directory now holds a file.
-    await removeBackups(txdir, journal, hooks);
-    return { external: [] };
+    let preserved: string[] = [];
+    try {
+      await hooks?.afterCommitPoint?.();
+      preserved = await finish(txdir, rootReal, journal, hooks);
+    } catch {
+      // Committed: the journal says so and the next sync removes what is left.
+    }
+    return { preserved: [...lock.report.preserved, ...preserved] };
   } catch (error) {
     if (journal && !committed) {
       const { external, preserved, failed } = await rollbackEntries(txdir, rootReal, journal, hooks);
@@ -1115,11 +1253,12 @@ export async function applySyncTransaction(
           { cause: error },
         );
       }
-      await removeJournal(txdir, journal, hooks);
-      await cleanup(journal, rootReal);
-      await removeBackups(txdir, journal, hooks);
-      if (external.length > 0 && error instanceof Error)
+      await settle(txdir, journal, 'reverted', hooks);
+      preserved.push(...(await finish(txdir, rootReal, journal, hooks)));
+      if (error instanceof Error && external.length > 0)
         error.message = `${error.message} (no se restauraron porque su contenido difiere del escrito por esta ejecución: ${external.join(', ')}${preserved.length ? `; copia conservada en ${preserved.join(', ')}` : ''})`;
+      else if (error instanceof Error && preserved.length > 0)
+        error.message = `${error.message} (copia conservada en ${preserved.join(', ')})`;
     }
     throw error;
   } finally {

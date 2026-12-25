@@ -61,28 +61,28 @@ proyecta en `packages/integrations` para actualizar los bloques sin modificar `r
 
 ### Transactional apply and its limits
 
-A failed `foker sync` does not leave a partial result. Before writing, it validates every target (inside the
-project root, regular file or absent) and checks that each file still has the content the plan was computed
-from; then it stages all new contents as temporary siblings and saves the previous ones under
-`.foker/sync-tx/`. Files are replaced one by one with `rename`; if a step fails, the replaced files are
-restored in reverse order and created files and directories are removed.
+A failed `foker sync` does not leave a partial result, and it never overwrites a change that somebody made meanwhile
+([ADR-071](../adr/ADR-071-sync-never-replaces-a-name.md)). Before writing, it validates every target (inside the project
+root, regular file or absent), checks that each file still has the content the plan was computed from, and stages all new
+contents as temporary siblings. Then, file by file, it moves the current one aside (`<file>.<txid>.<n>.old`), gives the free
+name to the new one without replacing anything, and compares what it moved.
 
-- `rename` is atomic per file only. Atomicity across files comes from the journal and the rollback, not from
-  the filesystem: after a power loss or a kill in mid-commit, the tree stays inconsistent until the next
-  `foker sync` (or `foker language`) recovers it from the journal. Removing the journal is the commit point.
-- Each target is compared right before it is replaced. Rollback restores only files whose content is exactly
-  what this run wrote; it detects and skips files whose content differs and reports them. A write landing
-  between the final check and the `rename` (replace or restore) cannot be detected, because the filesystem
-  offers no compare-and-swap.
-- Recovery decides which targets were attempted from filesystem evidence: a write whose temporary file still
-  exists was not attempted; a delete moves the file to a tombstone inside `.foker/sync-tx/`, so a missing
-  tombstone means it was not attempted. Targets that were not attempted are never touched, even if someone
-  else changed them. Deleting managed files therefore needs `.foker/` on the same filesystem as the project.
-- Rollback and recovery restore first, then remove the journal, and only then delete temporaries, tombstones and
-  backups, so an interrupted cleanup can still be recovered.
-- When rollback or recovery skips a file because someone else changed it, the content it would have restored is copied to
-  `.foker/backups/sync-<txid>/<path>` before the journal is removed, and the error names the copy. If the copy fails,
-  the journal is kept and `FKR-SYN-002` asks you to inspect `.foker/sync-tx/`.
+- An edit saved between the comparison and the move is in the moved file: the run is undone, the edit goes back to its
+  place and `FKR-SYN-002` asks you to run sync again. If somebody creates the file again meanwhile, theirs stays.
+- The commit point is one atomic write in the journal (`.foker/sync-tx/journal.json`). Before it, a failure or a kill is
+  undone; after it, it is finished. Until the next `foker sync` (or `foker language`) recovers it, a killed run can leave
+  `.old`, `.new` and `.tmp` files and some files already changed.
+- Recovery decides which targets were attempted from filesystem evidence. Targets that were not attempted are never
+  touched, even if someone else changed them.
+- When rollback or recovery leaves a file alone because someone else changed it, the content it would have restored is
+  copied to `.foker/backups/sync-<txid>/<path>` and the error names the copy. If the copy fails, the journal is kept and
+  `FKR-SYN-002` asks you to inspect `.foker/sync-tx/`.
+- A program that opened a file before the run can write to it after it was moved aside. Foker compares each moved file
+  once more before removing it; if it changed, the run ends well, and a warning names the copy in `.foker/backups/`. A
+  write after that last comparison is lost: no portable system call can prevent it.
+- For an instant a file has no name: a program that opens it then does not find it.
+- Without hard links (FAT, some network mounts) the new file is written in its place with an exclusive copy. It never
+  replaces a file, but it can be seen half written.
 - The journal is treated as untrusted: recovery recomputes each target from its path against the real filesystem,
   requires temporaries to match the exact derived name, refuses any path that resolves outside the project, and
   never deletes names it did not derive itself.
@@ -91,12 +91,12 @@ restored in reverse order and created files and directories are removed.
 - If a recovery has to skip files, the next `foker sync` fails once with `FKR-SYN-002` naming them, after
   cleaning up the journal; run it again afterwards.
 - An atomic lock directory (`.foker/sync-tx/lock`) serializes syncs (`FKR-SYN-002` when another one is running);
-  a lock whose process is gone, or that is older than one hour, is taken over.
-- On Windows, `rename` over a file that another process holds open can fail; renames are retried a few times for
+  a lock whose process is gone is taken over, whatever its age.
+- On Windows, `rename` of a file that another process holds open without sharing it can fail; renames are retried a few times for
   `EPERM`/`EBUSY`/`EACCES` and the run then rolls back. The retry is unit-tested with injected failures and is
   exercised for real only by the Windows CI job.
-- A write to a read-only target (owner write bit clear) is refused before any change with `FKR-INP-001`, because a
-  replacement by `rename` would otherwise bypass the permission. Deleting a read-only managed file still works.
+- A write to a read-only target (owner write bit clear) is refused before any change with `FKR-INP-001`, because
+  moving the file aside would otherwise bypass the permission. Deleting a read-only managed file still works.
 - Existing files keep their mode when replaced or restored; new files get the process umask default.
 
 #### Durability
@@ -105,7 +105,7 @@ restored in reverse order and created files and directories are removed.
   `SIGKILL` after staging, in the middle of the commit and in the middle of a rollback (POSIX only).
 - **OS crash or power loss**: no durability guarantee is claimed. File contents are fsynced before they are renamed
   and directories are fsynced on a best-effort basis (POSIX only) after the journal is published, after the commit
-  renames and restores, and around the removal of `journal.json`. No test demonstrates persistence or ordering
+  renames and restores, and around the writing of the outcome. No test demonstrates persistence or ordering
   across a power cut, and disks or filesystems with volatile write caches, or that ignore fsync, can reorder or
   lose writes. The lock owner file is not fsynced.
 - `--check` and `--dry-run` write nothing, not even `.foker/sync-tx/`.
