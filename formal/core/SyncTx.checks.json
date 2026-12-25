@@ -4,7 +4,8 @@
   "configs": [
     {
       "cfg": "SyncTxFast.cfg",
-      "profiles": ["fast", "standard", "deep", "release"]
+      "profiles": ["fast", "standard", "deep", "release"],
+      "coverage": true
     },
     {
       "cfg": "SyncTxStandard.cfg",
@@ -12,14 +13,15 @@
     },
     {
       "cfg": "SyncTxDeep.cfg",
-      "profiles": ["deep", "release"]
+      "profiles": ["deep", "release"],
+      "heavy": true
     },
     {
       "cfg": "SyncTxLive.cfg",
       "profiles": ["fast", "standard", "deep", "release"]
     }
   ],
-  "mutant_only_actions": ["RClean"],
+  "mutant_only_actions": ["Over", "UndoOver", "Early"],
   "mutants": [
     {
       "name": "agelock",
@@ -31,22 +33,49 @@
       "defect": "A lock older than one hour is taken from a live process (fixed)."
     },
     {
+      "name": "overwrite",
+      "base": "SyncTxFast.cfg",
+      "set": {
+        "Variant": "\"overwrite\""
+      },
+      "violates": "EditKept",
+      "defect": "The new file replaces the target after the last comparison: an edit in between is lost (fixed)."
+    },
+    {
+      "name": "undoover",
+      "base": "SyncTxFast.cfg",
+      "set": {
+        "Variant": "\"undoover\""
+      },
+      "violates": "EditKept",
+      "defect": "The rollback replaces the target after its last comparison (fixed)."
+    },
+    {
       "name": "nocompare",
       "base": "SyncTxFast.cfg",
       "set": {
         "Variant": "\"nocompare\""
       },
-      "violates": "EditKept",
-      "defect": "A target is replaced without comparing it."
+      "violates": "AllOrNothing",
+      "defect": "Nothing is compared before the commit point."
     },
     {
-      "name": "blindrestore",
+      "name": "nolook",
       "base": "SyncTxFast.cfg",
       "set": {
-        "Variant": "\"blindrestore\""
+        "Variant": "\"nolook\""
       },
       "violates": "EditKept",
-      "defect": "The rollback restores without comparing."
+      "defect": "What was moved aside is removed without a last look."
+    },
+    {
+      "name": "nolook-stranded",
+      "base": "SyncTxFast.cfg",
+      "set": {
+        "Variant": "\"nolook\""
+      },
+      "violates": "NothingStranded",
+      "defect": "What was moved aside is removed without a last look."
     },
     {
       "name": "nopreserve",
@@ -73,7 +102,7 @@
         "Variant": "\"earlycommit\""
       },
       "violates": "AllOrNothing",
-      "defect": "The journal is removed before the last target."
+      "defect": "The commit point comes before the last target."
     },
     {
       "name": "cleanfirst",
@@ -82,7 +111,7 @@
         "Variant": "\"cleanfirst\""
       },
       "violates": "AllOrNothing",
-      "defect": "The evidence is deleted before the journal, the commit point."
+      "defect": "The evidence is deleted before the commit point."
     },
     {
       "name": "nojournal",
@@ -100,7 +129,7 @@
         "Window": "TRUE"
       },
       "violates": "EditKept",
-      "defect": "Accepted limitation: an edit between the last comparison and the rename is overwritten."
+      "defect": "Accepted limitation: a write through a handle opened before the sync, between the last comparison of the moved file and its removal, is lost."
     },
     {
       "name": "norecover-staging",
@@ -140,12 +169,22 @@
     {
       "name": "WitnessPreserved",
       "base": "SyncTxFast.cfg",
-      "shows": "An original is kept in the backups."
+      "shows": "Content is kept in the backups."
     },
     {
-      "name": "WitnessEditDuring",
+      "name": "WitnessEditInGap",
       "base": "SyncTxFast.cfg",
-      "shows": "A person edits during a sync."
+      "shows": "A person takes the name while it is free."
+    },
+    {
+      "name": "WitnessEditUnseen",
+      "base": "SyncTxFast.cfg",
+      "shows": "An edit that no comparison saw is moved aside."
+    },
+    {
+      "name": "WitnessLateKept",
+      "base": "SyncTxFast.cfg",
+      "shows": "A late save is kept after the commit point."
     }
   ],
   "trace": [
@@ -168,22 +207,40 @@
       "code": ["packages/cli/src/sync-transaction.ts#async function recoverLocked"],
       "tests": [
         "packages/cli/test/sync-transaction.test.ts#35: a real SIGKILL at three points",
-        "packages/cli/test/sync-transaction.test.ts#16: cleanup order: journal first"
+        "packages/cli/test/sync-transaction.test.ts#16: cleanup order: the outcome first"
       ]
     },
     {
       "property": "EditKept",
-      "requirement": "An edit made by a person meanwhile is not overwritten (see the accepted window).",
-      "code": ["packages/cli/src/sync-transaction.ts#async function recoverLocked"],
+      "requirement": "An edit that the plan had not read is never destroyed by a sync or its rollback.",
+      "code": [
+        "packages/cli/src/sync-transaction.ts#export async function placeExclusive",
+        "packages/cli/src/sync-transaction.ts#async function rollbackEntries"
+      ],
       "tests": [
         "packages/cli/test/sync-transaction.test.ts#12b: recovery skips and reports files",
-        "packages/cli/test/sync-transaction.test.ts#7: user text outside managed blocks survives"
+        "packages/cli/test/sync-transaction.test.ts#7: user text outside managed blocks survives",
+        "packages/cli/test/sync-transaction.test.ts#an edit in the window of a rollback",
+        "packages/cli/test/sync-transaction.test.ts#36b: a file deleted or replaced by a directory",
+        "packages/cli/test/sync-transaction.test.ts#37: a file created while the name is free"
+      ]
+    },
+    {
+      "property": "NothingStranded",
+      "requirement": "A finished sync leaves no edit under a temporary name: it is in its file or in a copy that the command names.",
+      "code": [
+        "packages/cli/src/sync-transaction.ts#async function finish",
+        "packages/cli/src/sync-transaction.ts#async function discard"
+      ],
+      "tests": [
+        "packages/cli/test/sync-transaction.test.ts#38: a program that keeps the file open",
+        "packages/cli/test/sync-transaction.test.ts#38b: an edit found while an interrupted cleanup"
       ]
     },
     {
       "property": "OriginalsKept",
       "requirement": "Previous content that cannot be put back is kept in a copy.",
-      "code": ["packages/cli/src/sync-transaction.ts#async function preserveOriginal"],
+      "code": ["packages/cli/src/sync-transaction.ts#async function preserve"],
       "tests": ["packages/cli/test/sync-transaction.test.ts#30: original content that rollback cannot put back"]
     },
     {

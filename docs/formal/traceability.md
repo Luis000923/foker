@@ -8,6 +8,17 @@ the code or the test that a row names does not exist. The budget and autonomy mo
 A row says that the property was checked on the bounded model and that the tests exercise the real code. It does not say
 that the code was proved.
 
+## Checkpoint
+
+| Property | Requirement | Mutants detected | Code | Tests |
+| --- | --- | --- | --- | --- |
+| `NewestIsUsed` | A resume starts from the last checkpoint written, whatever happened to older files. | `prevonly`, `first` | autofoker/src/checkpoint.ts: const anchored = (c: AutofokerCheckpoint) | autofoker/test/checkpoint.test.ts: a damaged newest checkpoint does not hide the ones written after it<br>autofoker/test/checkpoint.test.ts: nor does one whose predecessor was lost |
+| `PausesKept` | The retention never removes a pause. | `pauses` | autofoker/src/checkpoint.ts: if (c.reason === 'pause') continue | autofoker/test/checkpoint.test.ts: S11 never prunes pause checkpoints |
+| `AlwaysAPoint` | While a checkpoint can be read there is a recovery point. | `strict` | autofoker/src/checkpoint.ts: const anchor = sorted.findIndex(anchored) | autofoker/test/checkpoint.test.ts: S12 a truncated checkpoint file is ignored |
+| `DamageIsKept` | A damaged checkpoint is kept and its number is not used again. | `reuse` | autofoker/src/checkpoint.ts: seq: Math.max( | autofoker/test/checkpoint.test.ts: S12 a truncated checkpoint file is ignored |
+| `PlantedIsRefused` | A file that no writer made is not a recovery point. | `nochain`, `headless` | autofoker/src/checkpoint.ts: isolated: predecessor missing | autofoker/test/review-fixes.test.ts: R8 a newer checkpoint whose predecessor is missing<br>autofoker/test/checkpoint.test.ts: a file without prev is not a new start while the one before can be read |
+| `OneFaultIsNotAll` | The retention leaves at least two checkpoints. | `keepone` | autofoker/src/checkpoint.ts: async function prune(<br>schemas/schemas/autofoker-models.schema.json: "retain": { "type": "integer", "minimum": 2 | autofoker/test/checkpoint.test.ts: default retention is 20 without a catalog |
+
 ## FileLock
 
 | Property | Requirement | Mutants detected | Code | Tests |
@@ -18,6 +29,7 @@ that the code was proved.
 | `ForeignKept` | A lock written on another computer is never judged by its pid. | `anyhost` | engine/src/tasks/storage.ts: function lockVerdict | engine/test/ftie5.test.ts: otro host o propietario desconocido: falla cerrado, nunca se rompe |
 | `AbandonedRecovered` | A lock whose owner ended (crash, restart, reused pid) is recovered. | `pidonly`, `noboot`, `norightrec` | engine/src/tasks/storage.ts: function lockVerdict<br>engine/src/tasks/storage.ts: function pidReused | engine/test/ftie5.test.ts: PID reutilizado (mismo pid vivo, otra hora de inicio): huérfano<br>engine/test/ftie5.test.ts: reinicio del sistema (boot_id distinto): huérfano aunque el pid exista<br>engine/test/lock-reclaim.test.ts: recovers after several processes ended while removing it |
 | `ContenderFinishes` | A process that asks for the lock gets it or an answer. | `pidonly-live` | engine/src/tasks/storage.ts: function acquireLock | engine/test/ftie7-linearization.test.ts: timeout acotado: registry.lock ajeno retenido |
+| `LeftoverRemoved` | A lock file that Windows does not let a live process delete does not block the others until that process ends. | `nosweep` | engine/src/tasks/storage.ts: function removeLater | engine/test/windows-sharing.test.ts: a lock that could not be deleted on release goes away while its process lives<br>engine/test/windows-sharing.test.ts: a right that could not be deleted does not keep the abandoned lock |
 
 ## InstallLock
 
@@ -59,12 +71,23 @@ that the code was proved.
 | `NeverReopened` | A migration that was rolled back never starts again. | `reopen` | autofoker/src/migration/run.ts: export async function startMigration | autofoker/test/migration-formal.test.ts: a rollback that was cut between the two copies |
 | `CommandsEnd` | Every migration command ends. | `leaklock` | autofoker/src/migration/run.ts: withLock | - |
 
+## Resume
+
+| Property | Requirement | Mutants detected | Code | Tests |
+| --- | --- | --- | --- | --- |
+| `OnlyPersonLifts` | Only a person who decided about that very pause leaves it. | `cliOnly`, `blind`, `stale`, `unbound`, `detached` | autofoker/src/resume.ts: export async function unpauseItem<br>engine/src/tasks/origin.ts: export async function observeCaller | autofoker/test/resume.test.ts: refuses an agent, a script and an answer that is not yes<br>autofoker/test/resume.test.ts: an answer about one pause does not lift another one |
+| `SignatureRequired` | With an authorization registry only a signature leaves a pause. | `optional`, `regonce` | autofoker/src/resume.ts: const unsigned = async | autofoker/test/resume.test.ts: needs a signature of that exact pause<br>autofoker/test/resume.test.ts: a registry that cannot be verified is not taken for a project without one |
+| `SignatureInForce` | An expired signature, or one of another item, leaves no pause. | `noexpiry` | engine/src/authz/authority.ts: export async function verifyAuthorization | autofoker/test/resume.test.ts: refuses the signature of another item |
+| `SignatureOnce` | A signature is used once. | `reuse` | engine/src/authz/replay.ts: export async function consume | autofoker/test/resume.test.ts: needs a signature of that exact pause |
+| `LiftIsRecorded` | Every resume has a record of who decided it. | `latelog` | autofoker/src/resume.ts: The record goes first | autofoker/test/resume.test.ts: the record says who decided and what was paused |
+| `OnlyPersonDrops` | An agent does not cancel, nor make its own, what a person paused. | `cancel`, `takeover` | autofoker/src/tasks.ts: if (pausedByPerson(item)) await requirePerson(id) | autofoker/test/resume.test.ts: an agent cannot take the pause over nor cancel the item to add it again |
+
 ## RunControl
 
 | Property | Requirement | Mutants detected | Code | Tests |
 | --- | --- | --- | --- | --- |
 | `OneActiveTask` | An item never has two active tasks. | `newtoken` | autofoker/src/workflow.ts: function claimToken<br>autofoker/src/workflow.ts: export async function claimItem | autofoker/test/claim-formal.test.ts: is finished with the same task and the same reservation<br>autofoker/test/claim-formal.test.ts: is not refused for ever when the estimate changed |
-| `HumanStopHolds` | What a person paused or cancelled only a person continues. | `stalesave`, `autoresume` | autofoker/src/workflow.ts: async function parkCancelled | autofoker/test/continuity-cancel.test.ts: autofoker cancel of a claimed item cancels its task and reconcile never reopens it<br>autofoker/test/claim-formal.test.ts: waits for a person when somebody cancelled its task |
+| `HumanStopHolds` | What a person paused or cancelled only a person continues. | `stalesave`, `autoresume`, `anyresume` | autofoker/src/workflow.ts: async function parkCancelled<br>autofoker/src/resume.ts: export async function unpauseItem | autofoker/test/continuity-cancel.test.ts: autofoker cancel of a claimed item cancels its task and reconcile never reopens it<br>autofoker/test/claim-formal.test.ts: waits for a person when somebody cancelled its task<br>autofoker/test/resume.test.ts: refuses an agent, a script and an answer that is not yes |
 | `ClaimedIsAlive` | A claimed item has a task that can run. | `deadtask` | autofoker/src/workflow.ts: const OWN_CANCEL | autofoker/test/claim-formal.test.ts: never claims the task that a cut and refused claim had cancelled |
 | `OnlyOwnerWrites` | A session that lost the ownership writes nothing. | `nofence` | autofoker/src/checkpoint.ts: export async function withSessionWriter | autofoker/test/checkpoint.test.ts: write fence: only the owner writes |
 | `ClaimedHoldsBudget` | A claimed item has its reservation. | `unreserved` | autofoker/src/workflow.ts: async function reserveClaim | autofoker/test/budget-autofoker.test.ts: a claim reserves, reported usage reconciles it |
@@ -77,9 +100,10 @@ that the code was proved.
 | Property | Requirement | Mutants detected | Code | Tests |
 | --- | --- | --- | --- | --- |
 | `MutualExclusion` | Two synchronizations never write at the same time. | `agelock` | cli/src/sync-transaction.ts: async function acquireLock<br>cli/src/sync-transaction.ts: async function lockIsStale | cli/test/sync-transaction.test.ts: a live owner keeps the sync lock however old it is<br>cli/test/sync-transaction.test.ts: 20: the lock is atomic<br>cli/test/sync-transaction.test.ts: 22: a takeover never displaces a lock |
-| `AllOrNothing` | After recovery the managed files are all new or all previous. | `norecover`, `earlycommit`, `cleanfirst` | cli/src/sync-transaction.ts: async function recoverLocked | cli/test/sync-transaction.test.ts: 35: a real SIGKILL at three points<br>cli/test/sync-transaction.test.ts: 16: cleanup order: journal first |
-| `EditKept` | An edit made by a person meanwhile is not overwritten (see the accepted window). | `nocompare`, `blindrestore`, `window` | cli/src/sync-transaction.ts: async function recoverLocked | cli/test/sync-transaction.test.ts: 12b: recovery skips and reports files<br>cli/test/sync-transaction.test.ts: 7: user text outside managed blocks survives |
-| `OriginalsKept` | Previous content that cannot be put back is kept in a copy. | `nopreserve` | cli/src/sync-transaction.ts: async function preserveOriginal | cli/test/sync-transaction.test.ts: 30: original content that rollback cannot put back |
+| `AllOrNothing` | After recovery the managed files are all new or all previous. | `nocompare`, `norecover`, `earlycommit`, `cleanfirst` | cli/src/sync-transaction.ts: async function recoverLocked | cli/test/sync-transaction.test.ts: 35: a real SIGKILL at three points<br>cli/test/sync-transaction.test.ts: 16: cleanup order: the outcome first |
+| `EditKept` | An edit that the plan had not read is never destroyed by a sync or its rollback. | `overwrite`, `undoover`, `nolook`, `window` | cli/src/sync-transaction.ts: export async function placeExclusive<br>cli/src/sync-transaction.ts: async function rollbackEntries | cli/test/sync-transaction.test.ts: 12b: recovery skips and reports files<br>cli/test/sync-transaction.test.ts: 7: user text outside managed blocks survives<br>cli/test/sync-transaction.test.ts: an edit in the window of a rollback<br>cli/test/sync-transaction.test.ts: 36b: a file deleted or replaced by a directory<br>cli/test/sync-transaction.test.ts: 37: a file created while the name is free |
+| `NothingStranded` | A finished sync leaves no edit under a temporary name: it is in its file or in a copy that the command names. | `nolook-stranded` | cli/src/sync-transaction.ts: async function finish<br>cli/src/sync-transaction.ts: async function discard | cli/test/sync-transaction.test.ts: 38: a program that keeps the file open<br>cli/test/sync-transaction.test.ts: 38b: an edit found while an interrupted cleanup |
+| `OriginalsKept` | Previous content that cannot be put back is kept in a copy. | `nopreserve` | cli/src/sync-transaction.ts: async function preserve | cli/test/sync-transaction.test.ts: 30: original content that rollback cannot put back |
 | `StagingIsHarmless` | Before the journal is published no managed file changes. | `norecover-staging` | cli/src/sync-transaction.ts: journal | cli/test/sync-transaction.test.ts: 17: a failure while staging never restores or deletes targets |
 | `JournalCoversChanges` | Every changed file is named in a durable journal. | `nojournal` | cli/src/sync-transaction.ts: journal | cli/test/sync-transaction.test.ts: 21: recovery only touches entries with filesystem evidence<br>cli/test/sync-transaction.test.ts: 23: a present but unreadable journal is never discarded |
 | `InterruptedIsRecovered` | An interrupted synchronization is recovered by the next one. | `refuse` | cli/src/sync-transaction.ts: async function recoverLocked | cli/test/sync-transaction.test.ts: 12/13: recovery after an interruption<br>cli/test/sync-transaction.test.ts: a sync lock whose pid now belongs to another process |

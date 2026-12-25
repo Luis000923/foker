@@ -216,17 +216,33 @@ export async function applyPlan(
           return old;
         }
         added.push(item.id);
+        // A new plan changes the work, not the decision to stop it.
+        if (old?.status === 'paused')
+          return {
+            ...item,
+            status: 'paused' as const,
+            paused_from: 'pending' as const,
+            next_action: old.next_action ?? null,
+            ...(old.stop ? { stop: old.stop } : {}),
+          };
         return item;
       });
+      // A paused item that the new plan drops stays: a later plan could bring it back as pending. What a paused item
+      // waits for stays too, dropped or not: without it the item would be ready too soon, or never.
+      const planned = new Map(next.map((i) => [i.id, i]));
+      const dropped = state.items.filter((i) => i.origin !== 'audit' && !planned.has(i.id));
+      const stays = new Set([...next, ...dropped].filter((i) => i.status === 'paused').map((i) => i.id));
+      // A Set also visits what is added while it is walked.
+      for (const id of stays) for (const dep of (planned.get(id) ?? previous.get(id))?.deps ?? []) stays.add(dep);
+      const held = dropped.filter((i) => stays.has(i.id));
+      kept.push(...held.map((i) => i.id));
       // Las tareas de auditoría no las genera el plan: se conservan.
       const audits = state.items.filter((i) => i.origin === 'audit');
-      const removed = state.items
-        .filter((i) => i.origin !== 'audit' && !plan.items.some((p) => p.id === i.id))
-        .map((i) => i.id);
+      const removed = dropped.filter((i) => !stays.has(i.id)).map((i) => i.id);
       // A run that is already done is not reopened just to add the performance gate.
       const reopens = !(state.phase === 'done' && added.length === 1 && added[0] === PERFORMANCE_ITEM);
       if (!reopens) added.length = 0;
-      state.items = [...(reopens ? next : next.filter((i) => i.id !== PERFORMANCE_ITEM)), ...audits];
+      state.items = [...(reopens ? next : next.filter((i) => i.id !== PERFORMANCE_ITEM)), ...held, ...audits];
       // An existing record is kept: replanning must not absorb the errors introduced meanwhile.
       if (added.includes(PERFORMANCE_ITEM)) state.performance_gate ??= await recordPerformanceState(root);
       state.mode = options.mode;
@@ -1100,6 +1116,9 @@ export async function approveDesign(
     const item = state.items.find((i) => i.id === 'D02');
     if (!item) throw new FokerError('FKR-INP-001', 'El plan no tiene aprobación de diseño (D02)');
     if (item.status === 'done') return { approved: true, already: true, gate };
+    // Approving it would take it out of the pause, and only `unpauseItem` decides that.
+    if (item.status === 'paused')
+      throw new FokerError('FKR-TSK-002', 'D02 está en pausa: una persona la reanuda con foker autofoker unpause D02');
     const pendingDeps = item.deps.filter((d) => !done(state.items, d));
     if (pendingDeps.length)
       throw new FokerError('FKR-TSK-002', `D02 depende de ${pendingDeps.join(', ')}, que no están COMPLETED`);

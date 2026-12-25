@@ -7,7 +7,7 @@ import { type FokerConfig, formatIssues, validate } from '@foker/schemas';
 import { parseDocument } from 'yaml';
 import { assertOpenedPathIsRegular, classifyFailedOpen, readHandleBounded } from '../fs-bounded.js';
 import { type Command, type Context, flag } from '../types.js';
-import { runSync } from './sync.js';
+import { preservedWarnings, runSync } from './sync.js';
 
 /** Texto exacto del selector (bilingüe: todavía no se conoce el idioma). */
 export const LANGUAGE_PROMPT =
@@ -233,7 +233,7 @@ export const languageCommand: Command = {
     const text = MESSAGES[requested];
     return {
       data: { language: requested, previous: current ?? null, changed, synced, applied },
-      warnings: [],
+      warnings: preservedWarnings(result.preserved),
       human: `${changed ? text.set : text.same}${synced.length ? `\n${synced.map((p) => `~ ${p}`).join('\n')}` : ''}\n`,
       exitCode: 0,
     };

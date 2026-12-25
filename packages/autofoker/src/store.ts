@@ -147,6 +147,7 @@ export type EventType =
   | 'phase.changed'
   | 'item.paused'
   | 'item.unpaused'
+  | 'item.unpause_refused'
   | 'item.cancelled'
   | 'session.started'
   | 'session.takeover'

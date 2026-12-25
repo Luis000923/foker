@@ -16,7 +16,7 @@ import { ANTHROPIC_CATALOG_DATE, ANTHROPIC_MIN_CLAUDE_CODE, ANTHROPIC_MODELS, lo
 import { type Command, type Context, flag, type Message, type Result } from '../types.js';
 import { syncOrRestore } from './language.js';
 import { writeSpec } from './spec.js';
-import { runSync } from './sync.js';
+import { preservedWarnings, runSync } from './sync.js';
 
 /** What the person authorizes, with the prices that decide the cost. Shown before every confirmation. */
 export function presetNotice(): string {
@@ -133,7 +133,7 @@ async function use(ctx: Context, root: string, preset: string | undefined): Prom
   if (conflicted) return conflicts(sync.plan.conflicts);
   return {
     data: { ...data, applied: true },
-    warnings: environmentWarnings(ctx.env),
+    warnings: [...environmentWarnings(ctx.env), ...preservedWarnings(sync.preserved)],
     human: `Modelos autorizados en ${PATHS.models}.\n${sync.plan.writes.map((w) => `~ ${w.path}`).join('\n')}\n`,
     exitCode: 0,
   };

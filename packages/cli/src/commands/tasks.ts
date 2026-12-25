@@ -1,16 +1,13 @@
-import { readFile } from 'node:fs/promises';
 import { userInfo } from 'node:os';
 import { resolve } from 'node:path';
 import { FokerError } from '@foker/core';
 import {
   assertProfileExists,
   assertUnprotectedScope,
-  describeChallenge,
   type HumanOptions,
   loadConfig,
   openEngine,
   originReason,
-  parseChallenge,
   projectBaseline,
   recoverRepository,
   submitTask,
@@ -22,7 +19,7 @@ import {
 } from '@foker/engine';
 import type { ProjectMap, TaskRecord } from '@foker/schemas';
 import { type Command, type Context, flag } from '../types.js';
-import { decisionOrigin } from './decision-origin.js';
+import { decisionOrigin, signedAuthorization } from './decision-origin.js';
 import { formatValidation } from './report.js';
 
 const list = (value: boolean | string | string[] | undefined) =>
@@ -90,15 +87,8 @@ const HUMAN_REQUIRED =
  * firma: confirmación por TTY, registrada como L1 declarativo; en modo enforced TaskStore la rechaza.
  */
 async function humanOptions(ctx: Context, question: string): Promise<HumanOptions | null> {
-  const authPath = ctx.flags['authorization'] ? String(ctx.flags['authorization']) : '';
-  const sigPath = ctx.flags['signature'] ? String(ctx.flags['signature']) : '';
-  if (authPath || sigPath) {
-    if (!authPath || !sigPath) throw new FokerError('FKR-INP-001', '--authorization y --signature van juntos');
-    const challenge = parseChallenge(await readFile(resolve(ctx.cwd, authPath), 'utf8'));
-    const signature = await readFile(resolve(ctx.cwd, sigPath), 'utf8');
-    if (!ctx.nonInteractive) ctx.display(describeChallenge(challenge));
-    return { authorization: { challenge, signature } };
-  }
+  const authorization = await signedAuthorization(ctx);
+  if (authorization) return { authorization };
   if (ctx.nonInteractive || !ctx.confirm) return null;
   if (!(await ctx.confirm(question))) return null;
   return { assurance: 'L1' };

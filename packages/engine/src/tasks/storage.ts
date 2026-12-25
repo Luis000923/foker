@@ -296,16 +296,39 @@ export async function readLockOwner(path: string): Promise<LockOwner | null> {
 /**
  * Removes the lock of `owner`. A file that Windows does not let this process read or delete for a moment is still
  * its lock: giving up at once would leave it behind, held by a live process, and block every other writer (#65).
+ * When the retries are not enough the caller gets the error and the lock is removed later.
  */
 async function releaseLock(path: string, owner: LockOwner): Promise<void> {
-  const current = await retrySharing(() => readOwnerFile(path)).catch((error) => {
-    if (isSharingError(error)) throw error;
-    return null;
-  });
-  if (current?.token !== owner.token)
-    throw new FokerError('FKR-VAL-003', `El lock ${path} ya no pertenece a este proceso`);
-  await retrySharing(() => unlink(path));
+  try {
+    const current = await retrySharing(() => readOwnerFile(path)).catch((error) => {
+      if (isSharingError(error)) throw error;
+      return null;
+    });
+    if (current?.token !== owner.token)
+      throw new FokerError('FKR-VAL-003', `El lock ${path} ya no pertenece a este proceso`);
+    await retrySharing(() => unlink(path));
+  } catch (error) {
+    if (isSharingError(error)) void removeLater(path, owner);
+    throw error;
+  }
   await fsyncDir(dirname(path)).catch(() => {});
+}
+
+/**
+ * Keeps trying to remove a lock file of this process that Windows did not let it delete. While the process lives
+ * nobody else may remove it, and a server lives for days. It does not keep the process alive: once it ends, the file
+ * is an abandoned lock and any contender recovers it. The file is read each time, so only its own is removed.
+ */
+async function removeLater(path: string, owner: LockOwner): Promise<void> {
+  for (;;) {
+    await setTimeout(1000, undefined, { ref: false });
+    try {
+      if ((await readOwnerFile(path)).token === owner.token) await unlink(path);
+      return;
+    } catch (error) {
+      if (!isSharingError(error)) return;
+    }
+  }
 }
 
 /**
@@ -351,7 +374,9 @@ export async function reclaim(path: string, stale: LockOwner, seen: Seen = new M
     if (isSharingError(error)) return false;
     throw error;
   } finally {
-    await retrySharing(() => unlink(right)).catch(() => {});
+    await retrySharing(() => unlink(right)).catch((error) => {
+      if (isSharingError(error)) void removeLater(right, mine);
+    });
   }
 }
 
