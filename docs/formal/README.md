@@ -12,7 +12,7 @@ failed. It does not prove the TypeScript code. The code is joined to the models 
 
 | Model | Mechanism | Faults that it explores |
 | --- | --- | --- |
-| [`FileLock`](../../formal/core/FileLock.tla) | engine locks: tasks, state, budget, session, registry | kill at any step, reused pid, restart, another host, a contender with an old view, a crash while recovering |
+| [`FileLock`](../../formal/core/FileLock.tla) | engine locks: tasks, state, budget, session, registry | kill at any step, reused pid, restart, another host, a contender with an old view, a crash while recovering, a delete that Windows refuses |
 | [`InstallLock`](../../formal/core/InstallLock.tla) | lock generations of `@foker/install` | kill, reused pid, simultaneous takeover |
 | [`LockOrder`](../../formal/core/LockOrder.tla) | the order in which commands nest their locks | every interleaving of eight command paths |
 | [`TaskBegin`](../../formal/core/TaskBegin.tla) | creation of a task with a client token | kill at any step, torn intent, a reader that recovers meanwhile, retries |
@@ -32,8 +32,9 @@ failed. It does not prove the TypeScript code. The code is joined to the models 
 - **Mutants.** Every property of `formal/core` has at least one known defect that must violate it, and exactly that
   property. Defects that were found in the real code are mutants too. A mutant that passes fails the profile.
 - **Witnesses.** Interesting states (a takeover, a half rollback, a reused pid) must be reachable.
-- **Dead actions.** FAST runs every configuration with coverage; an action that never happens fails the profile. The
-  other profiles do the same for the models without large configurations.
+- **Dead actions.** An action that never happens says nothing about the code, so it fails the profile, unless the
+  manifest declares that only a mutant takes it. One configuration of FAST per model measures it, in every profile
+  (`coverage` in the manifest).
 - **Same properties in every profile.** A test compares them. Safety and temporal properties have configurations of
   their own (`<Model>Fast.cfg`, `<Model>Live.cfg`), so a temporal property is checked in a smaller domain than a safety one
   and does not grow in every profile. The bounds are the constants of each `.cfg`.
@@ -184,10 +185,26 @@ Each one was reproduced by a test that failed, then fixed, and stays as a mutant
 | One damaged checkpoint hid every later one | `Checkpoint:prevonly` | `checkpoint.test.ts` |
 | Anything but the command line could lift the pause of a person | `Resume:cliOnly` | `resume.test.ts` |
 | An agent could cancel what a person had paused and add it again | `Resume:cancel` | `resume.test.ts` |
+| A right that Windows kept blocked an abandoned lock while a server lived | `FileLock:nosweep` | `windows-sharing.test.ts` |
 | A reused pid kept an abandoned installer lock for ever | `InstallLock:pidonly` | `install.test.ts` |
 
 The traces are in [`formal/core/traces/`](../../formal/core/traces/). The defects that TLC found before in the budget are
 in [its document](../budget/formal-verification.md#counterexamples).
+
+## What was evaluated and where it is
+
+A new model is written only when no other one is responsible for the mechanism.
+
+| Candidate | Decision |
+| --- | --- |
+| Retention of checkpoints, recovery while one is deleted | New model `Checkpoint`: no other one covers the chain |
+| Who resumes an item | New model `Resume`; `RunControl` keeps the queue and only uses its result |
+| Conflicts of `foker sync` | Extended `SyncTx`: the edit can come at any step, and through an old handle |
+| Deletes that Windows refuses | Extended `FileLock` (`FileLockSharing.cfg`, `FileLockLiveSharing.cfg`). Elsewhere a refused write is the failed write of `TaskTxn`, `SyncTx` and `MigrationRestore` |
+| Interrupted file operations | Already in every model: a kill between any two steps |
+| Recovery of migration workspaces | Already in `MigrationRun` (start, rollback) and `MigrationRestore` (states, pruning of old contents) |
+| Cleanup of old state | `Checkpoint` and `MigrationRestore` (`PruneLists`) model the only two places that delete history. Backups in `.foker/backups` are never deleted by Foker, so there is nothing to model |
+| Two Windows programs with the same file open | Not modelled: it is one refused or failed operation, which is covered. The codes and the retries are tested in `windows-sharing.test.ts` |
 
 ## Working with a counterexample
 
@@ -221,7 +238,8 @@ in [its document](../budget/formal-verification.md#counterexamples).
 - **Checkpoints.** Their hash has no key: it finds damage, not a forger who writes a whole chain. A planted file is told
   from shortened history only while the start of that history can be read.
 - **Not modelled:** the contents of checks, cryptography (a signature is valid or not), the
-  integrity of the whole ledger file against a malicious writer, and Windows-specific sharing errors. Tests cover them.
+  integrity of the whole ledger file against a malicious writer, and the error codes and retries of Windows. Tests cover
+  them.
 - **Fairness.** The temporal properties assume that a live process keeps running and that somebody repeats a command that
   was cut. Each `LiveSpec` states its assumptions. They are checked only in small domains and without symmetry.
 - **Symmetry** reduces the safety configurations. Some of those also check action properties (`[][A]_vars`): TLC tests

@@ -2,8 +2,8 @@
  * #65: transient Windows sharing violations around locks. The errors are injected on any platform; the test does
  * not claim to reproduce the scheduling of a real Windows machine.
  */
-import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -76,6 +76,31 @@ describe('sharing violations on Windows', () => {
     await expect(acquireLock(lock, { waitMs: 60 })).rejects.toThrow();
     expect(readdirSync(dir)).toEqual([]);
   });
+
+  // A server lives for days: what it could not delete must not block the others until it ends.
+  it('a lock that could not be deleted on release goes away while its process lives', async () => {
+    on('win32');
+    faults.push({ op: 'unlink', match: /x\.lock$/, code: 'EBUSY', times: 12 });
+    const held = await acquireLock(lock);
+    await expect(held.release()).rejects.toThrow(/EBUSY/);
+    expect(existsSync(lock)).toBe(true);
+    const next = await acquireLock(lock, { waitMs: 6000 });
+    await next.release();
+    expect(readdirSync(dir)).toEqual([]);
+  }, 15_000);
+
+  it('a right that could not be deleted does not keep the abandoned lock', async () => {
+    const dead = { schema: 'foker.lock/1', token: 'dead', pid: 2 ** 30, host: hostname(), boot_id: null, start_time: null };
+    writeFileSync(lock, JSON.stringify(dead));
+    on('win32');
+    // Something holds the lock and the right for longer than the retries: this attempt cannot recover it.
+    faults.push({ op: 'unlink', match: /x\.lock$/, code: 'EBUSY', times: 10 });
+    faults.push({ op: 'unlink', match: /\.reclaim\.[0-9a-f]{32}$/, code: 'EBUSY', times: 12 });
+    const held = await acquireLock(lock, { waitMs: 9000 });
+    expect(held.recovered).toBe(true);
+    await held.release();
+    expect(readdirSync(dir)).toEqual([]);
+  }, 20_000);
 
   it('never releases the lock of another owner', async () => {
     on('win32');

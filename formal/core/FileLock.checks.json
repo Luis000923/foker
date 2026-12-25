@@ -24,6 +24,15 @@
       "profiles": ["standard", "deep", "release"]
     },
     {
+      "cfg": "FileLockSharing.cfg",
+      "profiles": ["fast", "standard", "deep", "release"],
+      "coverage": true
+    },
+    {
+      "cfg": "FileLockLiveSharing.cfg",
+      "profiles": ["fast", "standard", "deep", "release"]
+    },
+    {
       "cfg": "FileLockLiveBoot.cfg",
       "profiles": ["fast", "standard", "deep", "release"],
       "coverage": true
@@ -134,6 +143,15 @@
       },
       "violates": "ContenderFinishes",
       "defect": "A reused pid keeps an abandoned lock, so the contender never gets it."
+    },
+    {
+      "name": "nosweep",
+      "base": "FileLockLiveSharing.cfg",
+      "set": {
+        "Variant": "\"nosweep\""
+      },
+      "violates": "LeftoverRemoved",
+      "defect": "A file that Windows kept stays for as long as its process lives."
     }
   ],
   "witnesses": [
@@ -161,6 +179,11 @@
       "name": "WitnessStaleView",
       "base": "FileLockFast.cfg",
       "shows": "A contender acts on a view that is no longer true."
+    },
+    {
+      "name": "WitnessRefusedRight",
+      "base": "FileLockSharing.cfg",
+      "shows": "A contender meets a right that a live process could not delete."
     }
   ],
   "trace": [
@@ -215,6 +238,15 @@
       "requirement": "A process that asks for the lock gets it or an answer.",
       "code": ["packages/engine/src/tasks/storage.ts#function acquireLock"],
       "tests": ["packages/engine/test/ftie7-linearization.test.ts#timeout acotado: registry.lock ajeno retenido"]
+    },
+    {
+      "property": "LeftoverRemoved",
+      "requirement": "A lock file that Windows does not let a live process delete does not block the others until that process ends.",
+      "code": ["packages/engine/src/tasks/storage.ts#function removeLater"],
+      "tests": [
+        "packages/engine/test/windows-sharing.test.ts#a lock that could not be deleted on release goes away while its process lives",
+        "packages/engine/test/windows-sharing.test.ts#a right that could not be deleted does not keep the abandoned lock"
+      ]
     }
   ]
 }

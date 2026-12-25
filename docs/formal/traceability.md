@@ -29,6 +29,7 @@ that the code was proved.
 | `ForeignKept` | A lock written on another computer is never judged by its pid. | `anyhost` | engine/src/tasks/storage.ts: function lockVerdict | engine/test/ftie5.test.ts: otro host o propietario desconocido: falla cerrado, nunca se rompe |
 | `AbandonedRecovered` | A lock whose owner ended (crash, restart, reused pid) is recovered. | `pidonly`, `noboot`, `norightrec` | engine/src/tasks/storage.ts: function lockVerdict<br>engine/src/tasks/storage.ts: function pidReused | engine/test/ftie5.test.ts: PID reutilizado (mismo pid vivo, otra hora de inicio): huérfano<br>engine/test/ftie5.test.ts: reinicio del sistema (boot_id distinto): huérfano aunque el pid exista<br>engine/test/lock-reclaim.test.ts: recovers after several processes ended while removing it |
 | `ContenderFinishes` | A process that asks for the lock gets it or an answer. | `pidonly-live` | engine/src/tasks/storage.ts: function acquireLock | engine/test/ftie7-linearization.test.ts: timeout acotado: registry.lock ajeno retenido |
+| `LeftoverRemoved` | A lock file that Windows does not let a live process delete does not block the others until that process ends. | `nosweep` | engine/src/tasks/storage.ts: function removeLater | engine/test/windows-sharing.test.ts: a lock that could not be deleted on release goes away while its process lives<br>engine/test/windows-sharing.test.ts: a right that could not be deleted does not keep the abandoned lock |
 
 ## InstallLock
 
