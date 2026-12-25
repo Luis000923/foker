@@ -227,16 +227,19 @@ export async function applyPlan(
           };
         return item;
       });
-      // A paused item that the new plan drops stays: a later plan could bring it back as pending.
-      const held = state.items
-        .filter((i) => i.status === 'paused' && i.origin !== 'audit' && !plan.items.some((p) => p.id === i.id))
-        .map((i) => ({ ...i, deps: i.deps.filter((d) => plan.items.some((p) => p.id === d)) }));
+      // A paused item that the new plan drops stays: a later plan could bring it back as pending. What it depends on
+      // stays with it, or it would be ready before its turn when the person resumes it.
+      const planned = new Set(plan.items.map((i) => i.id));
+      const dropped = state.items.filter((i) => i.origin !== 'audit' && !planned.has(i.id));
+      const stays = new Set(dropped.filter((i) => i.status === 'paused').map((i) => i.id));
+      // A Set also visits what is added while it is walked.
+      for (const id of stays)
+        for (const dep of previous.get(id)?.deps ?? []) if (dropped.some((i) => i.id === dep)) stays.add(dep);
+      const held = dropped.filter((i) => stays.has(i.id));
       kept.push(...held.map((i) => i.id));
       // Las tareas de auditoría no las genera el plan: se conservan.
       const audits = state.items.filter((i) => i.origin === 'audit');
-      const removed = state.items
-        .filter((i) => i.origin !== 'audit' && i.status !== 'paused' && !plan.items.some((p) => p.id === i.id))
-        .map((i) => i.id);
+      const removed = dropped.filter((i) => !stays.has(i.id)).map((i) => i.id);
       // A run that is already done is not reopened just to add the performance gate.
       const reopens = !(state.phase === 'done' && added.length === 1 && added[0] === PERFORMANCE_ITEM);
       if (!reopens) added.length = 0;
@@ -1114,6 +1117,9 @@ export async function approveDesign(
     const item = state.items.find((i) => i.id === 'D02');
     if (!item) throw new FokerError('FKR-INP-001', 'El plan no tiene aprobación de diseño (D02)');
     if (item.status === 'done') return { approved: true, already: true, gate };
+    // Approving it would take it out of the pause, and only `unpauseItem` decides that.
+    if (item.status === 'paused')
+      throw new FokerError('FKR-TSK-002', 'D02 está en pausa: una persona la reanuda con foker autofoker unpause D02');
     const pendingDeps = item.deps.filter((d) => !done(state.items, d));
     if (pendingDeps.length)
       throw new FokerError('FKR-TSK-002', `D02 depende de ${pendingDeps.join(', ')}, que no están COMPLETED`);

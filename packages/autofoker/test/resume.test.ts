@@ -17,8 +17,19 @@ import {
 } from '@foker/engine';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as api from '../src/index.js';
-import { addTasks, cancelItem, claimItem, pauseItem, resumeChallenge, StateStore, unpauseItem } from '../src/index.js';
+import {
+  addTasks,
+  applyPlan,
+  approveDesign,
+  cancelItem,
+  claimItem,
+  pauseItem,
+  resumeChallenge,
+  StateStore,
+  unpauseItem,
+} from '../src/index.js';
 import { caller } from '../src/resume.js';
+import { planned, project, TARGET } from './helpers.js';
 import { asPerson, personResumes } from './person.js';
 
 let root: string;
@@ -125,6 +136,41 @@ describe('other ways out of a pause of a person', () => {
       changed: true,
     });
     expect(await item('U02')).toMatchObject({ paused_from: 'pending', stop: { cause: 'person_request' } });
+  });
+});
+
+describe('a plan and the design gate', () => {
+  it('approving the design does not take it out of a pause, whoever asks', async () => {
+    const env = await project();
+    await planned(env.root, 'full');
+    const store = new StateStore(env.root);
+    await store.update(async (state) => {
+      for (const i of state.items) if (['P01', 'D01'].includes(i.id)) i.status = 'done';
+    });
+    await pauseItem(env.root, 'D02', { origin: { kind: 'terminal' }, actor: 'cli:ana' });
+    for (const human of [false, true])
+      await expect(approveDesign(env.root, { target: TARGET, actor: 'x', human })).rejects.toThrow(/unpause D02/);
+    const state = await store.load();
+    expect(state.items.find((i) => i.id === 'D02')?.status).toBe('paused');
+    expect(state.design.approved).toBe(false);
+  });
+
+  it('a new plan without a paused item keeps it and what it waits for', async () => {
+    const env = await project();
+    const plan = await planned(env.root, 'guided');
+    const find = (id: string) => plan.items.find((i) => i.id === id);
+    const last = plan.items.find((i) => i.deps.some((d) => find(d)?.deps.length)) as (typeof plan.items)[number];
+    const chain = new Set([last.id]);
+    for (const id of chain) for (const dep of find(id)?.deps ?? []) chain.add(dep);
+    await pauseItem(env.root, last.id, { origin: { kind: 'terminal' }, actor: 'cli:ana' });
+    const next = { ...plan, items: plan.items.filter((i) => !chain.has(i.id)) };
+    const { replanned } = await applyPlan(env.root, next, { mode: 'guided' });
+    expect(replanned?.kept).toEqual(expect.arrayContaining([...chain]));
+    const items = (await new StateStore(env.root).load()).items;
+    expect(items.find((i) => i.id === last.id)).toMatchObject({ status: 'paused', deps: last.deps });
+    for (const id of chain) expect(items.filter((i) => i.id === id)).toHaveLength(1);
+    // Nothing else of the old plan stays.
+    expect(items.map((i) => i.id).sort()).toEqual([...next.items.map((i) => i.id), ...chain].sort());
   });
 });
 
