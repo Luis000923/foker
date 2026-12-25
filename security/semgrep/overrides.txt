@@ -1,0 +1,6 @@
+# Semgrep 1.190.0 pins mcp==1.29.0 and wcmatch~=8.3, which have known vulnerabilities. These are the versions that fix
+# them. Remove a line when Semgrep asks for a fixed version itself.
+# GHSA-qx49-fqc8-xw99, GHSA-w4fh-qvv9-3v23, GHSA-5h93-6whr-6q8j, GHSA-rwrf-2pqf-9j8j, GHSA-84m7-p3x7-pcfv
+mcp>=1.30.0,<2
+# GHSA-53pm-wgxf-c6qf, GHSA-5fhc-4v76-7q52
+wcmatch>=13.0.0,<14
