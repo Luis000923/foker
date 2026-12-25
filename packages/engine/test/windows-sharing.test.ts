@@ -90,7 +90,14 @@ describe('sharing violations on Windows', () => {
   }, 15_000);
 
   it('a right that could not be deleted does not keep the abandoned lock', async () => {
-    const dead = { schema: 'foker.lock/1', token: 'dead', pid: 2 ** 30, host: hostname(), boot_id: null, start_time: null };
+    const dead = {
+      schema: 'foker.lock/1',
+      token: 'dead',
+      pid: 2 ** 30,
+      host: hostname(),
+      boot_id: null,
+      start_time: null,
+    };
     writeFileSync(lock, JSON.stringify(dead));
     on('win32');
     // Something holds the lock and the right for longer than the retries: this attempt cannot recover it.

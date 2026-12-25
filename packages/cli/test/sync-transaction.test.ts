@@ -1490,8 +1490,9 @@ describe('edits that no comparison saw in time', () => {
   it('38: a program that keeps the file open and saves late loses nothing', async () => {
     for (const late of [false, true]) {
       const { root, index, sync, path } = await pending();
-      const file = path(index.write);
-      const handle = await open(file, 'r+');
+      // By its name: the handle goes on with the file that had it before.
+      const contentOf = (n: number) => readFile(path(n), 'utf8');
+      const handle = await open(path(index.write), 'r+');
       const save = async () => {
         await handle.truncate(0);
         await handle.write('MY EDIT', 0);
@@ -1503,10 +1504,10 @@ describe('edits that no comparison saw in time', () => {
           expect(result.applied).toBe(true);
           expect(result.preserved).toHaveLength(1);
           expect(await backups(root)).toEqual(['MY EDIT']);
-          expect(await readFile(file, 'utf8')).not.toBe('MY EDIT');
+          expect(await contentOf(index.write)).not.toBe('MY EDIT');
         } else {
           await expect(sync({ afterCommit: only(index.write, save) })).rejects.toMatchObject({ code: 'FKR-SYN-001' });
-          expect(await readFile(file, 'utf8')).toBe('MY EDIT');
+          expect(await contentOf(index.write)).toBe('MY EDIT');
         }
       } finally {
         await handle.close();
