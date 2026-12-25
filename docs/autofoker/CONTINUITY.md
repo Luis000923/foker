@@ -38,7 +38,8 @@ hashes, objective, active decision ids, next action and an integrity hash. It ne
 conversations, prompts, model reasoning, credentials, tokens or approvals.
 
 Writes are atomic (temporary file, `fsync`, rename) under `checkpoint.lock`. A partial or tampered file
-fails schema, file-name or integrity checks and is skipped; the previous valid checkpoint is used.
+fails schema, file-name or integrity checks and is skipped; the previous valid checkpoint is used. The damage of
+one file never hides the ones written after it.
 An identical position is not written twice. Retention keeps `checkpoints.retain` (default 20) plus
 every pause checkpoint. Automatic checkpoints follow: plan end, tasks added, task start (claim),
 state changes from reconcile (completed, blocked), before and after cancel, validation (`--audit`),
@@ -279,7 +280,7 @@ When an item needs a person (a task in `AWAITING_APPROVAL` that no grant covers,
 - **Secret files are committed by the person.** Agents may not touch secret files (policy `secret_globs`), so finished work that includes one (such as `.npmrc` after FKR-DEP-004) is a `commit` decision in `autonomy pending`, with the exact `git add -- … && git commit … -- …` command, which commits only the listed paths; the person checks first that the secret file holds no credentials. It is offered only for one done item whose other files are still exactly the candidate its task validated (sealed evidence, same HEAD), with nothing else uncommitted or staged and no other item (done, started or planned) claiming the files; otherwise nothing is proposed. A manual step for a file that feeds the command binding (`.npmrc`, `.yarnrc`, `.yarnrc.yml`, `pnpm-workspace.yaml`, `package.json`) also asks for `foker trust` before `foker task unblock`.
 - **Manual steps come first.** When only a person can fix a block by changing a secret file (such as `.npmrc` for FKR-DEP-004), the blocked entry and its pending decision carry `first`: a fixed instruction built from the finding code and the path, never from finding text, shown before the `foker task unblock` command.
 - **Checkpoint.** `reconcile` already writes a `blocked` checkpoint. Its `next_action` names the next ready item first and then the stopped ones (`foker autonomy pending`), so a session that resumes later sees both.
-- **Cancellation is final.** A cancelled task parks its item as `paused`; only `foker autofoker unpause <id>` brings it back.
+- **Cancellation is final.** A cancelled task parks its item as `paused`; only a person brings it back, with `foker autofoker unpause <id>` in their own terminal or a signed `item.resume` ([ADR-070](../adr/ADR-070-who-leaves-a-pause.md)).
 - **The ledger decides.** `autonomy` reads the task ledger, not only `state.json`: a `claimed` item whose task is already `AWAITING_APPROVAL` is reported as blocked with `reconcile_needed`.
 
 ### `foker autonomy`

@@ -479,25 +479,34 @@ export async function readCheckpoints(root: string): Promise<CheckpointRead> {
   // cannot be a recovery point. Gaps are allowed only where retention removed the predecessor file.
   const bySeq = new Map<number, AutofokerCheckpoint[]>();
   for (const c of out.valid) bySeq.set(c.seq, [...(bySeq.get(c.seq) ?? []), c]);
-  const accepted = new Map<number, AutofokerCheckpoint>();
-  for (const seq of [...bySeq.keys()].sort((a, b) => a - b)) {
-    const group = bySeq.get(seq) ?? [];
-    const before = accepted.get(seq - 1);
-    const linked = (c: AutofokerCheckpoint) =>
-      bySeq.has(seq - 1) ? before !== undefined && c.prev === before.integrity : true;
-    const candidates = group.filter(linked);
+  const damaged = new Set(out.corrupt.map((c) => Number(FILE.exec(c.file)?.[1] ?? 0)));
+  const seqOf = new Map(out.valid.map((c) => [c.integrity, c.seq]));
+  /**
+   * First of its chain, or linked to a file that is here. A writer names the latest checkpoint that it could use,
+   * which is an older one when the file just before was refused; it never skips a number, so that file must be here.
+   * When that file cannot be read `prev` cannot be checked, and a whole checkpoint is not refused for the damage of
+   * another one. The rule looks only at the neighbours: the retention may have removed any older file.
+   */
+  const anchored = (c: AutofokerCheckpoint) => {
+    if (c.prev === null) return true;
+    if (!bySeq.has(c.seq - 1)) return damaged.has(c.seq - 1);
+    return (seqOf.get(c.prev) ?? c.seq) < c.seq;
+  };
+  const accepted: AutofokerCheckpoint[] = [];
+  for (const [seq, group] of bySeq) {
+    const candidates = group.filter((c) => anchored(c) || !bySeq.has(seq - 1));
     for (const c of group)
       if (!candidates.includes(c) || candidates.length > 1)
         out.corrupt.push({
           file: `${String(c.seq).padStart(6, '0')}-${c.id}.json`,
           reason: candidates.length > 1 ? 'duplicate sequence number' : 'broken chain: prev does not match predecessor',
         });
-    if (candidates.length === 1 && candidates[0]) accepted.set(seq, candidates[0]);
+    if (candidates.length === 1 && candidates[0]) accepted.push(candidates[0]);
   }
-  // The recovery point must be anchored: first of its chain or linked to a present predecessor. Retention keeps
-  // at least two checkpoints, so a newer checkpoint whose predecessor is missing is isolated, not pruned history.
-  const sorted = [...accepted.values()].sort((a, b) => b.seq - a.seq);
-  const anchor = sorted.findIndex((c) => c.prev === null || accepted.get(c.seq - 1)?.integrity === c.prev);
+  // The recovery point must be anchored. Retention keeps at least two checkpoints, so a newer checkpoint whose
+  // predecessor is missing is isolated, not pruned history.
+  const sorted = accepted.sort((x, y) => y.seq - x.seq);
+  const anchor = sorted.findIndex(anchored);
   for (const c of anchor > 0 ? sorted.slice(0, anchor) : [])
     out.corrupt.push({
       file: `${String(c.seq).padStart(6, '0')}-${c.id}.json`,
@@ -720,8 +729,12 @@ async function prune(root: string, valid: AutofokerCheckpoint[], retain: number)
   for (const c of sorted.slice(Math.max(1, retain))) {
     if (c.reason === 'pause') continue;
     const file = `${String(c.seq).padStart(6, '0')}-${c.id}.json`;
-    await unlink(join(root, PATHS.checkpoints, file)).catch(() => undefined);
-    pruned.push(file);
+    // A file that cannot be removed now (held open on Windows) stays valid and the next write tries again.
+    const gone = await unlink(join(root, PATHS.checkpoints, file)).then(
+      () => true,
+      (error: NodeJS.ErrnoException) => error.code === 'ENOENT',
+    );
+    if (gone) pruned.push(file);
   }
   return pruned;
 }

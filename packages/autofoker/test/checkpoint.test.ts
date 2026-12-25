@@ -8,7 +8,8 @@ import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { join } from 'node:path';
-import { validate } from '@foker/schemas';
+import { canonicalJson } from '@foker/engine';
+import { type AutofokerCheckpoint, validate } from '@foker/schemas';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   activeDecisions,
@@ -160,6 +161,57 @@ describe('writeCheckpoint', () => {
     expect(next.checkpoint.seq).toBe(3);
     expect(next.checkpoint.prev).toBe(good.checkpoint.integrity);
     expect(files(root)).toHaveLength(3); // corrupt evidence is kept in place
+  });
+
+  it('a damaged newest checkpoint does not hide the ones written after it', async () => {
+    const { root } = await run();
+    for (let i = 0; i < 3; i++) await writeCheckpoint(root, 'manual');
+    writeFileSync(join(ckDir(root), files(root).at(-1) as string), '{"tru');
+    for (const seq of [4, 5, 6]) {
+      await writeCheckpoint(root, 'manual');
+      expect((await readCheckpoints(root)).valid[0]?.seq).toBe(seq);
+    }
+    expect((await readCheckpoints(root)).valid.map((c) => c.seq)).toEqual([6, 5, 4, 2, 1]);
+  });
+
+  it('nor does the damage of the last but one hide the newest', async () => {
+    const { root } = await run();
+    for (let i = 0; i < 4; i++) await writeCheckpoint(root, 'manual');
+    writeFileSync(join(ckDir(root), files(root).at(-2) as string), '{"tru');
+    expect((await readCheckpoints(root)).valid.map((c) => c.seq)).toEqual([4, 2, 1]);
+  });
+
+  it('nor does one whose predecessor was lost, nor the forks that older versions left', async () => {
+    const { root } = await run();
+    for (let i = 0; i < 4; i++) await writeCheckpoint(root, 'manual');
+    rmSync(join(ckDir(root), files(root)[2] as string)); // 4 is isolated: the recovery point is 2
+    expect((await readCheckpoints(root)).valid[0]?.seq).toBe(2);
+    await writeCheckpoint(root, 'manual');
+    expect((await readCheckpoints(root)).valid[0]?.seq).toBe(5);
+    // Before the fix every later checkpoint named the last one that could be read (2 here) and was refused.
+    const two = JSON.parse(readFileSync(join(ckDir(root), files(root)[1] as string), 'utf8'));
+    const { integrity: _i, ...body } = (await readCheckpoints(root)).valid[0] as AutofokerCheckpoint;
+    const fork = { ...body, seq: 6, prev: two.integrity };
+    writeFileSync(
+      join(ckDir(root), `000006-${fork.id}.json`),
+      JSON.stringify({ ...fork, integrity: sha(canonicalJson(fork)) }),
+    );
+    expect((await readCheckpoints(root)).valid[0]?.seq).toBe(6);
+    await writeCheckpoint(root, 'manual');
+    expect((await readCheckpoints(root)).valid[0]?.seq).toBe(7);
+  });
+
+  it('nor does the retention, when it removes the file that the chain went on from', async () => {
+    const { root, write } = await run();
+    write('foker/config/models.yaml', 'schema_version: 1\ncheckpoints:\n  retain: 2\n');
+    await writeCheckpoint(root, 'manual');
+    await writeCheckpoint(root, 'manual');
+    await writeCheckpoint(root, 'pause');
+    rmSync(join(ckDir(root), files(root).find((f) => f.startsWith('000002')) as string)); // 3 is isolated
+    for (const seq of [4, 5, 6, 7]) {
+      await writeCheckpoint(root, 'manual');
+      expect((await readCheckpoints(root)).valid[0]?.seq).toBe(seq);
+    }
   });
 
   it('S13 integrity mismatch and a renamed file are both ignored', async () => {
