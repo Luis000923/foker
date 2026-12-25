@@ -98,6 +98,13 @@ Relink(r, a, evs) ==
      ELSE [r EXCEPT !.consumed = c, !.unknown = u, !.overrun = Max0(c - r.tokens),
                     !.st = IF r.st = "pending" /\ ~u /\ c > 0 THEN "reconciled" ELSE r.st]
 
+\* act and actor only label steps for the action properties: no action reads them. Liveness cannot use the View that
+\* hides them, so BudgetLive.cfg, whose properties do not read them either, replaces Labels and gives every step the same
+\* one. Commit and a Recover after a crash always change something else, so their fairness is the same.
+Labels == TRUE
+NoLabels == FALSE
+Label(x) == IF Labels THEN x ELSE None
+
 \* An atomic write takes and frees the lock in one step: it needs the lock free.
 Free(a) == /\ ~UseLock \/ lock = None
            /\ ~snap[a].on
@@ -127,7 +134,7 @@ Begin(a) ==
   /\ IF UseLock THEN lock = None /\ lock' = a ELSE UNCHANGED lock
   /\ snap' = [snap EXCEPT ![a] = [on |-> TRUE, p |-> UsedP(ev) + HeldP(res),
                                   s |-> UsedS(ev, sessOf[a]) + HeldS(res, sessOf[a])]]
-  /\ act' = "begin" /\ actor' = a
+  /\ act' = Label("begin") /\ actor' = Label(a)
   /\ UNCHANGED <<projLimit, sessLimit, res, ev, sessOf, provOf, shares, crashed, expired, breach>>
 
 (* reserve(), second half: strict grant only if n fits every limit of the chain; then relink usage
@@ -139,10 +146,10 @@ Commit(a, n) ==
          rs  == IF ok THEN [res EXCEPT ![a] = new] ELSE res
      IN /\ res' = rs
         /\ breach' = (breach \/ Over(ev, rs, projLimit, sessLimit))
-        /\ act' = IF ok THEN "reserve" ELSE "reject"
+        /\ act' = Label(IF ok THEN "reserve" ELSE "reject")
   /\ snap' = [snap EXCEPT ![a] = NoSnap]
   /\ IF UseLock THEN lock' = None ELSE UNCHANGED lock
-  /\ actor' = a
+  /\ actor' = Label(a)
   /\ UNCHANGED <<projLimit, sessLimit, ev, sessOf, provOf, shares, crashed, expired>>
 
 (* record(): idempotent by event id. A replay (also of a compacted id) changes no usage; it only
@@ -163,7 +170,7 @@ Record(a, e, n, known, link) ==
           IN /\ ev' = evs
              /\ res' = rs
              /\ breach' = (breach \/ Over(evs, rs, projLimit, sessLimit))
-  /\ act' = "record" /\ actor' = a
+  /\ act' = Label("record") /\ actor' = Label(a)
   /\ UNCHANGED <<projLimit, sessLimit, sessOf, provOf, shares, lock, snap, crashed, expired>>
 
 (* A process dies after appending an event and before saving state.json: the log has the event,
@@ -177,7 +184,7 @@ RecordTorn(a, e, n, known) ==
      IN /\ ev' = evs
         /\ breach' = (breach \/ Over(evs, res, projLimit, sessLimit))
   /\ crashed' = TRUE
-  /\ act' = "torn" /\ actor' = a
+  /\ act' = Label("torn") /\ actor' = Label(a)
   /\ UNCHANGED <<projLimit, sessLimit, res, sessOf, provOf, shares, lock, snap, expired>>
 
 (* settle(): known complete usage reconciles; anything else stays pending and keeps its hold.
@@ -188,7 +195,7 @@ Settle(a, reported) ==
   /\ res' = IF res[a].st \in Closed THEN res
             ELSE [res EXCEPT ![a].st = IF reported /\ ~res[a].unknown /\ res[a].consumed > 0
                                        THEN "reconciled" ELSE "pending"]
-  /\ act' = "settle" /\ actor' = a
+  /\ act' = Label("settle") /\ actor' = Label(a)
   /\ UNCHANGED <<projLimit, sessLimit, ev, sessOf, provOf, shares, lock, snap, crashed, expired, breach>>
 
 (* release(): only a person, through an interactive confirmation (FKR-BUD-003 otherwise). *)
@@ -196,14 +203,14 @@ HumanRelease(a) ==
   /\ ~UseLock \/ lock = None
   /\ res[a].st \in OpenSt
   /\ res' = [res EXCEPT ![a].st = "released"]
-  /\ act' = "human" /\ actor' = None
+  /\ act' = Label("human") /\ actor' = Label(None)
   /\ UNCHANGED <<projLimit, sessLimit, ev, sessOf, provOf, shares, lock, snap, crashed, expired, breach>>
 
 Expire(a) ==
   /\ res[a].st = "active"
   /\ a \notin expired
   /\ expired' = expired \cup {a}
-  /\ act' = "expire" /\ actor' = None
+  /\ act' = Label("expire") /\ actor' = Label(None)
   /\ UNCHANGED <<projLimit, sessLimit, res, ev, sessOf, provOf, shares, lock, snap, crashed, breach>>
 
 (* A process dies. A lock it held is broken as stale by withLock; its read is lost. *)
@@ -211,7 +218,7 @@ Crash(a) ==
   /\ crashed' = TRUE
   /\ snap' = [snap EXCEPT ![a] = NoSnap]
   /\ lock' = IF lock = a THEN None ELSE lock
-  /\ act' = "crash" /\ actor' = a
+  /\ act' = Label("crash") /\ actor' = Label(a)
   /\ UNCHANGED <<projLimit, sessLimit, res, ev, sessOf, provOf, shares, expired, breach>>
 
 RecoverFn(rs, evs, exp) ==
@@ -228,7 +235,7 @@ Recover ==
   /\ res' = RecoverFn(res, ev, expired)
   /\ expired' = {}
   /\ crashed' = FALSE
-  /\ act' = "recover" /\ actor' = None
+  /\ act' = Label("recover") /\ actor' = Label(None)
   /\ UNCHANGED <<projLimit, sessLimit, ev, sessOf, provOf, shares, lock, snap, breach>>
 
 (* compact(): folds a logged event into the compacted totals; its id stays known, so a replay is
@@ -238,7 +245,7 @@ Compact(e) ==
   /\ ~UseLock \/ lock = None
   /\ ev[e].st = "log"
   /\ ev' = [ev EXCEPT ![e].st = "compacted"]
-  /\ act' = "compact" /\ actor' = None
+  /\ act' = Label("compact") /\ actor' = Label(None)
   /\ UNCHANGED <<projLimit, sessLimit, res, sessOf, provOf, shares, lock, snap, crashed, expired, breach>>
 
 (* A state written by the older compaction, then upgraded at once (migrateCompactedOps): the event is
@@ -253,7 +260,7 @@ LegacyCompact(e) ==
   /\ LET a == ev[e].op
      IN ev' = [ev EXCEPT ![e].st = "legacy",
                          ![e].tallied = (a # None /\ res[a].st # "none")]
-  /\ act' = "compact" /\ actor' = None
+  /\ act' = Label("compact") /\ actor' = Label(None)
   /\ UNCHANGED <<projLimit, sessLimit, res, sessOf, provOf, shares, lock, snap, crashed, expired, breach>>
 
 (* Moving to another provider or session (handoff, resume) touches no usage, limit or hold. *)
@@ -261,7 +268,7 @@ Switch(a) ==
   /\ ~snap[a].on
   /\ \/ \E p \in Providers : provOf' = [provOf EXCEPT ![a] = p] /\ UNCHANGED sessOf
      \/ \E s \in Sessions : sessOf' = [sessOf EXCEPT ![a] = s] /\ UNCHANGED provOf
-  /\ act' = "switch" /\ actor' = a
+  /\ act' = Label("switch") /\ actor' = Label(a)
   /\ UNCHANGED <<projLimit, sessLimit, res, ev, shares, lock, snap, crashed, expired, breach>>
 
 (* configure(): an agent may move share units between phases but never take them from a
@@ -271,14 +278,14 @@ Redistribute(a, f) ==
   /\ Sum(Phases, f) = ShareUnits
   /\ \A q \in QA : f[q] >= shares[q]
   /\ shares' = f
-  /\ act' = "redistribute" /\ actor' = a
+  /\ act' = Label("redistribute") /\ actor' = Label(a)
   /\ UNCHANGED <<projLimit, sessLimit, res, ev, sessOf, provOf, lock, snap, crashed, expired, breach>>
 
 HumanAllocate(f) ==
   /\ ~UseLock \/ lock = None
   /\ Sum(Phases, f) = ShareUnits
   /\ shares' = f
-  /\ act' = "human" /\ actor' = None
+  /\ act' = Label("human") /\ actor' = Label(None)
   /\ UNCHANGED <<projLimit, sessLimit, res, ev, sessOf, provOf, lock, snap, crashed, expired, breach>>
 
 (* setLimit(): an agent may only narrow the effective limit (a raise is FKR-BUD-003 and changes
@@ -292,7 +299,7 @@ SetLimit(who, a, scope, l) ==
      IN /\ projLimit' = pl
         /\ sessLimit' = sl
         /\ breach' = (breach \/ Over(ev, res, pl, sl))
-  /\ act' = who /\ actor' = IF who = "agent" THEN a ELSE None
+  /\ act' = Label(who) /\ actor' = Label(IF who = "agent" THEN a ELSE None)
   /\ UNCHANGED <<res, ev, sessOf, provOf, shares, lock, snap, crashed, expired>>
 
 \* Phase shares never read or write usage, holds or limits, so the "shares" group is independent of

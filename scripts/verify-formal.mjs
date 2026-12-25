@@ -26,7 +26,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { availableParallelism, homedir, platform, tmpdir } from 'node:os';
+import { availableParallelism, freemem, homedir, platform, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deadActions, loadSuites, takenActions, traceMatrix } from './lib/formal-suite.mjs';
@@ -253,8 +253,8 @@ try {
 } catch {}
 const guess = (/** @type {import('./lib/formal-suite.mjs').Check} */ c) =>
   times[c.id] ?? (c.expect !== 'pass' ? 1 : /Live/.test(c.id) ? 30 : 10);
-// Where the computer has room a large check runs beside the small ones, and takes every thread once they have ended.
-// The large checks of FAST are not so large: two of them, and no small one less.
+// Where the computer has room two large checks run beside the small ones, and take every thread once those have ended.
+// Outside FAST the small ones are not so small: fewer at once end sooner than all of them fighting for the cores.
 const together = jobs > 4 && !process.env['FOKER_TLC_WORKERS'] && !process.env['FOKER_TLC_HEAVY_JOBS'];
 let small = 0;
 /** @param {import('./lib/formal-suite.mjs').Check} check @returns {Promise<{code: number | null, signal: string | null, out: string, seconds: number, peak_rss_mb: number | null}>} */
@@ -374,14 +374,17 @@ const pool = async (heavy, at_once) => {
   if (!heavy) small = at_once;
   const queue = checks.filter((c) => c.heavy === heavy).sort((a, b) => guess(b) - guess(a));
   await Promise.all(
-    Array.from({ length: at_once }, async () => {
-      for (let next = queue.shift(); next; next = queue.shift()) await verify(next);
+    Array.from({ length: at_once }, async (_, lane) => {
+      while (queue.length) {
+        // A second large check only starts with memory for it; the first lane goes on alone.
+        if (heavy && lane > 0 && freemem() < 5 * 2 ** 30) return;
+        await verify(/** @type {import('./lib/formal-suite.mjs').Check} */ (queue.shift()));
+      }
       if (!heavy) small--;
     }),
   );
 };
-if (together && profile === 'fast') await Promise.all([pool(false, jobs), pool(true, 2)]);
-else if (together) await Promise.all([pool(false, jobs - 2), pool(true, 1)]);
+if (together) await Promise.all([pool(false, profile === 'fast' ? jobs : jobs - 3), pool(true, 2)]);
 else {
   await pool(false, jobs);
   await pool(true, heavyJobs);
