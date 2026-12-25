@@ -7,6 +7,7 @@
 import { lstat, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { userInfo } from 'node:os';
 import { join, relative, resolve } from 'node:path';
+import { resumeChallenge, resumeSubject } from '@foker/autofoker';
 import { FokerError } from '@foker/core';
 import {
   AuthorizationError,
@@ -97,6 +98,7 @@ async function parseIdentities(ctx: Context, name: string): Promise<unknown[]> {
 const flags = [
   flag('identity', 'string', 'Identidad registrada que firmará (authorizer)'),
   flag('task', 'string', 'Tarea (operaciones task.*)'),
+  flag('item', 'string', 'Elemento en pausa del backlog (item.resume)'),
   flag('scope', 'string[]', 'task.scope_expand: nuevo alcance (repetible)'),
   flag('reason', 'string', 'Motivo que queda firmado en el desafío'),
   flag('ttl', 'string', 'Vigencia en segundos (30-3600, por defecto 900)'),
@@ -210,6 +212,10 @@ const challenge: Command = {
         ...(ctx.flags['reason'] ? { reason: String(ctx.flags['reason']) } : {}),
         scope: ctx.flags['scope'] as string[],
       });
+    } else if (op === 'item.resume') {
+      const item = ctx.flags['item'] ? String(ctx.flags['item']) : '';
+      if (!item) throw new FokerError('FKR-INP-001', 'Falta --item <id>');
+      issued = await resumeChallenge(ctx.cwd, item, base, options);
     } else if (op === 'trust.grant') issued = await trustChallenge(ctx.cwd, base, options);
     else if (op === 'registry.genesis') {
       const profile = String(ctx.flags['profile'] || 'standard') as Profile;
@@ -297,7 +303,9 @@ const verify: Command = {
         const subject =
           spec.subject === 'trust'
             ? await trustSubject(ctx.cwd, configPath(ctx))
-            : { kind: 'registry' as const, registry_head: mode.state.head, seq: mode.state.seq };
+            : c.subject.kind === 'item'
+              ? await resumeSubject(ctx.cwd, c.subject.item_id)
+              : { kind: 'registry' as const, registry_head: mode.state.head, seq: mode.state.seq };
         verified = await verifyAuthorization(
           mode,
           auth,

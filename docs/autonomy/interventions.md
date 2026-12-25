@@ -51,9 +51,11 @@ groups stopped items by cause:
 - `interrupted`: Foker itself ended the task.
 
 A task cancellation keeps its origin in the hash-chained ledger reason (`cancel:agent:<host>`, `cancel:terminal`).
-The record is declarative (L0): it authorizes nothing and changes no gate, and `unpause` stays the person's
-decision. An agent that hides its session markers and answers the terminal confirmation is beyond what a
-declarative record can tell apart; signed authorizations (ADR-050) are the strong guarantee.
+The record is declarative (L0): it authorizes nothing and changes no gate. `unpause` is the person's decision, and it is
+checked where the state changes, not in the command line ([ADR-070](../adr/ADR-070-who-leaves-a-pause.md)): with an
+authorization registry it needs a signature (`item.resume`); without one, a terminal outside any agent session and a
+confirmation. An agent that detaches from its session and opens a terminal of its own cannot be told from a person
+without a registry.
 
 Nothing was classified UNNECESSARY: every remaining stop protects trust, scope, identity or spending. The phase
 reduces *avoidable* interventions by detecting them earlier (INT-01), grouping them (INT-05, INT-06,

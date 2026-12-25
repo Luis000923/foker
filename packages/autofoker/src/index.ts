@@ -22,6 +22,14 @@ export * from './prompt/index.js';
 export * from './prompt/load.js';
 export * from './protect.js';
 export * from './recognize.js';
+export {
+  type RefusalReason,
+  type ResumeOptions,
+  ResumeRefused,
+  resumeChallenge,
+  resumeSubject,
+  unpauseItem,
+} from './resume.js';
 export * from './router.js';
 export * from './scopes.js';
 export * from './store.js';

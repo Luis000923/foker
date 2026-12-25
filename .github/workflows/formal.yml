@@ -8,7 +8,8 @@ name: Formal (TLA+)
 #   pull_request touching a model, a modelled source or the runner -> fast
 #   push to main touching the same paths                           -> standard
 #   weekly schedule                                                -> deep
-#   manual dispatch                                                -> the chosen profile (release before publishing)
+#   manual dispatch                                                -> the chosen profile (release before publishing;
+#                                                                     extended may not end: then it proves nothing)
 on:
   pull_request:
     paths:
@@ -44,7 +45,7 @@ on:
       profile:
         description: Profile to check
         type: choice
-        options: [release, deep, standard, fast]
+        options: [release, deep, standard, fast, extended]
         required: true
         default: release
 
@@ -63,7 +64,7 @@ jobs:
     container:
       image: rust:1.98.0-bookworm
     # The deep budget core took 22 min on 16 local cores; a 4-vCPU runner needs several times longer.
-    timeout-minutes: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 300 || 60 }}
+    timeout-minutes: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 355 || 60 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -89,7 +90,7 @@ jobs:
             workflow_dispatch) p="$INPUT" ;;
             *) p=deep ;;
           esac
-          case "$p" in fast|standard|deep|release) ;; *) echo "unknown profile $p"; exit 2 ;; esac
+          case "$p" in fast|standard|deep|release|extended) ;; *) echo "unknown profile $p"; exit 2 ;; esac
           echo "name=$p" >> "$GITHUB_OUTPUT"
       - name: TLC (pinned, sha256-verified)
         env:

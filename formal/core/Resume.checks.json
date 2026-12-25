@@ -1,0 +1,217 @@
+{
+  "module": "Resume.tla",
+  "source": [
+    "packages/autofoker/src/resume.ts",
+    "packages/autofoker/src/tasks.ts",
+    "packages/engine/src/tasks/origin.ts",
+    "packages/engine/src/authz/authority.ts",
+    "packages/engine/src/authz/replay.ts"
+  ],
+  "configs": [
+    {
+      "cfg": "ResumeFast.cfg",
+      "profiles": ["fast", "standard", "deep", "release"],
+      "coverage": true
+    },
+    {
+      "cfg": "ResumeSigned.cfg",
+      "profiles": ["fast", "standard", "deep", "release"]
+    },
+    {
+      "cfg": "ResumeStandard.cfg",
+      "profiles": ["standard", "deep", "release"]
+    },
+    {
+      "cfg": "ResumeDeep.cfg",
+      "profiles": ["deep"],
+      "heavy": true
+    }
+  ],
+  "mutant_only_actions": ["LateLog"],
+  "mutants": [
+    {
+      "name": "cliOnly",
+      "base": "ResumeFast.cfg",
+      "set": {
+        "Variant": "\"cliOnly\""
+      },
+      "violates": "OnlyPersonLifts",
+      "defect": "The function that changes the state does not look at its caller (fixed)."
+    },
+    {
+      "name": "blind",
+      "base": "ResumeFast.cfg",
+      "set": {
+        "Variant": "\"blind\""
+      },
+      "violates": "OnlyPersonLifts",
+      "defect": "A caller that cannot be told is taken for a person."
+    },
+    {
+      "name": "stale",
+      "base": "ResumeFast.cfg",
+      "set": {
+        "Variant": "\"stale\""
+      },
+      "violates": "OnlyPersonLifts",
+      "defect": "The answer about one pause lifts a later one."
+    },
+    {
+      "name": "unbound",
+      "base": "ResumeFast.cfg",
+      "set": {
+        "Variant": "\"unbound\""
+      },
+      "violates": "OnlyPersonLifts",
+      "defect": "A signature names the item and not the pause."
+    },
+    {
+      "name": "noexpiry",
+      "base": "ResumeFast.cfg",
+      "set": {
+        "Variant": "\"noexpiry\""
+      },
+      "violates": "SignatureInForce",
+      "defect": "The expiry of a signature is not checked."
+    },
+    {
+      "name": "reuse",
+      "base": "ResumeFast.cfg",
+      "set": {
+        "Variant": "\"reuse\""
+      },
+      "violates": "SignatureOnce",
+      "defect": "A signature is not marked as used before the change."
+    },
+    {
+      "name": "optional",
+      "base": "ResumeFast.cfg",
+      "set": {
+        "Variant": "\"optional\""
+      },
+      "violates": "SignatureRequired",
+      "defect": "With a registry the terminal is still enough."
+    },
+    {
+      "name": "regonce",
+      "base": "ResumeFast.cfg",
+      "set": {
+        "Variant": "\"regonce\""
+      },
+      "violates": "SignatureRequired",
+      "defect": "The registry is looked at only before the lock."
+    },
+    {
+      "name": "cancel",
+      "base": "ResumeFast.cfg",
+      "set": {
+        "Variant": "\"cancel\""
+      },
+      "violates": "OnlyPersonDrops",
+      "defect": "Anyone cancels an item that a person paused."
+    },
+    {
+      "name": "takeover",
+      "base": "ResumeFast.cfg",
+      "set": {
+        "Variant": "\"takeover\""
+      },
+      "violates": "OnlyPersonDrops",
+      "defect": "The pause of an agent replaces the pause of a person."
+    },
+    {
+      "name": "latelog",
+      "base": "ResumeFast.cfg",
+      "set": {
+        "Variant": "\"latelog\""
+      },
+      "violates": "LiftIsRecorded",
+      "defect": "The change is saved before its record."
+    },
+    {
+      "name": "detached",
+      "base": "ResumeFast.cfg",
+      "set": {
+        "Callers": "{\"person\", \"detached\"}"
+      },
+      "violates": "OnlyPersonLifts",
+      "defect": "Accepted limitation without a registry: an agent that detaches from its session and opens a terminal looks like a person."
+    }
+  ],
+  "witnesses": [
+    {
+      "name": "WitnessLiftedByPerson",
+      "base": "ResumeFast.cfg",
+      "shows": "A person at a terminal lifts a pause."
+    },
+    {
+      "name": "WitnessLiftedBySignature",
+      "base": "ResumeFast.cfg",
+      "shows": "A signature lifts a pause."
+    },
+    {
+      "name": "WitnessSpentWithoutLift",
+      "base": "ResumeFast.cfg",
+      "shows": "A crash spends a signature and the pause holds."
+    },
+    {
+      "name": "WitnessPauseChanged",
+      "base": "ResumeFast.cfg",
+      "shows": "The pause changes while the person answers."
+    },
+    {
+      "name": "WitnessRegistryAppears",
+      "base": "ResumeFast.cfg",
+      "shows": "A registry appears while the person answers."
+    }
+  ],
+  "trace": [
+    {
+      "property": "OnlyPersonLifts",
+      "requirement": "Only a person who decided about that very pause leaves it.",
+      "code": [
+        "packages/autofoker/src/resume.ts#export async function unpauseItem",
+        "packages/engine/src/tasks/origin.ts#export async function observeCaller"
+      ],
+      "tests": [
+        "packages/autofoker/test/resume.test.ts#refuses an agent, a script and an answer that is not yes",
+        "packages/autofoker/test/resume.test.ts#an answer about one pause does not lift another one"
+      ]
+    },
+    {
+      "property": "SignatureRequired",
+      "requirement": "With an authorization registry only a signature leaves a pause.",
+      "code": ["packages/autofoker/src/resume.ts#const unsigned = async"],
+      "tests": [
+        "packages/autofoker/test/resume.test.ts#needs a signature of that exact pause",
+        "packages/autofoker/test/resume.test.ts#a registry that cannot be verified is not taken for a project without one"
+      ]
+    },
+    {
+      "property": "SignatureInForce",
+      "requirement": "An expired signature, or one of another item, leaves no pause.",
+      "code": ["packages/engine/src/authz/authority.ts#export async function verifyAuthorization"],
+      "tests": ["packages/autofoker/test/resume.test.ts#refuses the signature of another item"]
+    },
+    {
+      "property": "SignatureOnce",
+      "requirement": "A signature is used once.",
+      "code": ["packages/engine/src/authz/replay.ts#export async function consume"],
+      "tests": ["packages/autofoker/test/resume.test.ts#needs a signature of that exact pause"]
+    },
+    {
+      "property": "LiftIsRecorded",
+      "requirement": "Every resume has a record of who decided it.",
+      "code": ["packages/autofoker/src/resume.ts#The record goes first"],
+      "tests": ["packages/autofoker/test/resume.test.ts#the record says who decided and what was paused"]
+    },
+    {
+      "property": "OnlyPersonDrops",
+      "requirement": "An agent does not cancel, nor make its own, what a person paused.",
+      "code": ["packages/autofoker/src/tasks.ts#if (pausedByPerson(item)) await requirePerson(id)"],
+      "tests": [
+        "packages/autofoker/test/resume.test.ts#an agent cannot take the pause over nor cancel the item to add it again"
+      ]
+    }
+  ]
+}

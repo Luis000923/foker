@@ -15,7 +15,7 @@ a key or a paid service.
 ```bash
 # Semgrep. BASE_SHA is optional: it also checks what changed since that commit, and there a warning fails too.
 python3 -m venv ~/.cache/foker-semgrep
-~/.cache/foker-semgrep/bin/pip install --require-hashes -r security/semgrep/requirements.txt
+~/.cache/foker-semgrep/bin/pip install --no-deps --require-hashes -r security/semgrep/requirements.txt
 PATH="$HOME/.cache/foker-semgrep/bin:$PATH" BASE_SHA=$(git merge-base origin/main HEAD) security/semgrep/scan.sh
 
 # Promptfoo (Node 22.22.2 or later), after pnpm install, pnpm build:native and pnpm build
@@ -74,10 +74,13 @@ the weights. Without them the job only prepares the contexts as an artifact and 
 
 ```bash
 uv pip compile --universal --python-version 3.11 --generate-hashes --no-annotate \
-  security/semgrep/requirements.in -o security/semgrep/requirements.txt
+  --override security/semgrep/overrides.txt security/semgrep/requirements.in -o security/semgrep/requirements.txt
 uv pip compile --python-platform x86_64-manylinux_2_28 --python-version 3.11 --generate-hashes --no-annotate \
   --torch-backend cpu --emit-index-url security/redteam/garak.in -o security/redteam/garak.txt
 ```
+
+`semgrep/overrides.txt` replaces two packages that Semgrep pins to vulnerable versions, so its requirements are installed
+with `--no-deps`: the file already names every package. After a change, compare the scan with the previous one.
 
 `prompt-guard.in` is separate because Prompt Guard uses DeBERTa, which does not load with the version of torch that garak
 installs.

@@ -15,9 +15,9 @@ import {
   reconcile,
   runStatus,
   StateStore,
-  unpauseItem,
 } from '../src/index.js';
 import { ANSWERS, planned, project, TARGET, work } from './helpers.js';
+import { personResumes } from './person.js';
 
 const state = (root: string) => new StateStore(root).load();
 
@@ -148,7 +148,7 @@ describe('Escenario 5: recuperación', () => {
     const item = (await state(env.root)).items.find((i) => i.id === 'P01');
     expect(item?.status).toBe('paused');
     await expect(claimItem(env.root, 'P01')).rejects.toThrow(/no está listo/);
-    await unpauseItem(env.root, 'P01');
+    await personResumes(env.root, 'P01');
     await claimItem(env.root, 'P01');
     expect((await state(env.root)).items.find((i) => i.id === 'P01')?.task_id).not.toBe(first);
   });

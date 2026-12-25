@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { gatherRequirements, TaskStore } from '@foker/engine';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { asPerson } from '../../autofoker/test/person.js';
 import { type IO, main } from '../src/main.js';
 
 interface Out {
@@ -27,7 +28,11 @@ const write = (path: string, text: string) => {
   writeFileSync(join(root, path), text);
 };
 
-async function foker(...argv: string[]): Promise<{ code: number; out: Out; raw: string }> {
+const foker = (...argv: string[]) => fokerWith({}, ...argv);
+/** The person at a terminal, who answers yes. */
+const person = (...argv: string[]) => asPerson(() => fokerWith({ isTTY: true, confirm: async () => true }, ...argv));
+
+async function fokerWith(terminal: Partial<IO>, ...argv: string[]): Promise<{ code: number; out: Out; raw: string }> {
   const chunks: string[] = [];
   const io: IO = {
     stdout: (t) => chunks.push(t),
@@ -36,6 +41,7 @@ async function foker(...argv: string[]): Promise<{ code: number; out: Out; raw: 
     prompt: async () => '',
     confirm: async () => false,
     trustBaseDir: trustDir,
+    ...terminal,
   };
   const code = await main([...argv, '--json', '--cwd', root], {}, io);
   const raw = chunks.join('');
@@ -245,7 +251,10 @@ describe('task actions', () => {
   it('S10/S11 pause and unpause an item; a run-level pause checkpoint survives retention', async () => {
     expect((await foker('autofoker', 'pause', 'U01')).out.data['status']).toBe('paused');
     expect(ready(await foker('autofoker', 'next'))).toEqual(['U02']);
-    expect((await foker('autofoker', 'unpause', 'U01')).out.data['status']).toBe('pending');
+    const script = await foker('autofoker', 'unpause', 'U01');
+    expect(script.code).toBe(6);
+    expect(script.out.data).toMatchObject({ unpaused: false, needs: 'person' });
+    expect((await person('autofoker', 'unpause', 'U01')).out.data['status']).toBe('pending');
     write('foker/config/models.yaml', 'schema_version: 1\ncheckpoints:\n  retain: 2\n');
     const paused = await foker('autofoker', 'pause', '--note', 'lunch');
     expect(paused.out.data['paused']).toBe(true);
@@ -483,7 +492,7 @@ describe('cancelled task continuity (ADF-035)', () => {
     expect(resumed.out.data['next'].claimed).toEqual([]);
     const session = resumed.out.data['session_id'] as string;
     expect((await foker('autofoker', 'claim', 'U01', '--session', session)).code).not.toBe(0);
-    expect((await foker('autofoker', 'unpause', 'U01', '--session', session)).out.data['status']).toBe('pending');
+    expect((await person('autofoker', 'unpause', 'U01', '--session', session)).out.data['status']).toBe('pending');
     // The person's session id is not reused by an agent: the agent opens its own session (a new epoch).
     expect((await foker('autofoker', 'claim', 'U01', '--host', 'claude-code', '--session', session)).code).not.toBe(0);
     const agent = await foker('autofoker', '--resume', '--host', 'claude-code', '--takeover');
@@ -492,6 +501,6 @@ describe('cancelled task continuity (ADF-035)', () => {
     const again = await foker('autofoker', 'claim', 'U01', '--host', 'claude-code', '--session', agentSession);
     expect(again.out.data['task_id']).not.toBe(taskId);
     // The person's session was fenced by the takeover.
-    expect((await foker('autofoker', 'unpause', 'U01', '--session', session)).code).not.toBe(0);
+    expect((await person('autofoker', 'unpause', 'U01', '--session', session)).code).not.toBe(0);
   }, 90_000);
 });

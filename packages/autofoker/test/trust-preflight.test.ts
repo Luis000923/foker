@@ -3,8 +3,9 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { approveLegacyTrust, submitTask, TaskStore } from '@foker/engine';
 import { afterEach, describe, expect, it } from 'vitest';
-import { claimItem, nextItems, reconcile, StateStore, unpauseItem } from '../src/index.js';
+import { claimItem, nextItems, reconcile, StateStore } from '../src/index.js';
 import { commitAll, planned, project } from './helpers.js';
+import { personResumes } from './person.js';
 
 const bases: string[] = [];
 afterEach(() => {
@@ -40,7 +41,7 @@ describe('claim trust preflight (FKR-POL-010)', () => {
     // Same item again (cancel, reconcile, unpause), as another session would: the warning is repeated.
     await new TaskStore(env.root, { actor: 'foker' }).cancel(brief.task_id as string);
     await reconcile(env.root);
-    await unpauseItem(env.root, first);
+    await personResumes(env.root, first);
     const second = await claimItem(env.root, first, { trustBaseDir: env.base });
     expect(second.trust_preflight?.state).toBe('missing');
     expect(second.trust_preflight?.notice).toBe(brief.trust_preflight?.notice);
@@ -52,7 +53,7 @@ describe('claim trust preflight (FKR-POL-010)', () => {
     commitAll(env.root, 'script change');
     await new TaskStore(env.root, { actor: 'foker' }).cancel(second.task_id as string);
     await reconcile(env.root);
-    await unpauseItem(env.root, first);
+    await personResumes(env.root, first);
     const again = await claimItem(env.root, first, { trustBaseDir: env.base });
     expect(again.trust_preflight).toMatchObject({ state: 'stale' });
     expect(again.trust_preflight?.notice).toMatch(/Trust|Confianza/);

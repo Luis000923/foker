@@ -37,7 +37,7 @@ jobs:
         run: |
           apt-get update -qq && apt-get install -y -qq --no-install-recommends python3-venv
           python3 -m venv /tmp/semgrep
-          /tmp/semgrep/bin/pip install --quiet --disable-pip-version-check --require-hashes -r security/semgrep/requirements.txt
+          /tmp/semgrep/bin/pip install --quiet --disable-pip-version-check --no-deps --require-hashes -r security/semgrep/requirements.txt
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - name: Scan
         env:

@@ -40,7 +40,7 @@ import { lifecycleAttribution } from './attribution.js';
 import { readSavedLanguage, resolveLanguage } from './language.js';
 import { PRESET_QUESTION, presetNotice } from './models.js';
 import { collectSpec, specFlags, specTarget, writeSpec } from './spec.js';
-import { runSync } from './sync.js';
+import { preservedWarnings, runSync } from './sync.js';
 
 /** Plantillas disponibles (FOKER-SPEC §5.3). */
 export const TEMPLATES = ['nextjs-turbo'] as const;
@@ -536,7 +536,8 @@ export const initCommand: Command = {
     for (const name of skills?.missing ?? [])
       warnings.push({ code: 'FKR-SKL-001', message: `Skill resuelta pero inexistente: ${name}` });
     if (skills) files.push(...[...skills.installed, ...skills.updated].map((n) => `foker/skills/${n}/`));
-    const { plan, applied } = await runSync(root, { dryRun, config: resolveConfig(result.value).config });
+    const { plan, applied, preserved } = await runSync(root, { dryRun, config: resolveConfig(result.value).config });
+    warnings.push(...preservedWarnings(preserved));
     if (plan.conflicts.length) {
       return {
         data: { root, files, conflicts: plan.conflicts },

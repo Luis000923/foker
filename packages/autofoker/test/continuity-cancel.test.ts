@@ -16,12 +16,12 @@ import {
   reconcile,
   resumeRun,
   StateStore,
-  unpauseItem,
   validateContinuity,
   writeCheckpoint,
 } from '../src/index.js';
 import { setMessageLanguage } from '../src/messages.js';
 import { commitAll, project } from './helpers.js';
+import { personResumes } from './person.js';
 
 beforeEach(() => setMessageLanguage('en'));
 
@@ -71,7 +71,7 @@ describe('cancellation before submit', () => {
     expect(u1?.next_action).toBe('foker autofoker unpause U01');
     expect(nextItems(await load(env.root)).ready.map((i) => i.id)).toEqual(['U02']);
     await expect(claimItem(env.root, 'U01')).rejects.toThrow(/no está listo/);
-    await unpauseItem(env.root, 'U01');
+    await personResumes(env.root, 'U01');
     await claimItem(env.root, 'U01', { host: 'claude-code' });
     const again = await item(env.root, 'U01');
     expect(again?.status).toBe('claimed');

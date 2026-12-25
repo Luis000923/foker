@@ -69,7 +69,12 @@ export async function runSync(
   },
 ) {
   // Revert an interrupted previous sync before planning, so the plan is computed from a consistent tree.
-  if (!options.check && !options.dryRun) assertRecoveredCleanly(await recoverSyncTransaction(root, options.txHooks));
+  const preserved: string[] = [];
+  if (!options.check && !options.dryRun) {
+    const report = await recoverSyncTransaction(root, options.txHooks);
+    assertRecoveredCleanly(report);
+    preserved.push(...report.preserved);
+  }
   const config =
     options.config ?? (await loadConfig(root, options.configPath ? { configPath: options.configPath } : {})).config;
   const targets = parseTargets(options.targets, config.integrations.targets ?? []);
@@ -121,9 +126,23 @@ export async function runSync(
     { force: options.force ?? false },
   );
   const apply = !options.check && !options.dryRun && plan.conflicts.length === 0;
-  if (apply) await applySyncTransaction(root, plan.writes, recorded.baseline, options.txHooks);
-  return { targets, plan, applied: apply, outdated: await outdatedSkills(root, { config }), notApplicable };
+  if (apply)
+    preserved.push(...(await applySyncTransaction(root, plan.writes, recorded.baseline, options.txHooks)).preserved);
+  const outdated = await outdatedSkills(root, { config });
+  return { targets, plan, applied: apply, outdated, notApplicable, preserved };
 }
+
+/** Edits that arrived while a sync was finishing: the new files are in place and the edits in a copy. */
+export const preservedWarnings = (preserved: string[]) =>
+  preserved.length
+    ? [
+        {
+          code: 'FKR-SYN-001',
+          message: `Otro programa editó archivos mientras se sincronizaban; sus cambios se conservan en ${preserved.join(', ')}`,
+          hint: 'Compara cada copia con el archivo actual y recupera lo que necesites',
+        },
+      ]
+    : [];
 
 export const syncCommand: Command = {
   name: 'sync',
@@ -135,7 +154,7 @@ export const syncCommand: Command = {
     flag('force', 'boolean', 'Sobrescribe contenido gestionado editado a mano'),
   ],
   async run(ctx) {
-    const { targets, plan, applied, outdated, notApplicable } = await runSync(ctx.cwd, {
+    const { targets, plan, applied, outdated, notApplicable, preserved } = await runSync(ctx.cwd, {
       targets: String(ctx.flags['target'] ?? ''),
       check: Boolean(ctx.flags['check']),
       dryRun: Boolean(ctx.flags['dry-run']),
@@ -150,16 +169,15 @@ export const syncCommand: Command = {
       applied,
       outdated_skills: outdated,
       skills_not_applicable: notApplicable,
+      preserved,
     };
-    const warnings = outdated.length
-      ? [
-          {
-            code: 'FKR-SKL-002',
-            message: `foker/skills/ conserva copias sin editar de una versión anterior: ${outdated.join(', ')}`,
-            hint: 'foker skill update',
-          },
-        ]
-      : [];
+    const warnings = preservedWarnings(preserved);
+    if (outdated.length)
+      warnings.push({
+        code: 'FKR-SKL-002',
+        message: `foker/skills/ conserva copias sin editar de una versión anterior: ${outdated.join(', ')}`,
+        hint: 'foker skill update',
+      });
     if (plan.conflicts.length > 0) {
       return {
         data,

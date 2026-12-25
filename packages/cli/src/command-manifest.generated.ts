@@ -305,6 +305,13 @@ export const MANIFEST: ManifestEntry[] = [
           'Tu id de sesión, formato ses_<ULID> (26 caracteres), tal como lo imprime --resume (o FOKER_SESSION): solo la sesión propietaria y del mismo --host puede escribir; no inventes ni compartas ids',
         default: '',
       },
+      {
+        name: 'authorization',
+        type: 'string',
+        description: 'unpause: desafío item.resume firmado (foker auth challenge item.resume)',
+        default: '',
+      },
+      { name: 'signature', type: 'string', description: 'unpause: firma SSHSIG del desafío', default: '' },
       { name: 'note', type: 'string', description: 'pause/checkpoint: nota breve', default: '' },
       {
         name: 'refs',
@@ -2116,6 +2123,7 @@ export const MANIFEST: ManifestEntry[] = [
     flags: [
       { name: 'identity', type: 'string', description: 'Identidad registrada que firmará (authorizer)', default: '' },
       { name: 'task', type: 'string', description: 'Tarea (operaciones task.*)', default: '' },
+      { name: 'item', type: 'string', description: 'Elemento en pausa del backlog (item.resume)', default: '' },
       { name: 'scope', type: 'string[]', description: 'task.scope_expand: nuevo alcance (repetible)', default: [] },
       { name: 'reason', type: 'string', description: 'Motivo que queda firmado en el desafío', default: '' },
       { name: 'ttl', type: 'string', description: 'Vigencia en segundos (30-3600, por defecto 900)', default: '' },
@@ -2168,6 +2176,7 @@ export const MANIFEST: ManifestEntry[] = [
     flags: [
       { name: 'identity', type: 'string', description: 'Identidad registrada que firmará (authorizer)', default: '' },
       { name: 'task', type: 'string', description: 'Tarea (operaciones task.*)', default: '' },
+      { name: 'item', type: 'string', description: 'Elemento en pausa del backlog (item.resume)', default: '' },
       { name: 'scope', type: 'string[]', description: 'task.scope_expand: nuevo alcance (repetible)', default: [] },
       { name: 'reason', type: 'string', description: 'Motivo que queda firmado en el desafío', default: '' },
       { name: 'ttl', type: 'string', description: 'Vigencia en segundos (30-3600, por defecto 900)', default: '' },
@@ -2220,6 +2229,7 @@ export const MANIFEST: ManifestEntry[] = [
     flags: [
       { name: 'identity', type: 'string', description: 'Identidad registrada que firmará (authorizer)', default: '' },
       { name: 'task', type: 'string', description: 'Tarea (operaciones task.*)', default: '' },
+      { name: 'item', type: 'string', description: 'Elemento en pausa del backlog (item.resume)', default: '' },
       { name: 'scope', type: 'string[]', description: 'task.scope_expand: nuevo alcance (repetible)', default: [] },
       { name: 'reason', type: 'string', description: 'Motivo que queda firmado en el desafío', default: '' },
       { name: 'ttl', type: 'string', description: 'Vigencia en segundos (30-3600, por defecto 900)', default: '' },
@@ -2272,6 +2282,7 @@ export const MANIFEST: ManifestEntry[] = [
     flags: [
       { name: 'identity', type: 'string', description: 'Identidad registrada que firmará (authorizer)', default: '' },
       { name: 'task', type: 'string', description: 'Tarea (operaciones task.*)', default: '' },
+      { name: 'item', type: 'string', description: 'Elemento en pausa del backlog (item.resume)', default: '' },
       { name: 'scope', type: 'string[]', description: 'task.scope_expand: nuevo alcance (repetible)', default: [] },
       { name: 'reason', type: 'string', description: 'Motivo que queda firmado en el desafío', default: '' },
       { name: 'ttl', type: 'string', description: 'Vigencia en segundos (30-3600, por defecto 900)', default: '' },

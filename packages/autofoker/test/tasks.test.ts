@@ -17,9 +17,9 @@ import {
   pauseItem,
   StateStore,
   taskKey,
-  unpauseItem,
 } from '../src/index.js';
 import { setMessageLanguage } from '../src/messages.js';
+import { personResumes } from './person.js';
 
 // Assertions read the English catalog; the CLI default is Spanish.
 beforeEach(() => setMessageLanguage('en'));
@@ -310,7 +310,7 @@ describe('item lifecycle', () => {
     expect(await pauseItem(root, 'U01')).toMatchObject({ status: 'paused', changed: true });
     expect(await pauseItem(root, 'U01')).toMatchObject({ changed: false });
     expect(nextItems(await load(root), 4).ready.map((i) => i.id)).toEqual(['U02']);
-    expect(await unpauseItem(root, 'U01')).toMatchObject({ status: 'pending', changed: true });
+    expect(await personResumes(root, 'U01')).toMatchObject({ status: 'pending', changed: true });
     expect(nextItems(await load(root), 4).ready.map((i) => i.id)).toEqual(['U01', 'U02']);
     expect(await codeOf(pauseItem(root, 'NOPE'))).toBe('FKR-INP-001');
   });

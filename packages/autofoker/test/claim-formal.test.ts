@@ -7,8 +7,9 @@ import { join } from 'node:path';
 import { TaskStore } from '@foker/engine';
 import { describe, expect, it } from 'vitest';
 import { BudgetLedger } from '../src/budget/ledger.js';
-import { claimItem, reconcile, StateStore, unpauseItem } from '../src/index.js';
+import { claimItem, reconcile, StateStore } from '../src/index.js';
 import { planned, project } from './helpers.js';
+import { personResumes } from './person.js';
 
 const human = { actor: 'user', human: true };
 async function run() {
@@ -83,7 +84,7 @@ describe('claim that was cut before it saved the state (formal/core/RunControl.t
     expect(await f.item()).toMatchObject({ status: 'paused', task_id: null });
     expect(await f.active()).toEqual([]);
     await expect(claimItem(f.root, 'P01')).rejects.toThrow();
-    await unpauseItem(f.root, 'P01');
+    await personResumes(f.root, 'P01');
     await claimItem(f.root, 'P01');
     expect(await f.active()).toEqual([(await f.item()).task_id]);
   }, 60_000);

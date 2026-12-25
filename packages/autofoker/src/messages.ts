@@ -436,6 +436,34 @@ export const MESSAGES = {
     es: 'Sin tarea lista; en pausa (p. ej. tarea cancelada, no se reejecuta sola): {ids}. Para retomar una: foker autofoker unpause <id>.',
     en: 'No ready task; paused (e.g. cancelled task, never re-run automatically): {ids}. To retry one: foker autofoker unpause <id>.',
   },
+  'resume.agent': {
+    es: 'Reanudar {id} es decisión de una persona: se detectó una sesión de agente ({host}). Ejecútalo desde tu propio terminal.',
+    en: 'Resuming {id} is a decision of a person: an agent session was detected ({host}). Run it from your own terminal.',
+  },
+  'resume.notTerminal': {
+    es: 'Reanudar {id} es decisión de una persona y aquí no hay un terminal interactivo. Ejecútalo desde tu propio terminal.',
+    en: 'Resuming {id} is a decision of a person and there is no interactive terminal here. Run it from your own terminal.',
+  },
+  'resume.declined': {
+    es: '{id} sigue en pausa: no se confirmó.',
+    en: '{id} stays paused: it was not confirmed.',
+  },
+  'resume.changed': {
+    es: '{id} sigue en pausa: la pausa cambió mientras respondías. Revísala y repite la orden.',
+    en: '{id} stays paused: the pause changed while you were answering. Review it and run the command again.',
+  },
+  'resume.signature': {
+    es: 'Este proyecto tiene registro de autorización: reanudar {id} exige una firma. Usa «foker auth challenge item.resume --item {id} --identity <id>», fírmalo y «foker autofoker unpause {id} --authorization <desafío> --signature <firma>».',
+    en: 'This project has an authorization registry: resuming {id} needs a signature. Use "foker auth challenge item.resume --item {id} --identity <id>", sign it and run "foker autofoker unpause {id} --authorization <challenge> --signature <signature>".',
+  },
+  'resume.noRegistry': {
+    es: 'Sin registro de autorización: una firma no se puede comprobar aquí.',
+    en: 'No authorization registry: a signature cannot be checked here.',
+  },
+  'resume.notPaused': {
+    es: '{id} no está en pausa ({status}).',
+    en: '{id} is not paused ({status}).',
+  },
   'human.next.tail': {
     es: 'Registra decisiones con foker autofoker decide "texto". Para transferir: foker autofoker --resume --host <claude-code|codex> --takeover.',
     en: 'Record decisions with foker autofoker decide "text". To hand off: foker autofoker --resume --host <claude-code|codex> --takeover.',

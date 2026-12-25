@@ -114,6 +114,8 @@ Autofoker: de la idea al MVP con agentes especializados. Con una frase ("Quiero 
 | --accept-changes | boolean | false | --resume: continúa aunque la rama o el historial hayan cambiado desde el checkpoint |
 | --takeover | boolean | false | --resume: toma el relevo de una ejecución cuya sesión anterior parece activa |
 | --session | string | "" | Tu id de sesión, formato ses_<ULID> (26 caracteres), tal como lo imprime --resume (o FOKER_SESSION): solo la sesión propietaria y del mismo --host puede escribir; no inventes ni compartas ids |
+| --authorization | string | "" | unpause: desafío item.resume firmado (foker auth challenge item.resume) |
+| --signature | string | "" | unpause: firma SSHSIG del desafío |
 | --note | string | "" | pause/checkpoint: nota breve |
 | --refs | string | "" | decide: referencias a archivos o tareas, separadas por comas |
 | --supersedes | string | "" | decide: id de la decisión que reemplaza |
@@ -1011,6 +1013,7 @@ Emite un desafío foker.authz/1 para una operación protegida
 |---|---|---|---|
 | --identity | string | "" | Identidad registrada que firmará (authorizer) |
 | --task | string | "" | Tarea (operaciones task.*) |
+| --item | string | "" | Elemento en pausa del backlog (item.resume) |
 | --scope | string[] | [] | task.scope_expand: nuevo alcance (repetible) |
 | --reason | string | "" | Motivo que queda firmado en el desafío |
 | --ttl | string | "" | Vigencia en segundos (30-3600, por defecto 900) |
@@ -1031,6 +1034,7 @@ Firma un desafío con ssh-keygen -Y sign en el terminal de la persona
 |---|---|---|---|
 | --identity | string | "" | Identidad registrada que firmará (authorizer) |
 | --task | string | "" | Tarea (operaciones task.*) |
+| --item | string | "" | Elemento en pausa del backlog (item.resume) |
 | --scope | string[] | [] | task.scope_expand: nuevo alcance (repetible) |
 | --reason | string | "" | Motivo que queda firmado en el desafío |
 | --ttl | string | "" | Vigencia en segundos (30-3600, por defecto 900) |
@@ -1051,6 +1055,7 @@ Verifica un desafío firmado contra el estado actual sin consumirlo
 |---|---|---|---|
 | --identity | string | "" | Identidad registrada que firmará (authorizer) |
 | --task | string | "" | Tarea (operaciones task.*) |
+| --item | string | "" | Elemento en pausa del backlog (item.resume) |
 | --scope | string[] | [] | task.scope_expand: nuevo alcance (repetible) |
 | --reason | string | "" | Motivo que queda firmado en el desafío |
 | --ttl | string | "" | Vigencia en segundos (30-3600, por defecto 900) |
@@ -1071,6 +1076,7 @@ Aplica un cambio de registro firmado (génesis, alta, actualización, revocació
 |---|---|---|---|
 | --identity | string | "" | Identidad registrada que firmará (authorizer) |
 | --task | string | "" | Tarea (operaciones task.*) |
+| --item | string | "" | Elemento en pausa del backlog (item.resume) |
 | --scope | string[] | [] | task.scope_expand: nuevo alcance (repetible) |
 | --reason | string | "" | Motivo que queda firmado en el desafío |
 | --ttl | string | "" | Vigencia en segundos (30-3600, por defecto 900) |

@@ -199,7 +199,12 @@ describe.skipIf(!existsSync(BIN))('human label grants no privilege', () => {
       expect(refused.code).toBe(6);
       expect(refused.json?.['data']).toMatchObject({ id: 'U02', unpaused: false, needs: 'person' });
     }
-    expect((await foker('autofoker', 'unpause', 'U02')).code).toBe(0);
+    // Without a marker there is still no terminal here: a script does not answer for a person either.
+    const script = await foker('autofoker', 'unpause', 'U02');
+    expect(script.code).toBe(6);
+    expect(script.json?.['data']).toMatchObject({ id: 'U02', unpaused: false, needs: 'person' });
+    const state = JSON.parse(readFileSync(join(root, '.foker/autofoker/state.json'), 'utf8'));
+    expect(state.items.find((i: { id: string }) => i.id === 'U02').status).toBe('paused');
   });
 
   it('approve-design without its normal requirements still fails', async () => {

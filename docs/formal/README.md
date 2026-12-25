@@ -12,15 +12,17 @@ failed. It does not prove the TypeScript code. The code is joined to the models 
 
 | Model | Mechanism | Faults that it explores |
 | --- | --- | --- |
-| [`FileLock`](../../formal/core/FileLock.tla) | engine locks: tasks, state, budget, session, registry | kill at any step, reused pid, restart, another host, a contender with an old view, a crash while recovering |
+| [`FileLock`](../../formal/core/FileLock.tla) | engine locks: tasks, state, budget, session, registry | kill at any step, reused pid, restart, another host, a contender with an old view, a crash while recovering, a delete that Windows refuses |
 | [`InstallLock`](../../formal/core/InstallLock.tla) | lock generations of `@foker/install` | kill, reused pid, simultaneous takeover |
 | [`LockOrder`](../../formal/core/LockOrder.tla) | the order in which commands nest their locks | every interleaving of eight command paths |
 | [`TaskBegin`](../../formal/core/TaskBegin.tla) | creation of a task with a client token | kill at any step, torn intent, a reader that recovers meanwhile, retries |
 | [`TaskTxn`](../../formal/core/TaskTxn.tla) | transaction journal and signed approvals | kill, failed write, torn last line, edit, expiry, revocation, withdrawal, replay |
-| [`SyncTx`](../../formal/core/SyncTx.tla) | journaled `foker sync` and `foker init` | kill, failed write, an edit by a person during the run, simultaneous runs |
+| [`SyncTx`](../../formal/core/SyncTx.tla) | journaled `foker sync` and `foker init` | kill, failed write, an edit at any moment, also through an old handle, simultaneous runs |
 | [`MigrationRun`](../../formal/core/MigrationRun.tla) | `foker migrate`: start, decide, rollback | kill at any step, deleted workspace, simultaneous commands |
 | [`MigrationRestore`](../../formal/core/MigrationRestore.tla) | checkpoints and `foker migrate --restore` | kill or full disk at any write, a content that is lost, an edit by somebody else, repeated restores |
 | [`Trust`](../../formal/core/Trust.tla) | trust in the commands of a workspace | a change while the person answers, a change after the copy, an unreadable definition, withdrawal |
+| [`Checkpoint`](../../formal/core/Checkpoint.tla) | Autofoker checkpoints: chain, retention, recovery point | a damaged, lost or planted file, a removal that fails, a kill in the retention |
+| [`Resume`](../../formal/core/Resume.tla) | who takes an item out of a pause | kill, a pause or a registry that appears while the person answers, expiry, replay, another caller |
 | [`RunControl`](../../formal/core/RunControl.tla) | Autofoker queue: claim, budget hold, pause, cancel, takeover | kill, change of host or provider, exhausted budget, a person acting at any moment |
 | [`Budget*`](../../formal/budget/README.md) | token ledger, import, adaptive claims | see [its results](../budget/formal-verification.md) |
 | [`Autonomy*`](../autonomy/formal-verification.md) | leases, grants, recovery | see its document |
@@ -30,8 +32,9 @@ failed. It does not prove the TypeScript code. The code is joined to the models 
 - **Mutants.** Every property of `formal/core` has at least one known defect that must violate it, and exactly that
   property. Defects that were found in the real code are mutants too. A mutant that passes fails the profile.
 - **Witnesses.** Interesting states (a takeover, a half rollback, a reused pid) must be reachable.
-- **Dead actions.** FAST runs every configuration with coverage; an action that never happens fails the profile. The
-  other profiles do the same for the models without large configurations.
+- **Dead actions.** An action that never happens says nothing about the code, so it fails the profile, unless the
+  manifest declares that only a mutant takes it. One configuration of FAST per model measures it, in every profile
+  (`coverage` in the manifest).
 - **Same properties in every profile.** A test compares them. Safety and temporal properties have configurations of
   their own (`<Model>Fast.cfg`, `<Model>Live.cfg`), so a temporal property is checked in a smaller domain than a safety one
   and does not grow in every profile. The bounds are the constants of each `.cfg`.
@@ -49,10 +52,11 @@ Every mutant and witness runs in every profile.
 
 `--only TaskTxn` checks one model, `--only TaskTxn:nomarker` one check, `--fetch` downloads the pinned jar the first
 time, `--traces DIR` keeps the trace of an unexpected result. `--profile extended` has larger bounds that never ended; it
-runs only on a developer's computer. The limits per check are in
-[`formal/profiles.json`](../../formal/profiles.json). Small checks run together (1 GiB each); large ones run alone
-(4 GiB). TLC writes its states to `~/.cache/foker-tools/tla/states` (`FOKER_TLC_STATES`), never to a temporary folder in
-memory; DEEP needs some 10 GB free there. `FOKER_TLC_JOBS`, `FOKER_TLC_SMALL_XMX`, `FOKER_TLC_XMX` and `FOKER_TLC_TIMEOUT` change that.
+runs only on demand. The limits per check are in
+[`formal/profiles.json`](../../formal/profiles.json). Small checks run together (1 GiB each); large ones (4 GiB) run beside them where the computer has room, and alone in CI.
+TLC writes its states to `~/.cache/foker-tools/tla/states` (`FOKER_TLC_STATES`), never to a temporary folder in memory;
+DEEP needs some 10 GB free there. `FOKER_TLC_JOBS`, `FOKER_TLC_SMALL_XMX`, `FOKER_TLC_XMX` and `FOKER_TLC_TIMEOUT`
+change that.
 
 ## Tooling
 
@@ -63,98 +67,109 @@ with several workers. A jar with another checksum is refused, never accepted wit
 
 ## Measures
 
-16 cores, 15 GB of memory, TLC 2.19 (v1.7.4), Java 27, 2026-12-24. The states are those of the configurations that
-must pass; a CI runner with 4 vCPU takes several times longer.
+10 cores (16 threads), 15 GB of memory, TLC 2.19 (v1.7.4), Java 27, 2026-12-25. The states are those of the
+configurations that must pass. The times change by some 5 % with the temperature of the computer.
 
 | Profile | Checks | Configurations | Mutants and witnesses | Distinct states | Wall time | Largest TLC process |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| FAST | 167 | 28 | 139 | 3,023,951 | 109 s | 1,732 MiB |
-| STANDARD | 182 | 43 | 139 | 20,102,730 | 360 s | 2,142 MiB |
-| RELEASE | 189 | 50 | 139 | 82,900,278 | 906 s | 3,001 MiB |
-| DEEP | 187 | 48 | 139 | 131,924,685 | 2553 s | 4,346 MiB |
+| FAST | 241 | 37 | 204 | 3,672,112 | 89 s | 1,748 MiB |
+| STANDARD | 260 | 56 | 204 | 28,713,997 | 284 s | 2,142 MiB |
+| RELEASE | 269 | 65 | 204 | 140,777,597 | 932 s | 2,740 MiB |
+| DEEP (Actions, before the changes of this page) | 223 | 56 | 167 | 151,006,007 | 5,665 s | 2,530 MiB |
 
-Every check of the table passed. DEEP was measured in two parts, because the first one ran out of memory: TLC kept its states in a
-temporary folder in memory. Those checks were run again on disk, and the time is the sum. Two configurations are not in the
-table:
+Before the models `Checkpoint` and `Resume`, the edits at any moment of `SyncTx` and the refused deletes of `FileLock`,
+FAST took 109 s with 167 checks, STANDARD 360 s with 182 and RELEASE 906 s with 189 and 83 million states. What made them
+faster, without a smaller domain or a property less:
 
+- Large checks run beside the small ones, the longest first (the order of the last run is kept in
+  `~/.cache/foker-tools/tla/times.json`; every check still runs).
+- Coverage is measured once per model.
+- `BudgetLive.cfg` had nine states for each real one, because two labels of the last step were part of the state.
+- The recovery point of `Checkpoint` is evaluated without building the set that it belongs to.
+
+What was tried and gave nothing: other sums in the budget models, a fingerprint set out of the heap, compact object
+headers, more heap and a shared archive of classes. Results are never reused from another run: a stored verdict would save
+time only where nothing changed, and `--only MODEL` already checks one model alone.
+
+Every check of the table passed. Outside it:
+
+- DEEP runs in Actions in two jobs on 4 vCPU. `CheckpointDeep.cfg` (29,848,753 states, 192 s), `ResumeDeep.cfg` (12,405,803,
+  100 s) and the present `SyncTxDeep.cfg` (38,182,008) came after that run and were checked on this computer.
 - `Autonomy.cfg` (DEEP) did not change; its last full result is in [its document](../autonomy/formal-verification.md): 208.8
   million states in 85 minutes. In CI it has a job of its own.
 - `FileLockWide.cfg` (`extended`, one more token) was stopped after 105.8 million distinct states, at depth 31, without a
-  violation. It is **incomplete** and proves nothing beyond that prefix.
-
-A 4 vCPU runner of CI took under 5 minutes for FAST, with the setup. The weekly job has not run yet.
+  violation. It is **incomplete** and proves nothing beyond that prefix. The workflow can run it on demand
+  (`profile: extended`), with a limit of six hours.
 
 | Configuration | Generated | Distinct | Depth | Time | Peak RSS |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| `AutonomyEnforced.cfg` | 5,198,829 | 887,320 | 26 | 10.0 s | 1,651 MiB |
-| `AutonomyFast.cfg` | 5,259,465 | 903,280 | 26 | 9.5 s | 1,711 MiB |
-| `AutonomyGrants.cfg` | 152,099,347 | 13,262,849 | 24 | 137.4 s | 2,162 MiB |
-| `AutonomyGrantsFast.cfg` | 1,367,759 | 142,497 | 17 | 2.5 s | 818 MiB |
-| `AutonomyGrantsLive.cfg` | 24 | 20 | 7 | 2.5 s | 113 MiB |
-| `AutonomyGrantsStandard.cfg` | 2,309,231 | 236,929 | 18 | 3.1 s | 1,260 MiB |
-| `AutonomyLive.cfg` | 545 | 289 | 11 | 3.6 s | 172 MiB |
-| `AutonomyStandard.cfg` | 43,131,281 | 7,162,864 | 34 | 63.5 s | 2,153 MiB |
-| `BudgetCore.cfg` | 400,829,528 | 6,734,516 | 23 | 975.3 s | 4,346 MiB |
-| `BudgetFast.cfg` | 1,127,792 | 28,992 | 17 | 4.0 s | 1,073 MiB |
-| `BudgetFeasible.cfg` | 7,708,149 | 1,666,129 | 9 | 143.4 s | 1,208 MiB |
-| `BudgetFeasibleFast.cfg` | 20,747 | 6,302 | 7 | 5.1 s | 222 MiB |
-| `BudgetFeasibleLive.cfg` | 2,927 | 949 | 7 | 4.6 s | 204 MiB |
-| `BudgetFeasibleWide.cfg` | 15,906,158 | 2,852,473 | 11 | 286.2 s | 1,190 MiB |
-| `BudgetImport.cfg` | 19,041,856 | 1,357,120 | 12 | 302.0 s | 1,190 MiB |
-| `BudgetImportFast.cfg` | 334,592 | 29,408 | 9 | 10.3 s | 481 MiB |
-| `BudgetLive.cfg` | 6,082,408 | 157,583 | 15 | 311.7 s | 1,233 MiB |
-| `BudgetMulti.cfg` | 21,353,940 | 2,287,532 | 16 | 255.8 s | 1,208 MiB |
-| `BudgetMultiAdaptive.cfg` | 14,454,483 | 1,746,768 | 15 | 172.8 s | 1,159 MiB |
-| `BudgetShares.cfg` | 380 | 20 | 1 | 3.0 s | 152 MiB |
-| `BudgetStandard.cfg` | 9,243,545 | 189,998 | 16 | 21.9 s | 1,661 MiB |
-| `BudgetUpgrade.cfg` | 89,047,144 | 2,373,888 | 19 | 218.1 s | 3,035 MiB |
-| `BudgetUpgradeFast.cfg` | 1,901,951 | 59,792 | 17 | 5.9 s | 1,577 MiB |
-| `FileLockDeep.cfg` | 12,148,750 | 3,710,799 | 40 | 74.4 s | 3,261 MiB |
-| `FileLockFast.cfg` | 95,036 | 32,894 | 28 | 5.4 s | 325 MiB |
-| `FileLockForeign.cfg` | 1,010 | 283 | 8 | 2.4 s | 133 MiB |
-| `FileLockLive.cfg` | 245,767 | 91,285 | 27 | 35.8 s | 764 MiB |
-| `FileLockLiveBoot.cfg` | 25,376 | 9,950 | 17 | 7.6 s | 360 MiB |
-| `FileLockStandard.cfg` | 2,890,778 | 901,230 | 39 | 164.7 s | 1,123 MiB |
-| `InstallLockFast.cfg` | 986,005 | 282,999 | 43 | 11.8 s | 533 MiB |
-| `InstallLockLive.cfg` | 61,861 | 21,215 | 35 | 8.8 s | 394 MiB |
-| `InstallLockStandard.cfg` | 1,139,053 | 329,783 | 51 | 13.1 s | 529 MiB |
-| `LockOrderDeep.cfg` | 271,720 | 56,059 | 18 | 2.0 s | 329 MiB |
-| `LockOrderFast.cfg` | 32,888 | 9,001 | 15 | 3.0 s | 147 MiB |
-| `LockOrderLive.cfg` | 4,980 | 2,034 | 12 | 3.3 s | 302 MiB |
-| `MigrationRunDeep.cfg` | 112,057,485 | 25,882,565 | 51 | 180.9 s | 2,176 MiB |
-| `MigrationRunFast.cfg` | 198,155 | 78,444 | 35 | 5.9 s | 306 MiB |
-| `MigrationRunLive.cfg` | 391,252 | 155,272 | 35 | 45.1 s | 733 MiB |
-| `MigrationRunStandard.cfg` | 2,178,966 | 709,641 | 43 | 28.4 s | 594 MiB |
-| `RunControlDeep.cfg` | 108,482,632 | 26,646,068 | 71 | 282.4 s | 1,524 MiB |
-| `RunControlFast.cfg` | 45,514 | 17,126 | 40 | 4.0 s | 219 MiB |
-| `RunControlLive.cfg` | 4,064 | 1,856 | 37 | 3.0 s | 196 MiB |
-| `RunControlStandard.cfg` | 512,322 | 169,222 | 47 | 10.8 s | 590 MiB |
-| `SyncTxDeep.cfg` | 12,108,413 | 4,991,785 | 74 | 140.7 s | 1,172 MiB |
-| `SyncTxFast.cfg` | 37,710 | 18,389 | 39 | 3.3 s | 231 MiB |
-| `SyncTxLive.cfg` | 75,287 | 36,723 | 39 | 10.6 s | 443 MiB |
-| `SyncTxStandard.cfg` | 299,827 | 128,894 | 54 | 7.1 s | 482 MiB |
-| `TaskBeginDeep.cfg` | 116,483 | 30,444 | 44 | 3.1 s | 437 MiB |
-| `TaskBeginFast.cfg` | 2,613 | 1,182 | 31 | 2.8 s | 143 MiB |
-| `TaskBeginLive.cfg` | 4,787 | 2,300 | 31 | 3.4 s | 206 MiB |
-| `TaskBeginStandard.cfg` | 13,220 | 4,867 | 36 | 3.5 s | 218 MiB |
-| `TaskTxnDeep.cfg` | 104,457,164 | 25,283,658 | 59 | 227.3 s | 1,436 MiB |
-| `TaskTxnFast.cfg` | 670,067 | 218,732 | 38 | 16.0 s | 610 MiB |
-| `TaskTxnLive.cfg` | 199,800 | 76,682 | 42 | 23.2 s | 827 MiB |
-| `TaskTxnStandard.cfg` | 4,480,112 | 1,296,054 | 49 | 64.2 s | 847 MiB |
+| `AutonomyEnforced.cfg` | 5,198,829 | 887,320 | 26 | 12.7 s | 1,703 MiB |
+| `AutonomyFast.cfg` | 5,259,465 | 903,280 | 26 | 17.5 s | 1,716 MiB |
+| `AutonomyGrantsFast.cfg` | 1,367,759 | 142,497 | 17 | 5.4 s | 751 MiB |
+| `AutonomyGrantsLive.cfg` | 24 | 20 | 7 | 1.2 s | 98 MiB |
+| `AutonomyGrantsStandard.cfg` | 2,309,231 | 236,929 | 18 | 6.7 s | 1,214 MiB |
+| `AutonomyLive.cfg` | 545 | 289 | 11 | 1.4 s | 106 MiB |
+| `AutonomyStandard.cfg` | 43,131,281 | 7,162,864 | 34 | 81.5 s | 2,155 MiB |
+| `BudgetFast.cfg` | 1,127,792 | 28,992 | 17 | 12.3 s | 942 MiB |
+| `BudgetFeasible.cfg` | 7,708,149 | 1,666,129 | 9 | 81.6 s | 1,158 MiB |
+| `BudgetFeasibleFast.cfg` | 20,747 | 6,302 | 7 | 1.8 s | 108 MiB |
+| `BudgetFeasibleLive.cfg` | 2,927 | 949 | 7 | 1.6 s | 117 MiB |
+| `BudgetFeasibleWide.cfg` | 15,906,158 | 2,852,473 | 11 | 182.4 s | 1,170 MiB |
+| `BudgetImport.cfg` | 19,041,856 | 1,357,120 | 12 | 220.6 s | 1,104 MiB |
+| `BudgetImportFast.cfg` | 334,592 | 29,408 | 9 | 7.0 s | 423 MiB |
+| `BudgetLive.cfg` | 605,350 | 17,833 | 14 | 17.6 s | 597 MiB |
+| `BudgetMulti.cfg` | 21,353,940 | 2,287,532 | 16 | 161.9 s | 1,099 MiB |
+| `BudgetMultiAdaptive.cfg` | 14,454,483 | 1,746,768 | 15 | 109.5 s | 1,085 MiB |
+| `BudgetShares.cfg` | 380 | 20 | 1 | 1.3 s | 105 MiB |
+| `BudgetStandard.cfg` | 9,243,545 | 189,998 | 16 | 27.9 s | 1,651 MiB |
+| `BudgetUpgrade.cfg` | 89,047,144 | 2,373,888 | 19 | 666.2 s | 2,740 MiB |
+| `BudgetUpgradeFast.cfg` | 1,901,951 | 59,792 | 17 | 9.7 s | 1,569 MiB |
+| `CheckpointFast.cfg` | 129,013 | 80,151 | 19 | 11.4 s | 354 MiB |
+| `CheckpointStandard.cfg` | 4,723,529 | 2,400,544 | 24 | 96.8 s | 900 MiB |
+| `FileLockFast.cfg` | 95,036 | 32,894 | 28 | 2.9 s | 201 MiB |
+| `FileLockForeign.cfg` | 1,010 | 283 | 9 | 1.2 s | 109 MiB |
+| `FileLockLive.cfg` | 245,767 | 91,285 | 27 | 44.1 s | 776 MiB |
+| `FileLockLiveBoot.cfg` | 25,376 | 9,950 | 17 | 7.0 s | 250 MiB |
+| `FileLockLiveSharing.cfg` | 16,081 | 6,559 | 17 | 4.2 s | 202 MiB |
+| `FileLockSharing.cfg` | 148,435 | 48,983 | 31 | 5.9 s | 316 MiB |
+| `FileLockStandard.cfg` | 2,890,778 | 901,230 | 39 | 152.9 s | 1,116 MiB |
+| `InstallLockFast.cfg` | 986,005 | 282,999 | 43 | 7.4 s | 500 MiB |
+| `InstallLockLive.cfg` | 61,861 | 21,215 | 35 | 8.7 s | 189 MiB |
+| `InstallLockStandard.cfg` | 1,139,053 | 329,783 | 51 | 8.7 s | 506 MiB |
+| `LockOrderDeep.cfg` | 271,720 | 56,059 | 18 | 2.1 s | 447 MiB |
+| `LockOrderFast.cfg` | 32,888 | 9,001 | 15 | 1.5 s | 96 MiB |
+| `LockOrderLive.cfg` | 4,980 | 2,034 | 12 | 1.7 s | 106 MiB |
+| `MigrationRestoreDeep.cfg` | 21,515,019 | 10,922,775 | 60 | 63.9 s | 2,136 MiB |
+| `MigrationRestoreFast.cfg` | 249,944 | 136,740 | 45 | 10.3 s | 455 MiB |
+| `MigrationRestoreLive.cfg` | 34,206 | 20,561 | 42 | 2.9 s | 147 MiB |
+| `MigrationRestoreStandard.cfg` | 2,897,808 | 1,415,329 | 46 | 35.5 s | 731 MiB |
+| `MigrationRunDeep.cfg` | 112,057,485 | 25,882,565 | 51 | 247.7 s | 2,151 MiB |
+| `MigrationRunFast.cfg` | 198,155 | 78,444 | 35 | 5.5 s | 268 MiB |
+| `MigrationRunLive.cfg` | 391,252 | 155,272 | 35 | 38.7 s | 717 MiB |
+| `MigrationRunStandard.cfg` | 2,178,966 | 709,641 | 43 | 17.6 s | 658 MiB |
+| `ResumeFast.cfg` | 428,299 | 112,614 | 27 | 8.0 s | 443 MiB |
+| `ResumeSigned.cfg` | 20,326 | 7,187 | 21 | 1.3 s | 120 MiB |
+| `ResumeStandard.cfg` | 10,087,663 | 2,549,996 | 40 | 58.1 s | 725 MiB |
+| `RunControlFast.cfg` | 45,514 | 17,126 | 40 | 2.1 s | 157 MiB |
+| `RunControlLive.cfg` | 4,064 | 1,856 | 37 | 1.5 s | 111 MiB |
+| `RunControlStandard.cfg` | 512,322 | 169,222 | 47 | 8.5 s | 454 MiB |
+| `SyncTxDeep.cfg` | 98,505,628 | 38,182,008 | 118 | 482.8 s | 2,069 MiB |
+| `SyncTxFast.cfg` | 137,673 | 61,873 | 58 | 5.7 s | 266 MiB |
+| `SyncTxLive.cfg` | 274,975 | 123,587 | 58 | 21.0 s | 650 MiB |
+| `SyncTxStandard.cfg` | 1,358,765 | 538,036 | 84 | 17.4 s | 685 MiB |
+| `TaskBeginFast.cfg` | 2,613 | 1,182 | 31 | 1.4 s | 108 MiB |
+| `TaskBeginLive.cfg` | 4,787 | 2,300 | 31 | 1.7 s | 108 MiB |
+| `TaskBeginStandard.cfg` | 13,220 | 4,867 | 36 | 1.5 s | 116 MiB |
+| `TaskTxnDeep.cfg` | 104,457,164 | 25,283,658 | 59 | 196.4 s | 2,180 MiB |
+| `TaskTxnFast.cfg` | 670,067 | 218,732 | 38 | 11.6 s | 445 MiB |
+| `TaskTxnLive.cfg` | 199,800 | 76,682 | 42 | 21.2 s | 822 MiB |
+| `TaskTxnStandard.cfg` | 4,480,112 | 1,296,054 | 49 | 40.6 s | 739 MiB |
+| `TrustDeep.cfg` | 26,001,312 | 5,153,054 | 27 | 31.5 s | 1,953 MiB |
+| `TrustFast.cfg` | 354,251 | 96,573 | 17 | 3.2 s | 280 MiB |
+| `TrustLive.cfg` | 27,846 | 8,445 | 14 | 1.9 s | 106 MiB |
+| `TrustStandard.cfg` | 5,941,042 | 1,327,845 | 23 | 23.7 s | 598 MiB |
 
-`MigrationRestore` and `Trust` were added after those runs, so the tables above do not include them. Run alone on the same
-computer, without a violation:
-
-| Configuration | Distinct |
-| --- | ---: |
-| `MigrationRestoreFast.cfg` | 136,740 |
-| `MigrationRestoreLive.cfg` | 20,561 |
-| `MigrationRestoreStandard.cfg` | 1,415,329 |
-| `MigrationRestoreDeep.cfg` | 10,922,775 |
-| `TrustFast.cfg` | 96,573 |
-| `TrustLive.cfg` | 8,445 |
-| `TrustStandard.cfg` | 1,327,845 |
-| `TrustDeep.cfg` | 5,153,054 |
+The time is the one of the largest profile that has the check, with others running beside it.
 
 ## Real defects found
 
@@ -177,10 +192,31 @@ Each one was reproduced by a test that failed, then fixed, and stays as a mutant
 | A claim took a task that a cut claim had cancelled | `RunControl:deadtask` | `claim-formal.test.ts` |
 | The reservation of a cut claim blocked its item for ever | `RunControl:sticky` | `claim-formal.test.ts` |
 | A sync older than one hour lost its lock while it was alive | `SyncTx:agelock` | `sync-transaction.test.ts` |
+| A sync overwrote an edit saved between its last comparison and the `rename` | `SyncTx:overwrite` | `sync-transaction.test.ts` |
+| The rollback of a sync did the same | `SyncTx:undoover` | `sync-transaction.test.ts` |
+| One damaged checkpoint hid every later one | `Checkpoint:prevonly` | `checkpoint.test.ts` |
+| Anything but the command line could lift the pause of a person | `Resume:cliOnly` | `resume.test.ts` |
+| An agent could cancel what a person had paused and add it again | `Resume:cancel` | `resume.test.ts` |
+| A right that Windows kept blocked an abandoned lock while a server lived | `FileLock:nosweep` | `windows-sharing.test.ts` |
 | A reused pid kept an abandoned installer lock for ever | `InstallLock:pidonly` | `install.test.ts` |
 
 The traces are in [`formal/core/traces/`](../../formal/core/traces/). The defects that TLC found before in the budget are
 in [its document](../budget/formal-verification.md#counterexamples).
+
+## What was evaluated and where it is
+
+A new model is written only when no other one is responsible for the mechanism.
+
+| Candidate | Decision |
+| --- | --- |
+| Retention of checkpoints, recovery while one is deleted | New model `Checkpoint`: no other one covers the chain |
+| Who resumes an item | New model `Resume`; `RunControl` keeps the queue and only uses its result |
+| Conflicts of `foker sync` | Extended `SyncTx`: the edit can come at any step, and through an old handle |
+| Deletes that Windows refuses | Extended `FileLock` (`FileLockSharing.cfg`, `FileLockLiveSharing.cfg`). Elsewhere a refused write is the failed write of `TaskTxn`, `SyncTx` and `MigrationRestore` |
+| Interrupted file operations | Already in every model: a kill between any two steps |
+| Recovery of migration workspaces | Already in `MigrationRun` (start, rollback) and `MigrationRestore` (states, pruning of old contents) |
+| Cleanup of old state | `Checkpoint` and `MigrationRestore` (`PruneLists`) model the only two places that delete history. Backups in `.foker/backups` are never deleted by Foker, so there is nothing to model |
+| Two Windows programs with the same file open | Not modelled: it is one refused or failed operation, which is covered. The codes and the retries are tested in `windows-sharing.test.ts` |
 
 ## Working with a counterexample
 
@@ -197,8 +233,8 @@ in [its document](../budget/formal-verification.md#counterexamples).
 - **Steps are atomic.** A step stands for one file operation (`link`, `rename`, `unlink`, an append). The models trust
   the file system: `rename` and `link` are atomic and an `fsync` is durable. A power cut that reorders writes and network
   file systems are not modelled.
-- **`foker sync` has a window.** There is no compare-and-swap for files: an edit that lands between the last comparison
-  and the `rename` is overwritten. The mutant `SyncTx:window` shows it; the main configurations exclude it.
+- **`foker sync` has a narrow window.** A program that opened a file before the run and writes to it after the last
+  comparison of the moved file loses that write. The mutant `SyncTx:window` shows it; the main configurations exclude it.
 - **A process is judged by pid, start time and boot.** Where the start time cannot be read, and in locks written by older
   versions, a reused pid can keep an abandoned lock. The engine refuses to judge a lock of another host.
 - **Migration.** The model assumes that nobody deletes the workspace while a command writes in it. A `.git/index.lock`
@@ -208,10 +244,14 @@ in [its document](../budget/formal-verification.md#counterexamples).
   hard links it writes the new file in its place, so an edit of it in the same instant can mix with it; if that copy is
   cut, the next start names the file, and a person deletes it or says that it stays.
   An original that is edited while it is copied can give a mixed copy, as with any copy.
-- **Human pauses.** `HumanStopHolds` is about Foker's commands. The command line refuses `unpause` from an agent, but the
-  exported function `unpauseItem()` does not know its caller, and an agent with a shell can edit the files of the project.
-- **Not modelled:** the contents of checks, cryptography (a signature is valid or not), the checkpoint retention, the
-  integrity of the whole ledger file against a malicious writer, and Windows-specific sharing errors. Tests cover them.
+- **Human pauses.** Without an authorization registry an agent that detaches from its session and opens a terminal looks
+  like a person: the mutant `Resume:detached` shows it, and `ResumeSigned.cfg` that the registry removes it. An agent
+  with a shell can also edit the files of the project ([ADR-070](../adr/ADR-070-who-leaves-a-pause.md)).
+- **Checkpoints.** Their hash has no key: it finds damage, not a forger who writes a whole chain. A planted file is told
+  from shortened history only while the start of that history can be read.
+- **Not modelled:** the contents of checks, cryptography (a signature is valid or not), the
+  integrity of the whole ledger file against a malicious writer, and the error codes and retries of Windows. Tests cover
+  them.
 - **Fairness.** The temporal properties assume that a live process keeps running and that somebody repeats a command that
   was cut. Each `LiveSpec` states its assumptions. They are checked only in small domains and without symmetry.
 - **Symmetry** reduces the safety configurations. Some of those also check action properties (`[][A]_vars`): TLC tests

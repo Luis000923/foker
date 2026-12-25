@@ -1,0 +1,164 @@
+{
+  "module": "Checkpoint.tla",
+  "source": ["packages/autofoker/src/checkpoint.ts"],
+  "configs": [
+    {
+      "cfg": "CheckpointFast.cfg",
+      "profiles": ["fast", "standard", "deep", "release"],
+      "coverage": true
+    },
+    {
+      "cfg": "CheckpointStandard.cfg",
+      "profiles": ["standard", "deep", "release"]
+    },
+    {
+      "cfg": "CheckpointDeep.cfg",
+      "profiles": ["deep"],
+      "heavy": true
+    }
+  ],
+  "mutant_only_actions": [],
+  "mutants": [
+    {
+      "name": "prevonly",
+      "base": "CheckpointFast.cfg",
+      "set": {
+        "Variant": "\"prevonly\""
+      },
+      "violates": "NewestIsUsed",
+      "defect": "After a damaged checkpoint every later one is refused (fixed)."
+    },
+    {
+      "name": "nochain",
+      "base": "CheckpointFast.cfg",
+      "set": {
+        "Variant": "\"nochain\""
+      },
+      "violates": "PlantedIsRefused",
+      "defect": "Any readable file is a recovery point."
+    },
+    {
+      "name": "reuse",
+      "base": "CheckpointFast.cfg",
+      "set": {
+        "Variant": "\"reuse\""
+      },
+      "violates": "DamageIsKept",
+      "defect": "The number of a damaged file is used again."
+    },
+    {
+      "name": "pauses",
+      "base": "CheckpointFast.cfg",
+      "set": {
+        "Variant": "\"pauses\""
+      },
+      "violates": "PausesKept",
+      "defect": "The retention removes the pauses."
+    },
+    {
+      "name": "keepone",
+      "base": "CheckpointFast.cfg",
+      "set": {
+        "Variant": "\"keepone\""
+      },
+      "violates": "OneFaultIsNotAll",
+      "defect": "The retention keeps only the newest checkpoint."
+    },
+    {
+      "name": "first",
+      "base": "CheckpointFast.cfg",
+      "set": {
+        "Variant": "\"first\""
+      },
+      "violates": "NewestIsUsed",
+      "defect": "The retention runs before the new checkpoint is on disk."
+    },
+    {
+      "name": "strict",
+      "base": "CheckpointFast.cfg",
+      "set": {
+        "Variant": "\"strict\""
+      },
+      "violates": "AlwaysAPoint",
+      "defect": "History that lost its start has no recovery point."
+    },
+    {
+      "name": "headless",
+      "base": "CheckpointFast.cfg",
+      "set": {
+        "Variant": "\"headless\""
+      },
+      "violates": "PlantedIsRefused",
+      "defect": "A file that names no predecessor is trusted although the one before it can be read."
+    }
+  ],
+  "witnesses": [
+    {
+      "name": "WitnessGoesOnAfterDamage",
+      "base": "CheckpointFast.cfg",
+      "shows": "The run goes on after a damaged checkpoint."
+    },
+    {
+      "name": "WitnessOldPause",
+      "base": "CheckpointFast.cfg",
+      "shows": "An old pause outlives its neighbours."
+    },
+    {
+      "name": "WitnessCutRetention",
+      "base": "CheckpointFast.cfg",
+      "shows": "A crash cuts the retention."
+    },
+    {
+      "name": "WitnessFallsBack",
+      "base": "CheckpointFast.cfg",
+      "shows": "The newest is damaged and an older one is used."
+    }
+  ],
+  "trace": [
+    {
+      "property": "NewestIsUsed",
+      "requirement": "A resume starts from the last checkpoint written, whatever happened to older files.",
+      "code": ["packages/autofoker/src/checkpoint.ts#const anchored = (c: AutofokerCheckpoint)"],
+      "tests": [
+        "packages/autofoker/test/checkpoint.test.ts#a damaged newest checkpoint does not hide the ones written after it",
+        "packages/autofoker/test/checkpoint.test.ts#nor does one whose predecessor was lost"
+      ]
+    },
+    {
+      "property": "PausesKept",
+      "requirement": "The retention never removes a pause.",
+      "code": ["packages/autofoker/src/checkpoint.ts#if (c.reason === 'pause') continue"],
+      "tests": ["packages/autofoker/test/checkpoint.test.ts#S11 never prunes pause checkpoints"]
+    },
+    {
+      "property": "AlwaysAPoint",
+      "requirement": "While a checkpoint can be read there is a recovery point.",
+      "code": ["packages/autofoker/src/checkpoint.ts#const anchor = sorted.findIndex(anchored)"],
+      "tests": ["packages/autofoker/test/checkpoint.test.ts#S12 a truncated checkpoint file is ignored"]
+    },
+    {
+      "property": "DamageIsKept",
+      "requirement": "A damaged checkpoint is kept and its number is not used again.",
+      "code": ["packages/autofoker/src/checkpoint.ts#seq: Math.max("],
+      "tests": ["packages/autofoker/test/checkpoint.test.ts#S12 a truncated checkpoint file is ignored"]
+    },
+    {
+      "property": "PlantedIsRefused",
+      "requirement": "A file that no writer made is not a recovery point.",
+      "code": ["packages/autofoker/src/checkpoint.ts#isolated: predecessor missing"],
+      "tests": [
+        "packages/autofoker/test/review-fixes.test.ts#R8 a newer checkpoint whose predecessor is missing",
+        "packages/autofoker/test/checkpoint.test.ts#a file without prev is not a new start while the one before can be read"
+      ]
+    },
+    {
+      "property": "OneFaultIsNotAll",
+      "requirement": "The retention leaves at least two checkpoints.",
+      "code": [
+        "packages/autofoker/src/checkpoint.ts#async function prune(",
+        "packages/schemas/schemas/autofoker-models.schema.json#\"retain\": { \"type\": \"integer\", \"minimum\": 2"
+      ],
+      "tests": ["packages/autofoker/test/checkpoint.test.ts#default retention is 20 without a catalog"]
+    }
+  ]
+}

@@ -38,7 +38,7 @@ its smaller domain only and is not equivalent to the DEEP one.
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | `BudgetCore.cfg` | no error | no error, state graph complete | 400,829,528 | 6,734,516 | 23 | 1315.5 s | 5595 MiB |
 | `BudgetUpgrade.cfg` | no error | no error, complete | 89,047,144 | 2,373,888 | 19 | 282.3 s | 3731 MiB |
-| `BudgetLive.cfg` | no error | no error, complete (liveness) | 6,082,408 | 157,583 | 15 | 56.8 s | 2424 MiB |
+| `BudgetLive.cfg` | no error | no error, complete (liveness, without step labels) | 605,350 | 17,833 | 14 | 5.9 s | 489 MiB |
 | `BudgetShares.cfg` | no error | no error, complete | 380 | 20 | 1 | 0.8 s | - |
 | `BudgetMulti.cfg` | no error | no error, complete | 21,353,940 | 2,287,532 | 16 | 24.5 s | 2493 MiB |
 | `BudgetMultiAdaptive.cfg` | no error | no error, complete | 14,454,483 | 1,746,768 | 15 | 17.1 s | 2437 MiB |

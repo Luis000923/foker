@@ -8,7 +8,8 @@
   "configs": [
     {
       "cfg": "TaskBeginFast.cfg",
-      "profiles": ["fast", "standard", "deep", "release"]
+      "profiles": ["fast", "standard", "deep", "release"],
+      "coverage": true
     },
     {
       "cfg": "TaskBeginStandard.cfg",

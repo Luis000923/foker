@@ -5,6 +5,7 @@ import { msg } from './messages.js';
 import { PERFORMANCE_ITEM } from './performance-item.js';
 import { topoOrder } from './planner.js';
 import { sanitizeText } from './protect.js';
+import { pausedByPerson, requirePerson } from './resume.js';
 import { actorOf, cancellationStop, causeOf, type ItemStop } from './stop.js';
 import { StateStore } from './store.js';
 
@@ -548,13 +549,16 @@ export async function pauseItem(
   return store.update(async (state) => {
     const item = state.items.find((i) => i.id === id);
     if (!item) throw new FokerError('FKR-INP-001', msg('tasks.unknownItem', { id }));
-    if (item.status === 'paused') return { id, status: item.status, changed: false };
-    if (item.status !== 'pending' && item.status !== 'blocked' && item.status !== 'failed')
+    // A person who pauses what an agent or a script had paused makes the pause theirs. Nobody else takes one over.
+    if (item.status === 'paused' && (origin.kind !== 'terminal' || pausedByPerson(item)))
+      return { id, status: item.status, changed: false };
+    const { status } = item;
+    if (status !== 'pending' && status !== 'blocked' && status !== 'failed' && status !== 'paused')
       throw new FokerError(
         'FKR-TSK-002',
         msg(item.status === 'claimed' ? 'tasks.pauseClaimed' : 'tasks.pauseNothing', { id, status: item.status }),
       );
-    item.paused_from = item.status;
+    if (status !== 'paused') item.paused_from = status;
     item.status = 'paused';
     item.next_action = `foker autofoker unpause ${id}`;
     item.stop = {
@@ -564,21 +568,6 @@ export async function pauseItem(
       at: store.now(),
     };
     await store.event('item.paused', { id, cause: item.stop.cause, actor: item.stop.actor });
-    return { id, status: item.status, changed: true };
-  });
-}
-
-export async function unpauseItem(root: string, id: string, options: { clock?: () => number } = {}) {
-  const store = new StateStore(root, options.clock);
-  return store.update(async (state) => {
-    const item = state.items.find((i) => i.id === id);
-    if (!item) throw new FokerError('FKR-INP-001', msg('tasks.unknownItem', { id }));
-    if (item.status !== 'paused') return { id, status: item.status, changed: false };
-    item.status = item.paused_from ?? 'pending';
-    item.paused_from = null;
-    item.next_action = null;
-    delete item.stop;
-    await store.event('item.unpaused', { id, status: item.status });
     return { id, status: item.status, changed: true };
   });
 }
@@ -598,6 +587,8 @@ export async function cancelItem(
     if (item.kind === 'approval') throw new FokerError('FKR-INP-001', msg('tasks.cancelApproval', { id }));
     // The performance gate is the way out of a finding nobody can fix: only a person may take it.
     const gateItem = item.id === PERFORMANCE_ITEM;
+    // Cancelling frees the title, and the same work could be added and claimed again.
+    if (pausedByPerson(item)) await requirePerson(id);
     if (gateItem && origin.kind !== 'terminal') throw new FokerError('FKR-TSK-002', msg('optimize.cancelPerson'));
     let taskCancelled = false;
     // A task someone already cancelled keeps that decision's origin: a later cancel never re-attributes it.
