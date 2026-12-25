@@ -1,6 +1,6 @@
 {
   "name": "@foker/integrations",
-  "version": "0.1.6",
+  "version": "0.1.6-beta.4.1",
   "description": "Foker integrations: config generators for Claude Code, OpenCode, Antigravity, and Codex, plus upstream skill and design-token integrations.",
   "keywords": [
     "foker",

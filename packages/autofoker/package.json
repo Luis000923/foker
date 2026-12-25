@@ -1,6 +1,6 @@
 {
   "name": "@foker/autofoker",
-  "version": "0.1.6",
+  "version": "0.1.6-beta.4.1",
   "description": "Autofoker: deterministic multi-agent orchestration for Foker — planner, model router, workflow engine, design prototype, lifecycle audits and context benchmark.",
   "keywords": [
     "foker",
