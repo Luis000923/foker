@@ -18,6 +18,7 @@ import {
   claimItem,
   classifyTask,
   computePhase,
+  confirmPersonStep,
   continuityStatus,
   cooldownModel,
   costReport,
@@ -102,6 +103,7 @@ const ACTIONS = [
   'pause',
   'unpause',
   'cancel',
+  'confirm',
   'checkpoint',
   'checkpoints',
   'decide',
@@ -616,6 +618,16 @@ async function action(ctx: Context, root: string, name: string, id: string | und
         [...before, ...(await checkpointAfter(ctx, root, 'state.changed'))],
       );
     }
+    case 'confirm': {
+      const origin = await decisionOrigin(ctx, `¿Confirmas que cambiaste las rutas protegidas de ${need()}? [s/N] `);
+      const result = await confirmPersonStep(root, need(), { actor: `cli:${userInfo().username}`, origin });
+      return ok(
+        result,
+        `${result.id}: ${result.status}\n`,
+        0,
+        result.changed ? await checkpointAfter(ctx, root, 'state.changed') : [],
+      );
+    }
     case 'checkpoint': {
       const written = await writeCheckpoint(root, 'manual', {
         host: host(ctx) ?? null,
@@ -701,7 +713,7 @@ async function action(ctx: Context, root: string, name: string, id: string | und
 export const autofokerCommand: Command = {
   name: 'autofoker',
   description:
-    'Autofoker: de la idea al MVP con agentes especializados. Con una frase ("Quiero migrar mi página a Laravel") elige el flujo. Sin acción: descubre y planifica o reanuda. Acciones: next, claim <id>, brief <id>, route, reconcile, approve-design, model-error <modelo>, usage, bench, pause [id], unpause <id>, cancel <id>, checkpoint, checkpoints, decide <texto>, continuity, verify <id>',
+    'Autofoker: de la idea al MVP con agentes especializados. Con una frase ("Quiero migrar mi página a Laravel") elige el flujo. Sin acción: descubre y planifica o reanuda. Acciones: next, claim <id>, brief <id>, route, reconcile, approve-design, model-error <modelo>, usage, bench, pause [id], unpause <id>, cancel <id>, confirm <id>, checkpoint, checkpoints, decide <texto>, continuity, verify <id>',
   maxArgs: 60,
   flags: [
     flag('full', 'boolean', 'Modo autónomo: descubrimiento reducido; solo para ante acciones críticas'),

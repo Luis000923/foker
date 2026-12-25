@@ -459,7 +459,7 @@ export const policyCheckCommand: Command = {
       if (input.stop_hook_active) return { data: { allowed: true }, warnings: [], human: '', exitCode: 0 };
       const running = (await new TaskStore(root).list()).filter((t) => t.state === 'RUNNING');
       if (running.length === 0) return { data: { allowed: true }, warnings: [], human: '', exitCode: 0 };
-      const reason = `Hay tareas de Foker en RUNNING sin enviar (${running.map((t) => t.task_id).join(', ')}). Llama a foker_task_submit, o abandónalas con foker_task_cancel (MCP) o «foker task cancel <task_id>» (CLI) antes de terminar. Si no puedes avanzar, cancela y avisa a la persona del bloqueo.`;
+      const reason = `Hay tareas de Foker en RUNNING sin enviar (${running.map((t) => t.task_id).join(', ')}). Envíalas con foker_task_submit (MCP) o «foker task submit <task_id>» (CLI), también si falta una validación: la tarea queda esperando a una persona con su trabajo y su evidencia, y eso no es un error. Cancela con foker_task_cancel o «foker task cancel <task_id>» solo para abandonar el trabajo, y avisa a la persona de lo que falta.`;
       return {
         data: { allowed: false, reason },
         warnings: [],

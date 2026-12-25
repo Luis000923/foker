@@ -159,6 +159,26 @@ export const MESSAGES = {
   'tasks.invalidAgent': { es: '{id}: agente no válido {agent}', en: '{id}: invalid agent {agent}' },
   'tasks.priorityMustBe': { es: '{id}: la prioridad debe ser 0-9', en: '{id}: priority must be 0-9' },
   'tasks.noScope': { es: '{id}: sin alcance; pasa --scope', en: '{id}: no scope; pass --scope' },
+  'tasks.personTitle': {
+    es: 'Persona, {id}: rutas protegidas de «{title}»',
+    en: 'Person, {id}: protected paths of "{title}"',
+  },
+  'tasks.personReason': {
+    es: 'Rutas protegidas: solo una persona puede cambiarlas ({paths})',
+    en: 'Protected paths: only a person can change them ({paths})',
+  },
+  'tasks.notPersonStep': {
+    es: '{id} no es un paso de una persona: se cierra enviando su tarea',
+    en: '{id} is not a step of a person: it closes when its task is submitted',
+  },
+  'tasks.confirmPerson': {
+    es: '{id} lo confirma una persona en su terminal: foker autofoker confirm {id}',
+    en: 'A person confirms {id} in their terminal: foker autofoker confirm {id}',
+  },
+  'tasks.confirmState': {
+    es: '{id} está en {status}: reanúdalo antes de confirmarlo',
+    en: '{id} is {status}: resume it before confirming it',
+  },
   'tasks.unknownDependency': {
     es: '{id}: dependencia desconocida "{ref}"',
     en: '{id}: unknown dependency "{ref}"',

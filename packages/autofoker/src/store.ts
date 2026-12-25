@@ -131,6 +131,8 @@ export type EventType =
   | 'run.created'
   | 'run.replanned'
   | 'item.claimed'
+  | 'item.confirmed'
+  | 'item.scope_narrowed'
   | 'item.done'
   | 'item.failed'
   | 'item.blocked'

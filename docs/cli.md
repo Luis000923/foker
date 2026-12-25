@@ -71,7 +71,7 @@ Optional requirements template: foker requirements init [--lang en|es] [--file R
 
 ## foker autofoker
 
-Autofoker: de la idea al MVP con agentes especializados. Con una frase ("Quiero migrar mi página a Laravel") elige el flujo. Sin acción: descubre y planifica o reanuda. Acciones: next, claim <id>, brief <id>, route, reconcile, approve-design, model-error <modelo>, usage, bench, pause [id], unpause <id>, cancel <id>, checkpoint, checkpoints, decide <texto>, continuity, verify <id>
+Autofoker: de la idea al MVP con agentes especializados. Con una frase ("Quiero migrar mi página a Laravel") elige el flujo. Sin acción: descubre y planifica o reanuda. Acciones: next, claim <id>, brief <id>, route, reconcile, approve-design, model-error <modelo>, usage, bench, pause [id], unpause <id>, cancel <id>, confirm <id>, checkpoint, checkpoints, decide <texto>, continuity, verify <id>
 
 | Flag | Tipo | Default | Descripción |
 |---|---|---|---|
@@ -576,6 +576,7 @@ Ejecuta checks
 | --checks | string | "" | Lista de checks |
 | --packages | string | "" | Lista de paquetes |
 | --changed | boolean | false | Solo cambios |
+| --discover | boolean | false | Qué puede validar este proyecto y qué falta, sin ejecutar nada |
 
 ## foker task begin
 

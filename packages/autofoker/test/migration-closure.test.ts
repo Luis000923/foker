@@ -92,7 +92,7 @@ describe('defects of the first migration with a real model', () => {
     const root = project(NODE);
     const trustBaseDir = temporary();
     await approveLegacyTrust(root, { trustBaseDir, approvedBy: 'test' });
-    const store = new TaskStore(root, { actor: 'agent' });
+    const store = new TaskStore(root, { actor: 'cli:agent' });
     const task = await store.begin({
       description: 'Move the store',
       scope: { paths: ['lib/**'] },

@@ -12,11 +12,14 @@ import {
   hashCanonicalJson,
   loadConfig,
   matchGlobs,
-  pathInScope,
   type PreflightNotice,
+  pathInScope,
   protectedPathsInScope,
   renderTokensCss,
   resolveTask,
+  type ScopeAccess,
+  scopeAccess,
+  splitScope,
   TaskStore,
   trustPreflight,
   trustPreflightNotice,
@@ -382,6 +385,8 @@ export interface Brief {
   context: string;
   references: string[];
   steps: string[];
+  /** What the agent may do with each part of the project. */
+  access?: ScopeAccess;
   /** FKR-POL-010 preflight (read-only; never grants). `notice` is present while a person must act. */
   trust_preflight?: PreflightNotice;
   /** What a dependency change in this scope will need (read-only, before editing); absent when it cannot touch one. */
@@ -645,6 +650,13 @@ export async function claimItem(root: string, id: string, options: ClaimOptions 
       await store.event('item.blocked', { id, reason: item.blocked_reason });
       return buildBrief(root, item, decision);
     }
+    // Plans made before 0.1.6-beta.5 hold scopes that reach protected paths: those paths leave the scope, never the
+    // policy. What is only protected stays refused.
+    const { writable, person } = splitScope(item.scope, loaded.policy.protected_paths);
+    if (writable.length && !person.length && writable.length <= 50 && writable.length !== item.scope.length) {
+      item.scope = writable;
+      await store.event('item.scope_narrowed', { id, scope: writable });
+    }
     assertUnprotectedScope(item.scope, loaded.policy.protected_paths);
     const tasks = new TaskStore(root, {
       actor: options.actor ?? 'foker',
@@ -784,6 +796,7 @@ export async function claimItem(root: string, id: string, options: ClaimOptions 
       language,
       options.trustBaseDir,
     );
+    brief.access = scopeAccess(brief.scope, loaded.policy);
     return withDependencyRequirements(root, brief, loaded.policy);
   });
 }
@@ -847,6 +860,7 @@ export async function readBrief(
   const { decision, delegation } = await bindDelegation(root, item.agent, routed, options.host);
   const brief = await buildBrief(root, item, decision, delegation);
   if (item.status !== 'claimed' || decision.blocked) return brief;
+  brief.access = scopeAccess(brief.scope, loaded.policy);
   const language = loaded.config.integrations.language === 'en' ? 'en' : 'es';
   return withDependencyRequirements(
     root,
@@ -1010,7 +1024,10 @@ export async function reconcile(
           // Never done while thresholds fail: queue the fixes, or stay blocked and re-evaluate later.
           await settleClaim(root, item.task_id, options.clock);
           const reason = performanceReport ? describeFailures(performanceReport) : 'not evaluated yet';
-          if (performanceReport && queueGateFixes(state, performanceReport)) {
+          if (
+            performanceReport &&
+            queueGateFixes(state, performanceReport, (await loadConfig(root)).policy.protected_paths)
+          ) {
             item.status = 'pending';
             item.task_id = null;
             item.blocked_reason = null;

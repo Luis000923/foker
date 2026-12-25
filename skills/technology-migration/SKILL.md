@@ -3,7 +3,7 @@ name: technology-migration
 description: Moves a project or a layer to another language, framework, version or database and proves it behaves the same. Use when the person asks to change technology.
 license: MIT
 metadata:
-  foker-skill-version: "1.1.0"
+  foker-skill-version: "1.2.0"
   foker-contract: "foker.skill.yaml"
   foker-category: "development"
 ---
@@ -20,19 +20,22 @@ The original is the specification and is never changed. The person chooses the d
 3. Record the original before writing code. Read the rules `Rxx` of the plan and the generated scenarios, correct them
    against the code, add what is missing, then `npx foker migrate --baseline`.
    Details: [references/verification.md](references/verification.md).
-4. Take one increment at a time with `npx foker autofoker next`. Read the original code of each component before
+4. Take one increment at a time: `npx foker autofoker next`, `claim <id>`, the work, `npx foker task submit <task>`. Read the original code of each component before
    writing its replacement. Keep rules, messages, addresses and formats, also the odd ones: report those.
 5. If the database or its data is involved, read [references/database.md](references/database.md) first.
 6. Run `npx foker migrate --verify` after each increment. Each difference becomes a task: correct the new code. Never
    edit a scenario to make it pass.
-7. Fill `foker/migrations/<id>/trace.yaml` and run `npx foker migrate --trace`: no component without a destination.
-8. Hand over the result of each component. Deploying, changing a domain and touching real data belong to a person.
+7. Submit a task when its work is done, also when a check does not exist in this project (`npx foker validate --discover`
+   lists them). The task then waits for a person with its work and its evidence. Never cancel it for that reason, never
+   edit `foker.config.yaml` and never report an absent check as passed.
+8. Fill `foker/migrations/<id>/trace.yaml` and run `npx foker migrate --trace`: no component without a destination.
+9. Hand over the result of each component. Deploying, changing a domain and touching real data belong to a person.
 
 After an interruption or to go back: [references/recovery.md](references/recovery.md). If you cannot open a reference,
 run `npx foker skill show technology-migration references/<file>.md`.
 
 ## Validation
-`npx foker migrate --status` shows the result of a verification that is not older than the code. Say `VERIFIED` only
+`npx foker migrate --status` tells what is implemented, verified, blocked and finished, and what is left. Say `VERIFIED` only
 for components with that verdict; the others keep theirs: partially verified, failed, not tested or human review.
 
 ## Common mistakes

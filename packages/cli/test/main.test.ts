@@ -60,7 +60,10 @@ describe('sin git en el PATH (modo degradado)', () => {
         const payload = JSON.parse(out.join(''));
         expect(payload.errors, argv.join(' ')).toEqual([]);
         expect(code, argv.join(' ')).toBe(0);
-        expect(payload.warnings).toEqual([
+        // `task begin` also says that a person has to trust the configuration: `submit` would block without it.
+        const warnings = payload.warnings.filter((w: { code: string }) => w.code !== 'FKR-POL-010');
+        expect(payload.warnings.length - warnings.length).toBe(argv[0] === 'task' ? 1 : 0);
+        expect(warnings).toEqual([
           expect.objectContaining({ code: 'FKR-MAP-001', message: expect.stringContaining('git no está instalado') }),
         ]);
       }

@@ -55,8 +55,6 @@ export async function trustPreflight(root: string, options: PreflightOptions = {
   });
   try {
     const loaded = await loadConfig(root, options.configPath ? { configPath: options.configPath } : {});
-    if (!hasRunChecks(loaded.config.validation))
-      return build('not_needed', 'not_applicable', 'no validation commands need trust', [], '', loaded.commandsHash);
     // The effective-command digest (ADR-056) is part of the fingerprint, so a changed script warns again even
     // when there is no trust record to diff against.
     const digest = await resolveCommandBinding(root, loaded.config.validation)
@@ -69,7 +67,12 @@ export async function trustPreflight(root: string, options: PreflightOptions = {
     };
     const state = await trustState(root, loaded.commandsHash, base).catch(() => null);
     const status = trustStatus(state, true);
-    if (status === 'trusted') return build('trusted', status, 'trusted', [], '', seed);
+    // `submit` asks for trust also when every check is built in. The preflight says what will happen, so it only
+    // reports `not_needed` once a person has trusted a configuration that runs no command.
+    if (status === 'trusted')
+      return hasRunChecks(loaded.config.validation)
+        ? build('trusted', status, 'trusted', [], '', seed)
+        : build('not_needed', 'not_applicable', 'trusted, and no validation command runs', [], '', seed);
     const moved = [
       ...(state?.binding?.changed ?? []),
       ...(state?.binding?.added ?? []),

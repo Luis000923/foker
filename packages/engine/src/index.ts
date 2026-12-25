@@ -33,6 +33,7 @@ export * from './authz/index.js';
 
 import { isTrustedAuthorized } from './authz/trust.js';
 
+export * from './capabilities.js';
 export {
   ABSENT_DIGEST,
   assertBindingVerifiable,

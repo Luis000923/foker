@@ -21,6 +21,7 @@ import type {
   TaskRecord,
 } from '@foker/schemas';
 import { trustDenialMessage, trustOptions, trustState } from '../authz/trust.js';
+import { requiredChecks } from '../capabilities.js';
 import { loadConfig } from '../config.js';
 import { type LanguageCoverage, languageCoverage, summarizeCoverage, toolchainMissing } from '../coverage.js';
 import { dependencyGateFindings, runDependencyCheck } from '../dependencies.js';
@@ -53,6 +54,8 @@ export interface EvalContext {
   dropChanges?: Set<string>;
   /** Files of the task: a check that reads one file at a time needs no other. */
   changed?: string[];
+  /** An absent check is an error of the call (`foker validate`), not the result of a task. */
+  strict?: boolean;
   out?: { loaded?: Loaded; packages?: string[]; preexisting?: PreexistingChange[] };
 }
 const hash = (value: unknown) => hashCanonicalJson(JSON.stringify(value));
@@ -153,10 +156,28 @@ async function execute(
   secrets: Finding[] = [],
   ctx: EvalContext = {},
 ): Promise<GateResult & { coverage?: LanguageCoverage[] }> {
-  assertChecksExist(
-    loaded.config.validation.checks,
-    names.map((name) => ({ name, origin: gate === 'skill' ? 'la skill de la tarea' : 'el perfil de validación' })),
-  );
+  // What a skill wants is a wish about any project; the profile is the minimum of this one. An absent check of the
+  // profile stops the validation, and the task waits for a person with its work instead of failing outside of it.
+  const wanted = names;
+  const { run, absent } =
+    gate === 'skill'
+      ? await requiredChecks(root, loaded.config.validation, wanted)
+      : { run: [...wanted], absent: [] as Awaited<ReturnType<typeof requiredChecks>>['absent'] };
+  names = run;
+  try {
+    assertChecksExist(
+      loaded.config.validation.checks,
+      names.map((name) => ({ name, origin: 'el perfil de validación' })),
+    );
+  } catch (error) {
+    if (ctx.strict) throw error;
+    return {
+      gate,
+      status: 'blocked',
+      findings: [{ code: 'FKR-VAL-001', message: (error as Error).message }],
+      checks: [],
+    };
+  }
   const trust = await trustState(ctx.trustRoot ?? root, loaded.commandsHash, trustOptions(options, root));
   if (!trust.trusted)
     return {
@@ -245,11 +266,24 @@ async function execute(
     ...(ctx.changed ? { files: ctx.changed } : {}),
     syntax,
   });
+  const failed = !checks.every((c) => c.status === 'pass');
+  const open: Finding[] = [];
+  const passed = new Set(checks.filter((c) => c.status === 'pass').map((c) => c.check));
+  for (const { check, state, reason, alternatives, proposal } of absent) {
+    const covered = alternatives.length > 0 && alternatives.every((name) => passed.has(name));
+    const told = covered
+      ? `${state}: ${reason}. The policy of the project accepts instead: ${alternatives.join(', ')}`
+      : `${state}: ${reason}${proposal ? ` (${proposal.run.join(' ')})` : ''}`;
+    // It did not run, and the evidence says so whatever the gate decides.
+    checks.push({ check, status: 'skipped', exit_code: null, duration_ms: 0, findings: [], output_tail: told });
+    if (!covered && state !== 'NOT_APPLICABLE')
+      open.push({ rule: 'skill/check-absent', severity: 'warning', message: `${check} ${told}` });
+  }
   return {
     gate,
-    status: blocked ? 'blocked' : checks.every((c) => c.status === 'pass') ? 'pass' : 'fail',
+    status: blocked ? 'blocked' : failed ? 'fail' : open.length ? 'approval_required' : 'pass',
     checks,
-    findings: checks.flatMap((c) => c.findings),
+    findings: [...checks.flatMap((c) => c.findings), ...open],
     coverage,
   };
 }
@@ -673,7 +707,9 @@ export async function validateProfile(
         })),
       ),
     );
-    const result = await execute(root, loaded, options.checks ?? names, packages, options, 'checks', secretFindings);
+    const result = await execute(root, loaded, options.checks ?? names, packages, options, 'checks', secretFindings, {
+      strict: true,
+    });
     await mkdir(join(root, '.foker/runs/adhoc'), { recursive: true });
     let timestamp = Date.now();
     let directory: string;

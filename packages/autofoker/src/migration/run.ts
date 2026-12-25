@@ -21,8 +21,10 @@ import {
   gitIgnoredPaths,
   gitOptional,
   gitText,
+  TaskStore,
   withLock,
 } from '@foker/engine';
+import type { AutofokerItem } from '@foker/schemas';
 import { scanTree } from '../recognize.js';
 import { readInside, StateStore } from '../store.js';
 import { addTasks } from '../tasks.js';
@@ -43,7 +45,7 @@ import { type Inventory, takeInventory } from './inventory.js';
 import { type MigrationPlan, planMigration, STRATEGIES, type Strategy } from './plan.js';
 import { type CheckpointInfo, listCheckpoints } from './recover.js';
 import { type MigrationRequest, resolveRequest } from './request.js';
-import { tracePath, traceTemplate } from './trace.js';
+import { traceMigration, tracePath, traceTemplate } from './trace.js';
 
 /**
  * A migration from the plan to the hand-over. The original project is read, never written, except for Foker's own
@@ -343,6 +345,15 @@ export function renderPlanDocument(m: Migration): string {
         (i) =>
           `- **${i.severity}** ${i.message}${i.alternatives.length ? ` Options: ${i.alternatives.join('; ')}.` : ''}`,
       ),
+    ),
+    '',
+    '## Where it starts',
+    '',
+    ...list(
+      (m.inventory.entries ?? []).map((e) => {
+        const held = m.inventory.components.filter((c) => c.sources.some((s) => s.replace(/:\d+$/, '') === e.file));
+        return `- \`${cell(e.file).replace(/`/g, "'")}\` (${e.kind}; ${e.evidence.map(cell).join(', ')}): ${held.map((c) => c.id).join(', ') || 'no component'}`;
+      }),
     ),
     '',
     '## Mapping',
@@ -737,17 +748,22 @@ async function worktreeFits(m: Migration): Promise<boolean> {
   return top !== null && (await realpath(top)) === (await realpath(root));
 }
 
+/** Tells whether Git ignores a file of a folder. Without Git nothing is ignored. */
+export async function ignoredBy(root: string): Promise<(path: string) => boolean> {
+  const ignored = await gitIgnoredPaths(root).catch(() => null);
+  if (!ignored) return () => false;
+  return (path) =>
+    ignored.files.has(path) ||
+    path.split('/').some((_, n, parts) => n > 0 && ignored.directories.has(parts.slice(0, n).join('/')));
+}
+
 /** Files of the original that are not as they were when the plan was made. */
 export async function sourceDrift(m: Migration): Promise<string[]> {
   if (!existsSync(m.source.root)) return ['(the original folder is not there)'];
   const { files } = await hashTree(m.source.root);
   const paths = new Set([...Object.keys(files), ...Object.keys(m.source.files)]);
   // A worktree never gets what Git ignores, and caches and logs change on their own. A copy does get it.
-  const ignored = (await worktreeFits(m)) ? await gitIgnoredPaths(m.source.root) : null;
-  const skipped = (path: string) =>
-    ignored !== null &&
-    (ignored.files.has(path) ||
-      path.split('/').some((_, n, parts) => ignored.directories.has(parts.slice(0, n).join('/'))));
+  const skipped = (await worktreeFits(m)) ? await ignoredBy(m.source.root) : () => false;
   return [...paths].filter((p) => files[p] !== m.source.files[p] && !UNWATCHED.test(p) && !skipped(p)).sort();
 }
 
@@ -800,7 +816,10 @@ const copies = (hashes: Iterable<string>): Map<string, number> => {
 
 async function workspaceHash(path: string): Promise<{ hash: string; files: Record<string, string> }> {
   const { files } = await hashTree(path);
-  return { hash: sha(JSON.stringify(Object.entries(files).sort())), files };
+  // Logs and caches change on their own: they do not make a result old.
+  const ignored = await ignoredBy(path);
+  const kept = Object.entries(files).filter(([p]) => !ignored(p));
+  return { hash: sha(JSON.stringify(kept.sort())), files };
 }
 
 export function componentVerdicts(
@@ -952,12 +971,48 @@ export async function repairTasks(m: Migration): Promise<string[]> {
   return (await addTasks(place, inputs, { defaultScope: ['**'] })).added.map((t) => t.id);
 }
 
+/**
+ * `implemented`: its new files are there. `verified`: the current code gave the answers of the original.
+ * `finished`: its task is also closed in the ledger. One never stands for another.
+ */
+export type MigrationState =
+  | 'planned'
+  | 'in_progress'
+  | 'implemented'
+  | 'verified'
+  | 'blocked'
+  | 'finished'
+  | 'cancelled';
+
+export interface IncrementStatus {
+  id: string;
+  title: string;
+  item: string | null;
+  /** The item of the backlog, as the ledger left it. */
+  status: string;
+  state: MigrationState;
+  evidence: {
+    task: string | null;
+    /** State of the task in its ledger, or null when it cannot be read. */
+    task_state: string | null;
+    /** What the last verification says of its components, only while it belongs to the current files. */
+    verdicts: Record<string, Verdict>;
+    verified_at: string | null;
+    /** Components whose new files are in the workspace. */
+    implemented: string[];
+  };
+}
+
 export interface MigrationStatus {
   migration: Migration;
   home: string;
   workspace_missing: boolean;
   source_changed: string[];
-  increments: { id: string; title: string; status: string; item: string | null }[];
+  /** Where the whole migration is. It is worked out from the records every time and stored nowhere else. */
+  state: MigrationState;
+  increments: IncrementStatus[];
+  /** What is left before the migration is finished, each with the way on. */
+  pending: { increment: string; item: string | null; reason: string; next: string | null }[];
   /** The result belongs to other files than those in the workspace now. */
   verification_stale: boolean;
   decisions_needed: string[];
@@ -993,17 +1048,120 @@ const PHASE: Record<MigrationStatus['next'], [MigrationStatus['phase'], string]>
   none: ['closed', 'foker-orchestrator'],
 };
 
+const PASSED: ReadonlySet<Verdict> = new Set<Verdict>(['VERIFIED']);
+
+/** The state of each increment, from the ledger, the trace and the last verification. It writes nothing. */
+async function incrementStates(
+  m: Migration,
+  items: readonly AutofokerItem[],
+  active: boolean,
+  stale: boolean,
+): Promise<{ increments: IncrementStatus[]; pending: MigrationStatus['pending'] }> {
+  const place = m.workspace;
+  const tasks = place && active ? new TaskStore(place.path) : undefined;
+  const v = stale ? null : m.verification;
+  const verdicts = new Map(v?.components.map((c) => [c.component, c.verdict]));
+  const trace = active ? await traceMigration(place?.path ?? '', m.id).catch(() => undefined) : undefined;
+  const moved = new Set(trace?.rows.filter((r) => r.state === 'done').map((r) => r.component));
+  const pending: MigrationStatus['pending'] = [];
+  const increments: IncrementStatus[] = [];
+  for (const i of m.plan.increments) {
+    // A start that was cut may not have written the link; the title says the same.
+    const item =
+      items.find((x) => x.id === place?.items[i.id]) ?? items.find((x) => x.title.startsWith(`${m.id} ${i.id}: `));
+    const task = item?.task_id ? await tasks?.get(item.task_id).catch(() => undefined) : undefined;
+    const own = Object.fromEntries(
+      i.components.flatMap((c) => (verdicts.has(c) ? [[c, verdicts.get(c) as Verdict]] : [])),
+    );
+    const values = Object.values(own);
+    const checks = i.title === 'Verify equivalence';
+    const proven = checks
+      ? v !== null && PASSED.has(v.overall)
+      : i.components.length > 0 && values.length === i.components.length && values.every((x) => PASSED.has(x));
+    const implemented = i.components.filter((c) => moved.has(c));
+    const status = item?.status ?? 'pending';
+    const waits = task && ['AWAITING_APPROVAL', 'BLOCKED'].includes(task.state);
+    const state: MigrationState =
+      status === 'done'
+        ? 'finished'
+        : status === 'cancelled'
+          ? 'cancelled'
+          : status === 'blocked' || waits
+            ? 'blocked'
+            : proven
+              ? 'verified'
+              : i.components.length && implemented.length === i.components.length
+                ? 'implemented'
+                : status === 'claimed' || implemented.length
+                  ? 'in_progress'
+                  : 'planned';
+    increments.push({
+      id: i.id,
+      title: i.title,
+      item: item?.id ?? place?.items[i.id] ?? null,
+      status,
+      state,
+      evidence: {
+        task: item?.task_id ?? null,
+        task_state: task?.state ?? null,
+        verdicts: own,
+        verified_at: proven || values.length ? (v?.at ?? null) : null,
+        implemented,
+      },
+    });
+    if (state === 'finished') continue;
+    pending.push({
+      increment: i.id,
+      item: item?.id ?? null,
+      reason:
+        state === 'cancelled'
+          ? proven || implemented.length
+            ? 'its task was cancelled and the work is still there'
+            : 'its task was cancelled'
+          : waits
+            ? `its task is ${task.state}`
+            : (item?.blocked_reason ?? (state === 'verified' ? 'its task is not closed' : `it is ${state}`)),
+      next:
+        !item || !active
+          ? null
+          : waits
+            ? `foker task status ${task.task_id}`
+            : (item.next_action ?? (status === 'pending' ? `foker autofoker claim ${item.id}` : null)),
+    });
+  }
+  return { increments, pending };
+}
+
+/** One state for the whole migration. What was proven stays visible when tasks are open, blocked or cancelled. */
+function overallState(m: Migration, increments: readonly IncrementStatus[], stale: boolean): MigrationState {
+  if (m.stage === 'rolled_back') return 'cancelled';
+  if (m.stage !== 'started') return 'planned';
+  const every = (...states: MigrationState[]) =>
+    increments.length > 0 && increments.every((i) => states.includes(i.state));
+  const proven = Boolean(m.verification && !stale && PASSED.has(m.verification.overall));
+  if (proven) return every('finished') ? 'finished' : 'verified';
+  if (every('cancelled')) return 'cancelled';
+  if (increments.some((i) => i.state === 'blocked')) return 'blocked';
+  const work = increments.filter((i) => Object.keys(i.evidence.verdicts).length || i.evidence.implemented.length);
+  const components = m.plan.increments.filter((i) => i.components.length).map((i) => i.id);
+  if (
+    components.length &&
+    components.every((id) =>
+      increments.some((i) => i.id === id && ['implemented', 'verified', 'finished'].includes(i.state)),
+    )
+  )
+    return 'implemented';
+  return work.length || increments.some((i) => i.state !== 'planned') ? 'in_progress' : 'planned';
+}
+
 export async function migrationStatus(cwd: string, id?: string): Promise<MigrationStatus> {
   const { migration, home, lost } = await findMigration(cwd, id);
   const place = migration.workspace;
   const active = Boolean(place && !lost && migration.stage === 'started');
   const state = place && active ? await new StateStore(place.path).load().catch(() => undefined) : undefined;
-  const increments = migration.plan.increments.map((i) => {
-    const item = place?.items[i.id] ?? null;
-    return { id: i.id, title: i.title, item, status: state?.items.find((x) => x.id === item)?.status ?? 'pending' };
-  });
   const v = migration.verification;
   const stale = Boolean(v && place && active && (await workspaceHash(place.path)).hash !== v.workspace_hash);
+  const { increments, pending: open } = await incrementStates(migration, state?.items ?? [], active, stale);
   const verifyStep = increments.find((i) => i.title === 'Verify equivalence')?.id;
   const developed = increments
     .filter((i) => i.id < (verifyStep ?? ''))
@@ -1051,6 +1209,8 @@ export async function migrationStatus(cwd: string, id?: string): Promise<Migrati
     agent: working ?? usual,
     rules_untested: (migration.inventory.rules ?? []).filter((r) => !tested.has(r.id)).length,
     workspace_missing: lost,
+    state: overallState(migration, increments, stale),
+    pending: open,
     source_changed: await sourceDrift(migration),
     increments,
     verification_stale: stale,

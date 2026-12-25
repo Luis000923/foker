@@ -247,6 +247,14 @@ baseline: McpBaseline
 allowed_paths: Glob[]
 protected_paths_in_scope: string[]
 checks: string[]
+/**
+ * Checks that the skill asks for and this project does not have. They did not run and do not count as passed.
+ */
+absent_checks?: {
+check: string
+state: string
+reason: string
+}[]
 diagnostics?: Diagnostics
 context?: McpTaskContext
 /**
@@ -915,6 +923,15 @@ profiles?: {
  */
 checks: [Name, ...(Name)[]]
 } | undefined
+}
+/**
+ * Checks that this project accepts instead of one that a skill asks for and the project does not have, for example `lint: [syntax, security]`. All of them have to pass. The evidence still says that the absent check did not run. It is part of the command hash: changing it needs `foker trust`.
+ */
+alternatives?: {
+/**
+ * @minItems 1
+ */
+[k: string]: [Name, ...(Name)[]] | undefined
 }
 checks?: {
 [k: string]: CheckConfig | undefined
