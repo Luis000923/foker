@@ -588,6 +588,9 @@ function claimToken(item: AutofokerItem): string {
   return `autofoker-${item.id}-${item.escalations}-${item.attempts}${requeue}`;
 }
 
+/** Skill whose checks count when an item of a migration is submitted. */
+const MIGRATION_SKILL = 'technology-migration';
+
 /** Reclama una tarea lista: decide modelo, crea la tarea Foker con su alcance y devuelve el brief. */
 export async function claimItem(root: string, id: string, options: ClaimOptions = {}): Promise<Brief> {
   const store = new StateStore(root, options.clock);
@@ -669,6 +672,8 @@ export async function claimItem(root: string, id: string, options: ClaimOptions 
           description: taskDescription(item),
           scope: { paths: item.scope as [string, ...string[]] },
           profile: 'default',
+          // The checks of a migration are part of its task: one that the project lacks is told, not passed over.
+          ...(item.skills.includes(MIGRATION_SKILL) ? { skill: MIGRATION_SKILL } : {}),
           max_attempts: loaded.policy.tasks.max_attempts_default ?? 3,
           // Cambia con cada escalado o cancelación: un claim repetido tras un fallo de escritura reutiliza la tarea;
           // uno nuevo tras CANCELLED no recibe la tarea cancelada.
