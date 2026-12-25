@@ -51,7 +51,7 @@ debajo de su presupuesto de 9000 tokens (medido: 8995).
 | Tipo | Humano | Operaciones permitidas |
 |---|---|---|
 | `developer` | sí | `task.reject`, `trust.grant`, `trust.revoke`, `registry.revoke` |
-| `approver` | sí | `task.approve`, `task.reject`, `task.unblock`, `task.scope_expand` |
+| `approver` | sí | `task.approve`, `task.reject`, `task.unblock` (incluye `item.resume`), `task.scope_expand` |
 | `policy_admin` | sí | `policy.change`, `registry.*`, `security.level`, `trust.grant`, `trust.revoke` |
 | `ci` | no | `trust.grant`, `task.reject`, `registry.revoke` |
 | `agent` | no | ninguna |
