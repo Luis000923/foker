@@ -21,12 +21,12 @@
 // Env: TLA2TOOLS_JAR (jar path), FOKER_TLC_TIMEOUT (seconds per check, default of the profile),
 // FOKER_TLC_JOBS (small checks at the same time), FOKER_TLC_SMALL_XMX (their heap, default 1g),
 // FOKER_TLC_XMX (heap of a large check, default 4g), FOKER_TLC_WORKERS (its workers, default auto),
-// FOKER_TLC_HEAVY_JOBS (large checks at the same time, default 1, or 2 with 12 threads and 9 GiB free),
+// FOKER_TLC_HEAVY_JOBS (large checks at the same time, after the small ones, default 1),
 // FOKER_TLC_STATES (where TLC writes its states: a disk with some 10 GB free, default ~/.cache/foker-tools/tla/states).
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { availableParallelism, freemem, homedir, platform, tmpdir } from 'node:os';
+import { availableParallelism, homedir, platform, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deadActions, loadSuites, takenActions, traceMatrix } from './lib/formal-suite.mjs';
@@ -188,12 +188,9 @@ const smallXmx = process.env['FOKER_TLC_SMALL_XMX'] || '1g';
 const timeout = Number(process.env['FOKER_TLC_TIMEOUT'] || profiles[profile].check_timeout_s) * 1000;
 const threads = availableParallelism();
 const jobs = Math.max(1, Number(process.env['FOKER_TLC_JOBS']) || Math.min(8, Math.ceil(threads / 2)));
-// TLC stops gaining speed long before 16 workers: two large checks with half of them each end sooner than in a row.
-const heavyJobs = Math.max(
-  1,
-  Number(process.env['FOKER_TLC_HEAVY_JOBS']) || (threads >= 12 && freemem() > 9 * 2 ** 30 ? 2 : 1),
-);
-const workers = process.env['FOKER_TLC_WORKERS'] || (heavyJobs > 1 ? String(Math.floor(threads / heavyJobs)) : 'auto');
+const heavyJobs = Math.max(1, Number(process.env['FOKER_TLC_HEAVY_JOBS']) || 1);
+const workers =
+  process.env['FOKER_TLC_WORKERS'] || (heavyJobs > 1 ? String(Math.max(1, Math.floor(threads / heavyJobs))) : 'auto');
 const generated = mkdtempSync(join(process.env['TMPDIR'] || tmpdir(), 'foker-tlc-cfg-'));
 process.on('exit', () => rmSync(generated, { recursive: true, force: true }));
 const all = loadSuites(root, generated);
@@ -256,8 +253,10 @@ try {
 } catch {}
 const guess = (/** @type {import('./lib/formal-suite.mjs').Check} */ c) =>
   times[c.id] ?? (c.expect !== 'pass' ? 1 : /Live/.test(c.id) ? 30 : 10);
-// The large checks of FAST are not so large: they run beside the small ones where the computer has room.
-const together = profile === 'fast' && jobs > 4 && !process.env['FOKER_TLC_WORKERS'];
+// Where the computer has room a large check runs beside the small ones, and takes every thread once they have ended.
+// The large checks of FAST are not so large: two of them, and no small one less.
+const together = jobs > 4 && !process.env['FOKER_TLC_WORKERS'] && !process.env['FOKER_TLC_HEAVY_JOBS'];
+let small = 0;
 /** @param {import('./lib/formal-suite.mjs').Check} check @returns {Promise<{code: number | null, signal: string | null, out: string, seconds: number, peak_rss_mb: number | null}>} */
 function runTlc(check) {
   const meta = mkdtempSync(join(stateDir, 'foker-tlc-'));
@@ -279,7 +278,7 @@ function runTlc(check) {
         jar,
         'tlc2.TLC',
         '-workers',
-        check.heavy ? (together ? '4' : workers) : check.expect === 'pass' ? '2' : '1',
+        check.heavy ? (together && small > 0 ? '4' : workers) : check.expect === 'pass' ? '2' : '1',
         ...(check.coverage ? ['-coverage', '1'] : []),
         // Temporal properties are checked once, on the whole graph, and not again and again while it grows.
         ...(check.expect === 'pass' ? ['-lncheck', 'final'] : []),
@@ -372,14 +371,17 @@ async function verify(check) {
 const begun = Date.now();
 /** @param {boolean} heavy @param {number} at_once */
 const pool = async (heavy, at_once) => {
+  if (!heavy) small = at_once;
   const queue = checks.filter((c) => c.heavy === heavy).sort((a, b) => guess(b) - guess(a));
   await Promise.all(
     Array.from({ length: at_once }, async () => {
       for (let next = queue.shift(); next; next = queue.shift()) await verify(next);
+      if (!heavy) small--;
     }),
   );
 };
-if (together) await Promise.all([pool(true, 2), pool(false, jobs)]);
+if (together && profile === 'fast') await Promise.all([pool(false, jobs), pool(true, 2)]);
+else if (together) await Promise.all([pool(false, jobs - 2), pool(true, 1)]);
 else {
   await pool(false, jobs);
   await pool(true, heavyJobs);
