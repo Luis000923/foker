@@ -6,7 +6,8 @@ import { join } from 'node:path';
 
 /**
  * @typedef {{ id: string, model: string, kind: 'config' | 'mutant' | 'witness', dir: string, path: string, spec: string,
- *   expect: 'pass' | 'violation', property?: string, temporal?: boolean, heavy: boolean, profiles: string[], about: string,
+ *   expect: 'pass' | 'violation', property?: string, temporal?: boolean, heavy: boolean, coverage: boolean,
+ *   profiles: string[], about: string,
  *   mutant_only_actions?: string[] }} Check
  */
 
@@ -100,6 +101,7 @@ export function loadSuites(root, out) {
     const temporal = c.expect !== 'pass' && propertiesOf(readFileSync(join(budget, c.cfg), 'utf8')).properties;
     return {
       heavy: false,
+      coverage: false,
       temporal: temporal && temporal.length === 1 && temporal[0] === c.property,
       ...c,
       id: c.cfg,
@@ -123,6 +125,7 @@ export function loadSuites(root, out) {
         path: c.cfg,
         expect: 'pass',
         heavy: c.heavy === true,
+        coverage: c.coverage === true,
         profiles: c.profiles,
         about: '',
       });
@@ -141,6 +144,7 @@ export function loadSuites(root, out) {
         property: x.violates,
         temporal: !invariant,
         heavy: false,
+        coverage: false,
         profiles: gates,
         about: x.defect,
       });
@@ -156,6 +160,7 @@ export function loadSuites(root, out) {
         expect: 'violation',
         property: w.name,
         heavy: false,
+        coverage: false,
         profiles: gates,
         about: w.shows,
       });
@@ -164,12 +169,25 @@ export function loadSuites(root, out) {
   return checks;
 }
 
-/** Actions that TLC reports as never taken in its last coverage table. @param {string} out @returns {Set<string>} */
-export function deadActions(out) {
+/**
+ * How many times each action was taken, from the last coverage table of TLC.
+ * @param {string} out @returns {Map<string, number>}
+ */
+export function takenActions(out) {
   /** @type {Map<string, number>} */
   const taken = new Map();
   for (const table of out.split('The coverage statistics at').slice(-1))
     for (const m of table.matchAll(/^<(\w+) line [^>]*>: \d+:(\d+)/gm))
       taken.set(m[1] ?? '', (taken.get(m[1] ?? '') ?? 0) + Number(m[2]));
-  return new Set([...taken].filter(([name, n]) => n === 0 && name !== 'Init').map(([name]) => name));
+  return taken;
+}
+
+/**
+ * Actions that some configuration reports and none takes. A configuration with another Spec says nothing about the
+ * actions that it does not have, so its silence never counts as use.
+ * @param {Map<string, number>[]} reports @returns {string[]}
+ */
+export function deadActions(reports) {
+  const names = new Set(reports.flatMap((r) => [...r.keys()]));
+  return [...names].filter((name) => name !== 'Init' && reports.every((r) => !r.get(name))).sort();
 }

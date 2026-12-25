@@ -4,7 +4,8 @@
   "configs": [
     {
       "cfg": "SyncTxFast.cfg",
-      "profiles": ["fast", "standard", "deep", "release"]
+      "profiles": ["fast", "standard", "deep", "release"],
+      "coverage": true
     },
     {
       "cfg": "SyncTxStandard.cfg",

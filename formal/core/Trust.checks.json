@@ -21,7 +21,8 @@
     },
     {
       "cfg": "TrustLive.cfg",
-      "profiles": ["fast", "standard", "deep", "release"]
+      "profiles": ["fast", "standard", "deep", "release"],
+      "coverage": true
     }
   ],
   "mutant_only_actions": ["Agent"],

@@ -25,7 +25,8 @@
     },
     {
       "cfg": "FileLockLiveBoot.cfg",
-      "profiles": ["fast", "standard", "deep", "release"]
+      "profiles": ["fast", "standard", "deep", "release"],
+      "coverage": true
     },
     {
       "cfg": "FileLockWide.cfg",

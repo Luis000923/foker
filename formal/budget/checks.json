@@ -1,12 +1,16 @@
 {
   "spec": "Budget.tla",
+  "mutant_only_actions": {
+    "Autonomy.tla": ["AgentTrust", "AutoReopen", "RacyApprove", "RacyRead"]
+  },
   "checks": [
     {
       "cfg": "BudgetFast.cfg",
       "expect": "pass",
       "profiles": ["fast", "standard", "release"],
       "about": "core invariants and action properties; 1 session, limits up to 1",
-      "heavy": true
+      "heavy": true,
+      "coverage": true
     },
     {
       "cfg": "BudgetUpgradeFast.cfg",
@@ -81,7 +85,8 @@
       "spec": "BudgetImport.tla",
       "expect": "pass",
       "profiles": ["fast", "standard", "release"],
-      "about": "export/import with compaction; tokens and money conserved (2 ledgers, 2 events)"
+      "about": "export/import with compaction; tokens and money conserved (2 ledgers, 2 events)",
+      "coverage": true
     },
     {
       "cfg": "BudgetImportNoCheck.cfg",
@@ -125,7 +130,8 @@
       "spec": "BudgetFeasible.tla",
       "expect": "pass",
       "profiles": ["fast", "standard", "release"],
-      "about": "adaptive claim policy: deferral only when not feasible; QA reserve, idempotence, conservation (3 items, costs up to 3)"
+      "about": "adaptive claim policy: deferral only when not feasible; QA reserve, idempotence, conservation (3 items, costs up to 3)",
+      "coverage": true
     },
     {
       "cfg": "BudgetFeasibleThreshold.cfg",
@@ -170,7 +176,8 @@
       "expect": "pass",
       "profiles": ["fast", "standard", "release"],
       "about": "autonomy: no self-authorization, grant expiry and uses, fencing, evidence, work and budget preserved, bounded recovery, cancelled stays, trust block needs a person (2 tasks, 2 sessions)",
-      "heavy": true
+      "heavy": true,
+      "coverage": true
     },
     {
       "cfg": "AutonomyStandard.cfg",
@@ -337,7 +344,8 @@
       "expect": "pass",
       "profiles": ["fast", "standard", "release"],
       "about": "planned-item grants consumed only by their item's task, re-queue only after a valid raise, no reactivation, session host ownership, idempotent reservations (2 items, 2 sessions, 2 hosts)",
-      "heavy": true
+      "heavy": true,
+      "coverage": true
     },
     {
       "cfg": "AutonomyGrantsStandard.cfg",
