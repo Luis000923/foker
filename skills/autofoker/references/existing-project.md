@@ -24,7 +24,7 @@ deduplicates, orders and checks cycles. Use `--tasks-file tasks.yaml` for ids, d
 - Before you stop for a usage limit or a break: `npx foker autofoker pause --note "<why>"`. Checkpoints are also
   automatic.
 - Record a technical decision with `npx foker autofoker decide "<text>"`. Pause, unpause or cancel one item with
-  `pause|unpause|cancel <id>`; unpause only what you paused, or when the person asks.
+  `pause|unpause|cancel <id>`; only a person can unpause, in their own terminal: give them the command.
 - `execution.mode: single` in `foker/config/models.yaml` means one agent with the session model and one task at a time.
 
 Then go back to the loop in `SKILL.md`.

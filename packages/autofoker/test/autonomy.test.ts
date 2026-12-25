@@ -23,10 +23,10 @@ import {
   renderAutonomyStatus,
   StateStore,
   setMessageLanguage,
-  unpauseItem,
   writeCheckpoint,
 } from '../src/index.js';
 import { commitAll, planned, project, work } from './helpers.js';
+import { personResumes } from './person.js';
 
 type Env = Awaited<ReturnType<typeof project>>;
 const grants = (env: Env) => ({
@@ -592,7 +592,7 @@ describe('who stopped an item: the person, an agent, a policy, the budget or an 
     }
     expect(renderAutonomyStatus(status)).not.toContain('Pausadas por ti');
     // The person decides: unpause clears the record.
-    await unpauseItem(env.root, 'A01');
+    await personResumes(env.root, 'A01');
     expect(
       ((await new StateStore(env.root).load()).items.find((i) => i.id === 'A01') as AutofokerItem).stop,
     ).toBeUndefined();

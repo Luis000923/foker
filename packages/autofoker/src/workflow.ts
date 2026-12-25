@@ -216,17 +216,31 @@ export async function applyPlan(
           return old;
         }
         added.push(item.id);
+        // A new plan changes the work, not the decision to stop it.
+        if (old?.status === 'paused')
+          return {
+            ...item,
+            status: 'paused' as const,
+            paused_from: 'pending' as const,
+            next_action: old.next_action ?? null,
+            ...(old.stop ? { stop: old.stop } : {}),
+          };
         return item;
       });
+      // A paused item that the new plan drops stays: a later plan could bring it back as pending.
+      const held = state.items
+        .filter((i) => i.status === 'paused' && i.origin !== 'audit' && !plan.items.some((p) => p.id === i.id))
+        .map((i) => ({ ...i, deps: i.deps.filter((d) => plan.items.some((p) => p.id === d)) }));
+      kept.push(...held.map((i) => i.id));
       // Las tareas de auditoría no las genera el plan: se conservan.
       const audits = state.items.filter((i) => i.origin === 'audit');
       const removed = state.items
-        .filter((i) => i.origin !== 'audit' && !plan.items.some((p) => p.id === i.id))
+        .filter((i) => i.origin !== 'audit' && i.status !== 'paused' && !plan.items.some((p) => p.id === i.id))
         .map((i) => i.id);
       // A run that is already done is not reopened just to add the performance gate.
       const reopens = !(state.phase === 'done' && added.length === 1 && added[0] === PERFORMANCE_ITEM);
       if (!reopens) added.length = 0;
-      state.items = [...(reopens ? next : next.filter((i) => i.id !== PERFORMANCE_ITEM)), ...audits];
+      state.items = [...(reopens ? next : next.filter((i) => i.id !== PERFORMANCE_ITEM)), ...held, ...audits];
       // An existing record is kept: replanning must not absorb the errors introduced meanwhile.
       if (added.includes(PERFORMANCE_ITEM)) state.performance_gate ??= await recordPerformanceState(root);
       state.mode = options.mode;

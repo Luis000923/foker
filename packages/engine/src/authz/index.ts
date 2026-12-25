@@ -23,6 +23,7 @@ export {
   DEFAULT_TTL_S,
   describeChallenge,
   diffCanonical,
+  type ItemSubject,
   MAX_TTL_S,
   newNonce,
   parseChallenge,

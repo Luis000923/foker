@@ -45,6 +45,7 @@ import {
   protectDeep,
   protectHistory,
   prototypeFiles,
+  ResumeRefused,
   readBrief,
   readCheckpoints,
   readInside,
@@ -70,7 +71,6 @@ import {
 } from '@foker/autofoker';
 import {
   ATTRIBUTION_PROJECT_FILE,
-  actionOrigin,
   FokerError,
   loadBaseline,
   redactSecrets,
@@ -82,7 +82,7 @@ import { Document, isNode } from 'yaml';
 import { type Command, type Context, flag, type Message, type Result } from '../types.js';
 import { userFile } from '../user-file.js';
 import { lifecycleAttribution } from './attribution.js';
-import { decisionOrigin } from './decision-origin.js';
+import { decisionOrigin, signedAuthorization } from './decision-origin.js';
 import { renderPerformance } from './optimize.js';
 import { interview, readAnswersFile, specTarget, writeSpec } from './spec.js';
 import { applyUiLanguage } from './ui-language.js';
@@ -570,17 +570,39 @@ async function action(ctx: Context, root: string, name: string, id: string | und
       return ok(result, `${id}: ${result.status}\n`, 0, await checkpointAfter(ctx, root, 'state.changed'));
     }
     case 'unpause': {
-      // Leaving a pause is the person's decision: inside a known agent session the CLI refuses it (defense in depth,
-      // not authentication; a same-user process without markers is the local L0 limit of ADR-048).
-      const origin = actionOrigin(ctx.env, true);
-      if (origin.kind === 'agent')
+      // Who may leave a pause is decided where the state changes (`unpauseItem`), not here.
+      try {
+        const signed = await signedAuthorization(ctx);
+        const result = await unpauseItem(root, need(), {
+          ...(signed ? { authorization: signed } : {}),
+          ...(ctx.nonInteractive || !ctx.confirm
+            ? {}
+            : {
+                confirm: (item) =>
+                  ctx.confirm?.(
+                    `¿Reanudar ${item.id} (${item.title})? En pausa por ${item.stop?.actor ?? 'unknown'} desde ${item.stop?.at ?? '—'}. [s/N] `,
+                  ) ?? Promise.resolve(false),
+              }),
+          authz: {
+            ...(ctx.trustBaseDir ? { baseDir: ctx.trustBaseDir } : {}),
+            ...(text(ctx, 'config') ? { configPath: text(ctx, 'config') } : {}),
+          },
+        });
+        return ok(result, `${id}: ${result.status}\n`, 0, await checkpointAfter(ctx, root, 'state.changed'));
+      } catch (error) {
+        if (!(error instanceof ResumeRefused)) throw error;
         return ok(
-          { id: need(), unpaused: false, needs: 'person', agent_host: origin.host },
-          `Reanudar ${need()} es decisión de una persona: se detectó una sesión de agente (${origin.host}). Ejecútalo desde tu propio terminal.\n`,
+          {
+            id: need(),
+            unpaused: false,
+            needs: 'person',
+            reason: error.reason,
+            ...(error.agentHost ? { agent_host: error.agentHost } : {}),
+          },
+          `${error.message}\n`,
           6,
         );
-      const result = await unpauseItem(root, need());
-      return ok(result, `${id}: ${result.status}\n`, 0, await checkpointAfter(ctx, root, 'state.changed'));
+      }
     }
     case 'cancel': {
       // Checkpoint before the operation: a cancellation has an effect on the ledger.
@@ -749,6 +771,8 @@ export const autofokerCommand: Command = {
       'string',
       'Tu id de sesión, formato ses_<ULID> (26 caracteres), tal como lo imprime --resume (o FOKER_SESSION): solo la sesión propietaria y del mismo --host puede escribir; no inventes ni compartas ids',
     ),
+    flag('authorization', 'string', 'unpause: desafío item.resume firmado (foker auth challenge item.resume)'),
+    flag('signature', 'string', 'unpause: firma SSHSIG del desafío'),
     flag('note', 'string', 'pause/checkpoint: nota breve'),
     flag('refs', 'string', 'decide: referencias a archivos o tareas, separadas por comas'),
     flag('supersedes', 'string', 'decide: id de la decisión que reemplaza'),

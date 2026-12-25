@@ -107,7 +107,7 @@ export type GitOid = string
  */
 export type CandidatePath = string
 export type GitMode = ("100644" | "100755" | "120000" | "160000")
-export type AuthzOperation = ("task.approve" | "task.reject" | "task.unblock" | "task.scope_expand" | "trust.grant" | "trust.revoke" | "policy.change" | "registry.genesis" | "registry.add" | "registry.update" | "registry.revoke" | "security.level")
+export type AuthzOperation = ("task.approve" | "task.reject" | "task.unblock" | "task.scope_expand" | "item.resume" | "trust.grant" | "trust.revoke" | "policy.change" | "registry.genesis" | "registry.add" | "registry.update" | "registry.revoke" | "security.level")
 export type AuthzDigest = string
 export type AuthzIdentityId = string
 export type AuthzIdentityType = ("developer" | "approver" | "policy_admin" | "agent" | "ci" | "external_verifier")
@@ -2052,7 +2052,7 @@ profile: ("legacy" | "standard" | "high")
 repo_id: AuthzDigest
 worktree_id: (AuthzDigest | null)
 subject: {
-kind: ("task" | "trust" | "registry" | "policy")
+kind: ("task" | "item" | "trust" | "registry" | "policy")
 }
 params: {
 

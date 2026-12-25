@@ -48,7 +48,14 @@ import { taskId } from './ulid.js';
 
 export { BASELINE_DIRTY_SAMPLE, BaselineTamperedError, diffSinceBaseline, projectBaseline } from './baseline.js';
 export { assertTransition, nextAction, TRANSITIONS } from './fsm.js';
-export { type ActionOrigin, actionOrigin, eventOrigin, originReason } from './origin.js';
+export {
+  type ActionOrigin,
+  actionOrigin,
+  agentAncestor,
+  eventOrigin,
+  observeCaller,
+  originReason,
+} from './origin.js';
 export {
   atomicJson,
   isSharingError,

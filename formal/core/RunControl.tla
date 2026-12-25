@@ -13,6 +13,8 @@
 (* The agents run under the session lock and only the owner writes; a       *)
 (* takeover by another provider takes the same lock. A person pauses the    *)
 (* item or cancels its task at any moment.                                  *)
+(* Who may unpause is checked in Resume; here Unpause is the act of a       *)
+(* person.                                                                  *)
 (* Each store is atomic here: TaskTxn, TaskBegin and Budget check them.     *)
 (*                                                                         *)
 (* Variant "ok" is the implementation. The others are defects:             *)
@@ -23,6 +25,7 @@
 (*   "nofence"    the owner is checked only when the command starts         *)
 (*   "stalesave"  the claim saves a copy of the state read before the lock  *)
 (*   "autoresume" reconcile returns a cancelled item to the queue            *)
+(*   "anyresume"  an agent takes a paused item back to the queue            *)
 (*   "newtoken"   every claim uses a new token                              *)
 (*   "nosettle"   the reservation of a finished task is never closed        *)
 (*   "unreserved" a refused reservation does not stop the claim             *)
@@ -168,6 +171,8 @@ Pause == Act /\ lock = None /\ item.st \in {"pending", "blocked"} /\ item' = [it
          /\ hold' = TRUE /\ UNCHANGED <<task, room>> /\ Others
 Unpause == lock = None /\ item.st = "paused" /\ Act /\ item' = [item EXCEPT !.st = "pending"] /\ hold' = FALSE
            /\ UNCHANGED <<task, room>> /\ Others
+AgentResume == /\ Variant = "anyresume" /\ lock = None /\ item.st = "paused" /\ item' = [item EXCEPT !.st = "pending"]
+               /\ UNCHANGED <<task, room, hold, person>> /\ Others
 Cancel == Act /\ \E k \in Toks : task[k] = "active" /\ task' = [task EXCEPT ![k] = "person"]
           /\ hold' = TRUE /\ UNCHANGED <<item, room>> /\ Others
 \* A person raises the budget: a blocked item goes back to the queue with a new token (budget_requeues).
@@ -181,7 +186,7 @@ Estimate == est < MaxEst /\ est' = est + 1
 Step(h) == \/ Lock(h) \/ Begin(h) \/ Reserve(h) \/ Retire(h) \/ FreeHold(h) \/ Refuse(h) \/ Save(h) \/ Block(h)
            \/ Park(h) \/ Settle(h) \/ Finish(h) \/ Unlock(h)
 Next == \/ \E h \in Hosts : Start(h) \/ Step(h) \/ Crash(h) \/ Takeover(h)
-        \/ Complete \/ Pause \/ Unpause \/ Cancel \/ Raise \/ Exhaust \/ Estimate
+        \/ Complete \/ Pause \/ Unpause \/ AgentResume \/ Cancel \/ Raise \/ Exhaust \/ Estimate
 Spec == Init /\ [][Next]_vars
 \* Fair: the hosts go on and try again. People, faults and the budget are not.
 LiveSpec == Spec /\ \A h \in Hosts : SF_vars(Step(h)) /\ SF_vars(Start(h))

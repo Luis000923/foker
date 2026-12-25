@@ -17,10 +17,12 @@ failed. It does not prove the TypeScript code. The code is joined to the models 
 | [`LockOrder`](../../formal/core/LockOrder.tla) | the order in which commands nest their locks | every interleaving of eight command paths |
 | [`TaskBegin`](../../formal/core/TaskBegin.tla) | creation of a task with a client token | kill at any step, torn intent, a reader that recovers meanwhile, retries |
 | [`TaskTxn`](../../formal/core/TaskTxn.tla) | transaction journal and signed approvals | kill, failed write, torn last line, edit, expiry, revocation, withdrawal, replay |
-| [`SyncTx`](../../formal/core/SyncTx.tla) | journaled `foker sync` and `foker init` | kill, failed write, an edit by a person during the run, simultaneous runs |
+| [`SyncTx`](../../formal/core/SyncTx.tla) | journaled `foker sync` and `foker init` | kill, failed write, an edit at any moment, also through an old handle, simultaneous runs |
 | [`MigrationRun`](../../formal/core/MigrationRun.tla) | `foker migrate`: start, decide, rollback | kill at any step, deleted workspace, simultaneous commands |
 | [`MigrationRestore`](../../formal/core/MigrationRestore.tla) | checkpoints and `foker migrate --restore` | kill or full disk at any write, a content that is lost, an edit by somebody else, repeated restores |
 | [`Trust`](../../formal/core/Trust.tla) | trust in the commands of a workspace | a change while the person answers, a change after the copy, an unreadable definition, withdrawal |
+| [`Checkpoint`](../../formal/core/Checkpoint.tla) | Autofoker checkpoints: chain, retention, recovery point | a damaged, lost or planted file, a removal that fails, a kill in the retention |
+| [`Resume`](../../formal/core/Resume.tla) | who takes an item out of a pause | kill, a pause or a registry that appears while the person answers, expiry, replay, another caller |
 | [`RunControl`](../../formal/core/RunControl.tla) | Autofoker queue: claim, budget hold, pause, cancel, takeover | kill, change of host or provider, exhausted budget, a person acting at any moment |
 | [`Budget*`](../../formal/budget/README.md) | token ledger, import, adaptive claims | see [its results](../budget/formal-verification.md) |
 | [`Autonomy*`](../autonomy/formal-verification.md) | leases, grants, recovery | see its document |
@@ -177,6 +179,11 @@ Each one was reproduced by a test that failed, then fixed, and stays as a mutant
 | A claim took a task that a cut claim had cancelled | `RunControl:deadtask` | `claim-formal.test.ts` |
 | The reservation of a cut claim blocked its item for ever | `RunControl:sticky` | `claim-formal.test.ts` |
 | A sync older than one hour lost its lock while it was alive | `SyncTx:agelock` | `sync-transaction.test.ts` |
+| A sync overwrote an edit saved between its last comparison and the `rename` | `SyncTx:overwrite` | `sync-transaction.test.ts` |
+| The rollback of a sync did the same | `SyncTx:undoover` | `sync-transaction.test.ts` |
+| One damaged checkpoint hid every later one | `Checkpoint:prevonly` | `checkpoint.test.ts` |
+| Anything but the command line could lift the pause of a person | `Resume:cliOnly` | `resume.test.ts` |
+| An agent could cancel what a person had paused and add it again | `Resume:cancel` | `resume.test.ts` |
 | A reused pid kept an abandoned installer lock for ever | `InstallLock:pidonly` | `install.test.ts` |
 
 The traces are in [`formal/core/traces/`](../../formal/core/traces/). The defects that TLC found before in the budget are
@@ -197,8 +204,8 @@ in [its document](../budget/formal-verification.md#counterexamples).
 - **Steps are atomic.** A step stands for one file operation (`link`, `rename`, `unlink`, an append). The models trust
   the file system: `rename` and `link` are atomic and an `fsync` is durable. A power cut that reorders writes and network
   file systems are not modelled.
-- **`foker sync` has a window.** There is no compare-and-swap for files: an edit that lands between the last comparison
-  and the `rename` is overwritten. The mutant `SyncTx:window` shows it; the main configurations exclude it.
+- **`foker sync` has a narrow window.** A program that opened a file before the run and writes to it after the last
+  comparison of the moved file loses that write. The mutant `SyncTx:window` shows it; the main configurations exclude it.
 - **A process is judged by pid, start time and boot.** Where the start time cannot be read, and in locks written by older
   versions, a reused pid can keep an abandoned lock. The engine refuses to judge a lock of another host.
 - **Migration.** The model assumes that nobody deletes the workspace while a command writes in it. A `.git/index.lock`
@@ -208,9 +215,12 @@ in [its document](../budget/formal-verification.md#counterexamples).
   hard links it writes the new file in its place, so an edit of it in the same instant can mix with it; if that copy is
   cut, the next start names the file, and a person deletes it or says that it stays.
   An original that is edited while it is copied can give a mixed copy, as with any copy.
-- **Human pauses.** `HumanStopHolds` is about Foker's commands. The command line refuses `unpause` from an agent, but the
-  exported function `unpauseItem()` does not know its caller, and an agent with a shell can edit the files of the project.
-- **Not modelled:** the contents of checks, cryptography (a signature is valid or not), the checkpoint retention, the
+- **Human pauses.** Without an authorization registry an agent that detaches from its session and opens a terminal looks
+  like a person: the mutant `Resume:detached` shows it, and `ResumeSigned.cfg` that the registry removes it. An agent
+  with a shell can also edit the files of the project ([ADR-070](../adr/ADR-070-who-leaves-a-pause.md)).
+- **Checkpoints.** Their hash has no key: it finds damage, not a forger who writes a whole chain. A planted file is told
+  from shortened history only while the start of that history can be read.
+- **Not modelled:** the contents of checks, cryptography (a signature is valid or not), the
   integrity of the whole ledger file against a malicious writer, and Windows-specific sharing errors. Tests cover them.
 - **Fairness.** The temporal properties assume that a live process keeps running and that somebody repeats a command that
   was cut. Each `LiveSpec` states its assumptions. They are checked only in small domains and without symmetry.

@@ -152,7 +152,7 @@ describe.skipIf(!existsSync(BIN))('SIGKILL during Autofoker writes, then recover
   const ops: Record<string, Op> = {
     'checkpoint creation': (o, i) => ['autofoker', 'checkpoint', '--note', `k${i}`, '--session', o],
     'decision writes': (o, i) => ['autofoker', 'decide', `decision number ${i}`, '--session', o],
-    'state updates (pause/unpause item)': (o, i) => ['autofoker', i % 2 ? 'unpause' : 'pause', 'U02', '--session', o],
+    'state updates (pause/cancel item)': (o, i) => ['autofoker', i % 2 ? 'cancel' : 'pause', 'U02', '--session', o],
     'ledger reconciliation (claim then reconcile)': (o, i) =>
       i % 2 ? ['autofoker', 'reconcile', '--session', o] : ['autofoker', 'claim', 'U01', '--session', o],
     'run pause': (o, i) => ['autofoker', 'pause', '--note', `p${i}`, '--session', o],
@@ -229,11 +229,15 @@ describe.skipIf(!existsSync(BIN))('SIGKILL of a long-lived writer in the middle 
   const LIB = pathToFileURL(resolve(__dirname, '../../autofoker/dist/index.js')).href;
   const LOOP = `
     const a = await import(process.argv[1]);
+    // The seam of the module, not exported by the package: this writer stands for a person at a terminal.
+    const { caller } = await import(new URL('resume.js', process.argv[1]).href);
+    caller.observe = async () => ({ kind: 'terminal' });
+    const yes = { confirm: async () => true };
     const root = process.argv[2];
     for (let i = 0; ; i++) {
       await a.writeCheckpoint(root, 'manual', { host: 'claude-code', note: 'loop ' + i });
       await a.recordDecision(root, { text: 'decision ' + i });
-      await (i % 2 ? a.unpauseItem(root, 'U02') : a.pauseItem(root, 'U02'));
+      await (i % 2 ? a.unpauseItem(root, 'U02', yes) : a.pauseItem(root, 'U02'));
     }`;
 
   it('state, checkpoints, decisions and ledger stay consistent; recovery is idempotent', async () => {

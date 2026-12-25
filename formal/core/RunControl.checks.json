@@ -4,7 +4,8 @@
     "packages/autofoker/src/workflow.ts",
     "packages/autofoker/src/tasks.ts",
     "packages/autofoker/src/checkpoint.ts",
-    "packages/autofoker/src/budget/ledger.ts"
+    "packages/autofoker/src/budget/ledger.ts",
+    "packages/autofoker/src/resume.ts"
   ],
   "configs": [
     {
@@ -25,7 +26,7 @@
       "profiles": ["fast", "standard", "deep", "release"]
     }
   ],
-  "mutant_only_actions": [],
+  "mutant_only_actions": ["AgentResume"],
   "mutants": [
     {
       "name": "deadtask",
@@ -71,6 +72,15 @@
       },
       "violates": "HumanStopHolds",
       "defect": "Reconcile returns a cancelled item to the queue."
+    },
+    {
+      "name": "anyresume",
+      "base": "RunControlFast.cfg",
+      "set": {
+        "Variant": "\"anyresume\""
+      },
+      "violates": "HumanStopHolds",
+      "defect": "An agent takes a paused item back to the queue (fixed)."
     },
     {
       "name": "newtoken",
@@ -157,10 +167,14 @@
     {
       "property": "HumanStopHolds",
       "requirement": "What a person paused or cancelled only a person continues.",
-      "code": ["packages/autofoker/src/workflow.ts#async function parkCancelled"],
+      "code": [
+        "packages/autofoker/src/workflow.ts#async function parkCancelled",
+        "packages/autofoker/src/resume.ts#export async function unpauseItem"
+      ],
       "tests": [
         "packages/autofoker/test/continuity-cancel.test.ts#autofoker cancel of a claimed item cancels its task and reconcile never reopens it",
-        "packages/autofoker/test/claim-formal.test.ts#waits for a person when somebody cancelled its task"
+        "packages/autofoker/test/claim-formal.test.ts#waits for a person when somebody cancelled its task",
+        "packages/autofoker/test/resume.test.ts#refuses an agent, a script and an answer that is not yes"
       ]
     },
     {

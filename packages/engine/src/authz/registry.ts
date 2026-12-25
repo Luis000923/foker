@@ -26,6 +26,7 @@ import {
   HUMAN_TYPES,
   IDENTITY_TYPES,
   type IdentityType,
+  IMPLIED_BY,
   isOperation,
   OPERATION_SPECS,
   type Operation,
@@ -159,7 +160,7 @@ export function identityUsable(
   if (identity.status !== 'active') return `identity_${identity.status}`;
   if (at < Date.parse(identity.valid_from)) return 'identity_not_yet_valid';
   if (identity.valid_until && at >= Date.parse(identity.valid_until)) return 'identity_expired';
-  if (!identity.operations.includes(operation)) return 'operation_not_allowed';
+  if (!identity.operations.includes(IMPLIED_BY[operation] ?? operation)) return 'operation_not_allowed';
   if (!identity.scope.repos.includes('*') && !identity.scope.repos.includes(repoId)) return 'repo_out_of_scope';
   if (OPERATION_SPECS[operation].humanOnly && !HUMAN_TYPES.includes(identity.type)) return 'human_only';
   return null;

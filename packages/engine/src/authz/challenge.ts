@@ -42,6 +42,14 @@ export interface TaskSubject {
   protected: { path: string; class: string }[];
 }
 
+/** A paused item of the backlog. `pause` is the digest of that exact pause: a later one needs another signature. */
+export interface ItemSubject {
+  kind: 'item';
+  item_id: string;
+  title: string;
+  pause: string;
+}
+
 export interface TrustSubject {
   kind: 'trust';
   root_realpath: string;
@@ -69,7 +77,7 @@ export interface PolicySubject {
   paths: string[];
 }
 
-export type Subject = TaskSubject | TrustSubject | RegistrySubject | PolicySubject;
+export type Subject = TaskSubject | ItemSubject | TrustSubject | RegistrySubject | PolicySubject;
 
 export interface AuthzChallenge {
   protocol: typeof AUTHZ_PROTOCOL;
@@ -229,6 +237,8 @@ export function describeChallenge(challenge: AuthzChallenge, extra: string[] = [
       `Base:        ${s.base_commit ?? '-'}`,
     );
     for (const p of s.protected) lines.push(`Protegido:   ${p.path} [${p.class}]`);
+  } else if (s.kind === 'item') {
+    lines.push(`Elemento:    ${s.item_id}  ${s.title}`, `Pausa:       ${s.pause}`);
   } else if (s.kind === 'trust') {
     lines.push(
       `Raíz:        ${s.root_realpath}`,

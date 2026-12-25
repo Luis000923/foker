@@ -43,6 +43,7 @@ export const OPERATIONS = [
   'task.reject',
   'task.unblock',
   'task.scope_expand',
+  'item.resume',
   'trust.grant',
   'trust.revoke',
   'policy.change',
@@ -54,7 +55,7 @@ export const OPERATIONS = [
 ] as const;
 export type Operation = (typeof OPERATIONS)[number];
 
-export type SubjectKind = 'task' | 'trust' | 'registry' | 'policy';
+export type SubjectKind = 'task' | 'item' | 'trust' | 'registry' | 'policy';
 
 export interface OperationSpec {
   subject: SubjectKind;
@@ -69,6 +70,8 @@ export const OPERATION_SPECS: Record<Operation, OperationSpec> = {
   'task.reject': { subject: 'task', humanOnly: false, state: 'AWAITING_APPROVAL' },
   'task.unblock': { subject: 'task', humanOnly: true, state: 'BLOCKED' },
   'task.scope_expand': { subject: 'task', humanOnly: true, state: 'BLOCKED' },
+  // Leaving a pause of the backlog. It is not assigned on its own: see `IMPLIED_BY`.
+  'item.resume': { subject: 'item', humanOnly: true },
   'trust.grant': { subject: 'trust', humanOnly: false },
   'trust.revoke': { subject: 'trust', humanOnly: false },
   // Interfaz para FTIE-4: aprobar cambios de política o configuración protegida.
@@ -80,6 +83,12 @@ export const OPERATION_SPECS: Record<Operation, OperationSpec> = {
   'registry.revoke': { subject: 'registry', humanOnly: false },
   'security.level': { subject: 'registry', humanOnly: true },
 };
+
+/**
+ * Operations that no identity lists: they belong to whoever holds another one. Who may unblock a task may resume a
+ * paused item, so registries signed before `item.resume` existed need no change.
+ */
+export const IMPLIED_BY: Partial<Record<Operation, Operation>> = { 'item.resume': 'task.unblock' };
 
 /** Operaciones que cada tipo de identidad puede tener asignadas. */
 export const TYPE_OPERATIONS: Record<IdentityType, readonly Operation[]> = {
