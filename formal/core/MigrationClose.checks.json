@@ -1,0 +1,289 @@
+{
+  "module": "MigrationClose.tla",
+  "source": [
+    "packages/autofoker/src/tasks.ts",
+    "packages/autofoker/src/migration/run.ts",
+    "packages/engine/src/capabilities.ts",
+    "packages/engine/src/tasks/gates.ts"
+  ],
+  "configs": [
+    {
+      "cfg": "MigrationCloseFast.cfg",
+      "profiles": ["fast", "standard", "deep", "release"],
+      "coverage": true
+    },
+    {
+      "cfg": "MigrationCloseStandard.cfg",
+      "profiles": ["standard", "deep", "release"]
+    },
+    {
+      "cfg": "MigrationCloseDeep.cfg",
+      "profiles": ["deep", "release"]
+    },
+    {
+      "cfg": "MigrationCloseLive.cfg",
+      "profiles": ["fast", "standard", "deep", "release"]
+    }
+  ],
+  "mutants": [
+    {
+      "name": "wholescope",
+      "base": "MigrationCloseFast.cfg",
+      "set": {
+        "Variant": "\"wholescope\""
+      },
+      "violates": "Executable",
+      "defect": "The item keeps the protected areas and no agent can claim it (fixed)."
+    },
+    {
+      "name": "dropscope",
+      "base": "MigrationCloseFast.cfg",
+      "set": {
+        "Variant": "\"dropscope\""
+      },
+      "violates": "NothingDropped",
+      "defect": "Protected areas leave the plan and nobody is told."
+    },
+    {
+      "name": "reorder",
+      "base": "MigrationCloseFast.cfg",
+      "set": {
+        "Variant": "\"reorder\""
+      },
+      "violates": "NoNewPermission",
+      "defect": "Dividing a task gives the agent the protected areas."
+    },
+    {
+      "name": "selfconfirm",
+      "base": "MigrationCloseFast.cfg",
+      "set": {
+        "Variant": "\"selfconfirm\""
+      },
+      "violates": "OnlyPersonConfirms",
+      "defect": "The agent closes the step of the person."
+    },
+    {
+      "name": "absentpass",
+      "base": "MigrationCloseFast.cfg",
+      "set": {
+        "Variant": "\"absentpass\""
+      },
+      "violates": "AbsentIsNotPassed",
+      "defect": "A check that does not exist counts as passed."
+    },
+    {
+      "name": "selfpolicy",
+      "base": "MigrationCloseFast.cfg",
+      "set": {
+        "Variant": "\"selfpolicy\""
+      },
+      "violates": "OnlyPersonDecidesPolicy",
+      "defect": "The agent writes the alternative that it needs."
+    },
+    {
+      "name": "backlogonly",
+      "base": "MigrationCloseFast.cfg",
+      "set": {
+        "Variant": "\"backlogonly\""
+      },
+      "violates": "ProofIsShown",
+      "defect": "The status looks only at the backlog and hides a proven equivalence (fixed)."
+    },
+    {
+      "name": "cancelhides",
+      "base": "MigrationCloseFast.cfg",
+      "set": {
+        "Variant": "\"cancelhides\""
+      },
+      "violates": "ProofIsShown",
+      "defect": "Cancelling a task hides what was proven."
+    },
+    {
+      "name": "stale",
+      "base": "MigrationCloseFast.cfg",
+      "set": {
+        "Variant": "\"stale\""
+      },
+      "violates": "ShownIsTrue",
+      "defect": "A verification of other files still counts."
+    },
+    {
+      "name": "proofcloses",
+      "base": "MigrationCloseFast.cfg",
+      "set": {
+        "Variant": "\"proofcloses\""
+      },
+      "violates": "ClosedHasEvidence",
+      "defect": "A verification closes the task without its gates."
+    },
+    {
+      "name": "newtask",
+      "base": "MigrationCloseFast.cfg",
+      "set": {
+        "Variant": "\"newtask\""
+      },
+      "violates": "OneTask",
+      "defect": "A claim that was cut creates another task."
+    },
+    {
+      "name": "noevidence",
+      "base": "MigrationCloseFast.cfg",
+      "set": {
+        "Variant": "\"noevidence\""
+      },
+      "violates": "EvidenceKept",
+      "defect": "A submission leaves no evidence."
+    },
+    {
+      "name": "inplace",
+      "base": "MigrationCloseFast.cfg",
+      "set": {
+        "Variant": "\"inplace\""
+      },
+      "violates": "OriginalUntouched",
+      "defect": "The work is done in the original project."
+    },
+    {
+      "name": "throws",
+      "base": "MigrationCloseLive.cfg",
+      "set": {
+        "Variant": "\"throws\""
+      },
+      "violates": "SubmitSettles",
+      "defect": "A submission without the check leaves the task running, and only cancelling goes on (fixed)."
+    }
+  ],
+  "witnesses": [
+    {
+      "name": "WitnessAwaiting",
+      "base": "MigrationCloseFast.cfg",
+      "shows": "A submission waits for a person."
+    },
+    {
+      "name": "WitnessApproved",
+      "base": "MigrationCloseFast.cfg",
+      "shows": "A person approves a task without the check."
+    },
+    {
+      "name": "WitnessCancelledProven",
+      "base": "MigrationCloseFast.cfg",
+      "shows": "A cancelled increment is still shown as verified."
+    },
+    {
+      "name": "WitnessFinishedBoth",
+      "base": "MigrationCloseFast.cfg",
+      "shows": "A divided increment is finished by an agent and a person."
+    },
+    {
+      "name": "WitnessResumedClaim",
+      "base": "MigrationCloseFast.cfg",
+      "shows": "A cut claim ends in a closed task."
+    },
+    {
+      "name": "WitnessOnlyPerson",
+      "base": "MigrationCloseFast.cfg",
+      "shows": "An increment has only the step of a person."
+    }
+  ],
+  "trace": [
+    {
+      "property": "Executable",
+      "requirement": "A task of a plan has a scope that an agent can claim, or says from the start what stops it.",
+      "code": [
+        "packages/autofoker/src/tasks.ts#splitScope(asked",
+        "packages/autofoker/src/workflow.ts#export async function claimItem"
+      ],
+      "tests": [
+        "packages/autofoker/test/migration-closure.test.ts#2. every task of a plan can be claimed",
+        "packages/cli/test/migration-journey.test.ts#a task that asks for protected files leaves them to a person"
+      ]
+    },
+    {
+      "property": "NothingDropped",
+      "requirement": "What an agent may not do stays in the plan as a step of a person.",
+      "code": ["packages/autofoker/src/tasks.ts#splitScope(asked"],
+      "tests": [
+        "packages/cli/test/migration-journey.test.ts#a task that asks for protected files leaves them to a person"
+      ]
+    },
+    {
+      "property": "NoNewPermission",
+      "requirement": "Dividing a task gives no agent a permission.",
+      "code": ["packages/autofoker/src/tasks.ts#splitScope(asked"],
+      "tests": [
+        "packages/cli/test/migration-journey.test.ts#a task that asks for protected files leaves them to a person"
+      ]
+    },
+    {
+      "property": "OnlyPersonConfirms",
+      "requirement": "Only a person closes the step of a person.",
+      "code": ["packages/autofoker/src/tasks.ts#export async function confirmPersonStep"],
+      "tests": [
+        "packages/cli/test/migration-journey.test.ts#a task that asks for protected files leaves them to a person"
+      ]
+    },
+    {
+      "property": "OnlyPersonDecidesPolicy",
+      "requirement": "No agent accepts an alternative or a command for itself.",
+      "code": ["packages/engine/src/capabilities.ts#export async function requiredChecks"],
+      "tests": ["packages/cli/test/migration-journey.test.ts#no lint and no tests, and no policy"]
+    },
+    {
+      "property": "AbsentIsNotPassed",
+      "requirement": "A check that did not run closes nothing without the policy or a person.",
+      "code": ["packages/engine/src/tasks/gates.ts#skill/check-absent"],
+      "tests": [
+        "packages/autofoker/test/migration-closure.test.ts#1. a check that the skill wants",
+        "packages/cli/test/migration-journey.test.ts#no lint and no tests, and no policy"
+      ]
+    },
+    {
+      "property": "ClosedHasEvidence",
+      "requirement": "A task closes only through its gates.",
+      "code": ["packages/engine/src/tasks/gates.ts#requiredChecks"],
+      "tests": ["packages/cli/test/migration-journey.test.ts#every task closes with the policy that a person approved"]
+    },
+    {
+      "property": "EvidenceKept",
+      "requirement": "Every submission keeps its evidence.",
+      "code": ["packages/engine/src/tasks/gates.ts#requiredChecks"],
+      "tests": ["packages/autofoker/test/migration-closure.test.ts#1. a check that the skill wants"]
+    },
+    {
+      "property": "ProofIsShown",
+      "requirement": "A proven equivalence shows while tasks are open, blocked or cancelled.",
+      "code": ["packages/autofoker/src/migration/run.ts#function overallState"],
+      "tests": [
+        "packages/autofoker/test/migration-closure.test.ts#4. an equivalence that was proven",
+        "packages/cli/test/migration-journey.test.ts#an interrupted migration goes on from another session"
+      ]
+    },
+    {
+      "property": "ShownIsTrue",
+      "requirement": "The status says no more than the records.",
+      "code": ["packages/autofoker/src/migration/run.ts#async function incrementStates"],
+      "tests": ["packages/cli/test/migration-journey.test.ts#every task closes with the policy that a person approved"]
+    },
+    {
+      "property": "OneTask",
+      "requirement": "A repeated claim does not create another task.",
+      "code": ["packages/autofoker/src/workflow.ts#client_token: claimToken(item)"],
+      "tests": ["packages/cli/test/migration-journey.test.ts#an interrupted migration goes on from another session"]
+    },
+    {
+      "property": "OriginalUntouched",
+      "requirement": "The original project does not change.",
+      "code": ["packages/autofoker/src/migration/run.ts#export async function startMigration"],
+      "tests": ["packages/cli/test/migration-journey.test.ts#every task closes with the policy that a person approved"]
+    },
+    {
+      "property": "SubmitSettles",
+      "requirement": "A submission ends closed or waiting for a person; cancelling is never the only way on.",
+      "code": ["packages/engine/src/tasks/gates.ts#skill/check-absent"],
+      "tests": [
+        "packages/autofoker/test/migration-closure.test.ts#1. a check that the skill wants",
+        "packages/cli/test/migration-journey.test.ts#no lint and no tests, and no policy"
+      ]
+    }
+  ]
+}

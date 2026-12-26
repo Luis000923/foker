@@ -66,8 +66,18 @@ export function splitScope(scope: readonly string[], protectedGlobs: readonly st
   const kept = inclusions.filter((glob) => !person.includes(glob));
   if (!kept.length) return { writable: [], person };
   const known = scope.filter(isExclusion);
-  const reached = protectedPathsInScope([...kept, ...known], [...protectedGlobs]);
-  return { writable: [...new Set([...kept, ...known, ...reached.map((glob) => `!${glob}`)])], person };
+  // `protectedPathsInScope` compares examples and can miss two globs that only meet in some names. Here every
+  // protected glob that could start like the scope goes out: taking out one too many changes nothing.
+  const wild = kept.filter((glob) => literalPrefix(glob) !== glob).map(literalPrefix);
+  const meets = (glob: string) => {
+    const start = literalPrefix(glob);
+    return wild.some((prefix) => prefix.startsWith(start) || start.startsWith(prefix));
+  };
+  const reached = new Set([
+    ...protectedPathsInScope([...kept, ...known], [...protectedGlobs]),
+    ...scopeInclusions(protectedGlobs).filter((p) => meets(p) && !known.some((k) => within(p, k.slice(1)))),
+  ]);
+  return { writable: [...new Set([...kept, ...known, ...[...reached].sort().map((glob) => `!${glob}`)])], person };
 }
 
 export interface ScopeAccess {

@@ -283,6 +283,14 @@ async function checkCase(name) {
       );
       return wrong;
     }
+    writeFileSync(join(project, 'AGENTS.md'), 'x');
+    installedState(name, join(base, 'case'));
+    const kept = originalState(join(base, 'case'), project);
+    say(kept.original_intact && kept.installation?.added.join() === 'AGENTS.md', 'the installation is not a change');
+    writeFileSync(join(project, 'extra.txt'), 'x');
+    const touched = originalState(join(base, 'case'), project);
+    say(!touched.original_intact && touched.unexpected?.added.join() === 'extra.txt', 'a later change is named');
+    rmSync(join(project, 'extra.txt'));
     say((await grade(name, project, undefined)).state === 'NOT_EXECUTED', 'nothing to start is not a result');
     say((await grade(name, project, how)).state === 'VERIFIED', 'an equal application is VERIFIED');
     for (const defect of info.defects) {

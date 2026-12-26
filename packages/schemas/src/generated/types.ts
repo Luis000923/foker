@@ -247,14 +247,7 @@ baseline: McpBaseline
 allowed_paths: Glob[]
 protected_paths_in_scope: string[]
 checks: string[]
-/**
- * Checks that the skill asks for and this project does not have. They did not run and do not count as passed.
- */
-absent_checks?: {
-check: string
-state: string
-reason: string
-}[]
+absent_checks?: string[]
 diagnostics?: Diagnostics
 context?: McpTaskContext
 /**

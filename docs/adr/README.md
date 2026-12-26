@@ -75,3 +75,4 @@ Copia de `spec/adr/`. Una decisión nueva o modificada exige un ADR nuevo con n�
 | [ADR-069](ADR-069-history-as-evidence.md) | Los cambios anteriores como evidencia en el Context Engine | Propuesta |
 | [ADR-070](ADR-070-who-leaves-a-pause.md) | Quién saca un elemento de la pausa | Propuesta |
 | [ADR-071](ADR-071-sync-never-replaces-a-name.md) | `foker sync` nunca reemplaza un nombre | Propuesta |
+| [ADR-072](ADR-072-closing-a-migration.md) | Cómo se cierra una migración | Propuesta |

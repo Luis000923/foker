@@ -22,10 +22,22 @@ El detalle de cada versión, con evidencias y límites, está en [docs/versions/
   cuyo PID usa ahora otro programa.
 - Migraciones de un proyecto con Git: un archivo sensible que alguien confirmó, como `.env`, aparecía en la carpeta de
   trabajo aunque el informe decía que no se copiaba. Ahora no está, y ningún commit de la migración lo borra.
+- Migraciones, tras la primera prueba con un modelo real ([ADR-072](docs/adr/ADR-072-closing-a-migration.md)):
+  - una tarea a la que le falta una validación espera a una persona con su trabajo, en vez de dar error; la evidencia
+    dice qué no se ejecutó y por qué;
+  - las tareas del plan nacen con un alcance que un agente puede reclamar, y lo protegido pasa a un paso de una persona;
+  - el plan incluye el archivo que arranca la aplicación, se llame como se llame, y ningún archivo de código queda fuera
+    sin avisar;
+  - `migrate --status` distingue implementada, verificada, bloqueada, cancelada y finalizada, y no oculta una equivalencia
+    demostrada; `--trace` no cuenta lo que Git ignora;
+  - el evaluador separa la instalación de Foker de los cambios del original.
+- El aviso de confianza decía que una configuración sin órdenes no la necesitaba, y el envío la exigía.
 - Una captura que falta ya no cuenta como fallo ni como prueba: es `NOT_TESTED`.
 
 ### Añadido
 
+- `foker validate --discover`, `validation.alternatives` y `foker autofoker confirm`
+  ([configuración](docs/config-trust-exec.md)). `foker migrate --start` dice qué debe preparar una persona antes de empezar.
 - El contexto usa el historial de Git y los manifiestos de compilación
   ([ADR-069](docs/adr/ADR-069-history-as-evidence.md)): en diez repositorios no vistos, el recall pasa de 0,855 a 0,883
   con un 1,5 % menos de tokens.
