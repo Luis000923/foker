@@ -39,7 +39,7 @@
     },
     {
       "cfg": "FileLockWide.cfg",
-      "profiles": ["extended"],
+      "profiles": ["deep"],
       "heavy": true
     }
   ],
@@ -195,6 +195,7 @@
         "packages/engine/src/tasks/storage.ts#function reclaimRight"
       ],
       "tests": [
+        "packages/engine/test/ftie5.test.ts#un lock antiguo pero vivo no se rompe por antigüedad",
         "packages/engine/test/lock-reclaim.test.ts#keeps contenders exclusive while owners end one after another",
         "packages/engine/test/lock-reclaim.test.ts#never moves a live lock taken after the view was read"
       ]
