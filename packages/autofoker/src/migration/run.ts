@@ -815,12 +815,12 @@ const copies = (hashes: Iterable<string>): Map<string, number> => {
 };
 
 const VOLATILE =
-  /(^|\/)(\.(npm|yarn|pnpm-store|venv|foker)|[^/]*cache[^/]*|te?mp|logs?|coverage)\/|\.(log|pid|tmp|sqlite3?|db)(-(wal|shm|journal))?$/i;
+  /(^|\/)(\.(npm|yarn|pnpm-store|venv|foker)|\.[^/]*cache[^/]*|__pycache__|te?mp|logs?|coverage)\/|\.(log|pid|tmp|sqlite3?|db)(-(wal|shm|journal))?$/i;
 
 async function workspaceHash(path: string): Promise<{ hash: string; files: Record<string, string> }> {
   const { files } = await hashTree(path);
-  // Logs, caches and local databases change on their own: they do not make a result old. Any other ignored file, as
-  // a compiled one, can be what answered.
+  // Logs, caches and local databases change on their own: they do not make a result old. Any other ignored file does.
+  // Folders that a build writes (`dist`, `build`, `target`) are never read, so a change there is not seen.
   const ignored = await ignoredBy(path);
   const kept = Object.entries(files).filter(([p]) => !(VOLATILE.test(p) && ignored(p)));
   return { hash: sha(JSON.stringify(kept.sort())), files };
@@ -1092,6 +1092,7 @@ async function incrementStates(
       : needed.length > 0 && needed.every((c) => PASSED.has(own[c] as Verdict));
     const implemented = i.components.filter((c) => moved.has(c));
     const status = item?.status ?? 'pending';
+    const review = needed.find((c) => own[c] === 'REQUIRES_HUMAN_REVIEW');
     const person = items.find((x) => x.split_from === item?.id && !['done', 'cancelled'].includes(x.status));
     const closed = status === 'done';
     const complete = needed.length > 0 && needed.every((c) => settled.has(c)) && (implemented.length > 0 || closed);
@@ -1138,7 +1139,9 @@ async function incrementStates(
             : closed && person
               ? (person.blocked_reason ?? 'a person has a step to do')
               : closed
-                ? `its task is closed and the last verification ${v ? 'does not prove it' : m.verification ? 'belongs to other files' : 'is missing'}`
+                ? review
+                  ? `a person has to review ${review}`
+                  : `its task is closed and the last verification ${v ? 'does not prove it' : m.verification ? 'belongs to other files' : 'is missing'}`
                 : (item?.blocked_reason ?? (state === 'verified' ? 'its task is not closed' : `it is ${state}`)),
       next:
         !item || !active
@@ -1146,7 +1149,9 @@ async function incrementStates(
           : waits
             ? `foker task status ${task.task_id}`
             : closed
-              ? (person?.next_action ?? 'foker migrate --verify --target-url http://127.0.0.1:PORT')
+              ? (person?.next_action ??
+                (review ? `foker migrate --decide ${review}=STRATEGY --reason "…"` : null) ??
+                'foker migrate --verify --target-url http://127.0.0.1:PORT')
               : (item.next_action ?? (status === 'pending' ? `foker autofoker claim ${item.id}` : null)),
     });
   }

@@ -246,6 +246,12 @@ export async function takeInventory(root: string, profile: TechnologyProfile): P
     const starts = entries.find((e) => e.file === path);
     add('module', path, [path], starts ? [`starts the application (${starts.evidence.join(', ')})`] : []);
   }
+  // What starts the application always has a component, also a shell script that nothing else would read.
+  for (const { file, evidence } of entries) {
+    if (covered.has(file) || !texts.has(file)) continue;
+    covered.add(file);
+    add('module', file, [file], [`starts the application (${evidence.join(', ')})`]);
+  }
   // Data that the code names, or rows that a script inserts: without them the new application starts empty.
   const code = [...texts].filter(([path]) => languageOf(path)?.programming).map(([, text]) => text);
   for (const path of own) {
@@ -253,14 +259,11 @@ export async function takeInventory(root: string, profile: TechnologyProfile): P
     const name = path.slice(path.lastIndexOf('/') + 1);
     const rows = /\.sql$/i.test(path) && /\binsert\s+into\b/i.test(texts.get(path) ?? '');
     if (rows) add('configuration', path, [path], ['rows that the script inserts']);
-    else if (!/\.sql$/i.test(path) && code.some((text) => text.includes(name)))
+    else if (
+      !/\.sql$/i.test(path) &&
+      code.some((text) => [`/${name}`, `'${name}`, `"${name}`, `\`${name}`].some((n) => text.includes(n)))
+    )
       add('configuration', path, [path], ['data that the code reads']);
-  }
-  // What starts the application always has a component, also a shell script that nothing else would read.
-  for (const { file, evidence } of entries) {
-    if (covered.has(file) || !texts.has(file)) continue;
-    covered.add(file);
-    add('module', file, [file], [`starts the application (${evidence.join(', ')})`]);
   }
   const statics = own.filter((f) => STATIC.test(f));
   const folders = new Map<string, number>();

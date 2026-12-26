@@ -53,8 +53,9 @@ export function protectedPathsInScope(scope: string[], protectedGlobs: string[],
 
 export interface SplitScope {
   /**
-   * What an agent may write. Every protected glob that could meet it is taken out by name, except names without `/`
-   * below a folder (`app/foker.config.yaml`): the gates refuse those when the work is submitted.
+   * What an agent may write. Every protected glob that could meet it is taken out by name, except when a name without
+   * `/` is on one side and a folder on the other (`app/foker.config.yaml`): the gates refuse those when the work is
+   * submitted.
    */
   writable: string[];
   /** Globs that ask for protected paths and for nothing else. Only a person can change those. */

@@ -133,6 +133,9 @@ describe('where an application starts', () => {
       'a.js': "const c = require('./datos/c.json');\nrequire('http').createServer(() => c).listen(1);",
       'datos/c.json': '[1]',
       'datos/nadie.json': '[2]',
+      // Part of another name: `load('mis-datos.json')`.
+      'b.js': "load('mis-datos.json')",
+      'datos.json': '[3]',
       'sql/1.sql': 'CREATE TABLE t (id INT);',
       'sql/2.sql': 'INSERT INTO t VALUES (1);',
     });
