@@ -263,7 +263,7 @@ export const describeFailures = (gate: GateResult): string =>
  * The gate failed after `O01` was submitted: queue the fixes and make `O01` wait for them. Returns false when
  * there is nothing new to queue (the item then stays blocked; a person can cancel it).
  */
-export function queueGateFixes(state: AutofokerState, gate: GateResult): boolean {
+export function queueGateFixes(state: AutofokerState, gate: GateResult, protectedPaths: readonly string[]): boolean {
   const item = state.items.find((i) => i.id === PERFORMANCE_ITEM);
   const tasks = performanceTasks({
     areas: gate.areas,
@@ -271,7 +271,7 @@ export function queueGateFixes(state: AutofokerState, gate: GateResult): boolean
     thresholds: { pass: gate.pass, failures: gate.failures },
   });
   if (!item || !tasks.length) return false;
-  const { added } = applyTasks(state, tasks, { defaultScope: ['**'] });
+  const { added } = applyTasks(state, tasks, { defaultScope: ['**'], protectedPaths });
   if (!added.length) return false;
   item.deps = [...new Set([...item.deps, ...added.map((a) => a.id)])];
   return true;

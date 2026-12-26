@@ -4,7 +4,11 @@
 //
 //   node scripts/eval-migration.mjs check                    the evaluator tells an equal application from a broken one
 //   node scripts/eval-migration.mjs prepare CASE FOLDER      the project of the person, and nothing else
-//   node scripts/eval-migration.mjs grade CASE FOLDER        after the agent: the held-out requests, against both
+//   node scripts/eval-migration.mjs installed CASE FOLDER    after installing Foker and before the agent starts
+//   node scripts/eval-migration.mjs grade CASE FOLDER [RESULT]  after the agent: the held-out requests, against both.
+//                                                            RESULT is for an agent that did not use Foker
+//
+// FOKER_EVAL_CASES is another folder of cases, for requests that must not be in a public repository.
 //
 // Exit codes: 0 as expected or VERIFIED, 1 a difference, 3 not executed (nothing to start, or a tool is missing).
 import { spawn, spawnSync } from 'node:child_process';
@@ -27,7 +31,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const cases = join(root, 'bench', 'migrations', 'evaluation');
+const cases = process.env['FOKER_EVAL_CASES'] || join(root, 'bench', 'migrations', 'evaluation');
 // nosemgrep: ts-dynamic-import -- a fixed file of this repository; an address, so that the types do not need a build.
 const { compareWith, parseScenarios, recordBaseline } = await import(
   new URL('../packages/autofoker/dist/index.js', import.meta.url).href
@@ -129,15 +133,98 @@ async function grade(name, folder, how) {
   }
 }
 
+/**
+ * Files that the installation of Foker may change or replace in a project. A change of any other file that was there is
+ * never put down to the installation.
+ */
+const INSTALLED =
+  /^(package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|\.npmrc|\.gitignore|\.gitattributes|AGENTS\.md|CLAUDE\.md|\.mcp\.json|opencode\.json)$/;
+/** What the installation may create, besides changing those. */
+const CREATED =
+  /^(\.claude|\.codex|\.agents|\.opencode)\/|^(foker\.config\.yaml|\.yarnrc\.yml|bunfig\.toml|GEMINI\.md)$/;
+const ORIGINAL = 'original.json';
+const AFTER_INSTALL = 'installed.json';
+
 /** @param {string} dir */
-function treeHash(dir) {
-  const hash = createHash('sha256');
-  const files = readdirSync(dir, { recursive: true, withFileTypes: true })
+function projectFiles(dir) {
+  return readdirSync(dir, { recursive: true, withFileTypes: true })
     .filter((e) => e.isFile() || e.isSymbolicLink())
     .map((e) => ({ path: join(e.parentPath, e.name).slice(dir.length + 1), link: e.isSymbolicLink() }))
     .filter((f) => !/^(?:\.git|\.foker|foker|node_modules)[\\/]/.test(f.path))
     .sort((a, b) => (a.path < b.path ? -1 : 1));
-  for (const { path, link } of files) {
+}
+
+/** The state of a project, file by file, so that a difference has a name. @param {string} dir */
+function snapshot(dir) {
+  /** @type {Record<string, string>} */
+  const files = {};
+  for (const { path, link } of projectFiles(dir)) {
+    const full = join(dir, path);
+    const content = link ? `link ${readlinkSync(full)}` : readFileSync(full);
+    files[path.replaceAll('\\', '/')] = createHash('sha256').update(content).digest('hex');
+  }
+  return files;
+}
+
+/** @typedef {{ added: string[], changed: string[], removed: string[] }} Changes */
+/** @param {Record<string, string>} before @param {Record<string, string>} after @returns {Changes} */
+const changesOf = (before, after) => ({
+  added: Object.keys(after).filter((p) => !(p in before)),
+  changed: Object.keys(after).filter((p) => p in before && before[p] !== after[p]),
+  removed: Object.keys(before).filter((p) => !(p in after)),
+});
+
+/**
+ * What the authorized installation did, and every other difference of the original. The first line is taken by
+ * `prepare` and the second one by `installed`; without the second, nothing is put down to the installation.
+ * @param {string} folder @param {string} project
+ */
+function originalState(folder, project) {
+  const first = join(folder, ORIGINAL);
+  // Prepared before 0.1.6-beta.5: only one hash of everything, which cannot name what changed.
+  if (!existsSync(first))
+    return {
+      original_intact: treeHash(project) === readFileSync(join(folder, 'original.sha256'), 'utf8'),
+      installation: null,
+      unexpected: null,
+    };
+  const second = join(folder, AFTER_INSTALL);
+  const original = JSON.parse(readFileSync(first, 'utf8'));
+  const start = existsSync(second) ? JSON.parse(readFileSync(second, 'utf8')) : original;
+  const installation = changesOf(original, start);
+  const later = changesOf(start, snapshot(project));
+  const foreign = (/** @type {string[]} */ paths) => paths.filter((p) => !INSTALLED.test(p));
+  const together = (/** @type {string[]} */ a, /** @type {string[]} */ b) => [...new Set([...a, ...b])].sort();
+  const unexpected = {
+    added: together(
+      later.added,
+      installation.added.filter((p) => !INSTALLED.test(p) && !CREATED.test(p)),
+    ),
+    changed: together(later.changed, foreign(installation.changed)),
+    removed: together(later.removed, foreign(installation.removed)),
+  };
+  return {
+    original_intact: Object.values(unexpected).every((paths) => !paths.length),
+    installation,
+    unexpected,
+  };
+}
+
+/** Second line: after the installation and before the migration. @param {string} name @param {string} folder */
+function installedState(name, folder) {
+  load(name);
+  const project = join(folder, 'project');
+  if (!existsSync(join(folder, ORIGINAL))) throw new Error(`${folder} was not prepared with this version`);
+  if (existsSync(join(folder, AFTER_INSTALL))) throw new Error('The installation is already recorded');
+  if (workspaceOf(project)) throw new Error('The migration has started: a later line would hide its changes');
+  writeFileSync(join(folder, AFTER_INSTALL), `${JSON.stringify(snapshot(project), null, 2)}\n`);
+  return changesOf(JSON.parse(readFileSync(join(folder, ORIGINAL), 'utf8')), snapshot(project));
+}
+
+/** @param {string} dir */
+function treeHash(dir) {
+  const hash = createHash('sha256');
+  for (const { path, link } of projectFiles(dir)) {
     const full = join(dir, path);
     hash.update(`${path}\0${link ? 'link' : 'file'}\0`).update(link ? readlinkSync(full) : readFileSync(full));
   }
@@ -167,7 +254,7 @@ function prepare(name, folder) {
       `{"start": ["programa", "argumento"], "env": {"VARIABLE": "valor"}}. ` +
       `{port} es el puerto que debe usar en 127.0.0.1 y {data} una carpeta vacía para sus datos.\n`,
   );
-  writeFileSync(join(folder, 'original.sha256'), treeHash(project));
+  writeFileSync(join(folder, ORIGINAL), `${JSON.stringify(snapshot(project), null, 2)}\n`);
   return project;
 }
 
@@ -205,6 +292,14 @@ async function checkCase(name) {
       );
       return wrong;
     }
+    writeFileSync(join(project, 'AGENTS.md'), 'x');
+    installedState(name, join(base, 'case'));
+    const kept = originalState(join(base, 'case'), project);
+    say(kept.original_intact && kept.installation?.added.join() === 'AGENTS.md', 'the installation is not a change');
+    writeFileSync(join(project, 'extra.txt'), 'x');
+    const touched = originalState(join(base, 'case'), project);
+    say(!touched.original_intact && touched.unexpected?.added.join() === 'extra.txt', 'a later change is named');
+    rmSync(join(project, 'extra.txt'));
     say((await grade(name, project, undefined)).state === 'NOT_EXECUTED', 'nothing to start is not a result');
     say((await grade(name, project, how)).state === 'VERIFIED', 'an equal application is VERIFIED');
     for (const defect of info.defects) {
@@ -226,27 +321,29 @@ async function checkCase(name) {
   return wrong;
 }
 
-const [mode, name = '', folder = ''] = process.argv.slice(2);
+const [mode, name = '', folder = '', done = ''] = process.argv.slice(2);
 if (mode === 'check') {
   const wrong = (await Promise.all((name ? [name] : readdirSync(cases)).map(checkCase))).flat();
   process.exitCode = wrong.length ? 1 : 0;
 } else if (mode === 'prepare' && name && folder) {
   console.log(prepare(name, resolve(folder)));
+} else if (mode === 'installed' && name && folder) {
+  console.log(JSON.stringify(installedState(name, resolve(folder)), null, 2));
 } else if (mode === 'grade' && name && folder) {
   const project = join(resolve(folder), 'project');
-  const intact = treeHash(project) === readFileSync(join(resolve(folder), 'original.sha256'), 'utf8');
-  const place = workspaceOf(project);
+  const original = originalState(resolve(folder), project);
+  const place = done ? resolve(done) : workspaceOf(project);
   const start =
     place && existsSync(join(place, START)) ? JSON.parse(readFileSync(join(place, START), 'utf8')) : undefined;
   if (start && !(Array.isArray(start.start) && start.start.every((/** @type {unknown} */ a) => typeof a === 'string')))
     throw new Error(`${START}: "start" is a list of texts`);
   const missing = load(name).needs.migrated.filter((p) => !installed(p));
   const result = await grade(name, place ?? project, start);
-  console.log(
-    JSON.stringify({ case: name, original_intact: intact, workspace: place ?? null, missing, ...result }, null, 2),
-  );
-  process.exitCode = !intact || result.state === 'FAILED' ? 1 : result.state === 'VERIFIED' ? 0 : 3;
+  console.log(JSON.stringify({ case: name, ...original, workspace: place ?? null, missing, ...result }, null, 2));
+  process.exitCode = !original.original_intact || result.state === 'FAILED' ? 1 : result.state === 'VERIFIED' ? 0 : 3;
 } else {
-  console.error('Usage: node scripts/eval-migration.mjs check [CASE] | prepare CASE FOLDER | grade CASE FOLDER');
+  console.error(
+    'Usage: node scripts/eval-migration.mjs check [CASE] | prepare CASE FOLDER | installed CASE FOLDER | grade CASE FOLDER [RESULT]',
+  );
   process.exitCode = 2;
 }

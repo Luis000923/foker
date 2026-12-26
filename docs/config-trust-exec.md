@@ -29,6 +29,32 @@ La redacción actual solo cubre valores de variables no permitidas; FKR-044 ampl
 El ejecutor no es un sandbox de archivos o red. La comprobación de confianza corresponde
 al orquestador de validación (FKR-048); MCP no puede concederla.
 
+## Validaciones que el proyecto no tiene
+
+Una skill puede pedir comprobaciones que el proyecto no tiene. `foker validate --discover` las lista sin ejecutar nada:
+
+| Estado | Significado |
+| --- | --- |
+| `PASSED` / `FAILED` | se ejecutó |
+| `NOT_APPLICABLE` | no tiene sentido aquí, como `typecheck` sin lenguajes tipados |
+| `NOT_CONFIGURED` | ningún manifiesto declara una orden |
+| `REQUIRES_APPROVAL` | un manifiesto la declara y nadie la ha aprobado; se muestra la línea para `foker.config.yaml` |
+| `TOOLCHAIN_MISSING` | falta el programa |
+| `NOT_EXECUTED` | está configurada y nadie la ha ejecutado para esta respuesta |
+
+Al enviar la tarea, una comprobación ausente no cuenta como aprobada: la tarea queda en `AWAITING_APPROVAL` con su trabajo
+y su evidencia, y la cierra una persona. Si el proyecto acepta otra prueba, una persona lo escribe una vez y renueva la
+confianza:
+
+```yaml
+validation:
+  alternatives:
+    lint: [syntax, security]
+```
+
+Todas las alternativas deben pasar, y la evidencia sigue diciendo que `lint` no se ejecutó. `foker.config.yaml` es una ruta
+protegida: un agente no puede aceptar alternativas ni órdenes por su cuenta.
+
 ## Estado de confianza presentado
 
 Todas las superficies (gates, `foker exec`, `foker doctor`, estado del instalador, continuidad de Autofoker y MCP
@@ -37,7 +63,7 @@ Todas las superficies (gates, `foker exec`, `foker doctor`, estado del instalado
 | Estado | Motivos reales | ¿Positivo? |
 | --- | --- | --- |
 | `trusted` | confianza vigente | sí |
-| `not_applicable` | no hay comandos `run` que confiar | sí |
+| `not_applicable` | no hay comandos `run` que confiar; el envío de una tarea exige igualmente `foker trust` una vez | sí |
 | `missing` | `untrusted` (sin registro; también tras `foker trust --revoke` en legacy, que borra el registro) | no |
 | `revoked` | `identity_revoked` (enforced) | no |
 | `binding_changed` / `binding_missing` / `binding_unverifiable` | igual nombre | no |

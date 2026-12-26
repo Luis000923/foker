@@ -52,6 +52,14 @@ const PATTERNS: readonly RoutePattern[] = [
   { via: 'apache', within: /(^|\/)\.htaccess$/, pattern: /^[ \t]*(RewriteRule)\s+(\S+)/gm },
 ];
 
+/** A server without a framework: it compares the address by itself. */
+const OWN_SERVER = /\bcreateServer\s*\(|\b(?:Bun|Deno)\.serve\s*\(/;
+const COMPARED: readonly RegExp[] = [
+  /\b(?:url|pathname|path)\s*===?\s*['"`](\/[^'"`\s]{0,200})['"`]/g,
+  /\b(?:url|pathname|path)\.startsWith\(\s*['"`](\/[^'"`\s]{0,200})['"`]/g,
+  /\bcase\s+['"`](?:[A-Z]+ )?(\/[^'"`\s]{0,200})['"`]\s*:/g,
+];
+
 const lineAt = (text: string, index: number): number => {
   let line = 1;
   for (let i = text.indexOf('\n'); i >= 0 && i < index; i = text.indexOf('\n', i + 1)) line++;
@@ -72,6 +80,15 @@ export function routesIn(path: string, text: string): Route[] {
       });
     }
   }
+  if (/\.(m|c)?(j|t)s$/.test(path) && OWN_SERVER.test(text))
+    for (const pattern of COMPARED)
+      for (const match of text.matchAll(pattern)) {
+        const line = text.slice(text.lastIndexOf('\n', match.index) + 1).split('\n', 1)[0] ?? '';
+        const method = /\bmethod\s*===?\s*['"](\w+)['"]/.exec(line)?.[1]?.toUpperCase() ?? 'ANY';
+        const address = match[1] ?? '';
+        if (!found.some((r) => r.path === address && r.method === method))
+          found.push({ method, path: address, source: `${path}:${lineAt(text, match.index)}`, via: 'http' });
+      }
   return found;
 }
 

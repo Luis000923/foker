@@ -10,9 +10,11 @@ import {
   legacyBrief,
   type Migration,
   type MigrationStatus,
+  migrationReadiness,
   migrationStatus,
   planPath,
   REQUEST_FLAGS,
+  type Readiness,
   repairTasks,
   restoreCheckpoint,
   rollbackMigration,
@@ -112,17 +114,73 @@ function renderPlan(m: Migration, es: boolean, dry: boolean): string {
   return `${lines.map(clean).join('\n')}\n`;
 }
 
+/** What a person does once, before an agent starts, so that its tasks can close. */
+function renderReadiness(r: Readiness | null, es: boolean): string[] {
+  if (!r || r.ready) return [];
+  return [
+    `! ${es ? 'Antes de empezar, una persona hace esto en la carpeta de trabajo' : 'Before the work, a person does this in the workspace'}:`,
+    ...(r.install
+      ? [
+          `  ${r.install}   # ${es ? 'sin esto, Foker y sus controles no arrancan en esa carpeta' : 'without it, Foker and its checks do not start in that folder'}`,
+        ]
+      : []),
+    ...r.absent.map(
+      (c) =>
+        `  ${c.check}: ${c.state}. ${es ? 'Decláralo en validation.checks, o acepta otro en validation.alternatives; si no, cada tarea esperará tu revisión' : 'Declare it in validation.checks, or accept another one in validation.alternatives; otherwise each task waits for your review'}`,
+    ),
+    ...(r.proposal
+      ? r.proposal
+          .trimEnd()
+          .split('\n')
+          .map((l) => `    ${l}`)
+      : []),
+    ...(r.uncommitted.length
+      ? [
+          `  git add ${r.uncommitted
+            .slice(0, 10)
+            .map((p) => JSON.stringify(p))
+            .join(' ')} && git commit -m "Foker configuration"`,
+        ]
+      : []),
+    ...(r.trust ? [`  ${r.trust}`] : []),
+  ];
+}
+
+const STATE: Record<Lang, Record<MigrationStatus['state'], string>> = {
+  es: {
+    planned: 'planificada',
+    in_progress: 'en curso',
+    implemented: 'implementada',
+    verified: 'verificada',
+    blocked: 'bloqueada',
+    finished: 'finalizada',
+    cancelled: 'cancelada',
+  },
+  en: {
+    planned: 'planned',
+    in_progress: 'in progress',
+    implemented: 'implemented',
+    verified: 'verified',
+    blocked: 'blocked',
+    finished: 'finished',
+    cancelled: 'cancelled',
+  },
+};
+
 function renderStatus(s: MigrationStatus, lang: Lang): string {
   const es = lang === 'es';
   const m = s.migration;
   const lines = [
-    `${m.id} · ${m.stage} · ${changes(m)}`,
+    `${m.id} · ${STATE[lang][s.state]} · ${changes(m)}`,
     ...(m.workspace
       ? [
           `${es ? 'Carpeta de trabajo' : 'Workspace'}: ${m.workspace.path}${s.workspace_missing ? (es ? ' (NO EXISTE)' : ' (MISSING)') : ''}`,
         ]
       : []),
-    ...s.increments.map((i) => `  ${i.id} ${i.status.padEnd(9)} ${i.title}`),
+    ...s.increments.map(
+      (i) =>
+        `  ${i.id} ${STATE[lang][i.state].padEnd(12)} ${i.title}${i.item ? ` (${i.item}: ${i.evidence.task_state ?? i.status})` : ''}`,
+    ),
   ];
   if (s.source_changed.length)
     lines.push(
@@ -140,6 +198,10 @@ function renderStatus(s: MigrationStatus, lang: Lang): string {
     lines.push(
       `! ${es ? 'Reglas del original sin ningún escenario que las nombre' : 'Rules of the original that no scenario names'}: ${s.rules_untested}/${m.inventory.rules?.length ?? 0}`,
     );
+  if (m.stage === 'started' && s.pending.length) {
+    lines.push(`${es ? 'Falta para finalizar' : 'Left before it is finished'}: ${s.pending.length}`);
+    for (const p of s.pending.slice(0, 5)) lines.push(`  ${p.increment} ${p.reason}${p.next ? `: ${p.next}` : ''}`);
+  }
   const broken = s.checkpoints.filter((c) => c.problem);
   const last = s.checkpoints.filter((c) => !c.problem).at(-1);
   if (last)
@@ -334,6 +396,7 @@ export const migrateCommand: Command = {
       const target = text(ctx, 'target-dir');
       const result = await startMigration(ctx.cwd, id, target ? { targetDir: target } : {});
       const place = result.migration.workspace;
+      const ready = await migrationReadiness(result.migration);
       const lines = [
         `${result.migration.id}: ${place?.path} (${place?.kind}${place?.branch ? `, ${place.branch}` : ''})`,
         `${es ? 'Tareas' : 'Tasks'}: ${Object.keys(place?.items ?? {}).length}`,
@@ -352,11 +415,15 @@ export const migrateCommand: Command = {
               `! ${es ? 'Archivos sensibles sin copiar; usa valores de prueba' : 'Sensitive files not copied; use test values'}: ${place.not_copied.slice(0, 10).join(', ')}`,
             ]
           : []),
+        ...renderReadiness(ready, es),
         `${es ? 'Siguiente' : 'Next'}: ${es ? 'abre el agente en esa carpeta y usa' : 'open the agent in that folder and run'} foker migrate --resume`,
       ];
       if (!result.resumed) await createCheckpoint(ctx.cwd, result.migration.id, 'as copied', 'start');
       const { files: _files, ...source } = result.migration.source;
-      return ok({ ...result, migration: { ...result.migration, source } }, `${lines.map(clean).join('\n')}\n`);
+      return ok(
+        { ...result, readiness: ready, migration: { ...result.migration, source } },
+        `${lines.map(clean).join('\n')}\n`,
+      );
     }
     if (mode === 'trace') {
       const trace = await traceMigration(ctx.cwd, id);

@@ -31,6 +31,12 @@ afterEach(() => {
 describe('trustPreflight (FKR-POL-010)', () => {
   it('covers not_needed, missing, trusted and stale without writing anything', async () => {
     const none = project();
+    // `submit` blocks without trust also when every check is built in, so the preflight must not promise otherwise.
+    expect(await trustPreflight(none.root, { trustBaseDir: none.base })).toMatchObject({
+      state: 'missing',
+      human_required: true,
+    });
+    await approveLegacyTrust(none.root, { trustBaseDir: none.base, approvedBy: 'x' });
     expect(await trustPreflight(none.root, { trustBaseDir: none.base })).toMatchObject({
       state: 'not_needed',
       human_required: false,

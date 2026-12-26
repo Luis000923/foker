@@ -111,6 +111,11 @@
         "errors": { "type": "array", "maxItems": 10, "items": { "type": "string", "maxLength": 500 } },
         "next_action": { "type": ["string", "null"], "maxLength": 500 },
         "paused_from": { "enum": ["pending", "blocked", "failed", null] },
+        "split_from": {
+          "description": "Task that this step of a person was separated from, because its paths are protected.",
+          "type": "string",
+          "pattern": "^[A-Z][0-9]{2,3}$"
+        },
         "evidence_stale": { "type": "boolean" },
         "budget_hold": {
           "description": "Set when the Token Budget refused the claim: ledger history length, run session and blocked reason at that moment. A later human raise re-queues the item once.",

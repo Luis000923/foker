@@ -75,6 +75,9 @@ Los defaults de objetos resumen la configuración efectiva sin archivo. `<nombre
 | validation.profiles.<nombre> | object | Sin default | Opcional. |
 | validation.profiles.<nombre>.checks | array | Sin default | Nombres de checks que debe ejecutar el perfil. Obligatoria si existe el objeto padre. |
 | validation.profiles.<nombre>.checks[] | string | Sin default | Opcional. Patrón: ^[a-z][a-z0-9-]{0,63}$. |
+| validation.alternatives | object | Sin default | Checks that this project accepts instead of one that a skill asks for and the project does not have, for example `lint: [syntax, security]`. All of them have to pass. The evidence still says that the absent check did not run. It is part of the command hash: changing it needs `foker trust`. Opcional. |
+| validation.alternatives.<nombre> | array | Sin default | Opcional. |
+| validation.alternatives.<nombre>[] | string | Sin default | Opcional. Patrón: ^[a-z][a-z0-9-]{0,63}$. |
 | validation.checks | object | {} | Checks nombrados; run y builtin son alternativas. Opcional. |
 | validation.checks.<nombre> (variante 1) | object | {"timeout_s":300,"network":false,"parser":"generic"} | Comando ejecutado sin shell con argv fijo. Opcional. |
 | validation.checks.<nombre> (variante 1).run | array | Sin default | Obligatoria si existe el objeto padre. |

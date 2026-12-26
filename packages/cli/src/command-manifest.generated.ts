@@ -116,7 +116,7 @@ export const MANIFEST: ManifestEntry[] = [
   {
     name: 'autofoker',
     description:
-      'Autofoker: de la idea al MVP con agentes especializados. Con una frase ("Quiero migrar mi página a Laravel") elige el flujo. Sin acción: descubre y planifica o reanuda. Acciones: next, claim <id>, brief <id>, route, reconcile, approve-design, model-error <modelo>, usage, bench, pause [id], unpause <id>, cancel <id>, checkpoint, checkpoints, decide <texto>, continuity, verify <id>',
+      'Autofoker: de la idea al MVP con agentes especializados. Con una frase ("Quiero migrar mi página a Laravel") elige el flujo. Sin acción: descubre y planifica o reanuda. Acciones: next, claim <id>, brief <id>, route, reconcile, approve-design, model-error <modelo>, usage, bench, pause [id], unpause <id>, cancel <id>, confirm <id>, checkpoint, checkpoints, decide <texto>, continuity, verify <id>',
     flags: [
       {
         name: 'full',
@@ -1227,6 +1227,12 @@ export const MANIFEST: ManifestEntry[] = [
       { name: 'checks', type: 'string', description: 'Lista de checks', default: '' },
       { name: 'packages', type: 'string', description: 'Lista de paquetes', default: '' },
       { name: 'changed', type: 'boolean', description: 'Solo cambios', default: false },
+      {
+        name: 'discover',
+        type: 'boolean',
+        description: 'Qué puede validar este proyecto y qué falta, sin ejecutar nada',
+        default: false,
+      },
     ],
     maxArgs: 0,
     exportName: 'validateCommand',

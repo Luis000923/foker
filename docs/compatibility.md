@@ -130,6 +130,8 @@ el foco del teclado y la de React lo conserva. Queda como `REQUIRES_HUMAN_REVIEW
 
 `bench/migrations/evaluation/` tiene tres originales **sin código migrado** (PHP a Laravel, Node a NestJS y Java a
 ASP.NET). `node scripts/eval-migration.mjs prepare CASO CARPETA` entrega al agente el proyecto y la petición;
+`installed` se ejecuta tras instalar Foker y antes de empezar, para que el informe separe lo que añadió la instalación
+de cualquier otro cambio del original;
 `grade` envía después peticiones que el agente no ha visto. `check` demuestra, sin modelos, que el evaluador distingue
 una aplicación igual de nueve defectos. **Ningún modelo se ha evaluado todavía**: cuesta dinero y lo decide una persona.
 

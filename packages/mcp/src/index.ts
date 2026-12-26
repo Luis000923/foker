@@ -25,6 +25,7 @@ import {
   originReason,
   projectBaseline,
   readProjectDocument,
+  requiredChecks,
   resolveTask,
   shrinkPayload,
   submitTask,
@@ -376,12 +377,13 @@ function serverFactory(options: FokerServerOptions) {
         const profile = loaded.config.validation.profiles[input.profile ?? 'default'];
         if (!profile) throw new FokerError('FKR-VAL-001', 'Perfil inexistente');
         if (input.skill) await gatherContextInputs(root, { skill: input.skill });
-        // Begin y submit exigen los mismos checks: perfil más los de la skill.
+        assertChecksExist(
+          loaded.config.validation.checks,
+          profile.checks.map((name) => ({ name, origin: `perfil «${input.profile ?? 'default'}»` })),
+        );
+        // What the skill wants and the project does not have is told now: at submit it waits for a person.
         const skillChecks = input.skill ? (await loadSkill(root, input.skill)).manifest.validation.checks : [];
-        assertChecksExist(loaded.config.validation.checks, [
-          ...profile.checks.map((name) => ({ name, origin: `perfil «${input.profile ?? 'default'}»` })),
-          ...skillChecks.map((name) => ({ name, origin: `skill «${input.skill}»` })),
-        ]);
+        const { run: skillRun, absent } = await requiredChecks(root, loaded.config.validation, skillChecks);
         const project = JSON.parse(await engine.exportMapJson()) as ProjectMap;
         const { context, ...taskInput } = input;
         // `files` es un array de MapFile: sus ids, no los índices.
@@ -464,7 +466,8 @@ function serverFactory(options: FokerServerOptions) {
             allowed_paths: task.scope.paths,
             ...(!input.scope ? { scope_derived: true } : {}),
             protected_paths_in_scope: [],
-            checks: [...new Set([...profile.checks, ...skillChecks])],
+            checks: [...new Set([...profile.checks, ...skillRun])],
+            ...(absent.length ? { absent_checks: absent.map(({ check, state }) => `${check}: ${state}`) } : {}),
           },
         };
       }
