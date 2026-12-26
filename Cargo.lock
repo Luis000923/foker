@@ -283,7 +283,7 @@ dependencies = [
 
 [[package]]
 name = "foker-context"
-version = "0.1.6"
+version = "0.1.6-beta.5"
 dependencies = [
  "foker-map",
  "libm",
@@ -296,7 +296,7 @@ dependencies = [
 
 [[package]]
 name = "foker-map"
-version = "0.1.6"
+version = "0.1.6-beta.5"
 dependencies = [
  "blake3",
  "fd-lock",
@@ -321,7 +321,7 @@ dependencies = [
 
 [[package]]
 name = "foker-napi"
-version = "0.1.6"
+version = "0.1.6-beta.5"
 dependencies = [
  "foker-context",
  "foker-map",
@@ -333,7 +333,7 @@ dependencies = [
 
 [[package]]
 name = "foker-vision"
-version = "0.1.6"
+version = "0.1.6-beta.5"
 dependencies = [
  "image",
  "thiserror",

@@ -1,6 +1,6 @@
 {
   "name": "@foker/policy",
-  "version": "0.1.6",
+  "version": "0.1.6-beta.5",
   "description": "Foker policy: protected paths, approvals, secrets, workspace trust, static ASVS L2 subset security audit, and third-party dependency security (lockfiles, SBOM, OSV).",
   "keywords": [
     "foker",
