@@ -3,7 +3,7 @@
  * written here and no model takes part, so this proves what Foker lets an agent do, and nothing about how a model works.
  * The answers of a person (trust, approval) go through the interactive confirmation of the CLI.
  */
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
@@ -207,6 +207,7 @@ async function verify(j: Journey): Promise<number> {
   const [a, b] = [await serve('["a"]'), await serve('["a"]')];
   return (await j.run(j.place, ['migrate', '--verify', '--source-url', a, '--target-url', b])).code;
 }
+const hasPhp = spawnSync('php', ['--version']).status === 0;
 const POLICY = '  alternatives:\n    typecheck: [syntax]\n    lint: [syntax, security]\n    test: [syntax, secrets]\n';
 
 describe('a whole migration with public commands and a simulated agent', () => {
@@ -220,6 +221,11 @@ describe('a whole migration with public commands and a simulated agent', () => {
       expect(j.plan.inventory.unassigned).toEqual([]);
       expect((await j.run(j.place, ['trust'], true)).code).toBe(0);
       const states = await work(j, c, { approve: false });
+      if (c === PHP && !hasPhp) {
+        // The accepted alternative needs `php`: what could not run is not a pass, so the task waits for the person.
+        expect(states).toEqual(['AWAITING_APPROVAL']);
+        return;
+      }
       expect(new Set(states)).toEqual(new Set(['COMPLETED']));
       expect(states).toHaveLength(j.plan.plan.increments.length);
       // Closed tasks do not prove that it works the same.
