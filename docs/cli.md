@@ -10,6 +10,7 @@ Generado desde el registro de comandos. Regenerar con `UPDATE_SNAPSHOTS=1 ./node
 | --cwd | string | "" | Raíz del proyecto; por defecto, el directorio más cercano hacia arriba con foker.config.yaml |
 | --config | string | "" | Ruta de configuración |
 | --json | boolean | false | Salida JSON |
+| --compact | boolean | false | Una línea JSON con lo necesario para decidir; no recorta errores, avisos ni bloqueos. Si omite algo, `ref` dice en qué archivo de `.foker/out/` está completo |
 | --quiet | boolean | false | Suprime salida humana |
 | --debug | boolean | false | Trazas y tiempos en stderr |
 | --no-color | boolean | false | Sin color (también NO_COLOR) |

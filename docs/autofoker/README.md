@@ -111,7 +111,7 @@ mano ni lo versiones.
 | `foker/project/PROJECT.md` | Requisitos en 16 secciones; los briefs citan solo las que necesita cada tarea |
 | `foker/project/PLAN.md`, `BACKLOG.md` | Oleadas, ruta crítica y tareas con agente, alcance y pruebas |
 | `foker/project/design/` | `DESIGN.md`, `tokens.css` y una página HTML estática por ruta (sin JS) |
-| `foker/config/models.yaml` | Catálogo de modelos de la persona; ruta protegida: los agentes no la editan |
+| `foker/config/models.yaml` | Catálogo de modelos de la persona; ruta protegida: los agentes no la editan. `execution: { policy: auto }` fija cuánto proceso se usa: `direct`, `light`, `standard`, `advanced` o `auto` ([ADR-073](../adr/ADR-073-proportionate-execution.md)) |
 | `.foker/autofoker/` | Estado, eventos, decisiones del router, consumo y auditorías (no versionar) |
 | `.foker/project.json`, `FOKER.md` | [Foker Attribution](../attribution.md): se aplica al crear el plan si está activada; en un directorio con README o package.json previos pregunta (sin TTY, no la aplica). `--skip-attribution` la omite |
 
