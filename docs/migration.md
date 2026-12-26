@@ -115,6 +115,11 @@ resultados con `snapshot: { original: a.json, migrated: b.json }`.
 Que compile o arranque no cambia ningún estado. Si el código cambia después, `--status` avisa de que el resultado es
 antiguo.
 
+`foker migrate --status` dice en qué punto está cada paso según los registros. «Verificada» quiere decir que la última
+comparación demostró los archivos actuales; «finalizada», que además sus tareas están cerradas. Si cambias el código, la
+verificación deja de contar. Foker no lee las carpetas que escribe una compilación (`dist`, `build`): si cambias solo eso,
+repite `--verify`.
+
 ### Volver atrás
 
 - **Archivos:** el original no se modifica. `foker migrate --rollback` cierra la migración y conserva la carpeta de
@@ -123,10 +128,6 @@ antiguo.
   hay, así que también se deshace; comprueba el contenido de cada archivo y no dice «completo» sin haberlo leído. No
   toca lo que otra persona cambió entretanto. El trabajo terminado que se pierde vuelve a la cola como tarea. Si se
   interrumpe, repítelo. Foker crea un punto al iniciar y tras cada verificación correcta, y conserva los 12 últimos.
-- `foker migrate --status` dice en qué punto está cada paso según los registros. «Verificada» quiere decir que la última
-  comparación demostró los archivos actuales; «finalizada», que además sus tareas están cerradas. Si cambias el código, la
-  verificación deja de contar. Foker no lee las carpetas que escribe una compilación (`dist`, `build`): si cambias solo eso,
-  repite `--verify`.
 - **Datos:** Foker no se conecta a bases de datos ni las restaura. Necesitas una copia de seguridad cuya restauración
   hayas probado.
 
