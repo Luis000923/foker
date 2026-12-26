@@ -9,8 +9,8 @@ Generado desde el registro de comandos. Regenerar con `UPDATE_SNAPSHOTS=1 ./node
 | --dry-run | boolean | false | Previsualiza archivos sin escribir |
 | --cwd | string | "" | Raíz del proyecto; por defecto, el directorio más cercano hacia arriba con foker.config.yaml |
 | --config | string | "" | Ruta de configuración |
+| --compact | boolean | false | Una línea de JSON con lo necesario para decidir; el resto queda en el archivo de `ref` |
 | --json | boolean | false | Salida JSON |
-| --compact | boolean | false | Una línea JSON con lo necesario para decidir; no recorta errores, avisos ni bloqueos. Si omite algo, `ref` dice en qué archivo de `.foker/out/` está completo |
 | --quiet | boolean | false | Suprime salida humana |
 | --debug | boolean | false | Trazas y tiempos en stderr |
 | --no-color | boolean | false | Sin color (también NO_COLOR) |
@@ -72,7 +72,7 @@ Optional requirements template: foker requirements init [--lang en|es] [--file R
 
 ## foker autofoker
 
-Autofoker: de la idea al MVP con agentes especializados. Con una frase ("Quiero migrar mi página a Laravel") elige el flujo. Sin acción: descubre y planifica o reanuda. Acciones: next, claim <id>, brief <id>, route, reconcile, approve-design, model-error <modelo>, usage, bench, pause [id], unpause <id>, cancel <id>, confirm <id>, checkpoint, checkpoints, decide <texto>, continuity, verify <id>
+Autofoker: de la idea al MVP con agentes especializados. Con una frase ("Quiero migrar mi página a Laravel") elige el flujo. Sin acción: descubre y planifica o reanuda. Acciones: next, claim <id>, brief <id>, finish <id>, route, reconcile, approve-design, model-error <modelo>, usage, bench, pause [id], unpause <id>, cancel <id>, confirm <id>, checkpoint, checkpoints, decide <texto>, continuity, verify <id>
 
 | Flag | Tipo | Default | Descripción |
 |---|---|---|---|
@@ -84,6 +84,7 @@ Autofoker: de la idea al MVP con agentes especializados. Con una frase ("Quiero 
 | --fix | boolean | false | Reconcilia y prioriza las tareas de corrección pendientes |
 | --status | boolean | false | Estado de la ejecución |
 | --cost | boolean | false | Consumo y costes registrados por agente, tarea y modelo |
+| --transcript | string | "" | --cost: reparte el gasto de una sesión de Claude Code (last o un .jsonl); solo números, en este equipo |
 | --optimize | boolean | false | Analiza el rendimiento de un proyecto existente: línea base y tareas |
 | --answers | string | "" | Respuestas de descubrimiento (autofoker-project/v1, JSON o YAML) |
 | --force | boolean | false | Sobrescribe documentos existentes (copia en .foker/backups/) |
@@ -91,6 +92,9 @@ Autofoker: de la idea al MVP con agentes especializados. Con una frase ("Quiero 
 | --host | string | "" | Anfitrión: claude-code|codex|opencode|antigravity|devin; human: terminal de una persona (etiqueta, sin privilegios) |
 | --ref | boolean | false | claim: entrega el brief por referencia (orden `brief`) en vez de repetir su contexto |
 | --limit | string | "" | Máximo de tareas listas en next (default 4) |
+| --message | string | "" | finish: mensaje del commit (por defecto, el título de la tarea) |
+| --no-commit | boolean | false | finish: envía y reconcilia sin hacer el commit |
+| --next | boolean | false | finish: reclama la siguiente tarea lista |
 | --gate | boolean | false | approve-design: aprueba solo con el gate determinista (modo --full) |
 | --checks | boolean | false | --audit: ejecuta también el perfil default (requiere trust) |
 | --reason | string | "" | model-error: motivo |
@@ -375,6 +379,8 @@ Migra un proyecto a otra tecnología en una carpeta aislada: plan, trabajo, equi
 | --start | boolean | false | Crea la carpeta de trabajo aislada y sus tareas; si se interrumpió, la termina |
 | --baseline | boolean | false | Registra las respuestas del original (con --source-url) |
 | --verify | boolean | false | Compara la aplicación migrada con el original (con --target-url) |
+| --rehearsal | boolean | false | --verify: compara e informa sin guardar nada, para probar que un fallo se detecta |
+| --mode | string | "" | --plan: auto, direct, light, standard o advanced (cuánto proceso usa la migración) |
 | --status | boolean | false | Estado de la migración (por defecto) |
 | --resume | boolean | false | Estado y siguiente paso tras una interrupción |
 | --trace | boolean | false | Qué archivos nuevos sustituyen a cada parte del original, y qué falta |
