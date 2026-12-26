@@ -2,7 +2,8 @@
 
 TLA+ models of the mechanisms that Foker cannot afford to get wrong, checked with TLC
 ([ADR-068](../adr/ADR-068-formal-verification.md)). It is an internal quality tool: Foker, its packages and its agents
-never need Java or TLC.
+never need Java or TLC. The results, guarantees and limits of the last version are in the
+[verification report](VERIFICATION-REPORT.md).
 
 **What a green result means.** TLC visited every state of a small model, with the bounds of its `.cfg`, and no property
 failed. It does not prove the TypeScript code. The code is joined to the models by tests that reproduce the traces
@@ -52,9 +53,9 @@ Every mutant and witness runs in every profile.
 | RELEASE | `pnpm verify:formal:release` | before publishing (manual dispatch of the `Formal (TLA+)` workflow) |
 
 `--only TaskTxn` checks one model, `--only TaskTxn:nomarker` one check, `--fetch` downloads the pinned jar the first
-time, `--traces DIR` keeps the trace of an unexpected result. `--profile extended` has larger bounds that never ended; it
-runs only on demand. The limits per check are in
-[`formal/profiles.json`](../../formal/profiles.json). Small checks run together (1 GiB each); large ones (4 GiB) run beside them where the computer has room, and alone in CI.
+time, `--traces DIR` keeps the trace of an unexpected result. `--profile extended` has two larger domains of the budget that
+never ended; it runs only on demand. The limits per check are in [`formal/profiles.json`](../../formal/profiles.json). Small
+checks run together (1 GiB each); large ones (4 GiB) run beside them where the computer has room, and alone in CI.
 TLC writes its states to `~/.cache/foker-tools/tla/states` (`FOKER_TLC_STATES`), never to a temporary folder in memory;
 DEEP needs some 10 GB free there. `FOKER_TLC_JOBS`, `FOKER_TLC_SMALL_XMX`, `FOKER_TLC_XMX` and `FOKER_TLC_TIMEOUT`
 change that.
@@ -68,15 +69,15 @@ with several workers. A jar with another checksum is refused, never accepted wit
 
 ## Measures
 
-10 cores (16 threads), 15 GB of memory, TLC 2.19 (v1.7.4), Java 27, 2026-12-25. The states are those of the
+10 cores (16 threads), 15 GB of memory, TLC 2.19 (v1.7.4), Java 27, 2026-12-26. The states are those of the
 configurations that must pass. The times change by some 5 % with the temperature of the computer.
 
 | Profile | Checks | Configurations | Mutants and witnesses | Distinct states | Wall time | Largest TLC process |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| FAST | 241 | 37 | 204 | 3,672,112 | 89 s | 1,748 MiB |
-| STANDARD | 260 | 56 | 204 | 28,713,997 | 284 s | 2,142 MiB |
-| RELEASE | 269 | 65 | 204 | 140,777,597 | 932 s | 2,740 MiB |
-| DEEP (Actions, before the changes of this page) | 223 | 56 | 167 | 151,006,007 | 5,665 s | 2,530 MiB |
+| FAST | 266 | 39 | 227 | 3,605,249 | 84 s | 1,732 MiB |
+| STANDARD | 286 | 59 | 227 | 27,792,992 | 255 s | 2,155 MiB |
+| RELEASE | 296 | 69 | 227 | 140,099,228 | 896 s | 2,960 MiB |
+| DEEP (Actions, 4 vCPU, `f3429cd`) | 270 | 66 | 204 | 440,889,496 | 6,896 s and 6,089 s, in two jobs | 3,256 MiB |
 
 Before the models `Checkpoint` and `Resume`, the edits at any moment of `SyncTx` and the refused deletes of `FileLock`,
 FAST took 109 s with 167 checks, STANDARD 360 s with 182 and RELEASE 906 s with 189 and 83 million states. What made them
@@ -87,6 +88,8 @@ faster, without a smaller domain or a property less:
 - Coverage is measured once per model.
 - `BudgetLive.cfg` had nine states for each real one, because two labels of the last step were part of the state.
 - The recovery point of `Checkpoint` is evaluated without building the set that it belongs to.
+- A process of `FileLock` that ended forgets its local variables, which nothing could read again. The quotient is exact
+  ([how it was checked](VERIFICATION-REPORT.md#filelockwidecfg-from-incomplete-to-complete)).
 
 What was tried and gave nothing: other sums in the budget models, a fingerprint set out of the heap, compact object
 headers, more heap and a shared archive of classes. Results are never reused from another run: a stored verdict would save
@@ -94,81 +97,84 @@ time only where nothing changed, and `--only MODEL` already checks one model alo
 
 Every check of the table passed. Outside it:
 
-- DEEP runs in Actions in two jobs on 4 vCPU. `CheckpointDeep.cfg` (29,848,753 states, 192 s), `ResumeDeep.cfg` (12,405,803,
-  100 s) and the present `SyncTxDeep.cfg` (38,182,008) came after that run and were checked on this computer.
-- `Autonomy.cfg` (DEEP) did not change; its last full result is in [its document](../autonomy/formal-verification.md): 208.8
-  million states in 85 minutes. In CI it has a job of its own.
-- `FileLockWide.cfg` (`extended`, one more token) was stopped after 105.8 million distinct states, at depth 31, without a
-  violation. It is **incomplete** and proves nothing beyond that prefix. The workflow can run it on demand
-  (`profile: extended`), with a limit of six hours.
+- DEEP runs in Actions in two jobs on 4 vCPU: `Autonomy.cfg` has one of its own. Its last result is in the
+  [report](VERIFICATION-REPORT.md#performance-and-states-explored).
+- `FileLockWide.cfg` (one more token than `FileLockDeep.cfg`) ends since the last change of the model: 45,344,803 generated and
+  10,014,833 distinct states, depth 45, 445 s with 10 workers and 4,130 MiB. It is part of DEEP.
+- `Budget.cfg` and `BudgetWide.cfg` (EXTENDED) have never ended. They are **incomplete** and prove nothing beyond the prefix that
+  was visited.
 
 | Configuration | Generated | Distinct | Depth | Time | Peak RSS |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| `AutonomyEnforced.cfg` | 5,198,829 | 887,320 | 26 | 12.7 s | 1,703 MiB |
-| `AutonomyFast.cfg` | 5,259,465 | 903,280 | 26 | 17.5 s | 1,716 MiB |
-| `AutonomyGrantsFast.cfg` | 1,367,759 | 142,497 | 17 | 5.4 s | 751 MiB |
-| `AutonomyGrantsLive.cfg` | 24 | 20 | 7 | 1.2 s | 98 MiB |
-| `AutonomyGrantsStandard.cfg` | 2,309,231 | 236,929 | 18 | 6.7 s | 1,214 MiB |
-| `AutonomyLive.cfg` | 545 | 289 | 11 | 1.4 s | 106 MiB |
-| `AutonomyStandard.cfg` | 43,131,281 | 7,162,864 | 34 | 81.5 s | 2,155 MiB |
-| `BudgetFast.cfg` | 1,127,792 | 28,992 | 17 | 12.3 s | 942 MiB |
-| `BudgetFeasible.cfg` | 7,708,149 | 1,666,129 | 9 | 81.6 s | 1,158 MiB |
-| `BudgetFeasibleFast.cfg` | 20,747 | 6,302 | 7 | 1.8 s | 108 MiB |
-| `BudgetFeasibleLive.cfg` | 2,927 | 949 | 7 | 1.6 s | 117 MiB |
-| `BudgetFeasibleWide.cfg` | 15,906,158 | 2,852,473 | 11 | 182.4 s | 1,170 MiB |
-| `BudgetImport.cfg` | 19,041,856 | 1,357,120 | 12 | 220.6 s | 1,104 MiB |
-| `BudgetImportFast.cfg` | 334,592 | 29,408 | 9 | 7.0 s | 423 MiB |
-| `BudgetLive.cfg` | 605,350 | 17,833 | 14 | 17.6 s | 597 MiB |
-| `BudgetMulti.cfg` | 21,353,940 | 2,287,532 | 16 | 161.9 s | 1,099 MiB |
-| `BudgetMultiAdaptive.cfg` | 14,454,483 | 1,746,768 | 15 | 109.5 s | 1,085 MiB |
-| `BudgetShares.cfg` | 380 | 20 | 1 | 1.3 s | 105 MiB |
-| `BudgetStandard.cfg` | 9,243,545 | 189,998 | 16 | 27.9 s | 1,651 MiB |
-| `BudgetUpgrade.cfg` | 89,047,144 | 2,373,888 | 19 | 666.2 s | 2,740 MiB |
-| `BudgetUpgradeFast.cfg` | 1,901,951 | 59,792 | 17 | 9.7 s | 1,569 MiB |
-| `CheckpointFast.cfg` | 129,013 | 80,151 | 19 | 11.4 s | 354 MiB |
-| `CheckpointStandard.cfg` | 4,723,529 | 2,400,544 | 24 | 96.8 s | 900 MiB |
-| `FileLockFast.cfg` | 95,036 | 32,894 | 28 | 2.9 s | 201 MiB |
-| `FileLockForeign.cfg` | 1,010 | 283 | 9 | 1.2 s | 109 MiB |
-| `FileLockLive.cfg` | 245,767 | 91,285 | 27 | 44.1 s | 776 MiB |
-| `FileLockLiveBoot.cfg` | 25,376 | 9,950 | 17 | 7.0 s | 250 MiB |
-| `FileLockLiveSharing.cfg` | 16,081 | 6,559 | 17 | 4.2 s | 202 MiB |
-| `FileLockSharing.cfg` | 148,435 | 48,983 | 31 | 5.9 s | 316 MiB |
-| `FileLockStandard.cfg` | 2,890,778 | 901,230 | 39 | 152.9 s | 1,116 MiB |
-| `InstallLockFast.cfg` | 986,005 | 282,999 | 43 | 7.4 s | 500 MiB |
-| `InstallLockLive.cfg` | 61,861 | 21,215 | 35 | 8.7 s | 189 MiB |
-| `InstallLockStandard.cfg` | 1,139,053 | 329,783 | 51 | 8.7 s | 506 MiB |
-| `LockOrderDeep.cfg` | 271,720 | 56,059 | 18 | 2.1 s | 447 MiB |
-| `LockOrderFast.cfg` | 32,888 | 9,001 | 15 | 1.5 s | 96 MiB |
-| `LockOrderLive.cfg` | 4,980 | 2,034 | 12 | 1.7 s | 106 MiB |
-| `MigrationRestoreDeep.cfg` | 21,515,019 | 10,922,775 | 60 | 63.9 s | 2,136 MiB |
-| `MigrationRestoreFast.cfg` | 249,944 | 136,740 | 45 | 10.3 s | 455 MiB |
-| `MigrationRestoreLive.cfg` | 34,206 | 20,561 | 42 | 2.9 s | 147 MiB |
-| `MigrationRestoreStandard.cfg` | 2,897,808 | 1,415,329 | 46 | 35.5 s | 731 MiB |
-| `MigrationRunDeep.cfg` | 112,057,485 | 25,882,565 | 51 | 247.7 s | 2,151 MiB |
-| `MigrationRunFast.cfg` | 198,155 | 78,444 | 35 | 5.5 s | 268 MiB |
-| `MigrationRunLive.cfg` | 391,252 | 155,272 | 35 | 38.7 s | 717 MiB |
-| `MigrationRunStandard.cfg` | 2,178,966 | 709,641 | 43 | 17.6 s | 658 MiB |
-| `ResumeFast.cfg` | 428,299 | 112,614 | 27 | 8.0 s | 443 MiB |
-| `ResumeSigned.cfg` | 20,326 | 7,187 | 21 | 1.3 s | 120 MiB |
-| `ResumeStandard.cfg` | 10,087,663 | 2,549,996 | 40 | 58.1 s | 725 MiB |
-| `RunControlFast.cfg` | 45,514 | 17,126 | 40 | 2.1 s | 157 MiB |
-| `RunControlLive.cfg` | 4,064 | 1,856 | 37 | 1.5 s | 111 MiB |
-| `RunControlStandard.cfg` | 512,322 | 169,222 | 47 | 8.5 s | 454 MiB |
-| `SyncTxDeep.cfg` | 98,505,628 | 38,182,008 | 118 | 482.8 s | 2,069 MiB |
-| `SyncTxFast.cfg` | 137,673 | 61,873 | 58 | 5.7 s | 266 MiB |
-| `SyncTxLive.cfg` | 274,975 | 123,587 | 58 | 21.0 s | 650 MiB |
-| `SyncTxStandard.cfg` | 1,358,765 | 538,036 | 84 | 17.4 s | 685 MiB |
-| `TaskBeginFast.cfg` | 2,613 | 1,182 | 31 | 1.4 s | 108 MiB |
-| `TaskBeginLive.cfg` | 4,787 | 2,300 | 31 | 1.7 s | 108 MiB |
-| `TaskBeginStandard.cfg` | 13,220 | 4,867 | 36 | 1.5 s | 116 MiB |
-| `TaskTxnDeep.cfg` | 104,457,164 | 25,283,658 | 59 | 196.4 s | 2,180 MiB |
-| `TaskTxnFast.cfg` | 670,067 | 218,732 | 38 | 11.6 s | 445 MiB |
-| `TaskTxnLive.cfg` | 199,800 | 76,682 | 42 | 21.2 s | 822 MiB |
-| `TaskTxnStandard.cfg` | 4,480,112 | 1,296,054 | 49 | 40.6 s | 739 MiB |
-| `TrustDeep.cfg` | 26,001,312 | 5,153,054 | 27 | 31.5 s | 1,953 MiB |
-| `TrustFast.cfg` | 354,251 | 96,573 | 17 | 3.2 s | 280 MiB |
-| `TrustLive.cfg` | 27,846 | 8,445 | 14 | 1.9 s | 106 MiB |
-| `TrustStandard.cfg` | 5,941,042 | 1,327,845 | 23 | 23.7 s | 598 MiB |
+| `AutonomyEnforced.cfg` | 5,198,829 | 887,320 | 26 | 13.3 s | 1,713 MiB |
+| `AutonomyFast.cfg` | 5,259,465 | 903,280 | 26 | 18.0 s | 1,714 MiB |
+| `AutonomyGrantsFast.cfg` | 1,367,759 | 142,497 | 17 | 5.2 s | 767 MiB |
+| `AutonomyGrantsLive.cfg` | 24 | 20 | 7 | 1.1 s | 101 MiB |
+| `AutonomyGrantsStandard.cfg` | 2,309,231 | 236,929 | 18 | 4.8 s | 1,021 MiB |
+| `AutonomyLive.cfg` | 545 | 289 | 11 | 1.4 s | 109 MiB |
+| `AutonomyStandard.cfg` | 43,131,281 | 7,162,864 | 33 | 80.9 s | 2,161 MiB |
+| `BudgetFast.cfg` | 1,127,792 | 28,992 | 17 | 7.0 s | 1,603 MiB |
+| `BudgetFeasible.cfg` | 7,708,149 | 1,666,129 | 9 | 79.7 s | 1,162 MiB |
+| `BudgetFeasibleFast.cfg` | 20,747 | 6,302 | 7 | 1.8 s | 116 MiB |
+| `BudgetFeasibleLive.cfg` | 2,927 | 949 | 7 | 1.5 s | 113 MiB |
+| `BudgetFeasibleWide.cfg` | 15,906,158 | 2,852,473 | 11 | 174.3 s | 1,160 MiB |
+| `BudgetImport.cfg` | 19,041,856 | 1,357,120 | 12 | 216.4 s | 1,163 MiB |
+| `BudgetImportFast.cfg` | 334,592 | 29,408 | 9 | 8.9 s | 274 MiB |
+| `BudgetLive.cfg` | 605,350 | 17,833 | 14 | 18.8 s | 644 MiB |
+| `BudgetMulti.cfg` | 21,353,940 | 2,287,532 | 16 | 153.5 s | 1,163 MiB |
+| `BudgetMultiAdaptive.cfg` | 14,454,483 | 1,746,768 | 15 | 106.4 s | 1,115 MiB |
+| `BudgetShares.cfg` | 380 | 20 | 1 | 1.1 s | 99 MiB |
+| `BudgetStandard.cfg` | 9,243,545 | 189,998 | 16 | 28.3 s | 1,657 MiB |
+| `BudgetUpgrade.cfg` | 89,047,144 | 2,373,888 | 19 | 667.9 s | 2,960 MiB |
+| `BudgetUpgradeFast.cfg` | 1,901,951 | 59,792 | 17 | 7.9 s | 1,598 MiB |
+| `CheckpointFast.cfg` | 129,013 | 80,151 | 19 | 8.2 s | 474 MiB |
+| `CheckpointStandard.cfg` | 4,723,529 | 2,400,544 | 24 | 97.0 s | 899 MiB |
+| `FileLockFast.cfg` | 27,561 | 8,190 | 22 | 1.8 s | 119 MiB |
+| `FileLockForeign.cfg` | 707 | 179 | 9 | 1.2 s | 108 MiB |
+| `FileLockLive.cfg` | 78,772 | 24,505 | 21 | 16.1 s | 520 MiB |
+| `FileLockLiveBoot.cfg` | 9,827 | 3,239 | 13 | 3.6 s | 143 MiB |
+| `FileLockLiveSharing.cfg` | 7,705 | 2,671 | 16 | 2.9 s | 197 MiB |
+| `FileLockSharing.cfg` | 47,934 | 13,347 | 29 | 2.8 s | 162 MiB |
+| `FileLockStandard.cfg` | 362,836 | 90,418 | 32 | 27.3 s | 519 MiB |
+| `InstallLockFast.cfg` | 986,005 | 282,999 | 43 | 8.1 s | 514 MiB |
+| `InstallLockLive.cfg` | 61,861 | 21,215 | 35 | 8.4 s | 422 MiB |
+| `InstallLockStandard.cfg` | 1,139,053 | 329,783 | 51 | 8.1 s | 516 MiB |
+| `LockOrderDeep.cfg` | 271,720 | 56,059 | 18 | 2.2 s | 435 MiB |
+| `LockOrderFast.cfg` | 32,888 | 9,001 | 15 | 1.5 s | 112 MiB |
+| `LockOrderLive.cfg` | 4,980 | 2,034 | 12 | 1.7 s | 104 MiB |
+| `MigrationCloseDeep.cfg` | 856,632 | 242,636 | 35 | 7.3 s | 445 MiB |
+| `MigrationCloseFast.cfg` | 6,545 | 2,090 | 16 | 1.3 s | 107 MiB |
+| `MigrationCloseLive.cfg` | 6,545 | 2,090 | 16 | 1.3 s | 113 MiB |
+| `MigrationCloseStandard.cfg` | 79,284 | 23,450 | 23 | 1.7 s | 114 MiB |
+| `MigrationRestoreDeep.cfg` | 21,515,019 | 10,922,775 | 60 | 68.1 s | 2,180 MiB |
+| `MigrationRestoreFast.cfg` | 249,944 | 136,740 | 45 | 8.3 s | 547 MiB |
+| `MigrationRestoreLive.cfg` | 34,206 | 20,561 | 42 | 3.1 s | 188 MiB |
+| `MigrationRestoreStandard.cfg` | 2,897,808 | 1,415,329 | 46 | 35.7 s | 727 MiB |
+| `MigrationRunDeep.cfg` | 112,057,485 | 25,882,565 | 51 | 163.2 s | 2,157 MiB |
+| `MigrationRunFast.cfg` | 198,155 | 78,444 | 35 | 5.5 s | 266 MiB |
+| `MigrationRunLive.cfg` | 391,252 | 155,272 | 35 | 38.3 s | 795 MiB |
+| `MigrationRunStandard.cfg` | 2,178,966 | 709,641 | 43 | 16.9 s | 587 MiB |
+| `ResumeFast.cfg` | 428,299 | 112,614 | 27 | 6.3 s | 518 MiB |
+| `ResumeSigned.cfg` | 20,326 | 7,187 | 21 | 1.2 s | 116 MiB |
+| `ResumeStandard.cfg` | 10,087,663 | 2,549,996 | 40 | 57.1 s | 730 MiB |
+| `RunControlFast.cfg` | 45,514 | 17,126 | 40 | 2.2 s | 145 MiB |
+| `RunControlLive.cfg` | 4,064 | 1,856 | 37 | 1.4 s | 117 MiB |
+| `RunControlStandard.cfg` | 512,322 | 169,222 | 47 | 8.0 s | 567 MiB |
+| `SyncTxDeep.cfg` | 98,505,628 | 38,182,008 | 118 | 450.0 s | 2,247 MiB |
+| `SyncTxFast.cfg` | 137,673 | 61,873 | 58 | 5.9 s | 315 MiB |
+| `SyncTxLive.cfg` | 274,975 | 123,587 | 58 | 21.0 s | 648 MiB |
+| `SyncTxStandard.cfg` | 1,358,765 | 538,036 | 84 | 17.7 s | 684 MiB |
+| `TaskBeginFast.cfg` | 2,613 | 1,182 | 31 | 1.3 s | 108 MiB |
+| `TaskBeginLive.cfg` | 4,787 | 2,300 | 31 | 1.5 s | 118 MiB |
+| `TaskBeginStandard.cfg` | 13,220 | 4,867 | 36 | 1.3 s | 129 MiB |
+| `TaskTxnDeep.cfg` | 104,457,164 | 25,283,658 | 59 | 228.4 s | 2,203 MiB |
+| `TaskTxnFast.cfg` | 670,067 | 218,732 | 38 | 9.4 s | 562 MiB |
+| `TaskTxnLive.cfg` | 199,800 | 76,682 | 42 | 22.8 s | 832 MiB |
+| `TaskTxnStandard.cfg` | 4,480,112 | 1,296,054 | 49 | 40.8 s | 772 MiB |
+| `TrustDeep.cfg` | 26,001,312 | 5,153,054 | 27 | 35.4 s | 1,946 MiB |
+| `TrustFast.cfg` | 354,251 | 96,573 | 17 | 3.3 s | 281 MiB |
+| `TrustLive.cfg` | 27,846 | 8,445 | 14 | 1.9 s | 110 MiB |
+| `TrustStandard.cfg` | 5,941,042 | 1,327,845 | 23 | 24.6 s | 606 MiB |
 
 The time is the one of the largest profile that has the check, with others running beside it.
 

@@ -38,7 +38,9 @@
 | [Arquitectura](architecture.md) | Componentes, flujo y fronteras |
 | [Project Map](project-map.md) y [Context Engine](context-engine.md) | Indexación y selección del contexto |
 | [Verificación formal](formal/README.md) | Modelos TLA+ de los mecanismos críticos, perfiles, trazabilidad y límites |
+| [Informe de verificación formal](formal/VERIFICATION-REPORT.md) | Inventario, resultados, garantías y límites en 0.1.6-beta.4.1 |
 | [Seguridad](security.md) y [hallazgos y secretos](findings-secrets.md) | Modelo de amenazas y controles |
+| [Revisión de alertas de CodeQL](security-codeql-review.md) | Alertas abiertas y su valoración |
 | [Performance Engine](performance.md) | `foker optimize`: análisis, medidas, umbrales y correcciones seguras |
 | [Decisiones (ADR)](adr/README.md) | Decisiones de arquitectura vigentes |
 | [FSDE](fsde/README.md) | Integridad transaccional y autodesarrollo |

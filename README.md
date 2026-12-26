@@ -171,6 +171,18 @@ Versión 0.1.5, medida en Linux x64 (i7-13620H). Tokens estimados con `bytes-lf/
 
 Metodología y resultados completos: [benchmarks](docs/benchmarks/README.md).
 
+## Verificación formal
+
+Los mecanismos donde un fallo costaría trabajo o permisos (locks, `foker sync`, aprobaciones firmadas, pausas, checkpoints,
+migraciones, presupuestos) tienen modelos TLA+ que TLC recorre por completo dentro de dominios pequeños: dos o tres procesos,
+pocos fallos y pocas operaciones. Han servido para encontrar y corregir defectos reales, cada uno con su prueba.
+
+No es una demostración de que Foker sea correcto: el código se une a los modelos con pruebas y revisión, y un fallo que
+necesite un dominio mayor no se vería. Usar Foker no requiere Java ni TLC.
+
+[Informe: inventario, resultados, garantías y límites](docs/formal/VERIFICATION-REPORT.md) ·
+[Guía](docs/formal/README.md) · [Trazabilidad](docs/formal/traceability.md)
+
 ## Documentación
 
 | | |
