@@ -55,7 +55,7 @@ export function traceTemplate(id: string, components: readonly { id: string; kin
 const FOKER_FILE =
   /^(foker\/|\.claude\/|\.codex\/|\.agents\/|\.opencode\/|AGENTS\.md$|CLAUDE\.md$|foker\.config\.yaml$|opencode\.json$|\.mcp\.json$)/;
 /** Tests prove the application and are not part of it. */
-const TEST_FILE = /^(tests?|specs?|e2e|cypress)\/|(^|\/)__tests__\/|[._-](test|spec)\.[^/]+$|(^|\/)test_[^/]+\.py$/i;
+const TEST_FILE = /^(tests?|specs?|e2e|cypress)\/|(^|\/)__tests__\/|[._-](test|spec)\.[^/.]+$|(^|\/)test_[^/]+\.py$/i;
 /** Files that cannot change what the application does. Settings, services and manifests can: those are asked for. */
 const INERT_FILE =
   /(^|\/)(\.git(ignore|attributes|keep)|\.editorconfig|\.dockerignore|\.nvmrc|LICENSE[^/]*)$|(^|\/)\.env\.(example|sample|template)$|\.(md|lock)$|(^|\/)(package-lock|npm-shrinkwrap|tsconfig[^/]*|nest-cli)\.json$|(^|\/)pnpm-lock\.yaml$|(^|\/)(phpunit|vitest|jest|pytest)[^/]*\.(xml|dist|ini)$/i;

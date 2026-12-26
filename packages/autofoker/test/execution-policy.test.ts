@@ -161,6 +161,10 @@ describe('files that nobody has to claim', () => {
       'app/test/page.tsx',
     ])
       expect(isSupportFile(f), f).toBe(false);
+    // A hostile name costs no more than its length.
+    const start = performance.now();
+    expect(isSupportFile(`a-test.${'-spec.'.repeat(50_000)}/`)).toBe(false);
+    expect(performance.now() - start).toBeLessThan(1000);
   });
 });
 

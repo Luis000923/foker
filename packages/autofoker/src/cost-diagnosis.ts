@@ -124,14 +124,15 @@ const FOKER_COMMAND = /(^|[\s/;(])(foker|run\.mjs|bin\.js)\s+(autofoker|task|mig
 const CHECK = /\b(test|phpunit|pytest|vitest|jest|curl|cmp|lint|tsc|mypy)\b/;
 const GUIDE = /\.(claude|agents|codex|opencode)\/(skills|agents)|(^|\/)(AGENTS|CLAUDE)\.md/;
 const RECORD = /(^|[\s/'"])foker\/|foker\.config\.yaml/;
-const TEST = /(^|\/)(tests?|specs?|__tests__)\/|[._-](test|spec)\.\w+$/;
+const TEST_FOLDER = /(^|\/)(tests?|specs?|__tests__)\//;
+const TEST_NAME = /[._-](test|spec)\.\w+$/;
 
 const kindOfFile = (path: string): CostCategory =>
   GUIDE.test(path)
     ? 'skills_and_agents'
     : RECORD.test(path)
       ? 'foker_records'
-      : TEST.test(path)
+      : TEST_FOLDER.test(path) || TEST_NAME.test(path)
         ? 'tests'
         : /\.md$/.test(path)
           ? 'documentation'
