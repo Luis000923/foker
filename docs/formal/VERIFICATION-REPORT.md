@@ -55,6 +55,7 @@ that must pass. Every check gave the verdict that was expected.
 | STANDARD | 286 | 59 | 227 | 27,792,992 | 255 s | 2,155 MiB |
 | RELEASE | 296 | 69 | 227 | 140,099,228 | 896 s | 2,960 MiB |
 | DEEP (Actions, 4 vCPU, `f3429cd`) | 270 | 66 | 204 | 440,889,496 | 6,896 s and 6,089 s, in two jobs | 3,256 MiB |
+| DEEP (Actions, 4 vCPU, `e7e4958`, with #105) | 298 | 71 | 227 | 446,816,137 | 10,036 s and 8,447 s, in two jobs | 3,284 MiB |
 
 The present time of RELEASE is accepted. The earlier target of 900 seconds does not block a release, and no domain, property
 or invariant was reduced to reach it.
@@ -202,7 +203,7 @@ It added the model `MigrationClose` and changed sources that are modelled here, 
 | STANDARD on the merge `37ea034` ([run 52003999923](https://github.com/Luis000923/Foker/actions/runs/52003999923)) | 286 checks, as expected |
 | FAST, STANDARD and RELEASE with the present models, on this computer | The table above |
 | The 47 changes in the code and the tests that the traceability cites | All detected |
-| DEEP with the present models ([run 52009052508](https://github.com/Luis000923/Foker/actions/runs/52009052508)) | In progress when this text was written |
+| DEEP with the present models ([run 52009052508](https://github.com/Luis000923/Foker/actions/runs/52009052508)) | 298 checks, as expected, `FileLockWide.cfg` and `Autonomy.cfg` among them |
 
 A model does not read the code: a green profile on a new commit shows that the models still hold, and the tests show that
 the code still follows them. When a source of the first table changes again, repeat RELEASE and DEEP before publishing,

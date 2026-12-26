@@ -78,6 +78,7 @@ configurations that must pass. The times change by some 5 % with the temperature
 | STANDARD | 286 | 59 | 227 | 27,792,992 | 255 s | 2,155 MiB |
 | RELEASE | 296 | 69 | 227 | 140,099,228 | 896 s | 2,960 MiB |
 | DEEP (Actions, 4 vCPU, `f3429cd`) | 270 | 66 | 204 | 440,889,496 | 6,896 s and 6,089 s, in two jobs | 3,256 MiB |
+| DEEP (Actions, 4 vCPU, `e7e4958`, with #105) | 298 | 71 | 227 | 446,816,137 | 10,036 s and 8,447 s, in two jobs | 3,284 MiB |
 
 Before the models `Checkpoint` and `Resume`, the edits at any moment of `SyncTx` and the refused deletes of `FileLock`,
 FAST took 109 s with 167 checks, STANDARD 360 s with 182 and RELEASE 906 s with 189 and 83 million states. What made them
