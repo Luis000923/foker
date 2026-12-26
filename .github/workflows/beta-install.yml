@@ -34,6 +34,7 @@ jobs:
       - name: Build from f3429cd
         run: |
           git config --global --add safe.directory "$PWD"
+          cargo fetch --locked
           find natives -name '*.tgz' -exec mv {} natives/ \; 2>/dev/null || true
           node scripts/private-beta.mjs build "$RUNNER_TEMP/beta" --version 0.1.6-beta.4.1 --ref f3429cddc688479b5890dfe52cede99ea32a3e7a --native "$PWD/natives"
       - name: Compare with the published ones
