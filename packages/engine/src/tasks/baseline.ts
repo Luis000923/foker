@@ -5,6 +5,7 @@ import { DEFAULT_POLICY } from '@foker/policy';
 import type { TaskBaseline, TaskChange, TaskRecord } from '@foker/schemas';
 import { loadConfig } from '../config.js';
 import { type GitIgnored, gitDirtyFiles, gitIgnoredPaths, gitRead } from '../git.js';
+import { pathInScope } from '../scope.js';
 import { atomicJson } from './storage.js';
 export interface BaselineSnapshot {
   snapshot: Record<string, string>;
@@ -104,7 +105,7 @@ export async function captureBaseline(
   const ignored = await gitIgnoredPaths(root);
   const tree = await treeSnapshot(root, ignored, configPath);
   const snapshot = Object.fromEntries(
-    Object.entries(tree).filter(([path]) => matchGlobs(path, paths) || dirty_files.includes(path)),
+    Object.entries(tree).filter(([path]) => pathInScope(path, paths) || dirty_files.includes(path)),
   );
   const baseline: BaselineSnapshot = {
     snapshot,

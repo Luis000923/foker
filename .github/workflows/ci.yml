@@ -94,6 +94,8 @@ jobs:
       - run: pnpm build:native
       - run: pnpm build
       - run: node scripts/demo-migrations.mjs jquery-react express-fastapi
+      # With PHP installed: the other jobs prove the same journey without it, where the task waits for a person.
+      - run: pnpm exec vitest run packages/cli/test/migration-journey.test.ts
 
   test:
     name: test (${{ matrix.os }})

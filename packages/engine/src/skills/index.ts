@@ -6,6 +6,7 @@ import { DEFAULT_POLICY } from '@foker/policy';
 import { type FokerSkill, formatIssues, validate } from '@foker/schemas';
 import { parse, stringify } from 'yaml';
 import { loadConfig } from '../config.js';
+import { pathInScope } from '../scope.js';
 import { refuseSecretLink } from '../secret-links.js';
 
 export const validSkillName = (name: string) => name.length <= 64 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name);
@@ -169,7 +170,7 @@ export async function loadSkill(root: string, name: string, options: { configPat
 /** Predicado de intersección; conserva ambos conjuntos de globs sin aproximarlos. */
 export function effectiveWritePaths(taskScope: readonly string[], skillPermissions: { write_paths?: string[] }) {
   return (path: string) =>
-    matchGlobs(path, [...taskScope]) &&
+    pathInScope(path, taskScope) &&
     (skillPermissions.write_paths === undefined || matchGlobs(path, skillPermissions.write_paths));
 }
 export async function newSkill(root: string, name: string, dryRun = false) {

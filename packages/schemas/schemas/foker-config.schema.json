@@ -147,6 +147,17 @@
             }
           }
         },
+        "alternatives": {
+          "description": "Checks that this project accepts instead of one that a skill asks for and the project does not have, for example `lint: [syntax, security]`. All of them have to pass. The evidence still says that the absent check did not run. It is part of the command hash: changing it needs `foker trust`.",
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/name" },
+          "additionalProperties": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "$ref": "#/$defs/name" }
+          }
+        },
         "checks": {
           "type": "object",
           "propertyNames": {

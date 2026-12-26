@@ -33,6 +33,7 @@ export * from './authz/index.js';
 
 import { isTrustedAuthorized } from './authz/trust.js';
 
+export * from './capabilities.js';
 export {
   ABSENT_DIGEST,
   assertBindingVerifiable,
@@ -81,8 +82,13 @@ export {
   deriveScopePaths,
   directoryScope,
   nonexistentScopePaths,
+  pathInScope,
   protectedPathsInScope,
   rankPackFiles,
+  type ScopeAccess,
+  type SplitScope,
+  scopeAccess,
+  splitScope,
 } from './scope.js';
 export { readProjectDocument } from './secret-links.js';
 export { checkSecurity, type SecurityReport } from './security.js';

@@ -201,7 +201,22 @@ const RELATIONS: readonly [Link['kind'], RegExp][] = [
   ['script', /<script\b[^>]{0,500}?\bsrc\s*=\s*["']([^"'?#]{1,300})/gi],
   ['form', /<form\b[^>]{0,500}?\baction\s*=\s*["']([^"'?#]{1,300})/gi],
 ];
-const ENDINGS = ['', '.js', '.ts', '.jsx', '.tsx', '.mjs', '.php', '.py', '/index.js', '/index.ts', '/__init__.py'];
+const ENDINGS = [
+  '',
+  '.js',
+  '.ts',
+  '.jsx',
+  '.tsx',
+  '.mjs',
+  '.cjs',
+  '.mts',
+  '.vue',
+  '.php',
+  '.py',
+  '/index.js',
+  '/index.ts',
+  '/__init__.py',
+];
 const NODE = new Set([...builtinModules, ...builtinModules.map((m) => `node:${m}`)]);
 
 /** Files that a name written in `from` can mean, best first. */
@@ -214,7 +229,33 @@ function candidates(from: string, name: string): string[] {
     : clean.replace(/^\/+/, '');
   const near = posix.normalize(posix.join(posix.dirname(from), path));
   const top = posix.normalize(path);
-  return [near, top].flatMap((p) => ENDINGS.map((e) => `${p}${e}`));
+  // TypeScript names the file that its compiler will write.
+  const written = /\.(m|c)?jsx?$/.test(path) ? [near, top].map((p) => p.replace(/\.((?:m|c)?)js(x?)$/, '.$1ts$2')) : [];
+  return [...[near, top].flatMap((p) => ENDINGS.map((e) => `${p}${e}`)), ...written];
+}
+
+/** Files of the project that a file loads, and those that it puts in a page as a script. */
+export function importsOf(
+  path: string,
+  text: string,
+  files: ReadonlySet<string>,
+): { includes: string[]; tags: string[] } {
+  const found: { includes: string[]; tags: string[] } = { includes: [], tags: [] };
+  for (const [kind, pattern] of RELATIONS) {
+    if (kind === 'form') continue;
+    for (const match of text.matchAll(pattern)) {
+      const name = (match[1] ?? '').trim();
+      if (!name || /^(https?:)?\/\//.test(name) || /[$<{…]/.test(name)) continue;
+      const base = candidates(path, name);
+      // What a page asks for is often under the folder that the web server publishes.
+      const shown = ['public', 'static', 'www', 'web', 'src', 'assets'].map(
+        (f) => `${f}/${name.replace(/^\.?\/+/, '')}`,
+      );
+      const target = (kind === 'script' ? [...base, ...shown] : base).find((p) => files.has(p));
+      if (target) (kind === 'script' ? found.tags : found.includes).push(target);
+    }
+  }
+  return found;
 }
 
 const KINDS_WITH_RULES = new Set<ComponentKind>(['page', 'endpoint', 'module', 'client', 'scheduled', 'form']);

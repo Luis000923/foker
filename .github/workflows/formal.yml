@@ -19,6 +19,7 @@ on:
       - packages/engine/src/tasks/**
       - packages/engine/src/authz/**
       - packages/engine/src/integrity/**
+      - packages/engine/src/capabilities.ts
       - packages/autofoker/src/**
       - packages/cli/src/sync-transaction.ts
       - packages/cli/src/commands/trust.ts
@@ -33,6 +34,7 @@ on:
       - packages/engine/src/tasks/**
       - packages/engine/src/authz/**
       - packages/engine/src/integrity/**
+      - packages/engine/src/capabilities.ts
       - packages/autofoker/src/**
       - packages/cli/src/sync-transaction.ts
       - packages/cli/src/commands/trust.ts
