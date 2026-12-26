@@ -151,6 +151,33 @@
       },
       "violates": "SubmitSettles",
       "defect": "A submission without the check leaves the task running, and only cancelling goes on (fixed)."
+    },
+    {
+      "name": "early",
+      "base": "MigrationCloseFast.cfg",
+      "set": {
+        "Variant": "\"early\""
+      },
+      "violates": "StepWaits",
+      "defect": "A person can confirm a step before the earlier work is done (fixed)."
+    },
+    {
+      "name": "closedisdone",
+      "base": "MigrationCloseFast.cfg",
+      "set": {
+        "Variant": "\"closedisdone\""
+      },
+      "violates": "ShownIsTrue",
+      "defect": "A closed task shows as finished without a verification (fixed)."
+    },
+    {
+      "name": "excused",
+      "base": "MigrationCloseFast.cfg",
+      "set": {
+        "Variant": "\"excused\""
+      },
+      "violates": "AbsentIsNotPassed",
+      "defect": "A check that is missing is taken for one that has no sense here."
     }
   ],
   "witnesses": [
@@ -284,6 +311,12 @@
         "packages/autofoker/test/migration-closure.test.ts#1. a check that the skill wants",
         "packages/cli/test/migration-journey.test.ts#no lint and no tests, and no policy"
       ]
+    },
+    {
+      "property": "StepWaits",
+      "requirement": "A step of a person waits for the same work as its task.",
+      "code": ["packages/autofoker/src/tasks.ts#tasks.confirmWaits"],
+      "tests": ["packages/autofoker/test/migration-review.test.ts#a step of a person waits for the same work"]
     }
   ]
 }

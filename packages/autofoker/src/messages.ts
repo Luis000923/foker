@@ -175,6 +175,10 @@ export const MESSAGES = {
     es: '{id} lo confirma una persona en su terminal: foker autofoker confirm {id}',
     en: 'A person confirms {id} in their terminal: foker autofoker confirm {id}',
   },
+  'tasks.confirmWaits': {
+    es: '{id} espera a {deps}: confírmalo cuando ese trabajo esté hecho',
+    en: '{id} waits for {deps}: confirm it when that work is done',
+  },
   'tasks.confirmState': {
     es: '{id} está en {status}: reanúdalo antes de confirmarlo',
     en: '{id} is {status}: resume it before confirming it',

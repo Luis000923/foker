@@ -56,8 +56,12 @@ export interface Inventory {
 const MAX_SOURCES = 1500;
 const MAX_TEXT = 256 * 1024;
 const MAX_COMPONENTS = 400;
-const CLIENT = /\.(js|mjs|jsx|ts|tsx|vue|svelte)$/i;
+const CLIENT = /\.([mc]?[jt]s|[jt]sx|vue|svelte)$/i;
 const STATIC = /\.(css|scss|less|png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|otf|eot|pdf|mp4|webm|mp3|zip)$/i;
+const DATA = /\.(json|csv|tsv|xml|ya?ml|sql)$/i;
+/** Manifests, locks and test material: tools read them, not the application. */
+const NOT_DATA =
+  /(^|\/)(package(-lock)?|composer|tsconfig[^/]*|[^/]+\.lock|pnpm-(lock|workspace)|(docker-)?compose[^/]*|openapi[^/]*)\.(json|ya?ml)$|(^|\/)\.|(^|\/)(tests?|__tests__|specs?|fixtures)\//i;
 /** Settings of a tool, written as code. */
 const SETTINGS = /(^|\/)[\w.-]+\.config\.(m|c)?(j|t)s$|(^|\/)(gulpfile|gruntfile|\.eslintrc)\.(m|c)?js$/i;
 const script = (path: string) => ['javascript', 'typescript'].includes(languageOf(path)?.id ?? '');
@@ -108,9 +112,10 @@ export async function takeInventory(root: string, profile: TechnologyProfile): P
   if (scan.truncated) limits.push('The tree is larger than what is read.');
   const own = scan.files.filter((f) => !/^(\.claude|\.codex|\.agents|\.opencode|foker)\//.test(f));
   // A file without an extension can be a program, as `bin/www`. Only its first line tells.
-  const bare = own.filter((f) => /(^|\/)[A-Za-z][\w-]*$/.test(f) && !RUNS.test(f)).slice(0, 200);
+  const bare = own.filter((f) => /(^|\/)[A-Za-z][\w-]*$/.test(f) && !RUNS.test(f));
+  if (bare.length > 200) limits.push(`Only 200 of ${bare.length} files without an extension were read.`);
   const programs: string[] = [];
-  for (const path of bare)
+  for (const path of bare.slice(0, 200))
     if ((await readInside(root, path, MAX_TEXT).catch(() => undefined))?.startsWith('#!')) programs.push(path);
   const runnable = new Set(programs);
   const readable = own.filter(
@@ -124,7 +129,9 @@ export async function takeInventory(root: string, profile: TechnologyProfile): P
     else texts.set(path, text);
   }
   const running = new Map(texts);
-  for (const path of own.filter((f) => RUNS.test(f) && !texts.has(f)).slice(0, 200)) {
+  const manifestFiles = own.filter((f) => RUNS.test(f) && !texts.has(f));
+  if (manifestFiles.length > 200) limits.push(`Only 200 of ${manifestFiles.length} manifests were read.`);
+  for (const path of manifestFiles.slice(0, 200)) {
     const text = await readInside(root, path, MAX_TEXT).catch(() => undefined);
     if (text !== undefined) running.set(path, text);
   }
@@ -238,6 +245,22 @@ export async function takeInventory(root: string, profile: TechnologyProfile): P
     covered.add(path);
     const starts = entries.find((e) => e.file === path);
     add('module', path, [path], starts ? [`starts the application (${starts.evidence.join(', ')})`] : []);
+  }
+  // Data that the code names, or rows that a script inserts: without them the new application starts empty.
+  const code = [...texts].filter(([path]) => languageOf(path)?.programming).map(([, text]) => text);
+  for (const path of own) {
+    if (!DATA.test(path) || NOT_DATA.test(path)) continue;
+    const name = path.slice(path.lastIndexOf('/') + 1);
+    const rows = /\.sql$/i.test(path) && /\binsert\s+into\b/i.test(texts.get(path) ?? '');
+    if (rows) add('configuration', path, [path], ['rows that the script inserts']);
+    else if (!/\.sql$/i.test(path) && code.some((text) => text.includes(name)))
+      add('configuration', path, [path], ['data that the code reads']);
+  }
+  // What starts the application always has a component, also a shell script that nothing else would read.
+  for (const { file, evidence } of entries) {
+    if (covered.has(file) || !texts.has(file)) continue;
+    covered.add(file);
+    add('module', file, [file], [`starts the application (${evidence.join(', ')})`]);
   }
   const statics = own.filter((f) => STATIC.test(f));
   const folders = new Map<string, number>();

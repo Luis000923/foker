@@ -207,10 +207,13 @@ export async function applyPlan(
     JSON.stringify(plan.files.find((f) => f.path === PATHS.answers)?.content ?? ''),
   );
   if (await store.exists()) {
+    const { protected_paths } = (await loadConfig(root)).policy;
+    // A claim takes the protected paths out of an older scope: that is still the same work.
+    const reach = (i: AutofokerItem) => JSON.stringify(splitScope(i.scope, protected_paths));
     return store.update(async (state) => {
       const previous = new Map(state.items.map((i) => [i.id, i]));
       const same = (a: AutofokerItem, b: AutofokerItem) =>
-        a.title === b.title && JSON.stringify(a.scope) === JSON.stringify(b.scope) && a.agent === b.agent;
+        a.title === b.title && reach(a) === reach(b) && a.agent === b.agent;
       const kept: string[] = [];
       const added: string[] = [];
       const next = plan.items.map((item) => {

@@ -51,7 +51,7 @@ const STARTS: readonly [ReadonlySet<string>, RegExp, boolean][] = [
   [new Set(['csharp']), /\bWebApplication\.CreateBuilder\s*\(|\bWebHost\.CreateDefaultBuilder\s*\(/, true],
   [new Set(['csharp']), /\bstatic\s+(?:async\s+)?(?:void|int|Task(?:<int>)?)\s+Main\s*\(/, false],
   [new Set(['rust']), /\bHttpServer::new\s*\(|\baxum::serve\s*\(/, true],
-  [new Set(['rust']), /^\s*(?:pub\s+)?(?:async\s+)?fn\s+main\s*\(/m, false],
+  [new Set(['rust']), /^[ \t]*(?:pub\s+)?(?:async\s+)?fn\s+main\s*\(/m, false],
 ];
 /** Names on which a framework or a web server agrees. */
 const AGREED =
@@ -89,7 +89,10 @@ export function findEntries(
   const command = (text: string, folder: string, evidence: string, kind: Entry['kind']): void => {
     for (const part of text.split(/&&|\|\||;|\|/)) {
       const words = part.trim().match(/"[^"]*"|'[^']*'|\S+/g) ?? [];
+      let before = '';
       for (const [i, raw] of words.entries()) {
+        const tool = before;
+        if (!raw.startsWith('-')) before = raw;
         const word = raw.replace(/^['"]|['",]$/g, '');
         if (!word || word.startsWith('-') || word.includes('$')) continue;
         // `-m package.module` and `module:attribute` of the servers of Python.
@@ -105,9 +108,7 @@ export function findEntries(
           if (file) add(file, kind, evidence);
           continue;
         }
-        const runs = /^(node|bun|deno|nodemon|tsx|ts-node|php|python[\d.]*|ruby|perl|sh|bash|run|watch)$/.test(
-          words.slice(0, i).findLast((w) => !w.startsWith('-')) ?? '',
-        );
+        const runs = /^(node|bun|deno|nodemon|tsx|ts-node|php|python[\d.]*|ruby|perl|sh|bash|run|watch)$/.test(tool);
         const script = /\.(m|c)?(j|t)sx?$|\.(php|py|rb|pl|sh|go)$/i.test(word);
         if (!script && !(runs && /[/]/.test(word)) && !/^\.\//.test(word)) continue;
         // A configuration that a tool reads is not what starts.
@@ -150,7 +151,9 @@ export function findEntries(
             for (const line of [value].flat())
               if (typeof line === 'string') command(line, folder, `${path}:scripts.${id}`, 'program');
       } else if (name === 'pyproject.toml' || name === 'setup.cfg') {
-        for (const match of text.matchAll(/^\s*[\w.-]+\s*=\s*["']?([A-Za-z_][\w.]*:[A-Za-z_]\w*)["']?\s*$/gm)) {
+        for (const match of text.matchAll(
+          /^[ \t]*[\w.-]+[ \t]*=[ \t]*["']?([A-Za-z_][\w.]*:[A-Za-z_]\w*)["']?[ \t]*\r?$/gm,
+        )) {
           const file = [`${folder}/`, `${folder}/src/`]
             .map((f) => posix.normalize(`${f}${(match[1] ?? '').split(':')[0]?.replaceAll('.', '/')}`))
             .flatMap((p) => [`${p}.py`, `${p}/__init__.py`])
@@ -158,7 +161,7 @@ export function findEntries(
           if (file) add(file, 'program', `${path}:scripts`);
         }
       } else if (/^(Dockerfile|Containerfile)/i.test(name)) {
-        for (const match of text.matchAll(/^\s*(?:CMD|ENTRYPOINT)\s+(.+(?:\\\n.+)*)$/gim)) {
+        for (const match of text.matchAll(/^[ \t]*(?:CMD|ENTRYPOINT)[ \t]+(.+(?:\\\n.+)*)$/gim)) {
           const value = (match[1] ?? '').replace(/\\\n/g, ' ').trim();
           const list = value.startsWith('[') ? (JSON.parse(value) as unknown[]).map(String).join(' ') : value;
           command(list, folder, `${path}:CMD`, 'server');
@@ -182,12 +185,13 @@ export function findEntries(
           if (file) add(file, 'server', `${path}:front controller`);
         }
       } else if (name === 'Makefile') {
-        for (const match of text.matchAll(/^(run|start|serve|dev)\s*:.*\n((?:\t.+\n?)+)/gm))
+        for (const match of text.matchAll(/^(run|start|serve|dev)\s*:.*\n((?:\t.*(?:\n|$))+)/gm))
           for (const line of (match[2] ?? '').split('\n'))
             command(line.replace(/^\t@?/, ''), folder, `${path}:${match[1]}`, 'program');
       } else if (/\.ya?ml$/i.test(name) || name === 'fly.toml') {
         const texts: string[] = [];
-        if (name === 'fly.toml') for (const m of text.matchAll(/^\s*\w+\s*=\s*"([^"]+)"/gm)) texts.push(m[1] ?? '');
+        if (name === 'fly.toml')
+          for (const m of text.matchAll(/^[ \t]*\w+[ \t]*=[ \t]*"([^"\n]+)"/gm)) texts.push(m[1] ?? '');
         else {
           const walk = (value: unknown, key = ''): void => {
             if (Array.isArray(value)) {
@@ -197,7 +201,7 @@ export function findEntries(
               for (const [k, v] of Object.entries(value)) walk(v, k);
             else if (typeof value === 'string' && /^(command|entrypoint|startCommand)$/i.test(key)) texts.push(value);
           };
-          walk(parse(text, { maxAliasCount: 0, logLevel: 'silent' }));
+          walk(parse(text, { maxAliasCount: 100, merge: true, logLevel: 'silent' }));
         }
         for (const value of texts) command(value, folder, `${path}:command`, 'server');
       }

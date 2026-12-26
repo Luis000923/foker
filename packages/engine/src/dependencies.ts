@@ -156,7 +156,8 @@ export async function dependencyRequirements(
   const inScope = (path: string) => pathInScope(path, scope);
   const deps = tracked.filter((p) => (DEPENDENCY_MANIFEST.test(p) || LOCKFILE.test(p)) && inScope(p));
   // A scope naming a manifest that does not exist yet can still create it.
-  for (const path of scope) if (DEPENDENCY_MANIFEST.test(path) && !deps.includes(path)) deps.push(path);
+  for (const path of scope)
+    if (!path.startsWith('!') && DEPENDENCY_MANIFEST.test(path) && !deps.includes(path)) deps.push(path);
   if (!deps.length) return null;
   // Outside lockfiles matter only when the manifest can change; a lockfile-only scope still changes dependencies.
   const lockfilesOutside = deps.some((p) => DEPENDENCY_MANIFEST.test(p))

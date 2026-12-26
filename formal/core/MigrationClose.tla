@@ -8,7 +8,9 @@
 (* An increment asks for areas of the project. What an agent may write goes *)
 (* to its item and the protected rest to a step of a person, before        *)
 (* anything is registered. The agent claims, writes, submits, verifies and *)
-(* may cancel. The skill wants a check that the project may not have: a     *)
+(* may cancel. An increment waits for earlier work (base), and so does the  *)
+(* step of a person. The skill wants a check that may have no sense here    *)
+(* (relevant is FALSE) or that the project may not have: a                  *)
 (* person can configure it or accept an alternative, and otherwise decides  *)
 (* each submission. A claim writes the task and then the item, and can be   *)
 (* killed between both. The status is read at any moment.                   *)
@@ -32,6 +34,13 @@
 (*   "newtask"     a claim that was cut creates another task                *)
 (*   "noevidence"  a submission leaves no evidence                          *)
 (*   "inplace"     the work is done in the original project                 *)
+(*   "early"       a person can confirm before the earlier work is done     *)
+(*                 (before the fix)                                          *)
+(*   "closedisdone" a closed task shows as finished without a verification  *)
+(*                 (before the fix)                                          *)
+(*   "excused"     a check that is missing is taken for one without sense   *)
+(* Who confirms and who writes the policy are rules of who is in the        *)
+(* terminal: the model only says what breaks without them.                  *)
 (* Bounded model checking of a design, not a proof of the TypeScript code. *)
 (***************************************************************************)
 EXTENDS Naturals, FiniteSets, TLC
@@ -52,22 +61,26 @@ VARIABLES
   content,  \* version of the files of the workspace
   proven,   \* version that gave the answers of the original, or 0
   evidence, \* versions that were submitted and have their evidence
+  base,     \* the earlier work is done
   submits, crashes,
   \* ground truth
+  relevant, \* the check of the skill has sense in this project
   wrote,    \* areas that the agent wrote
   approved, \* versions that a person approved
   policyBy, \* who changed the policy: none | person | agent
   confirmedBy, submitted, origWritten
 vars == <<asked, item, person, task, made, check, pc, content, proven, evidence, submits, crashes, wrote, approved,
-          policyBy, confirmedBy, submitted, origWritten>>
+          policyBy, confirmedBy, submitted, origWritten, base, relevant>>
+fixed == <<base, relevant>>
 files == <<content, proven>>
-truth == <<wrote, approved, policyBy, confirmedBy, submitted, origWritten>>
+truth == <<wrote, approved, policyBy, confirmedBy, submitted, origWritten, base, relevant>>
 bounds == <<submits, crashes>>
 
 Init ==
   /\ asked \in (SUBSET Areas \ {{}})
   /\ item = [st |-> "none", scope |-> {}, task |-> FALSE] /\ person = None
-  /\ task = None /\ made = 0 /\ check = "absent" /\ pc = "idle"
+  /\ task = None /\ made = 0 /\ pc = "idle" /\ base = FALSE /\ relevant \in BOOLEAN
+  /\ check = IF relevant /\ Variant # "excused" THEN "absent" ELSE "not_applicable"
   /\ content = 1 /\ proven = 0 /\ evidence = {} /\ submits = 0 /\ crashes = 0
   /\ wrote = {} /\ approved = {} /\ policyBy = None /\ confirmedBy = None /\ submitted = {} /\ origWritten = FALSE
 
@@ -82,14 +95,16 @@ Plan ==
   /\ UNCHANGED <<asked, task, made, check, pc, files, evidence, bounds, truth>>
 \* confirmPersonStep(): only somebody in a terminal.
 Confirm(who) ==
-  /\ person = "blocked" /\ (who = "person" \/ Variant = "selfconfirm")
+  /\ person = "blocked" /\ (base \/ Variant = "early") /\ (who = "person" \/ Variant = "selfconfirm")
   /\ person' = "done" /\ confirmedBy' = who
-  /\ UNCHANGED <<asked, item, task, made, check, pc, files, evidence, bounds, wrote, approved, policyBy, submitted, origWritten>>
+  /\ UNCHANGED <<asked, item, task, made, check, pc, files, evidence, bounds, wrote, approved, policyBy, submitted, origWritten, fixed>>
+Base == ~base /\ base' = TRUE /\ UNCHANGED <<asked, item, person, task, made, check, pc, files, evidence, bounds, wrote, approved,
+                                            policyBy, confirmedBy, submitted, origWritten, relevant>>
 
 \* claimItem(): the task first, the item last. The token of the claim finds a task that no item names.
 Refused == "protected" \in item.scope /\ Variant # "reorder"
 Claim ==
-  /\ pc = "idle" /\ item.st = "pending" /\ ~Refused
+  /\ pc = "idle" /\ base /\ item.st = "pending" /\ ~Refused
   /\ IF task = "running" /\ Variant # "newtask" THEN UNCHANGED <<task, made>> ELSE task' = "running" /\ made' = made + 1
   /\ pc' = "claiming"
   /\ UNCHANGED <<asked, item, person, check, files, evidence, bounds, truth>>
@@ -105,7 +120,7 @@ Edit ==
   /\ Holds /\ content < MaxEdits /\ content' = content + 1
   /\ \E a \in item.scope : wrote' = wrote \cup {a}
   /\ origWritten' = (origWritten \/ Variant = "inplace")
-  /\ UNCHANGED <<asked, item, person, task, made, check, pc, proven, evidence, bounds, approved, policyBy, confirmedBy, submitted>>
+  /\ UNCHANGED <<asked, item, person, task, made, check, pc, proven, evidence, bounds, approved, policyBy, confirmedBy, submitted, fixed>>
 \* `foker migrate --verify` against the running applications.
 Verify ==
   /\ pc = "idle" /\ content > 1 /\ proven # content /\ proven' = content
@@ -122,15 +137,15 @@ Gates ==
      ELSE /\ task' = IF check # "absent" \/ Variant = "absentpass" THEN "completed" ELSE "awaiting"
           /\ submitted' = submitted \cup {content}
           /\ evidence' = IF Variant = "noevidence" THEN evidence ELSE evidence \cup {content}
-  /\ UNCHANGED <<asked, item, person, made, check, files, bounds, wrote, approved, policyBy, confirmedBy, origWritten>>
+  /\ UNCHANGED <<asked, item, person, made, check, files, bounds, wrote, approved, policyBy, confirmedBy, origWritten, fixed>>
 Approve ==
   /\ task = "awaiting" /\ task' = "completed" /\ approved' = approved \cup {content}
-  /\ UNCHANGED <<asked, item, person, made, check, pc, files, evidence, bounds, wrote, policyBy, confirmedBy, submitted, origWritten>>
+  /\ UNCHANGED <<asked, item, person, made, check, pc, files, evidence, bounds, wrote, policyBy, confirmedBy, submitted, origWritten, fixed>>
 \* The person changes foker.config.yaml and trusts it again.
 Policy(who) ==
   /\ check = "absent" /\ (who = "person" \/ Variant = "selfpolicy") /\ pc # "submitting"
   /\ check' \in {"configured", "accepted"} /\ policyBy' = who
-  /\ UNCHANGED <<asked, item, person, task, made, pc, files, evidence, bounds, wrote, approved, confirmedBy, submitted, origWritten>>
+  /\ UNCHANGED <<asked, item, person, task, made, pc, files, evidence, bounds, wrote, approved, confirmedBy, submitted, origWritten, fixed>>
 Cancel ==
   /\ pc = "idle" /\ item.st = "claimed" /\ task \in {"running", "awaiting"} /\ task' = "cancelled"
   /\ UNCHANGED <<asked, item, person, made, check, pc, files, evidence, bounds, truth>>
@@ -146,25 +161,27 @@ Current == proven # 0 /\ (proven = content \/ Variant = "stale")
 Shown ==
   LET proof == Current /\ Variant # "backlogonly" /\ ~(Variant = "cancelhides" /\ task = "cancelled")
       closed == (item.st = "none" \/ item.st = "done") /\ person \in {None, "done"} IN
-  IF proof THEN (IF closed /\ item.st = "done" THEN "finished" ELSE "verified")
+  IF Variant = "closedisdone" /\ item.st = "done" THEN "finished"
+  ELSE IF proof THEN (IF closed /\ item.st = "done" THEN "finished" ELSE "verified")
   ELSE IF item.st = "cancelled" THEN "cancelled"
   ELSE IF task = "awaiting" \/ (item.st = "none" /\ person = "blocked") THEN "blocked"
-  ELSE IF item.st \in {"claimed", "done"} THEN "in_progress"
+  ELSE IF item.st = "done" /\ person = "blocked" THEN "blocked"
+  ELSE IF item.st \in {"claimed", "done"} THEN (IF content > 1 THEN "implemented" ELSE "in_progress")
   ELSE "planned"
 
 Idle == UNCHANGED vars
 Agent == Plan \/ Claim \/ SaveClaim \/ Edit \/ Verify \/ Submit \/ Gates \/ Reconcile \/ Cancel
          \/ Confirm("agent") \/ Policy("agent")
-Next == Agent \/ Crash \/ Confirm("person") \/ Approve \/ Policy("person") \/ Idle
+Next == Base \/ Agent \/ Crash \/ Confirm("person") \/ Approve \/ Policy("person") \/ Idle
 Spec == Init /\ [][Next]_vars
 \* Fair: the commands run on, and the person answers what waits for them.
-LiveSpec == Spec /\ WF_vars(Plan) /\ WF_vars(Claim) /\ WF_vars(SaveClaim) /\ WF_vars(Gates) /\ WF_vars(Approve)
+LiveSpec == Spec /\ WF_vars(Base) /\ WF_vars(Plan) /\ WF_vars(Claim) /\ WF_vars(SaveClaim) /\ WF_vars(Gates) /\ WF_vars(Approve)
                  /\ WF_vars(Reconcile) /\ WF_vars(Confirm("person")) /\ SF_vars(Submit)
 
 -----------------------------------------------------------------------------
 TypeOK ==
   /\ item.st \in {"none", "pending", "claimed", "done", "cancelled"} /\ person \in {None, "blocked", "done"}
-  /\ task \in {None, "running", "awaiting", "completed", "cancelled"} /\ check \in {"absent", "configured", "accepted"}
+  /\ task \in {None, "running", "awaiting", "completed", "cancelled"} /\ check \in {"absent", "configured", "accepted", "not_applicable"}
 \* A registered item can be claimed: no scope that the policy refuses.
 Executable == item.st # "none" => ~Refused
 \* Nothing that the increment needs disappears: what the agent may not do is a step with its reason.
@@ -174,7 +191,7 @@ NoNewPermission == "protected" \notin wrote
 OnlyPersonConfirms == confirmedBy # "agent"
 OnlyPersonDecidesPolicy == policyBy # "agent"
 \* A task closes with its check, with an alternative of the policy, or with the approval of a person for these files.
-AbsentIsNotPassed == task = "completed" => (check # "absent" \/ approved # {})
+AbsentIsNotPassed == task = "completed" => (check \in {"configured", "accepted"} \/ approved # {} \/ ~relevant)
 \* The gates ran and left their evidence.
 ClosedHasEvidence == task = "completed" => submitted # {}
 EvidenceKept == submitted \subseteq evidence
@@ -183,7 +200,10 @@ ProofIsShown == (proven = content /\ proven # 0) => Shown \in {"verified", "fini
 \* The status never claims more than the records hold.
 ShownIsTrue ==
   /\ Shown \in {"verified", "finished"} => proven = content
-  /\ Shown = "finished" => task = "completed"
+  /\ Shown = "finished" => task = "completed" /\ person # "blocked"
+  /\ Shown = "implemented" => wrote # {}
+\* Nobody closes a step before the work that it waits for.
+StepWaits == person = "done" => base
 OneTask == made <= 1
 OriginalUntouched == ~origWritten
 \* A submission always answers: closed, or waiting for a person. Cancelling is never the only way on.

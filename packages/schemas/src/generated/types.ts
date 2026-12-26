@@ -2364,6 +2364,10 @@ provider?: (string | null)
 errors?: []|[string]|[string, string]|[string, string, string]|[string, string, string, string]|[string, string, string, string, string]|[string, string, string, string, string, string]|[string, string, string, string, string, string, string]|[string, string, string, string, string, string, string, string]|[string, string, string, string, string, string, string, string, string]|[string, string, string, string, string, string, string, string, string, string]
 next_action?: (string | null)
 paused_from?: ("pending" | "blocked" | "failed" | null)
+/**
+ * Task that this step of a person was separated from, because its paths are protected.
+ */
+split_from?: string
 evidence_stale?: boolean
 /**
  * Set when the Token Budget refused the claim: ledger history length, run session and blocked reason at that moment. A later human raise re-queues the item once.

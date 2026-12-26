@@ -814,11 +814,15 @@ const copies = (hashes: Iterable<string>): Map<string, number> => {
   return count;
 };
 
+const VOLATILE =
+  /(^|\/)(\.(npm|yarn|pnpm-store|venv|foker)|[^/]*cache[^/]*|te?mp|logs?|coverage)\/|\.(log|pid|tmp|sqlite3?|db)(-(wal|shm|journal))?$/i;
+
 async function workspaceHash(path: string): Promise<{ hash: string; files: Record<string, string> }> {
   const { files } = await hashTree(path);
-  // Logs and caches change on their own: they do not make a result old.
+  // Logs, caches and local databases change on their own: they do not make a result old. Any other ignored file, as
+  // a compiled one, can be what answered.
   const ignored = await ignoredBy(path);
-  const kept = Object.entries(files).filter(([p]) => !ignored(p));
+  const kept = Object.entries(files).filter(([p]) => !(VOLATILE.test(p) && ignored(p)));
   return { hash: sha(JSON.stringify(kept.sort())), files };
 }
 
@@ -1063,6 +1067,12 @@ async function incrementStates(
   const verdicts = new Map(v?.components.map((c) => [c.component, c.verdict]));
   const trace = active ? await traceMigration(place?.path ?? '', m.id).catch(() => undefined) : undefined;
   const moved = new Set(trace?.rows.filter((r) => r.state === 'done').map((r) => r.component));
+  const settled = new Set(
+    trace?.rows.filter((r) => /^(done|unchanged|dropped)$/.test(r.state)).map((r) => r.component),
+  );
+  const dropped = new Set(
+    m.plan.mapping.filter((r) => /^(obsolete|no_equivalent)$/.test(r.strategy)).map((r) => r.component),
+  );
   const pending: MigrationStatus['pending'] = [];
   const increments: IncrementStatus[] = [];
   for (const i of m.plan.increments) {
@@ -1075,24 +1085,29 @@ async function incrementStates(
     );
     const values = Object.values(own);
     const checks = i.title === 'Verify equivalence';
+    // Nobody verifies what the plan leaves out.
+    const needed = i.components.filter((c) => !dropped.has(c));
     const proven = checks
       ? v !== null && PASSED.has(v.overall)
-      : i.components.length > 0 && values.length === i.components.length && values.every((x) => PASSED.has(x));
+      : needed.length > 0 && needed.every((c) => PASSED.has(own[c] as Verdict));
     const implemented = i.components.filter((c) => moved.has(c));
     const status = item?.status ?? 'pending';
+    const person = items.find((x) => x.split_from === item?.id && !['done', 'cancelled'].includes(x.status));
+    const closed = status === 'done';
+    const complete = needed.length > 0 && needed.every((c) => settled.has(c)) && (implemented.length > 0 || closed);
     const waits = task && ['AWAITING_APPROVAL', 'BLOCKED'].includes(task.state);
     const state: MigrationState =
-      status === 'done'
+      closed && !person && (proven || (!checks && !needed.length))
         ? 'finished'
         : status === 'cancelled'
           ? 'cancelled'
-          : status === 'blocked' || waits
+          : status === 'blocked' || waits || (closed && person)
             ? 'blocked'
             : proven
               ? 'verified'
-              : i.components.length && implemented.length === i.components.length
+              : complete
                 ? 'implemented'
-                : status === 'claimed' || implemented.length
+                : status === 'claimed' || closed || implemented.length
                   ? 'in_progress'
                   : 'planned';
     increments.push({
@@ -1120,13 +1135,19 @@ async function incrementStates(
             : 'its task was cancelled'
           : waits
             ? `its task is ${task.state}`
-            : (item?.blocked_reason ?? (state === 'verified' ? 'its task is not closed' : `it is ${state}`)),
+            : closed && person
+              ? (person.blocked_reason ?? 'a person has a step to do')
+              : closed
+                ? `its task is closed and the last verification ${v ? 'does not prove it' : m.verification ? 'belongs to other files' : 'is missing'}`
+                : (item?.blocked_reason ?? (state === 'verified' ? 'its task is not closed' : `it is ${state}`)),
       next:
         !item || !active
           ? null
           : waits
             ? `foker task status ${task.task_id}`
-            : (item.next_action ?? (status === 'pending' ? `foker autofoker claim ${item.id}` : null)),
+            : closed
+              ? (person?.next_action ?? 'foker migrate --verify --target-url http://127.0.0.1:PORT')
+              : (item.next_action ?? (status === 'pending' ? `foker autofoker claim ${item.id}` : null)),
     });
   }
   return { increments, pending };

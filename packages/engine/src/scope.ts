@@ -18,6 +18,8 @@ const scopeInclusions = (scope: readonly string[]) => scope.filter((glob) => !is
 /** Every path of `inner` is a path of `outer`, for the forms where it can be told for sure: otherwise false. */
 function within(inner: string, outer: string): boolean {
   if (inner === outer) return true;
+  // A glob without `/` matches at any depth. One with `/` starts at the root, unless it begins with `**/`.
+  if (!inner.includes('/') && outer.includes('/')) return outer.startsWith('**/') && within(inner, outer.slice(3));
   if (literalPrefix(inner) === inner) return matchGlobs(inner, [outer]);
   const folder = outer.endsWith('/**') ? outer.slice(0, -2) : '';
   return Boolean(folder) && literalPrefix(folder) === folder && inner.startsWith(folder);
@@ -50,7 +52,10 @@ export function protectedPathsInScope(scope: string[], protectedGlobs: string[],
 }
 
 export interface SplitScope {
-  /** What an agent may write: every protected path that it could reach is taken out by name. */
+  /**
+   * What an agent may write. Every protected glob that could meet it is taken out by name, except names without `/`
+   * below a folder (`app/foker.config.yaml`): the gates refuse those when the work is submitted.
+   */
   writable: string[];
   /** Globs that ask for protected paths and for nothing else. Only a person can change those. */
   person: string[];

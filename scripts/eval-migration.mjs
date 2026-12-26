@@ -5,7 +5,10 @@
 //   node scripts/eval-migration.mjs check                    the evaluator tells an equal application from a broken one
 //   node scripts/eval-migration.mjs prepare CASE FOLDER      the project of the person, and nothing else
 //   node scripts/eval-migration.mjs installed CASE FOLDER    after installing Foker and before the agent starts
-//   node scripts/eval-migration.mjs grade CASE FOLDER        after the agent: the held-out requests, against both
+//   node scripts/eval-migration.mjs grade CASE FOLDER [RESULT]  after the agent: the held-out requests, against both.
+//                                                            RESULT is for an agent that did not use Foker
+//
+// FOKER_EVAL_CASES is another folder of cases, for requests that must not be in a public repository.
 //
 // Exit codes: 0 as expected or VERIFIED, 1 a difference, 3 not executed (nothing to start, or a tool is missing).
 import { spawn, spawnSync } from 'node:child_process';
@@ -28,7 +31,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const cases = join(root, 'bench', 'migrations', 'evaluation');
+const cases = process.env['FOKER_EVAL_CASES'] || join(root, 'bench', 'migrations', 'evaluation');
 // nosemgrep: ts-dynamic-import -- a fixed file of this repository; an address, so that the types do not need a build.
 const { compareWith, parseScenarios, recordBaseline } = await import(
   new URL('../packages/autofoker/dist/index.js', import.meta.url).href
@@ -136,6 +139,9 @@ async function grade(name, folder, how) {
  */
 const INSTALLED =
   /^(package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|\.npmrc|\.gitignore|\.gitattributes|AGENTS\.md|CLAUDE\.md|\.mcp\.json|opencode\.json)$/;
+/** What the installation may create, besides changing those. */
+const CREATED =
+  /^(\.claude|\.codex|\.agents|\.opencode)\/|^(foker\.config\.yaml|\.yarnrc\.yml|bunfig\.toml|GEMINI\.md)$/;
 const ORIGINAL = 'original.json';
 const AFTER_INSTALL = 'installed.json';
 
@@ -190,7 +196,10 @@ function originalState(folder, project) {
   const foreign = (/** @type {string[]} */ paths) => paths.filter((p) => !INSTALLED.test(p));
   const together = (/** @type {string[]} */ a, /** @type {string[]} */ b) => [...new Set([...a, ...b])].sort();
   const unexpected = {
-    added: later.added,
+    added: together(
+      later.added,
+      installation.added.filter((p) => !INSTALLED.test(p) && !CREATED.test(p)),
+    ),
     changed: together(later.changed, foreign(installation.changed)),
     removed: together(later.removed, foreign(installation.removed)),
   };
@@ -312,7 +321,7 @@ async function checkCase(name) {
   return wrong;
 }
 
-const [mode, name = '', folder = ''] = process.argv.slice(2);
+const [mode, name = '', folder = '', done = ''] = process.argv.slice(2);
 if (mode === 'check') {
   const wrong = (await Promise.all((name ? [name] : readdirSync(cases)).map(checkCase))).flat();
   process.exitCode = wrong.length ? 1 : 0;
@@ -323,7 +332,7 @@ if (mode === 'check') {
 } else if (mode === 'grade' && name && folder) {
   const project = join(resolve(folder), 'project');
   const original = originalState(resolve(folder), project);
-  const place = workspaceOf(project);
+  const place = done ? resolve(done) : workspaceOf(project);
   const start =
     place && existsSync(join(place, START)) ? JSON.parse(readFileSync(join(place, START), 'utf8')) : undefined;
   if (start && !(Array.isArray(start.start) && start.start.every((/** @type {unknown} */ a) => typeof a === 'string')))
@@ -334,7 +343,7 @@ if (mode === 'check') {
   process.exitCode = !original.original_intact || result.state === 'FAILED' ? 1 : result.state === 'VERIFIED' ? 0 : 3;
 } else {
   console.error(
-    'Usage: node scripts/eval-migration.mjs check [CASE] | prepare CASE FOLDER | installed CASE FOLDER | grade CASE FOLDER',
+    'Usage: node scripts/eval-migration.mjs check [CASE] | prepare CASE FOLDER | installed CASE FOLDER | grade CASE FOLDER [RESULT]',
   );
   process.exitCode = 2;
 }

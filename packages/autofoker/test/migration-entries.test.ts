@@ -127,6 +127,21 @@ describe('where an application starts', () => {
     expect(inventory.unassigned).toEqual([]);
     expect(plan.issues.filter((i) => i.id.startsWith('entry-'))).toEqual([]);
   });
+  it('lists the data that the application needs to start as it was', async () => {
+    const root = project({
+      'package.json': '{"scripts":{"start":"node a.js"}}',
+      'a.js': "const c = require('./datos/c.json');\nrequire('http').createServer(() => c).listen(1);",
+      'datos/c.json': '[1]',
+      'datos/nadie.json': '[2]',
+      'sql/1.sql': 'CREATE TABLE t (id INT);',
+      'sql/2.sql': 'INSERT INTO t VALUES (1);',
+    });
+    const { inventory } = await createPlan(root, buildRequest('Node a NestJS', {}), { dryRun: true });
+    expect(inventory.components.filter((c) => c.kind === 'configuration').map((c) => c.name)).toEqual([
+      'datos/c.json',
+      'sql/2.sql',
+    ]);
+  });
   it('says when nothing tells how the application starts', async () => {
     const root = project({ 'package.json': '{"name":"x"}', 'a.js': 'module.exports = 1;' });
     const { plan } = await createPlan(root, buildRequest('Node a NestJS', {}), { dryRun: true });

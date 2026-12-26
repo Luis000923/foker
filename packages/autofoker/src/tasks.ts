@@ -445,6 +445,8 @@ export function applyTasks(state: AutofokerState, inputs: TaskInput[], options: 
   const fresh: { item: AutofokerItem; rawDeps: string[]; explicit: boolean }[] = [];
   /** Task to the step of a person that was separated from it. */
   const persons = new Map<string, string>();
+  for (const item of state.items)
+    if (item.split_from && item.status !== 'cancelled') persons.set(item.split_from, item.id);
   for (const input of inputs) {
     const full = sanitizeText(input.title ?? '', MAX_TASK_INPUT_BYTES);
     const title = full.slice(0, 200);
@@ -477,6 +479,7 @@ export function applyTasks(state: AutofokerState, inputs: TaskInput[], options: 
       throw new FokerError('FKR-INP-001', msg('tasks.priorityMustBe', { id }));
     const asked = cleanList(input.scope?.length ? input.scope : options.defaultScope, 32, 'scope', SCOPE_GLOB);
     if (!asked.length) throw new FokerError('FKR-INP-001', msg('tasks.noScope', { id }));
+    if (asked.every((glob) => glob.startsWith('!'))) throw new FokerError('FKR-INP-001', msg('tasks.noScope', { id }));
     const { writable, person } = splitScope(asked, options.protectedPaths ?? []);
     if (writable.length > 32) throw new FokerError('FKR-INP-001', msg('tasks.tooMany', { field: 'scope', max: 32 }));
     // A task that only asks for protected paths is the step of a person from the start.
@@ -519,8 +522,10 @@ export function applyTasks(state: AutofokerState, inputs: TaskInput[], options: 
     step.id = `U${String(next++).padStart(2, '0')}`;
     step.title = msg('tasks.personTitle', { id, title }).slice(0, 200);
     step.scope = person;
+    step.split_from = id;
     personStep(step);
-    fresh.push({ item: step, rawDeps: [], explicit: true });
+    // It waits for the same work as the task that it was separated from.
+    fresh.push({ item: step, rawDeps: input.deps ?? [], explicit: input.deps !== undefined });
     persons.set(id, step.id);
     result.person.push({ id: step.id, for: id, paths: person });
   }
@@ -542,8 +547,6 @@ export function applyTasks(state: AutofokerState, inputs: TaskInput[], options: 
   }
   // Whoever waits for the task waits for all of it, also for what was left to a person.
   for (const f of fresh) {
-    const own = new Set(persons.values());
-    if (own.has(f.item.id)) continue;
     f.item.deps = [...new Set(f.item.deps.flatMap((d) => [d, ...(persons.has(d) ? [persons.get(d) as string] : [])]))];
   }
   // Inferred rule, only for tasks without explicit deps: tests and docs wait for the features of the same list.
@@ -607,6 +610,8 @@ export async function confirmPersonStep(
     if (options.origin.kind !== 'terminal') throw new FokerError('FKR-POL-010', msg('tasks.confirmPerson', { id }));
     if (item.status !== 'blocked')
       throw new FokerError('FKR-TSK-002', msg('tasks.confirmState', { id, status: item.status }));
+    const waits = item.deps.filter((d) => state.items.find((i) => i.id === d)?.status !== 'done');
+    if (waits.length) throw new FokerError('FKR-TSK-002', msg('tasks.confirmWaits', { id, deps: waits.join(', ') }));
     item.status = 'done';
     item.blocked_reason = null;
     item.next_action = null;

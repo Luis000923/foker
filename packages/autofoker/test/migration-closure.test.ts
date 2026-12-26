@@ -150,7 +150,7 @@ describe('defects of the first migration with a real model', () => {
     write(place, { '.cache/x/1.json': '{}', 'debug.log': 'x', 'src/main.ts': 'export const a = 1;\n' });
     const trace = await traceMigration(place);
     expect(trace.unclaimed).toContain('src/main.ts');
-    expect(trace.unclaimed.filter((f) => /cache|log$/.test(f))).toEqual([]);
+    expect(trace.unclaimed.filter((f) => /cache|\.log$/.test(f))).toEqual([]);
   });
 
   it('6. the evaluator tells the installation of Foker from a change of the original', () => {

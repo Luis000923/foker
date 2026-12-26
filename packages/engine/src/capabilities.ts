@@ -151,7 +151,7 @@ export async function discoverCapabilities(
     const own = Object.hasOwn(definitions, check)
       ? [check]
       : Object.entries(definitions)
-          .filter(([name, d]) => name.startsWith(`${check}-`) || (d && 'builtin' in d && d.builtin === BUILTIN[check]))
+          .filter(([, d]) => d && 'builtin' in d && d.builtin === BUILTIN[check])
           .map(([name]) => name);
     if (own.length) return { check, state: 'NOT_EXECUTED', by: own, reason: 'configured' };
     if (!code) return { check, state: 'NOT_APPLICABLE', by: [], reason: 'the project has no source code' };
@@ -212,7 +212,7 @@ export async function requiredChecks(
   const missing = wanted.filter((name) => !Object.hasOwn(definitions, name));
   if (!missing.length) return { run: [...wanted], absent: [] };
   const absent = (await discoverCapabilities(root, definitions, missing)).map((c) => {
-    // `lint-ruff` or a built-in with another name gives the same validation.
+    // A built-in with another name gives the same validation.
     const accepted = c.by.length ? c.by : (validation.alternatives?.[c.check] ?? []);
     // All of them count: a list that names a check that does not exist accepts nothing.
     const alternatives = accepted.every((n) => Object.hasOwn(definitions, n)) ? accepted : [];
