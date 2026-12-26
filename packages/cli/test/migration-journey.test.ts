@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { confirmPersonStep } from '@foker/autofoker';
 import { afterAll, describe, expect, it } from 'vitest';
+import { policyCheckCommand } from '../src/commands/policy.js';
 import { type IO, main } from '../src/main.js';
 
 const dirs: string[] = [];
@@ -256,6 +257,11 @@ describe('a whole migration with public commands and a simulated agent', () => {
     // A session dies with a task in its hands. The next one sees it and closes it without another task.
     const third = j.start.migration.workspace.items['M03'];
     const claim = await j.run(j.place, ['autofoker', 'claim', third]);
+    // At the end of a session the hook asks to submit, and offers to cancel only to abandon the work.
+    const ended = { cwd: j.place, flags: { hook: 'claude-code', event: 'stop' }, args: [], env: {} };
+    const stdin = async () => JSON.stringify({ hook_event_name: 'Stop', cwd: j.place });
+    const answer = await policyCheckCommand.run({ ...ended, stdin } as never);
+    expect(answer.human).toMatch(/"decision":"block".*foker task submit.*solo para abandonar/);
     expect((await j.run(j.place, ['autofoker', 'claim', third])).code).not.toBe(0);
     const brief = await j.run(j.place, ['autofoker', 'brief', third]);
     expect(brief.body.data.task_id).toBe(claim.body.data.task_id);

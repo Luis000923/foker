@@ -814,15 +814,17 @@ const copies = (hashes: Iterable<string>): Map<string, number> => {
   return count;
 };
 
-const VOLATILE =
-  /(^|\/)(\.(npm|yarn|pnpm-store|venv|foker)|\.[^/]*cache[^/]*|__pycache__|te?mp|logs?|coverage)\/|\.(log|pid|tmp|sqlite3?|db)(-(wal|shm|journal))?$/i;
+const VOLATILE_FOLDER =
+  /(^|\/)(\.(npm|yarn|pnpm-store|venv|foker)|\.[^/]*cache[^/]*|__pycache__|te?mp|logs?|coverage)\//i;
+const VOLATILE_FILE = /\.(log|pid|tmp|sqlite3?|db)(-(wal|shm|journal))?$/i;
+const volatile = (path: string) => VOLATILE_FOLDER.test(path) || VOLATILE_FILE.test(path);
 
 async function workspaceHash(path: string): Promise<{ hash: string; files: Record<string, string> }> {
   const { files } = await hashTree(path);
   // Logs, caches and local databases change on their own: they do not make a result old. Any other ignored file does.
   // Folders that a build writes (`dist`, `build`, `target`) are never read, so a change there is not seen.
   const ignored = await ignoredBy(path);
-  const kept = Object.entries(files).filter(([p]) => !(VOLATILE.test(p) && ignored(p)));
+  const kept = Object.entries(files).filter(([p]) => !(volatile(p) && ignored(p)));
   return { hash: sha(JSON.stringify(kept.sort())), files };
 }
 
