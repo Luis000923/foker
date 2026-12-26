@@ -1,0 +1,14 @@
+36e0409a17063ef9a6bcfef12e4e7341cd18f178909fae26e0801d804cd8eecf  foker-autofoker-0.1.6-beta.4.1.tgz
+37a1444d60854df21994bf663652f053a170caebea564fded205bb0151183d60  foker-cli-0.1.6-beta.4.1.tgz
+a1704e578f19c807e09ea0faa30c57b909882f564cd52feb6c12578f4bb7d103  foker-core-0.1.6-beta.4.1.tgz
+e6a888cf11362d144c3dce9ec03c7f381c64f993bbb1cf8b4e30b9e074b19b98  foker-core-darwin-arm64-0.1.6-beta.4.1.tgz
+3b4b5d26815c4ef77d679b23860e949ef2adb9d5837cb09f1afc849407fe2c52  foker-core-darwin-x64-0.1.6-beta.4.1.tgz
+02be5dada5293ade269b8da6b32256f44501aef04f484ecca5c7daf1f093a2f5  foker-core-linux-arm64-gnu-0.1.6-beta.4.1.tgz
+16f5d95399f458d03fa99eb3f22ceebda488328077115b5bd85be18bf67764ff  foker-core-win32-x64-msvc-0.1.6-beta.4.1.tgz
+e53e2bacae582c51d1787e7979d9c09eca2fafb55ba94069ad6e468842153f5b  foker-devcmd-0.1.6-beta.4.1.tgz
+df045fdc060fa400333f0c4a2f25a0030bf2aa96bcb76bd5161f579194ce75f3  foker-engine-0.1.6-beta.4.1.tgz
+b9aa6f5e54143af6cdbcfc6dbaf124cc334cbb6ff7f0966b34534373f16b28b7  foker-install-0.1.6-beta.4.1.tgz
+5162526fb446dd52ac857d0651ab88ce1a46b0dc7f699d17b6a8342fa27ffc57  foker-integrations-0.1.6-beta.4.1.tgz
+e1cff4a07aa8b997bee7897f01ac90fcaeddf407f7f6c7a328e6118db029b05c  foker-mcp-0.1.6-beta.4.1.tgz
+36cabd02009630f974cc4b353d9b7ace29cec2b4e173501946c4e744fec6a9c9  foker-policy-0.1.6-beta.4.1.tgz
+c7a7d2fb29cdb003b40e83f602c745955b351d20b03f366a2a0f6a4f42e66701  foker-schemas-0.1.6-beta.4.1.tgz
