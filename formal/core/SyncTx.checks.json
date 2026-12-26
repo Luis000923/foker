@@ -218,6 +218,7 @@
         "packages/cli/src/sync-transaction.ts#async function rollbackEntries"
       ],
       "tests": [
+        "packages/cli/test/sync-transaction.test.ts#between the comparison and the",
         "packages/cli/test/sync-transaction.test.ts#12b: recovery skips and reports files",
         "packages/cli/test/sync-transaction.test.ts#7: user text outside managed blocks survives",
         "packages/cli/test/sync-transaction.test.ts#an edit in the window of a rollback",
@@ -246,7 +247,9 @@
     {
       "property": "StagingIsHarmless",
       "requirement": "Before the journal is published no managed file changes.",
-      "code": ["packages/cli/src/sync-transaction.ts#journal"],
+      "code": [
+        "packages/cli/src/sync-transaction.ts#if (journal.state !== 'committing') return { external, preserved, failed }"
+      ],
       "tests": [
         "packages/cli/test/sync-transaction.test.ts#17: a failure while staging never restores or deletes targets"
       ]
@@ -254,7 +257,10 @@
     {
       "property": "JournalCoversChanges",
       "requirement": "Every changed file is named in a durable journal.",
-      "code": ["packages/cli/src/sync-transaction.ts#journal"],
+      "code": [
+        "packages/cli/src/sync-transaction.ts#persist that fact before the first replacement",
+        "packages/cli/src/sync-transaction.ts#throw unreadableJournal(error)"
+      ],
       "tests": [
         "packages/cli/test/sync-transaction.test.ts#21: recovery only touches entries with filesystem evidence",
         "packages/cli/test/sync-transaction.test.ts#23: a present but unreadable journal is never discarded"

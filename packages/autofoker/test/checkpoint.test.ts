@@ -141,6 +141,13 @@ describe('writeCheckpoint', () => {
     expect(files(root)).toHaveLength(4);
   });
 
+  it('a catalog cannot ask the retention to keep only one', async () => {
+    const { root, write } = await run();
+    write('foker/config/models.yaml', 'schema_version: 1\ncheckpoints:\n  retain: 1\n');
+    for (let i = 0; i < 4; i++) await writeCheckpoint(root, 'manual');
+    expect((await readCheckpoints(root)).valid.length).toBeGreaterThanOrEqual(2);
+  });
+
   it('default retention is 20 without a catalog', async () => {
     const { root } = await run();
     for (let i = 0; i < 23; i++) await writeCheckpoint(root, 'manual');

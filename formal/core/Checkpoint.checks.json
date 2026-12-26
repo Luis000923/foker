@@ -158,7 +158,10 @@
         "packages/autofoker/src/checkpoint.ts#async function prune(",
         "packages/schemas/schemas/autofoker-models.schema.json#\"retain\": { \"type\": \"integer\", \"minimum\": 2"
       ],
-      "tests": ["packages/autofoker/test/checkpoint.test.ts#default retention is 20 without a catalog"]
+      "tests": [
+        "packages/autofoker/test/checkpoint.test.ts#a catalog cannot ask the retention to keep only one",
+        "packages/autofoker/test/checkpoint.test.ts#default retention is 20 without a catalog"
+      ]
     }
   ]
 }
