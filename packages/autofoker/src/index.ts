@@ -1,14 +1,18 @@
 /** Nombre del paquete npm. */
 export const PACKAGE_NAME = '@foker/autofoker';
 
+export * from './agent-call.js';
 export * from './autonomy.js';
 export * from './bench.js';
 export * from './budget/index.js';
 export * from './checkpoint.js';
 export * from './continuity.js';
+export * from './cost-diagnosis.js';
 export * from './delegation.js';
 export * from './design.js';
 export * from './evidence.js';
+export * from './execution-policy.js';
+export * from './finish.js';
 export * from './intent.js';
 export * from './lifecycle.js';
 export * from './messages.js';

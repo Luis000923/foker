@@ -131,7 +131,7 @@ const EXPRESS: Case = {
   target: { 'api/main.py': 'def items():\n    return ["a"]\n' },
 };
 
-async function journey(c: Case, commit = true) {
+async function journey(c: Case, commit = true, mode = 'auto') {
   const home = temporary('foker journey ');
   const root = join(home, 'app ñ');
   const trustBaseDir = join(home, 'trust');
@@ -164,7 +164,7 @@ async function journey(c: Case, commit = true) {
     git(root, 'commit', '--quiet', '-m', 'foker');
   }
   const before = fingerprint(root);
-  const plan = await run(root, ['migrate', c.request]);
+  const plan = await run(root, ['migrate', c.request, '--mode', mode]);
   expect(plan.code, JSON.stringify(plan.body.errors)).toBe(0);
   const start = await run(root, ['migrate', '--start']);
   expect(start.code, JSON.stringify(start.body.errors)).toBe(0);
@@ -183,7 +183,8 @@ async function work(j: Journey, c: Case, options: { approve: boolean; stopAfter?
     const claim = await j.run(j.place, ['autofoker', 'claim', item]);
     expect(claim.code, `${item} ${JSON.stringify(claim.body.errors)}`).toBe(0);
     const task = claim.body.data.task_id as string;
-    if (n === 1) write(j.place, c.target);
+    // The unit that moves the code: the only one of a small migration, or the one after the record of the original.
+    if (n === Math.min(1, j.plan.plan.increments.length - 1)) write(j.place, c.target);
     else write(j.place, { [`notes/${item}.md`]: `# ${item}\n` });
     let sent = await j.run(j.place, ['task', 'submit', task]);
     if (sent.body.data.state === 'AWAITING_APPROVAL' && options.approve) {
@@ -211,9 +212,15 @@ const hasPhp = spawnSync('php', ['--version']).status === 0;
 const POLICY = '  alternatives:\n    typecheck: [syntax]\n    lint: [syntax, security]\n    test: [syntax, secrets]\n';
 
 describe('a whole migration with public commands and a simulated agent', () => {
-  for (const c of [NODE, PHP, JQUERY, EXPRESS])
-    it.concurrent(`${c.name}: every task closes with the policy that a person approved`, async () => {
-      const j = await journey({ ...c, policy: POLICY });
+  for (const [c, mode] of [
+    [NODE, 'auto'],
+    [NODE, 'advanced'],
+    [PHP, 'auto'],
+    [JQUERY, 'auto'],
+    [EXPRESS, 'advanced'],
+  ] as const)
+    it.concurrent(`${c.name}, ${mode}: every task closes with the policy that a person approved`, async () => {
+      const j = await journey({ ...c, policy: POLICY }, true, mode);
       const held = j.plan.inventory.components.flatMap((x: { sources: string[] }) =>
         x.sources.map((s) => s.replace(/:\d+$/, '')),
       );
@@ -239,7 +246,7 @@ describe('a whole migration with public commands and a simulated agent', () => {
     }, 120_000);
 
   it('no lint and no tests, and no policy: each task keeps its work and waits for the person', async () => {
-    const j = await journey(NODE);
+    const j = await journey(NODE, true, 'advanced');
     expect(j.start.readiness.absent.map((x: { check: string }) => x.check)).toEqual(['lint', 'test']);
     await j.run(j.place, ['trust'], true);
     expect(await work(j, NODE, { approve: false })).toEqual(['AWAITING_APPROVAL']);
@@ -257,7 +264,7 @@ describe('a whole migration with public commands and a simulated agent', () => {
   }, 60_000);
 
   it('an interrupted migration goes on from another session, and cancelling does not hide what was proven', async () => {
-    const j = await journey({ ...NODE, policy: POLICY });
+    const j = await journey({ ...NODE, policy: POLICY }, true, 'advanced');
     await j.run(j.place, ['trust'], true);
     expect(await work(j, NODE, { approve: false, stopAfter: 2 })).toEqual(['COMPLETED', 'COMPLETED']);
     // A session dies with a task in its hands. The next one sees it and closes it without another task.

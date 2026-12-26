@@ -582,7 +582,7 @@ describe('a migration from the plan to the rollback', () => {
   it('a dry run writes nothing', async () => {
     const root = project(PHP);
     const m = await createPlan(root, request(), { dryRun: true });
-    expect(m.plan.increments.length).toBeGreaterThan(3);
+    expect(m.plan.increments.length).toBeGreaterThan(0);
     expect(existsSync(join(root, '.foker'))).toBe(false);
     expect(existsSync(join(root, 'foker'))).toBe(false);
   });

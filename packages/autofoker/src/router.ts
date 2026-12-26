@@ -53,18 +53,21 @@ export interface TaskFeatures {
 
 /** Características deterministas de un elemento del backlog. */
 export function classifyTask(
-  item: Pick<AutofokerItem, 'title' | 'kind' | 'scope' | 'deps' | 'escalations'>,
+  item: Pick<AutofokerItem, 'title' | 'kind' | 'scope' | 'deps' | 'escalations' | 'scope_default'>,
   agentFloor: ModelTier = 'economy',
   contextTokens: number | null = null,
 ): TaskFeatures {
-  const text = `${item.title} ${item.scope.join(' ')}`;
+  // A default scope lists what an agent may touch in the whole project: neither its length nor its names say anything
+  // about this task. Counting them sent every step of a small migration to the most expensive model.
+  const scope = item.scope_default ? [] : item.scope;
+  const text = `${item.title} ${scope.join(' ')}`;
   const risk = RISK.filter(([, re]) => re.test(text)).map(([name]) => name);
   const needs: Capability[] = item.kind === 'approval' ? [] : ['code', 'tools'];
   if (contextTokens !== null && contextTokens > 100_000) needs.push('long-context');
   return {
     kind: item.kind,
     agentFloor,
-    scopeSize: item.scope.length,
+    scopeSize: scope.length,
     risk,
     deps: item.deps.length,
     escalations: item.escalations,

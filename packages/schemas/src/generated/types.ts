@@ -2238,6 +2238,10 @@ cooldown_minutes?: number
 execution?: {
 mode?: ("single" | "multi")
 max_parallel?: number
+/**
+ * ADR-073. How much process a task gets. `auto` decides from its size, its risk and what is not known.
+ */
+policy?: ("auto" | "direct" | "light" | "standard" | "advanced")
 }
 /**
  * ADR-054. Checkpoints kept per run. The latest valid one and pause checkpoints are never deleted.
@@ -2364,6 +2368,14 @@ provider?: (string | null)
 errors?: []|[string]|[string, string]|[string, string, string]|[string, string, string, string]|[string, string, string, string, string]|[string, string, string, string, string, string]|[string, string, string, string, string, string, string]|[string, string, string, string, string, string, string, string]|[string, string, string, string, string, string, string, string, string]|[string, string, string, string, string, string, string, string, string, string]
 next_action?: (string | null)
 paused_from?: ("pending" | "blocked" | "failed" | null)
+/**
+ * How much process the plan gave this work (ADR-073).
+ */
+execution?: ("direct" | "light" | "standard" | "advanced")
+/**
+ * The scope is the default of the command that added the task: it says where the agent may write, not how wide the work is.
+ */
+scope_default?: boolean
 /**
  * Task that this step of a person was separated from, because its paths are protected.
  */

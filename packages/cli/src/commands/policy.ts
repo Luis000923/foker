@@ -326,7 +326,7 @@ function hookAnswer(hook: string, decision: Decision): string {
 interface HookInput {
   hook_event_name?: string;
   tool_name?: string;
-  tool_input?: { file_path?: string; command?: string; path?: string };
+  tool_input?: { file_path?: string; command?: string; path?: string; subagent_type?: string; model?: string };
   /** Antigravity. */
   toolCall?: { name?: string; args?: Record<string, unknown> };
   cwd?: string;
@@ -423,6 +423,43 @@ export async function decide(
   return { allowed: true };
 }
 
+/** A delegation of a claimed item must ask for its model. Any doubt lets it through: it is a cost, not a danger. */
+async function judgeDelegation(root: string, input: HookInput, env: NodeJS.ProcessEnv): Promise<string | null> {
+  const { subagent_type: agent, model } = input.tool_input ?? {};
+  if (!agent?.startsWith('foker-')) return null;
+  try {
+    const { agentCall, refuseAgentCall } = await import('@foker/autofoker');
+    const language = (await loadConfig(root)).config.integrations.language === 'en' ? 'en' : 'es';
+    return refuseAgentCall(await agentCall(root, { agent, ...(model ? { model } : {}) }, env), language);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Work of a migration that is proven but not closed. The agent may believe that it finished, so it is told once: what
+ * only a person can do is left out, because repeating it to the agent would not help.
+ */
+async function unfinishedMigration(root: string): Promise<string | null> {
+  if (!existsSync(join(root, '.foker', 'autofoker', 'migrations', 'index.json'))) return null;
+  try {
+    const { migrationStatus, nextItems, StateStore } = await import('@foker/autofoker');
+    const s = await migrationStatus(root);
+    if (s.migration.stage !== 'started' || s.completion.equivalence !== 'VERIFIED') return null;
+    // Only what an agent can close now: what is paused, blocked or waits for a person is not asked for.
+    const state = await new StateStore(root).load();
+    const able = new Set([
+      ...nextItems(state, Number.POSITIVE_INFINITY).ready.map((i) => i.id),
+      ...state.items.filter((i) => i.status === 'claimed').map((i) => i.id),
+    ]);
+    const mine = s.completion.open.filter((id) => able.has(id) && !s.completion.blocked.includes(id));
+    if (!mine.length) return null;
+    return `La migración está comprobada pero NO está completa: quedan tareas abiertas (${mine.join(', ')}). Ciérralas con «foker autofoker claim <id>» y «foker autofoker finish <id> --next», o di a la persona exactamente qué queda sin cerrar.`;
+  } catch {
+    return null;
+  }
+}
+
 export const policyCheckCommand: Command = {
   name: 'policy check',
   description: 'Evalúa una acción contra la política (lo usan los hooks generados por sync)',
@@ -458,14 +495,23 @@ export const policyCheckCommand: Command = {
     if (hook && (ctx.flags['event'] === 'stop' || input.hook_event_name === 'Stop')) {
       if (input.stop_hook_active) return { data: { allowed: true }, warnings: [], human: '', exitCode: 0 };
       const running = (await new TaskStore(root).list()).filter((t) => t.state === 'RUNNING');
-      if (running.length === 0) return { data: { allowed: true }, warnings: [], human: '', exitCode: 0 };
-      const reason = `Hay tareas de Foker en RUNNING sin enviar (${running.map((t) => t.task_id).join(', ')}). Envíalas con foker_task_submit (MCP) o «foker task submit <task_id>» (CLI), también si falta una validación: la tarea queda esperando a una persona con su trabajo y su evidencia, y eso no es un error. Cancela con foker_task_cancel o «foker task cancel <task_id>» solo para abandonar el trabajo, y avisa a la persona de lo que falta.`;
+      const unfinished = running.length ? null : await unfinishedMigration(root);
+      if (running.length === 0 && !unfinished) return { data: { allowed: true }, warnings: [], human: '', exitCode: 0 };
+      const reason =
+        unfinished ??
+        `Hay tareas de Foker en RUNNING sin enviar (${running.map((t) => t.task_id).join(', ')}). Envíalas con foker_task_submit (MCP) o «foker task submit <task_id>» (CLI), también si falta una validación: la tarea queda esperando a una persona con su trabajo y su evidencia, y eso no es un error. Cancela con foker_task_cancel o «foker task cancel <task_id>» solo para abandonar el trabajo, y avisa a la persona de lo que falta.`;
       return {
         data: { allowed: false, reason },
         warnings: [],
         human: `${JSON.stringify({ decision: 'block', reason })}\n`,
         exitCode: 0,
       };
+    }
+
+    if (hook === 'claude-code' && input.tool_name === 'Agent') {
+      const reason = await judgeDelegation(root, input, ctx.env);
+      const decision: Decision = reason ? { allowed: false, reason } : { allowed: true };
+      return { data: decision, warnings: [], human: hookAnswer(hook, decision), exitCode: 0 };
     }
 
     const flagged = (name: string) => (ctx.flags[name] as string | undefined) || undefined;

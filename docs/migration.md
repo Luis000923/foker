@@ -25,6 +25,7 @@ después, el cambio. No propone migrar ni actualiza dependencias.
 npx foker migrate "Migra este PHP a Laravel conservando MySQL"   # crea el plan
 npx foker migrate --plan                                        # vuelve a mostrar el plan
 npx foker migrate --start                                       # crea la carpeta de trabajo aislada
+npx foker migrate "…" --mode light                              # fija cuánto proceso usa; por defecto, auto
 ```
 
 También por capas: `--from`, `--to`, `--frontend`, `--backend`, `--db`, `--language`, `--style`, `--auth`,
@@ -39,6 +40,20 @@ npx foker migrate --from mysql --to postgresql --plan
 
 Lo que no nombras se queda como está. Si Foker no conoce una tecnología, o pides dos para la misma capa, lo dice y se
 detiene: nunca la cambia por otra. Todos los modos aceptan `--json` y no hacen preguntas.
+
+### Cuánto proceso usa
+
+Un proyecto pequeño no necesita diez tareas ni varios agentes. `auto` elige según el tamaño del código, el riesgo y lo que
+queda por decidir, y el plan dice por qué ([ADR-073](adr/ADR-073-proportionate-execution.md), propuesto):
+
+| Modo | Para | Tareas |
+|---|---|---|
+| `direct` | Proyectos muy pequeños | Una, sin otros agentes |
+| `light` | Pequeños, o con acceso, pagos o datos | Pocas; el acceso de usuarios va aparte |
+| `standard` | Medianos, o con decisiones pendientes | Por tamaño; delega solo si sale más barato |
+| `advanced` | Grandes | Por capas, con revisión de otro agente |
+
+Los controles de seguridad, el alcance, la confianza y la comparación con el original son los mismos en todos.
 
 ### Con tus palabras
 
@@ -66,8 +81,12 @@ Pregunta solo por lo que nadie más puede decidir, como el destino cuando no lo 
    `foker migrate --baseline --source-url http://127.0.0.1:8080`. El plan trae reglas encontradas en el código (`R01`…) y
    escenarios generados a partir de los formularios: revísalos, no sustituyen a leer el original.
 5. **Desarrollo.** Los incrementos son tareas de Foker: `foker autofoker next`, dentro de la carpeta de trabajo.
-6. **Verificación.** `foker migrate --verify --target-url http://127.0.0.1:8000`. Cada diferencia crea una tarea de
-   corrección. `foker migrate --trace` comprueba que cada componente del original tiene su archivo en el destino.
+   `foker autofoker finish U01 --message "…" --next` valida, hace el commit, cierra la tarea y da la siguiente.
+6. **Verificación.** `foker migrate --verify --target-url http://127.0.0.1:8000`. Si algo que ya estaba cerrado deja de
+   coincidir, se crea una tarea de corrección; se cierra sola si nadie la empezó y la siguiente comparación lo demuestra.
+   Para probar que un fallo se detecta, añade `--rehearsal`: compara y no guarda nada. `foker migrate --trace` comprueba
+   que cada componente del original tiene su archivo en el destino; las pruebas, los documentos y los archivos de
+   Foker no hay que declararlos.
 7. **Entrega.** Una persona revisa las diferencias y decide el despliegue. Foker no despliega.
 
 `--status` y `--resume` muestran la etapa y el siguiente comando desde cualquiera de las dos carpetas; no cambian nada.
@@ -113,11 +132,13 @@ resultados con `snapshot: { original: a.json, migrated: b.json }`.
 | `REQUIRES_HUMAN_REVIEW` | Hay una diferencia aceptada en el archivo o una decisión pendiente |
 
 Que compile o arranque no cambia ningún estado. Si el código cambia después, `--status` avisa de que el resultado es
-antiguo.
+antiguo. Las cachés que dejan las herramientas (`.phpunit.result.cache`, `.eslintcache`…) no cuentan si Git las ignora.
+Los archivos sensibles, como `.env`, no se leen nunca: si cambias uno, repite `--verify`.
 
 `foker migrate --status` dice en qué punto está cada paso según los registros. «Verificada» quiere decir que la última
 comparación demostró los archivos actuales; «finalizada», que además sus tareas están cerradas. Si cambias el código, la
-verificación deja de contar. Foker no lee las carpetas que escribe una compilación (`dist`, `build`): si cambias solo eso,
+verificación deja de contar. Al final, `completion` separa lo implementado, la equivalencia, las tareas cerradas, los
+bloqueos y lo que decide una persona: solo con `complete: true` está todo hecho. Foker no lee las carpetas que escribe una compilación (`dist`, `build`): si cambias solo eso,
 repite `--verify`.
 
 ### Volver atrás

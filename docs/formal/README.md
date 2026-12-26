@@ -21,6 +21,7 @@ failed. It does not prove the TypeScript code. The code is joined to the models 
 | [`MigrationRun`](../../formal/core/MigrationRun.tla) | `foker migrate`: start, decide, rollback | kill at any step, deleted workspace, simultaneous commands |
 | [`MigrationRestore`](../../formal/core/MigrationRestore.tla) | checkpoints and `foker migrate --restore` | kill or full disk at any write, a content that is lost, an edit by somebody else, repeated restores |
 | [`MigrationClose`](../../formal/core/MigrationClose.tla) | from an increment to a closed task: scope, absent checks, status | a cut claim, a cancelled task, an edit after a verification, an agent that acts for the person |
+| [`MigrationFinish`](../../formal/core/MigrationFinish.tla) | after the code exists: comparison, correction, rehearsal, `autofoker finish` | kill between two steps, refused work, a proof of other files, a correction that an agent holds |
 | [`Trust`](../../formal/core/Trust.tla) | trust in the commands of a workspace | a change while the person answers, a change after the copy, an unreadable definition, withdrawal |
 | [`Checkpoint`](../../formal/core/Checkpoint.tla) | Autofoker checkpoints: chain, retention, recovery point | a damaged, lost or planted file, a removal that fails, a kill in the retention |
 | [`Resume`](../../formal/core/Resume.tla) | who takes an item out of a pause | kill, a pause or a registry that appears while the person answers, expiry, replay, another caller |

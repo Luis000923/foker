@@ -1,6 +1,6 @@
 ---
 name: foker-security
-description: "Autofoker Security Agent: threat modeling, authentication and authorization review, input validation, secrets, dependencies and remediation per OWASP ASVS, Top 10 and CWE."
+description: "Reviews authentication, authorization, input validation, secrets and dependencies per OWASP ASVS, Top 10 and CWE, and corrects them."
 foker_tools: [foker_task_begin, foker_context, foker_search, foker_impact, foker_check, foker_check_deps, foker_task_submit, foker_task_get]
 native: edit
 tier: advanced

@@ -28,8 +28,10 @@ export interface Trace {
   id: string;
   rows: TraceRow[];
   rules: { id: string; component: string; text: string; source: string; scenarios: string[] }[];
-  /** Files that are new or changed in the workspace and that no component claims. */
+  /** Code that is new or changed in the workspace and that no component claims. */
   unclaimed: string[];
+  /** New files that hold no code of the application (Foker, lock files, tests, documents): counted, not asked. */
+  support: number;
   /** Files of the original that no component holds. */
   unassigned: string[];
   complete: boolean;
@@ -42,11 +44,24 @@ export function traceTemplate(id: string, components: readonly { id: string; kin
     'schema_version: 1',
     'components:',
     ...components.map((c) => `  ${c.id}: []   # ${c.kind} ${c.name.replace(/[\r\n]/g, ' ').slice(0, 100)}`),
-    '# Files that belong to no component: the ones that the new framework brings.',
+    '# Code that belongs to no component, as folders when possible: what the new framework brings (`config/`). Tests,',
+    '# lock files, documents and the files of Foker need no line.',
     'support: []',
     '',
   ].join('\n');
 }
+
+/** What Foker writes for the agents of a project. */
+const FOKER_FILE =
+  /^(foker\/|\.claude\/|\.codex\/|\.agents\/|\.opencode\/|AGENTS\.md$|CLAUDE\.md$|foker\.config\.yaml$|opencode\.json$|\.mcp\.json$)/;
+/** Tests prove the application and are not part of it. */
+const TEST_FILE = /^(tests?|specs?|e2e|cypress)\/|(^|\/)__tests__\/|[._-](test|spec)\.[^/.]+$|(^|\/)test_[^/]+\.py$/i;
+/** Files that cannot change what the application does. Settings, services and manifests can: those are asked for. */
+const INERT_FILE =
+  /(^|\/)(\.git(ignore|attributes|keep)|\.editorconfig|\.dockerignore|\.nvmrc|LICENSE[^/]*)$|(^|\/)\.env\.(example|sample|template)$|\.(md|lock)$|(^|\/)(package-lock|npm-shrinkwrap|tsconfig[^/]*|nest-cli)\.json$|(^|\/)pnpm-lock\.yaml$|(^|\/)(phpunit|vitest|jest|pytest)[^/]*\.(xml|dist|ini)$/i;
+/** `trace.yaml` still names these when somebody wants to; nobody has to. */
+export const isSupportFile = (path: string): boolean =>
+  FOKER_FILE.test(path) || TEST_FILE.test(path) || INERT_FILE.test(path);
 
 const bad = (message: string) => new FokerError('FKR-INP-001', message);
 const list = (value: unknown, where: string): string[] => {
@@ -122,12 +137,16 @@ export async function traceMigration(cwd: string, id?: string): Promise<Trace> {
     source: r.source,
     scenarios: scenarios.filter((s) => s.covers.includes(r.id)).map((s) => s.id),
   }));
-  const unclaimed = names.filter((n) => files[n] !== m.source.files[n] && !claimed.has(n)).sort();
+  const loose = names.filter((n) => files[n] !== m.source.files[n] && !claimed.has(n)).sort();
+  // A file of the original that changed is never support: somebody has to say what happened to it.
+  const support = loose.filter((n) => m.source.files[n] === undefined && isSupportFile(n));
+  const unclaimed = loose.filter((n) => !support.includes(n));
   return {
     id: m.id,
     rows,
     rules,
     unclaimed,
+    support: support.length,
     unassigned: m.inventory.unassigned,
     complete:
       rows.every((r) => ['done', 'unchanged', 'dropped'].includes(r.state)) &&

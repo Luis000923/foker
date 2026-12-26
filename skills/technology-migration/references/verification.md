@@ -21,4 +21,6 @@ Steps of a scenario share cookies and send the hidden fields of the last form, s
 Requests do not show everything. Compare the rows of both databases, the stored files and the local outbox, and say
 what nobody compared: load, real browsers, screen readers, other systems.
 
-Check the comparison once: break something in the new code and see it fail.
+To see that a fault is found, break something in a copy of the new code, run
+`npx foker migrate --verify --rehearsal --target-url <that copy>` and look for `detected: true`. A rehearsal saves
+nothing: it adds no correction and does not change the state. Never do it with a normal `--verify`.

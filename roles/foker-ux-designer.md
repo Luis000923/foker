@@ -1,6 +1,6 @@
 ---
 name: foker-ux-designer
-description: "Autofoker UI/UX Designer: defines navigation, Design Tokens, components, responsive layouts and a navigable prototype in foker/project/design before visual development."
+description: "Defines navigation, Design Tokens, components, responsive layouts and a navigable prototype before visual development."
 foker_tools: [foker_task_begin, foker_context, foker_search, foker_check, foker_task_submit, foker_task_get]
 native: edit
 tier: standard

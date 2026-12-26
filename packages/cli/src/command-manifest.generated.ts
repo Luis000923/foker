@@ -116,7 +116,7 @@ export const MANIFEST: ManifestEntry[] = [
   {
     name: 'autofoker',
     description:
-      'Autofoker: de la idea al MVP con agentes especializados. Con una frase ("Quiero migrar mi página a Laravel") elige el flujo. Sin acción: descubre y planifica o reanuda. Acciones: next, claim <id>, brief <id>, route, reconcile, approve-design, model-error <modelo>, usage, bench, pause [id], unpause <id>, cancel <id>, confirm <id>, checkpoint, checkpoints, decide <texto>, continuity, verify <id>',
+      'Autofoker: de la idea al MVP con agentes especializados. Con una frase ("Quiero migrar mi página a Laravel") elige el flujo. Sin acción: descubre y planifica o reanuda. Acciones: next, claim <id>, brief <id>, finish <id>, route, reconcile, approve-design, model-error <modelo>, usage, bench, pause [id], unpause <id>, cancel <id>, confirm <id>, checkpoint, checkpoints, decide <texto>, continuity, verify <id>',
     flags: [
       {
         name: 'full',
@@ -162,6 +162,13 @@ export const MANIFEST: ManifestEntry[] = [
         default: false,
       },
       {
+        name: 'transcript',
+        type: 'string',
+        description:
+          '--cost: reparte el gasto de una sesión de Claude Code (last o un .jsonl); solo números, en este equipo',
+        default: '',
+      },
+      {
         name: 'optimize',
         type: 'boolean',
         description: 'Analiza el rendimiento de un proyecto existente: línea base y tareas',
@@ -199,6 +206,19 @@ export const MANIFEST: ManifestEntry[] = [
         default: false,
       },
       { name: 'limit', type: 'string', description: 'Máximo de tareas listas en next (default 4)', default: '' },
+      {
+        name: 'message',
+        type: 'string',
+        description: 'finish: mensaje del commit (por defecto, el título de la tarea)',
+        default: '',
+      },
+      {
+        name: 'no-commit',
+        type: 'boolean',
+        description: 'finish: envía y reconcilia sin hacer el commit',
+        default: false,
+      },
+      { name: 'next', type: 'boolean', description: 'finish: reclama la siguiente tarea lista', default: false },
       {
         name: 'gate',
         type: 'boolean',
@@ -743,6 +763,18 @@ export const MANIFEST: ManifestEntry[] = [
         type: 'boolean',
         description: 'Compara la aplicación migrada con el original (con --target-url)',
         default: false,
+      },
+      {
+        name: 'rehearsal',
+        type: 'boolean',
+        description: '--verify: compara e informa sin guardar nada, para probar que un fallo se detecta',
+        default: false,
+      },
+      {
+        name: 'mode',
+        type: 'string',
+        description: '--plan: auto, direct, light, standard o advanced (cuánto proceso usa la migración)',
+        default: '',
       },
       { name: 'status', type: 'boolean', description: 'Estado de la migración (por defecto)', default: false },
       { name: 'resume', type: 'boolean', description: 'Estado y siguiente paso tras una interrupción', default: false },

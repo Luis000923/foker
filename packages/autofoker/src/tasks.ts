@@ -1,6 +1,7 @@
 import { type ActionOrigin, FokerError, loadConfig, originReason, splitScope, TaskStore } from '@foker/engine';
 import type { AutofokerItem, AutofokerState } from '@foker/schemas';
 import { parse } from 'yaml';
+import type { ExecutionMode } from './execution-policy.js';
 import { msg } from './messages.js';
 import { PERFORMANCE_ITEM } from './performance-item.js';
 import { topoOrder } from './planner.js';
@@ -33,6 +34,8 @@ export interface TaskInput {
   skills?: string[];
   /** Verifiable checks of the task, added by the prompt engine (#21); not read from task files. */
   tests?: string[];
+  /** How much process the plan gave this work (ADR-073); not read from task files. */
+  execution?: ExecutionMode;
 }
 
 export const MAX_TASK_INPUT_BYTES = 16 * 1024;
@@ -492,6 +495,8 @@ export function applyTasks(state: AutofokerState, inputs: TaskInput[], options: 
       kind,
       tier: 'standard',
       scope,
+      ...(input.scope?.length ? {} : { scope_default: true }),
+      ...(input.execution ? { execution: input.execution } : {}),
       deps: [],
       spec: [],
       skills: [...new Set((input.skills ?? []).filter((s) => SKILL_NAME.test(s)))].slice(0, 8),
