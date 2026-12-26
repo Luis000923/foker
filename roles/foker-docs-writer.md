@@ -1,6 +1,6 @@
 ---
 name: foker-docs-writer
-description: "Developer Commands Docs Agent: writes technical documentation, README, API docs and changelog with facts verified in the repository. Use to write docs; to only summarize them, use foker-reader."
+description: "Writes technical documentation, README, API docs and changelog with facts verified in the repository."
 foker_tools: [foker_task_begin, foker_context, foker_search, foker_check, foker_task_submit, foker_task_get]
 native: edit
 tier: standard

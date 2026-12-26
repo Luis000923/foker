@@ -111,6 +111,14 @@
         "errors": { "type": "array", "maxItems": 10, "items": { "type": "string", "maxLength": 500 } },
         "next_action": { "type": ["string", "null"], "maxLength": 500 },
         "paused_from": { "enum": ["pending", "blocked", "failed", null] },
+        "execution": {
+          "description": "How much process the plan gave this work (ADR-073).",
+          "enum": ["direct", "light", "standard", "advanced"]
+        },
+        "scope_default": {
+          "description": "The scope is the default of the command that added the task: it says where the agent may write, not how wide the work is.",
+          "type": "boolean"
+        },
         "split_from": {
           "description": "Task that this step of a person was separated from, because its paths are protected.",
           "type": "string",

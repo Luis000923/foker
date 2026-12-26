@@ -1,0 +1,199 @@
+{
+  "module": "MigrationFinish.tla",
+  "source": ["packages/autofoker/src/finish.ts", "packages/autofoker/src/migration/run.ts"],
+  "configs": [
+    {
+      "cfg": "MigrationFinishFast.cfg",
+      "profiles": ["fast", "standard", "deep", "release"],
+      "coverage": true
+    },
+    {
+      "cfg": "MigrationFinishStandard.cfg",
+      "profiles": ["standard", "deep", "release"]
+    },
+    {
+      "cfg": "MigrationFinishDeep.cfg",
+      "profiles": ["deep", "release"]
+    },
+    {
+      "cfg": "MigrationFinishLive.cfg",
+      "profiles": ["fast", "standard", "deep", "release"]
+    }
+  ],
+  "mutants": [
+    {
+      "name": "keepsrehearsal",
+      "base": "MigrationFinishFast.cfg",
+      "set": {
+        "Variant": "\"keepsrehearsal\""
+      },
+      "violates": "RehearsalLeavesNothing",
+      "defect": "A deliberate fault is saved as a result (fixed)."
+    },
+    {
+      "name": "leavesfix",
+      "base": "MigrationFinishFast.cfg",
+      "set": {
+        "Variant": "\"leavesfix\""
+      },
+      "violates": "ProofLeavesNoFix",
+      "defect": "A correction stays open after its component was proven (fixed)."
+    },
+    {
+      "name": "double",
+      "base": "MigrationFinishFast.cfg",
+      "set": {
+        "Variant": "\"double\""
+      },
+      "violates": "NoDoubleWork",
+      "defect": "A failure adds a correction while the unit that has to make it work is open (fixed)."
+    },
+    {
+      "name": "settlesheld",
+      "base": "MigrationFinishFast.cfg",
+      "set": {
+        "Variant": "\"settlesheld\""
+      },
+      "violates": "HeldIsKept",
+      "defect": "The proof cancels a correction under the agent that holds it."
+    },
+    {
+      "name": "settlesany",
+      "base": "MigrationFinishFast.cfg",
+      "set": {
+        "Variant": "\"settlesany\""
+      },
+      "violates": "OnlyProofSettles",
+      "defect": "A comparison that failed closes corrections."
+    },
+    {
+      "name": "ignoresfix",
+      "base": "MigrationFinishFast.cfg",
+      "set": {
+        "Variant": "\"ignoresfix\""
+      },
+      "violates": "CompleteIsTrue",
+      "defect": "The migration is complete with a correction open (fixed)."
+    },
+    {
+      "name": "ignoresedit",
+      "base": "MigrationFinishFast.cfg",
+      "set": {
+        "Variant": "\"ignoresedit\""
+      },
+      "violates": "CompleteIsTrue",
+      "defect": "A proof of other files completes the migration."
+    },
+    {
+      "name": "commitsall",
+      "base": "MigrationFinishFast.cfg",
+      "set": {
+        "Variant": "\"commitsall\""
+      },
+      "violates": "CommitIsAccepted",
+      "defect": "Work that the gates refused is committed."
+    },
+    {
+      "name": "claimsdirty",
+      "base": "MigrationFinishFast.cfg",
+      "set": {
+        "Variant": "\"claimsdirty\""
+      },
+      "violates": "ClaimIsClean",
+      "defect": "The next unit starts with uncommitted work."
+    }
+  ],
+  "witnesses": [
+    {
+      "name": "WitnessComplete",
+      "base": "MigrationFinishFast.cfg",
+      "shows": "The migration can be completed."
+    },
+    {
+      "name": "WitnessCompleteAfterFix",
+      "base": "MigrationFinishFast.cfg",
+      "shows": "It can be completed after a correction that the proof closed."
+    },
+    {
+      "name": "WitnessCorrected",
+      "base": "MigrationFinishFast.cfg",
+      "shows": "It can be completed after a correction that an agent did."
+    },
+    {
+      "name": "WitnessResumed",
+      "base": "MigrationFinishFast.cfg",
+      "shows": "It can be completed after a finish that was cut."
+    }
+  ],
+  "trace": [
+    {
+      "property": "RehearsalLeavesNothing",
+      "requirement": "Looking for a fault on purpose changes no state and creates no work.",
+      "code": ["packages/autofoker/src/migration/run.ts#options.rehearsal"],
+      "tests": ["packages/cli/test/efficiency.test.ts#is one unit: claim, compare, finish"]
+    },
+    {
+      "property": "NoDoubleWork",
+      "requirement": "A failure of an open unit is not a second task.",
+      "code": ["packages/autofoker/src/migration/run.ts#export async function repairTasks"],
+      "tests": ["packages/autofoker/test/migration-discovery.test.ts#a failed component becomes a task once"]
+    },
+    {
+      "property": "HeldIsKept",
+      "requirement": "A proof does not close a correction that an agent holds.",
+      "code": ["packages/autofoker/src/migration/run.ts#export async function settleRepairs"],
+      "tests": [
+        "packages/cli/test/efficiency.test.ts#a correction that nobody started closes when its component is proven"
+      ]
+    },
+    {
+      "property": "OnlyProofSettles",
+      "requirement": "Only a proof closes a correction.",
+      "code": ["packages/autofoker/src/migration/run.ts#export async function settleRepairs"],
+      "tests": [
+        "packages/cli/test/efficiency.test.ts#a correction that nobody started closes when its component is proven"
+      ]
+    },
+    {
+      "property": "ProofLeavesNoFix",
+      "requirement": "A correction that nobody took does not outlive the proof.",
+      "code": ["packages/autofoker/src/migration/run.ts#export async function settleRepairs"],
+      "tests": [
+        "packages/cli/test/efficiency.test.ts#a correction that nobody started closes when its component is proven"
+      ]
+    },
+    {
+      "property": "CompleteIsTrue",
+      "requirement": "Complete means proven for the current files, with nothing open.",
+      "code": ["packages/autofoker/src/migration/run.ts#export function completionOf"],
+      "tests": [
+        "packages/cli/test/efficiency.test.ts#is one unit: claim, compare, finish",
+        "packages/cli/test/efficiency.test.ts#a correction that nobody started closes when its component is proven"
+      ]
+    },
+    {
+      "property": "CommitIsAccepted",
+      "requirement": "Only what the gates accepted is committed.",
+      "code": ["packages/autofoker/src/finish.ts#async function commitWork"],
+      "tests": [
+        "packages/cli/test/efficiency.test.ts#goes on with the next unit, and does not claim one after a problem"
+      ]
+    },
+    {
+      "property": "ClaimIsClean",
+      "requirement": "The next unit starts with everything committed.",
+      "code": ["packages/autofoker/src/finish.ts#options.next && done"],
+      "tests": [
+        "packages/cli/test/efficiency.test.ts#goes on with the next unit, and does not claim one after a problem"
+      ]
+    },
+    {
+      "property": "FinishEnds",
+      "requirement": "A finish ends, also when it was cut.",
+      "code": ["packages/autofoker/src/finish.ts#export async function finishItem"],
+      "tests": [
+        "packages/cli/test/efficiency.test.ts#goes on with the next unit, and does not claim one after a problem"
+      ]
+    }
+  ]
+}

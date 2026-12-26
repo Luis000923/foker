@@ -30,6 +30,8 @@ export interface Result {
   errors?: Message[];
   human?: string;
   json?: boolean;
+  /** For `--compact`: what matters of `data`, chosen by the command. Without it, `data` is shortened. */
+  compact?: unknown;
   data: unknown;
   warnings: Message[];
   exitCode: number;

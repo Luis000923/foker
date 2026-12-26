@@ -3,7 +3,7 @@ name: technology-migration
 description: Moves a project or a layer to another language, framework, version or database and proves it behaves the same. Use when the person asks to change technology.
 license: MIT
 metadata:
-  foker-skill-version: "1.2.0"
+  foker-skill-version: "1.3.0"
   foker-contract: "foker.skill.yaml"
   foker-category: "development"
 ---
@@ -13,34 +13,35 @@ metadata:
 The original is the specification and is never changed. The person chooses the destination: never replace it.
 
 ## Procedure
-1. Run `npx foker migrate --status --json`. Without a migration, plan one with
-   `npx foker migrate "<request in the words of the person>"` and read `foker/migrations/<id>/PLAN.md`. Show the
-   blockers, warnings and decisions to the person. Details: [references/planning.md](references/planning.md).
-2. `npx foker migrate --start` creates the isolated workspace. Work only there. If `foker` is not found there,
-   install the dependencies of the project first (`npm ci`): Git does not copy `node_modules`.
-3. Record the original before writing code. Read the rules `Rxx` of the plan and the generated scenarios, correct them
-   against the code, add what is missing, then `npx foker migrate --baseline`.
-   Details: [references/verification.md](references/verification.md).
-4. Take one increment at a time: `npx foker autofoker next`, `claim <id>`, the work, `npx foker task submit <task>`. Read the original code of each component before
-   writing its replacement. Keep rules, messages, addresses and formats, also the odd ones: report those.
-5. If the database or its data is involved, read [references/database.md](references/database.md) first.
-6. Run `npx foker migrate --verify` after each increment. Each difference becomes a task: correct the new code. Never
-   edit a scenario to make it pass.
-7. Submit a task when its work is done, also when a check does not exist in this project (`npx foker validate --discover`
-   lists them). The task then waits for a person with its work and its evidence. Never cancel it for that reason, never
-   edit `foker.config.yaml` and never report an absent check as passed.
-8. Fill `foker/migrations/<id>/trace.yaml` and run `npx foker migrate --trace`: no component without a destination.
-9. Hand over the result of each component. Deploying, changing a domain and touching real data belong to a person.
+Add `--compact` to every `npx foker` command: one line with what you need, and `ref` names the file with the rest.
+
+1. `npx foker migrate --status --compact`. Without a migration, plan one with
+   `npx foker migrate "<request in the words of the person>"`, show its blockers, warnings and decisions, then
+   `npx foker migrate --start`. Details: [references/planning.md](references/planning.md).
+2. Work only in the workspace. If `foker` is not found there, install the dependencies first (`npm ci`).
+3. `npx foker autofoker next --compact`, then `claim <id> --host <host> --compact`. The brief says what the unit holds,
+   how to know that it is done, and who does it: with `run: self` do it yourself; with `run: delegate` pass its
+   `handoff` command to its `agent`, with `model.pass` as the model when it has a value.
+4. Before writing code, record the original: correct the generated scenarios against the code, add what is missing and
+   run `npx foker migrate --baseline`. Details: [references/verification.md](references/verification.md).
+5. Read the original code of what you replace. Keep rules, messages, addresses and formats, also the odd ones: report
+   those. With a database, read [references/database.md](references/database.md) first.
+6. Run `npx foker migrate --verify` when the unit is written. Correct the new code, never a scenario to make it pass.
+7. Name in `foker/migrations/<id>/trace.yaml` the new files of each component; `npx foker migrate --trace` says what is
+   missing. Tests, manifests and the files of Foker need no line.
+8. `npx foker autofoker finish <id> --message "<what changes>" --next --compact` submits, commits, closes the unit and
+   gives the next one. If a check does not exist in this project, the task waits for a person: never cancel it for that,
+   never edit `foker.config.yaml` and never report an absent check as passed.
+9. Hand over. Deploying, changing a domain and touching real data belong to a person.
 
 After an interruption or to go back: [references/recovery.md](references/recovery.md). If you cannot open a reference,
 run `npx foker skill show technology-migration references/<file>.md`.
 
 ## Validation
-`npx foker migrate --status` tells what is implemented, verified, blocked and finished, and what is left. Say `VERIFIED` only
-for components with that verdict; the others keep theirs: partially verified, failed, not tested or human review.
+The `completion` of `finish` and `migrate --status` is the result: say that the migration is complete only with
+`complete: true`. If not, tell the person what is open, blocked or waiting for a decision.
 
 ## Common mistakes
 - Calling it complete because it compiles or starts.
 - Translating line by line instead of using the destination as its documentation says.
-- Adding features or a new design during the migration.
-- Migrating code that is not used: ask a person to mark it as obsolete.
+- Adding features or a new design, or migrating code that is not used.

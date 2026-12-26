@@ -14,6 +14,7 @@ git add -A && git commit -m plan  # commitea el plan antes de reclamar
 foker autofoker next             # tareas listas sin solape de archivos
 foker autofoker claim P01        # elige modelo, crea la tarea Foker y devuelve el brief
 foker autofoker reconcile        # sincroniza con el ledger: COMPLETED con evidencia → hecho
+foker autofoker finish P01 --message "feat: …" --next   # envía, hace el commit, sincroniza y reclama la siguiente
 ```
 
 `claim` exige que no haya cambios sin commitear fuera del alcance de la tarea. El Baseline Integrity
@@ -40,6 +41,7 @@ el comando sale con código 6 y `needs_answers: true`.
 | `--fix` | Reconcilia y prioriza las correcciones pendientes |
 | `--status` | Fase, progreso, listas, retenidas, bloqueadas |
 | `--cost` | Tokens y costes registrados por agente, tarea y modelo |
+| `--cost --transcript last` | Reparto del gasto de la última sesión de Claude Code: agentes, modelos, trabajo administrativo. Lee en tu equipo la transcripción que ya guarda el cliente y solo devuelve números |
 
 ## Paso a paso con `/autofoker --full`
 

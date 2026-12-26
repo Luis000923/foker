@@ -13,7 +13,9 @@ import {
   approveDesign,
   audit,
   autoCheckpoint,
+  type Brief,
   benchContext,
+  type Completion,
   cancelItem,
   claimItem,
   classifyTask,
@@ -24,7 +26,10 @@ import {
   costReport,
   deriveNextAction,
   designGate,
+  diagnoseCost,
   enrichTaskInputs,
+  findTranscript,
+  finishItem,
   getMessageLanguage,
   type HostTarget,
   HUMAN_SESSION_KIND,
@@ -33,6 +38,7 @@ import {
   loadProject,
   loadPromptProject,
   type Mode,
+  migrationStatus,
   msg,
   nextItems,
   openBudget,
@@ -94,6 +100,7 @@ const ACTIONS = [
   'next',
   'claim',
   'brief',
+  'finish',
   'reconcile',
   'approve-design',
   'model-error',
@@ -381,6 +388,61 @@ function formatNext(next: ReturnType<typeof nextItems>): string {
   return `${lines.join('\n')}\n`;
 }
 
+/** What is left of the migration of this workspace, or nothing when there is none. */
+async function openMigration(root: string): Promise<Completion | null> {
+  if (!existsSync(join(root, '.foker', 'autofoker', 'migrations', 'index.json'))) return null;
+  return migrationStatus(root)
+    .then((s) => (s.migration.stage === 'started' ? s.completion : null))
+    .catch(() => null);
+}
+
+/** What an agent needs of a brief to start: the policy and the routing arithmetic stay in the whole answer. */
+export function briefView(brief: Brief): Record<string, unknown> {
+  const { execution: e, decision: d, delegation } = brief;
+  return {
+    id: brief.id,
+    task_id: brief.task_id,
+    title: brief.title,
+    ...(d.blocked ? { blocked: d.blocked, reasons: d.reasons } : {}),
+    mode: e.mode,
+    run: e.run,
+    ...(e.run === 'delegate'
+      ? { agent: brief.agent, model: { expected: d.model, pass: delegation?.model ?? null, via: delegation?.via } }
+      : {}),
+    skills: brief.skills,
+    // The usual scope is the whole project without what is protected: said once, in words.
+    scope: brief.scope.length > 6 ? 'the project, except the protected paths' : brief.scope,
+    approval_required: brief.access?.approval_required,
+    description: brief.description,
+    acceptance: brief.acceptance,
+    tests: brief.tests,
+    ...(brief.context ? { context: brief.context } : {}),
+    references: brief.references,
+    ...(brief.trust_preflight?.notice ? { notice: brief.trust_preflight.notice } : {}),
+    ...(brief.dependency_requirements ? { needs: brief.dependency_requirements } : {}),
+  };
+}
+
+/** The same, for a person or an agent that reads text. */
+function briefText(brief: Brief): string {
+  const view = briefView(brief);
+  const line = (label: string, value: unknown) =>
+    value === undefined || value === null || value === '' || (Array.isArray(value) && !value.length)
+      ? []
+      : [
+          `${label}: ${Array.isArray(value) ? value.join('; ') : typeof value === 'object' ? JSON.stringify(value) : value}`,
+        ];
+  const { id, title, context, notice, needs, ...rest } = view;
+  return `${[
+    `${id} ${title}`,
+    ...Object.entries(rest).flatMap(([key, value]) => line(`  ${key}`, value)),
+    ...line('  !', notice),
+    ...line('  ! needs', needs),
+    ...(context ? ['', String(context)] : []),
+    ...brief.steps.map((s) => `- ${s}`),
+  ].join('\n')}\n`;
+}
+
 async function action(ctx: Context, root: string, name: string, id: string | undefined) {
   const need = () => {
     if (!id) throw new FokerError('FKR-INP-001', `foker autofoker ${name} <id>`);
@@ -403,7 +465,17 @@ async function action(ctx: Context, root: string, name: string, id: string | und
     case 'next': {
       const state = await new StateStore(root).load();
       const next = nextItems(state, await executionLimit(ctx, root));
-      return ok({ ...next, ready: next.ready.map(publicItem) }, formatNext(next));
+      return {
+        ...ok({ ...next, ready: next.ready.map(publicItem) }, formatNext(next)),
+        compact: {
+          phase: next.phase,
+          ready: next.ready.map((i) => ({ id: i.id, agent: i.agent, title: i.title })),
+          held: next.held,
+          awaiting_approval: next.awaiting_approval,
+          blocked: next.blocked,
+          claimed: next.claimed,
+        },
+      };
     }
     case 'claim': {
       const brief = await claimItem(root, need(), {
@@ -441,19 +513,73 @@ async function action(ctx: Context, root: string, name: string, id: string | und
               ),
             }
           : brief;
-      return ok(
-        reference,
-        `${brief.id} → ${brief.agent} (${brief.decision.tier}${brief.decision.model ? ` · ${brief.decision.model}` : ''}) task ${brief.task_id ?? '—'}${brief.decision.blocked ? ` BLOQUEADA: ${brief.decision.blocked}` : ''}\n`,
-        brief.decision.blocked ? 6 : 0,
-        warnings,
-      );
+      const { context: _whole, ...view } = briefView(brief);
+      return {
+        ...ok(
+          reference,
+          `${brief.id} → ${brief.agent} (${brief.decision.tier}${brief.decision.model ? ` · ${brief.decision.model}` : ''}) task ${brief.task_id ?? '—'}${brief.decision.blocked ? ` BLOQUEADA: ${brief.decision.blocked}` : ''}\n  ${brief.execution.mode} · ${brief.execution.run}: ${brief.execution.why}\n`,
+          brief.decision.blocked ? 6 : 0,
+          warnings,
+        ),
+        // Whoever delegates hands over the command; whoever does the work gets the brief.
+        compact:
+          brief.execution.run === 'delegate' && 'handoff' in reference
+            ? { ...view, handoff: reference.handoff }
+            : briefView(brief),
+      };
     }
     case 'brief': {
       const brief = await readBrief(root, need(), {
         ...(routingHost(ctx) ? { host: routingHost(ctx) as HostTarget } : {}),
         ...(ctx.trustBaseDir ? { trustBaseDir: ctx.trustBaseDir } : {}),
       });
-      return ok(brief, `${JSON.stringify(brief, null, 2)}\n`, brief.decision.blocked ? 6 : 0);
+      return {
+        ...ok(brief, briefText(brief), brief.decision.blocked ? 6 : 0),
+        compact: { ...briefView(brief), steps: brief.steps },
+      };
+    }
+    case 'finish': {
+      const result = await finishItem(root, need(), {
+        ...(routingHost(ctx) ? { host: routingHost(ctx) as HostTarget } : {}),
+        actor: `cli:${userInfo().username}`,
+        ...(ctx.trustBaseDir ? { trustBaseDir: ctx.trustBaseDir } : {}),
+        ...(text(ctx, 'config') ? { configPath: text(ctx, 'config') } : {}),
+        ...(text(ctx, 'message') ? { message: text(ctx, 'message') } : {}),
+        ...(ctx.flags['no-commit'] ? { noCommit: true } : {}),
+        ...(ctx.flags['next'] ? { next: true } : {}),
+      });
+      const done = result.state === 'COMPLETED';
+      const migration = await openMigration(root);
+      const { next, problems, ...rest } = result;
+      // A person decides when the task waits for one; everything else is for whoever did the work.
+      const exit = done
+        ? result.not_committed
+          ? 1
+          : 0
+        : ['AWAITING_APPROVAL', 'BLOCKED'].includes(result.state)
+          ? 6
+          : 1;
+      const lines = [
+        `${result.id}: ${result.state}${result.commit ? ` · commit ${result.commit.slice(0, 12)}` : ''}`,
+        ...(result.not_committed ? [`  ! sin commit: ${result.not_committed}`] : []),
+        ...problems.map((p) => `  ✗ ${p.gate} ${p.status}${p.file ? ` ${p.file}` : ''}: ${p.message}`),
+        ...(result.open.length ? [`  pendientes: ${result.open.join(', ')}`] : ['  sin tareas pendientes']),
+        ...(migration ? [`  migración: ${JSON.stringify(migration)}`] : []),
+      ];
+      return {
+        ...ok(
+          { ...result, ...(migration ? { migration } : {}) },
+          `${lines.join('\n')}\n${next ? briefText(next) : ''}`,
+          exit,
+          await checkpointAfter(ctx, root, done ? 'task.completed' : 'blocked'),
+        ),
+        compact: {
+          ...rest,
+          problems,
+          ...(migration ? { migration } : {}),
+          ...(next ? { next: briefView(next) } : {}),
+        },
+      };
     }
     case 'route': {
       // Decisiones del router para todo el backlog sin reclamar nada (inspección y benchmark de costes).
@@ -713,7 +839,7 @@ async function action(ctx: Context, root: string, name: string, id: string | und
 export const autofokerCommand: Command = {
   name: 'autofoker',
   description:
-    'Autofoker: de la idea al MVP con agentes especializados. Con una frase ("Quiero migrar mi página a Laravel") elige el flujo. Sin acción: descubre y planifica o reanuda. Acciones: next, claim <id>, brief <id>, route, reconcile, approve-design, model-error <modelo>, usage, bench, pause [id], unpause <id>, cancel <id>, confirm <id>, checkpoint, checkpoints, decide <texto>, continuity, verify <id>',
+    'Autofoker: de la idea al MVP con agentes especializados. Con una frase ("Quiero migrar mi página a Laravel") elige el flujo. Sin acción: descubre y planifica o reanuda. Acciones: next, claim <id>, brief <id>, finish <id>, route, reconcile, approve-design, model-error <modelo>, usage, bench, pause [id], unpause <id>, cancel <id>, confirm <id>, checkpoint, checkpoints, decide <texto>, continuity, verify <id>',
   maxArgs: 60,
   flags: [
     flag('full', 'boolean', 'Modo autónomo: descubrimiento reducido; solo para ante acciones críticas'),
@@ -724,6 +850,11 @@ export const autofokerCommand: Command = {
     flag('fix', 'boolean', 'Reconcilia y prioriza las tareas de corrección pendientes'),
     flag('status', 'boolean', 'Estado de la ejecución'),
     flag('cost', 'boolean', 'Consumo y costes registrados por agente, tarea y modelo'),
+    flag(
+      'transcript',
+      'string',
+      '--cost: reparte el gasto de una sesión de Claude Code (last o un .jsonl); solo números, en este equipo',
+    ),
     flag('optimize', 'boolean', 'Analiza el rendimiento de un proyecto existente: línea base y tareas'),
     flag('answers', 'string', 'Respuestas de descubrimiento (autofoker-project/v1, JSON o YAML)'),
     flag('force', 'boolean', 'Sobrescribe documentos existentes (copia en .foker/backups/)'),
@@ -735,6 +866,9 @@ export const autofokerCommand: Command = {
     ),
     flag('ref', 'boolean', 'claim: entrega el brief por referencia (orden `brief`) en vez de repetir su contexto'),
     flag('limit', 'string', 'Máximo de tareas listas en next (default 4)'),
+    flag('message', 'string', 'finish: mensaje del commit (por defecto, el título de la tarea)'),
+    flag('no-commit', 'boolean', 'finish: envía y reconcilia sin hacer el commit'),
+    flag('next', 'boolean', 'finish: reclama la siguiente tarea lista'),
     flag('gate', 'boolean', 'approve-design: aprueba solo con el gate determinista (modo --full)'),
     flag('checks', 'boolean', '--audit: ejecuta también el perfil default (requiere trust)'),
     flag('reason', 'string', 'model-error: motivo'),
@@ -1067,6 +1201,41 @@ async function runAutofoker(ctx: Context): Promise<Result> {
         warnings: [],
         exitCode: 0,
         human: `${msg('status.summary', { mode: status.mode, phase: status.phase, progress: status.progress })}\n${status.ready.map((r) => `  ${msg('status.ready', { id: r.id, agent: r.agent, tier: r.tier, title: r.title })}`).join('\n')}\n`,
+      };
+    }
+    if (ctx.flags['cost'] === true && text(ctx, 'transcript')) {
+      const report = await diagnoseCost(await findTranscript(root, text(ctx, 'transcript')));
+      const usd = (n: number | null) => (n === null ? 'UNKNOWN' : `${n.toFixed(3)} USD`);
+      const changed = report.sessions.filter((s) => s.substituted);
+      return {
+        data: report,
+        compact: {
+          usd: report.usd,
+          administrative_percent: report.administrative_percent,
+          sessions: report.sessions.map((s) => `${s.agent} ${s.models.join('+')} ${s.calls} calls ${usd(s.usd)}`),
+          by_category: Object.fromEntries(Object.entries(report.by_category).map(([k, c]) => [k, c?.percent])),
+          delegations: report.delegations,
+          repeated_reads: report.repeated_reads,
+          repeated_checks: report.repeated_checks,
+          failed_calls: report.failed_calls,
+          compactions: report.compactions,
+        },
+        warnings: changed.map((s) => ({
+          code: 'FKR-INP-001',
+          message: `${s.agent}: se pidió ${s.requested} y se ejecutó ${s.models.join(', ')}`,
+        })),
+        exitCode: 0,
+        human: `${[
+          `${usd(report.usd)} a precio de catálogo (los tokens son exactos; el reparto por categoría es una estimación)`,
+          ...report.sessions.map(
+            (s) =>
+              `  ${s.agent}: ${s.models.join(', ')} · pedido ${s.requested ?? '—'} · ${s.calls} llamadas · contexto máximo ${s.peak_context} · ${usd(s.usd)}`,
+          ),
+          ...Object.entries(report.by_category).map(
+            ([k, c]) => `  ${String(c?.percent).padStart(5)} % ${k} (${c?.tokens} tokens)`,
+          ),
+          `Trabajo administrativo: ${report.administrative_percent ?? 'UNKNOWN'} % · delegaciones ${report.delegations} · lecturas repetidas ${report.repeated_reads} · comprobaciones repetidas ${report.repeated_checks} · llamadas fallidas ${report.failed_calls} · compactaciones ${report.compactions}`,
+        ].join('\n')}\n`,
       };
     }
     if (ctx.flags['cost'] === true) {

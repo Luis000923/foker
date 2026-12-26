@@ -10,6 +10,7 @@ import {
   realpath,
   rename,
   rm,
+  stat,
   writeFile,
 } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -25,6 +26,7 @@ import {
   withLock,
 } from '@foker/engine';
 import type { AutofokerItem } from '@foker/schemas';
+import type { RequestedMode } from '../execution-policy.js';
 import { scanTree } from '../recognize.js';
 import { readInside, StateStore } from '../store.js';
 import { addTasks } from '../tasks.js';
@@ -42,7 +44,7 @@ import {
   type Verdict,
 } from './equivalence.js';
 import { type Inventory, takeInventory } from './inventory.js';
-import { type MigrationPlan, planMigration, STRATEGIES, type Strategy } from './plan.js';
+import { type MigrationPlan, planMigration, STRATEGIES, type Strategy, verifies } from './plan.js';
 import { type CheckpointInfo, listCheckpoints } from './recover.js';
 import { type MigrationRequest, resolveRequest } from './request.js';
 import { traceMigration, tracePath, traceTemplate } from './trace.js';
@@ -218,6 +220,19 @@ export interface PlanOptions {
   env?: NodeJS.ProcessEnv;
   /** Shows the plan without writing anything. */
   dryRun?: boolean;
+  /** How much process to use; `auto` decides from the project. */
+  mode?: RequestedMode;
+}
+
+/** Tokens of the files that hold a component, at four bytes each. An estimate that only sizes the work. */
+async function sourceTokens(root: string, inventory: Inventory): Promise<Map<string, number>> {
+  const files = new Set(inventory.components.flatMap((c) => c.sources.map((s) => s.replace(/:\d+$/, ''))));
+  const sizes = new Map<string, number>();
+  for (const file of files) {
+    const info = await stat(join(root, file)).catch(() => null);
+    if (info?.isFile()) sizes.set(file, Math.ceil(info.size / 4));
+  }
+  return sizes;
 }
 
 export async function createPlan(
@@ -231,7 +246,10 @@ export async function createPlan(
   });
   const request = resolveRequest(wanted, profile);
   const inventory = await takeInventory(root, profile);
-  const plan = planMigration(request, profile, inventory);
+  const plan = planMigration(request, profile, inventory, {
+    mode: options.mode ?? 'auto',
+    tokens: await sourceTokens(root, inventory),
+  });
   const { files } = await hashTree(root);
   const build = (id: string): Migration => ({
     schema_version: 1,
@@ -336,6 +354,7 @@ export function renderPlanDocument(m: Migration): string {
         .join('; ') || 'nothing detected'
     }`,
     `- Scope: ${m.plan.scope}`,
+    ...(m.plan.execution ? [`- Execution: ${m.plan.execution.mode} (${m.plan.execution.reasons.join('; ')})`] : []),
     `- Route proven by a test of Foker: ${m.plan.verified_route ?? 'no. The result depends on the verification of this project'}`,
     '',
     '## Issues',
@@ -390,7 +409,7 @@ export function renderPlanDocument(m: Migration): string {
     ...list(
       m.plan.increments.map(
         (i) =>
-          `- **${i.id}** ${i.title} (${i.agent}${i.deps.length ? `, after ${i.deps.join(', ')}` : ''})${i.components.length ? `: ${i.components.join(', ')}` : ''}`,
+          `- **${i.id}** ${i.title} (${i.agent}${i.deps.length ? `, after ${i.deps.join(', ')}` : ''})${i.components.length ? `: ${i.components.join(', ')}` : ''}${i.steps ? `. Holds: ${i.steps.join('; ')}` : ''}`,
       ),
     ),
     '',
@@ -551,10 +570,22 @@ export async function startMigration(
         target,
         migration.plan.increments.map((i) => ({
           title: `${migration.id} ${i.id}: ${i.title}`,
-          description: `Read ${planPath(migration.id)} and the skill technology-migration. Components: ${i.components.join(', ') || 'all'}.`,
+          description: `Read ${planPath(migration.id)} and the skill technology-migration. Components: ${i.components.join(', ') || 'all'}.${i.steps ? ` Holds: ${i.steps.join('; ')}.` : ''}`,
           agent: i.agent,
           skills: i.skills,
           acceptance: i.acceptance,
+          ...(migration.plan.execution ? { execution: migration.plan.execution.mode } : {}),
+          files: [
+            ...new Set(
+              i.components.flatMap(
+                (c) =>
+                  migration.inventory.components
+                    .find((x) => x.id === c)
+                    ?.sources.map((s) => s.replace(/:\d+$/, ''))
+                    .filter((s) => migration.source.files[s] !== undefined) ?? [],
+              ),
+            ),
+          ].slice(0, 50),
           deps: i.deps.map((dep) => {
             const other = migration.plan.increments.find((x) => x.id === dep);
             return `${migration.id} ${dep}: ${other?.title ?? ''}`;
@@ -816,12 +847,19 @@ const copies = (hashes: Iterable<string>): Map<string, number> => {
 
 const VOLATILE_FOLDER =
   /(^|\/)(\.(npm|yarn|pnpm-store|venv|foker)|\.[^/]*cache[^/]*|__pycache__|te?mp|logs?|coverage)\//i;
-const VOLATILE_FILE = /\.(log|pid|tmp|sqlite3?|db)(-(wal|shm|journal))?$/i;
+/**
+ * Files that a tool writes for itself: logs, local databases, and the caches that test runners, linters and compilers
+ * leave next to the code (`.phpunit.result.cache`, `.eslintcache`, `tsconfig.tsbuildinfo`, `.coverage`).
+ */
+const VOLATILE_FILE =
+  /\.(log|pid|tmp|sqlite3?|db)(-(wal|shm|journal))?$|(^|\/)\.[^/]*cache$|\.(tsbuildinfo|py[co])$|(^|\/)(\.coverage|\.DS_Store)$/i;
 const volatile = (path: string) => VOLATILE_FOLDER.test(path) || VOLATILE_FILE.test(path);
 
 async function workspaceHash(path: string): Promise<{ hash: string; files: Record<string, string> }> {
   const { files } = await hashTree(path);
-  // Logs, caches and local databases change on their own: they do not make a result old. Any other ignored file does.
+  // Logs, caches and local databases change on their own: they do not make a result old. Any other ignored file does,
+  // because it can change what the application does (settings, uploaded files), and so does a cache that Git keeps.
+  // Sensitive files (`.env`, keys) are never opened, so a change in one of them is not seen either.
   // Folders that a build writes (`dist`, `build`, `target`) are never read, so a change there is not seen.
   const ignored = await ignoredBy(path);
   const kept = Object.entries(files).filter(([p]) => !(volatile(p) && ignored(p)));
@@ -893,9 +931,16 @@ export function overallVerdict(components: readonly ComponentVerdict[], scenario
 export async function verifyMigration(
   cwd: string,
   id: string | undefined,
-  options: { targetUrl: string; sourceUrl?: string; clock?: () => number },
+  options: {
+    targetUrl: string;
+    sourceUrl?: string;
+    clock?: () => number;
+    /** Compares and tells, and keeps nothing: neither the result nor anything that follows from it. */
+    rehearsal?: boolean;
+  },
 ): Promise<Migration> {
   const target = localBase(options.targetUrl, 'target-url');
+  if (options.rehearsal && options.sourceUrl) throw bad('--rehearsal no guarda nada: registra antes el original');
   let found = await findMigration(cwd, id);
   const place = found.migration.workspace;
   if (!place || found.lost || found.migration.stage !== 'started')
@@ -919,9 +964,9 @@ export async function verifyMigration(
   if (wrong.length) throw bad(`Componentes desconocidos en covers: ${[...new Set(wrong)].slice(0, 5).join(', ')}`);
   const scenarios = await compareWith(file, baseline, target, (path) => readInside(found.home, path, 16 * 1024 * 1024));
   const { hash, files } = await workspaceHash(place.path);
-  return withCurrent(cwd, found.migration.id, async ({ migration, home }) => {
+  const judge = (migration: Migration): Verification => {
     const components = componentVerdicts(migration, scenarios, files);
-    migration.verification = {
+    return {
       at: now(options.clock),
       overall: overallVerdict(components, scenarios),
       components,
@@ -930,6 +975,10 @@ export async function verifyMigration(
       ignored: file.ignore,
       workspace_hash: hash,
     };
+  };
+  if (options.rehearsal) return { ...found.migration, verification: judge(found.migration) };
+  return withCurrent(cwd, found.migration.id, async ({ migration, home }) => {
+    migration.verification = judge(migration);
     await save(home, migration, options.clock);
     return migration;
   });
@@ -939,7 +988,7 @@ export async function verifyMigration(
 const REPAIR = /^MIG-\d{4} (?:fix|redo) /;
 
 /**
- * A task for each component that failed, so that a regression is work for an agent and not a line in a report. The
+ * A task for each component that failed after its unit was closed, so that a regression is work for an agent and not a line in a report. The
  * number of the attempt is part of the title: a second failure of the same component is another task.
  */
 export async function repairTasks(m: Migration): Promise<string[]> {
@@ -953,17 +1002,20 @@ export async function repairTasks(m: Migration): Promise<string[]> {
       const name = m.inventory.components.find((x) => x.id === c.component)?.name ?? '';
       const before = items.filter((i) => i.title.startsWith(`${m.id} fix ${c.component} `));
       if (before.some((i) => !['done', 'cancelled'].includes(i.status))) return [];
+      // While its unit is open, making it work is that unit: a second task would be the same work twice.
+      const unit = m.plan.increments.find((i) => i.components.includes(c.component));
+      const holder = items.find((i) => unit && i.title.startsWith(`${m.id} ${unit.id}: `));
+      if (holder && !['done', 'cancelled'].includes(holder.status)) return [];
       const differences = v.scenarios
         .filter((s) => s.covers.includes(c.component))
         .flatMap((s) =>
           s.differences.filter((d) => !d.accepted).map((d) => `${s.id} #${d.step} ${d.request} ${d.field}`),
         );
-      const increment = m.plan.increments.find((i) => i.components.includes(c.component));
       return [
         {
           title: `${m.id} fix ${c.component} (${before.length + 1}): ${name}`,
           description: `Differences with the original: ${[...new Set(differences)].slice(0, 10).join('; ')}. Correct the new code, not the scenario.`,
-          agent: increment?.agent ?? 'foker-backend',
+          agent: unit?.agent ?? 'foker-backend',
           skills: ['technology-migration'],
           acceptance: [
             `${c.component} is not FAILED in \`foker migrate --verify\``,
@@ -975,6 +1027,66 @@ export async function repairTasks(m: Migration): Promise<string[]> {
     .slice(0, 50);
   if (!inputs.length) return [];
   return (await addTasks(place, inputs, { defaultScope: ['**'] })).added.map((t) => t.id);
+}
+
+/**
+ * Closes the corrections that nobody started and that the last verification no longer asks for: their component is
+ * proven, so they are not work. One that an agent holds is left alone; its own submission closes it.
+ */
+export async function settleRepairs(m: Migration, clock?: () => number): Promise<string[]> {
+  const place = m.workspace?.path;
+  if (!place || !m.verification) return [];
+  const proven = new Set(m.verification.components.filter((c) => c.verdict === 'VERIFIED').map((c) => c.component));
+  const settles = (i: AutofokerItem) => {
+    const component = i.title.startsWith(`${m.id} fix `) ? i.title.split(' ')[2] : undefined;
+    return component !== undefined && proven.has(component) && i.status === 'pending' && !i.task_id;
+  };
+  const store = new StateStore(place, clock);
+  if (!(await store.load()).items.some(settles)) return [];
+  return store.update(async (state) => {
+    const settled = state.items.filter(settles);
+    for (const item of settled) {
+      item.status = 'cancelled';
+      item.stop = { cause: 'interrupted', actor: 'foker', action: 'cancel', at: store.now() };
+      await store.event('item.cancelled', { id: item.id, reason: 'verified', verified_at: m.verification?.at });
+    }
+    return settled.map((i) => i.id);
+  });
+}
+
+/**
+ * What is done and what is not, told apart: code that exists, behaviour that was proven, tasks that were closed and
+ * decisions that a person owes. `complete` needs all of them, so none can pass for another.
+ */
+export interface Completion {
+  complete: boolean;
+  /** Units whose code exists, of all the units. */
+  implemented: string;
+  equivalence: Verdict | 'STALE' | 'NOT_RUN';
+  tasks_closed: string;
+  open: string[];
+  blocked: string[];
+  needs_person: string[];
+}
+
+export function completionOf(s: Omit<MigrationStatus, 'completion'>): Completion {
+  const of = (...states: MigrationState[]) => s.increments.filter((i) => states.includes(i.state));
+  const total = s.increments.length;
+  const v = s.migration.verification;
+  const blocked = of('blocked');
+  const person = [
+    ...s.decisions_needed,
+    ...blocked.filter((i) => i.evidence.task_state === 'AWAITING_APPROVAL').map((i) => i.item ?? i.id),
+  ];
+  return {
+    complete: s.state === 'finished' && !s.pending.length && !s.decisions_needed.length,
+    implemented: `${of('implemented', 'verified', 'finished').length}/${total}`,
+    equivalence: !v ? 'NOT_RUN' : s.verification_stale ? 'STALE' : v.overall,
+    tasks_closed: `${s.increments.filter((i) => i.status === 'done').length}/${total}`,
+    open: [...new Set(s.pending.map((p) => p.item ?? p.increment))],
+    blocked: blocked.map((i) => i.item ?? i.id),
+    needs_person: [...new Set(person)],
+  };
 }
 
 /**
@@ -1022,6 +1134,7 @@ export interface MigrationStatus {
   /** The result belongs to other files than those in the workspace now. */
   verification_stale: boolean;
   decisions_needed: string[];
+  completion: Completion;
   checkpoints: CheckpointInfo[];
   /** Which of the four works comes now, and the public agent that does it. */
   phase: 'plan' | 'execute' | 'verify' | 'recover' | 'closed';
@@ -1086,12 +1199,16 @@ async function incrementStates(
       i.components.flatMap((c) => (verdicts.has(c) ? [[c, verdicts.get(c) as Verdict]] : [])),
     );
     const values = Object.values(own);
-    const checks = i.title === 'Verify equivalence';
+    const compares = verifies(i);
+    // A unit that only compares; one that also moves components answers for both.
+    const checks = compares && !i.components.length;
     // Nobody verifies what the plan leaves out.
     const needed = i.components.filter((c) => !dropped.has(c));
     const proven = checks
       ? v !== null && PASSED.has(v.overall)
-      : needed.length > 0 && needed.every((c) => PASSED.has(own[c] as Verdict));
+      : needed.length > 0 &&
+        needed.every((c) => PASSED.has(own[c] as Verdict)) &&
+        (!compares || (v !== null && PASSED.has(v.overall)));
     const implemented = i.components.filter((c) => moved.has(c));
     const status = item?.status ?? 'pending';
     const review = needed.find((c) => own[c] === 'REQUIRES_HUMAN_REVIEW');
@@ -1190,9 +1307,10 @@ export async function migrationStatus(cwd: string, id?: string): Promise<Migrati
   const v = migration.verification;
   const stale = Boolean(v && place && active && (await workspaceHash(place.path)).hash !== v.workspace_hash);
   const { increments, pending: open } = await incrementStates(migration, state?.items ?? [], active, stale);
-  const verifyStep = increments.find((i) => i.title === 'Verify equivalence')?.id;
+  // The first unit that only compares: what comes before it is the development. Without one, everything is.
+  const verifyStep = migration.plan.increments.find((i) => verifies(i) && !i.components.length)?.id;
   const developed = increments
-    .filter((i) => i.id < (verifyStep ?? ''))
+    .filter((i) => !verifyStep || i.id < verifyStep)
     .every((i) => ['done', 'cancelled'].includes(i.status));
   const { list: checkpoints, pending } = active
     ? await listCheckpoints(home, migration.id)
@@ -1215,11 +1333,22 @@ export async function migrationStatus(cwd: string, id?: string): Promise<Migrati
                   ? 'baseline'
                   : v && !stale && v.overall !== 'FAILED'
                     ? 'review'
-                    : developed || v
+                    : developed || (v && v.overall !== 'FAILED')
                       ? 'verify'
                       : 'develop';
   const tested = new Set(v?.rules?.filter((r) => r.verdict !== 'NOT_TESTED').map((r) => r.id));
   const [phase, usual] = PHASE[next];
+  // A correction is work too: with one open, the migration is not finished, whatever its units say.
+  const left = [
+    ...open,
+    ...repairs.map((i) => ({
+      increment: 'fix',
+      item: i.id,
+      reason: i.blocked_reason ?? `a correction is ${i.status}`,
+      next: i.next_action ?? (i.status === 'pending' ? `foker autofoker claim ${i.id}` : null),
+    })),
+  ];
+  const overall = overallState(migration, increments, stale);
   // The agent of the work that is ready, when the backlog names one.
   const working =
     next === 'repair'
@@ -1229,7 +1358,7 @@ export async function migrationStatus(cwd: string, id?: string): Promise<Migrati
             (i) => !['done', 'cancelled'].includes(increments.find((x) => x.id === i.id)?.status ?? 'pending'),
           )?.agent
         : undefined;
-  return {
+  const status = {
     migration,
     home,
     checkpoints,
@@ -1237,14 +1366,15 @@ export async function migrationStatus(cwd: string, id?: string): Promise<Migrati
     agent: working ?? usual,
     rules_untested: (migration.inventory.rules ?? []).filter((r) => !tested.has(r.id)).length,
     workspace_missing: lost,
-    state: overallState(migration, increments, stale),
-    pending: open,
+    state: overall === 'finished' && repairs.length ? ('verified' as const) : overall,
+    pending: left,
     source_changed: await sourceDrift(migration),
     increments,
     verification_stale: stale,
     decisions_needed: migration.plan.mapping.filter((r) => r.strategy === 'human_decision').map((r) => r.component),
     next,
   };
+  return { ...status, completion: completionOf(status) };
 }
 
 export interface RollbackResult {

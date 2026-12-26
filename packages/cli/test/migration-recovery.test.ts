@@ -81,7 +81,7 @@ const put = (root: string, files: Record<string, string>) => {
     writeFileSync(join(root, path), text);
   }
 };
-async function planned(git = false) {
+async function planned(git = false, mode = 'auto') {
   const dir = base();
   const root = join(dir, 'app');
   put(root, FILES);
@@ -91,12 +91,12 @@ async function planned(git = false) {
     run('add', '-A');
     run('-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-q', '--no-verify', '-m', 'base');
   }
-  const plan = await cli(root, ['migrate', 'PHP a Laravel']);
+  const plan = await cli(root, ['migrate', 'PHP a Laravel', '--mode', mode]);
   expect(plan.code, plan.out).toBe(0);
   return { root, work: join(dir, 'app-mig-0001'), before: contents(root) };
 }
-async function started(git = false) {
-  const p = await planned(git);
+async function started(git = false, mode = 'auto') {
+  const p = await planned(git, mode);
   const start = await cli(p.root, ['migrate', '--start']);
   expect(start.code, start.out).toBe(0);
   return p;
@@ -382,7 +382,7 @@ describe('recovering the workspace', () => {
   }, 120_000);
 
   it('goes on after a restart between two tasks, and gives back the work that a restore took away', async () => {
-    const p = await started();
+    const p = await started(false, 'advanced');
     const file = join(p.work, '.foker/autofoker/state.json');
     const state = JSON.parse(readFileSync(file, 'utf8'));
     // What the ledger writes when a task ends; this test is about what comes after.

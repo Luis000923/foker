@@ -65,6 +65,20 @@ that the code was proved.
 | `SubmitSettles` | A submission ends closed or waiting for a person; cancelling is never the only way on. | `throws` | engine/src/tasks/gates.ts: skill/check-absent | autofoker/test/migration-closure.test.ts: 1. a check that the skill wants<br>cli/test/migration-journey.test.ts: no lint and no tests, and no policy |
 | `StepWaits` | A step of a person waits for the same work as its task. | `early` | autofoker/src/tasks.ts: tasks.confirmWaits | autofoker/test/migration-review.test.ts: a step of a person waits for the same work |
 
+## MigrationFinish
+
+| Property | Requirement | Mutants detected | Code | Tests |
+| --- | --- | --- | --- | --- |
+| `RehearsalLeavesNothing` | Looking for a fault on purpose changes no state and creates no work. | `keepsrehearsal` | autofoker/src/migration/run.ts: options.rehearsal | cli/test/efficiency.test.ts: is one unit: claim, compare, finish |
+| `NoDoubleWork` | A failure of an open unit is not a second task. | `double` | autofoker/src/migration/run.ts: export async function repairTasks | autofoker/test/migration-discovery.test.ts: a failed component becomes a task once |
+| `HeldIsKept` | A proof does not close a correction that an agent holds. | `settlesheld` | autofoker/src/migration/run.ts: export async function settleRepairs | cli/test/efficiency.test.ts: a correction that nobody started closes when its component is proven |
+| `OnlyProofSettles` | Only a proof closes a correction. | `settlesany` | autofoker/src/migration/run.ts: export async function settleRepairs | cli/test/efficiency.test.ts: a correction that nobody started closes when its component is proven |
+| `ProofLeavesNoFix` | A correction that nobody took does not outlive the proof. | `leavesfix` | autofoker/src/migration/run.ts: export async function settleRepairs | cli/test/efficiency.test.ts: a correction that nobody started closes when its component is proven |
+| `CompleteIsTrue` | Complete means proven for the current files, with nothing open. | `ignoresfix`, `ignoresedit` | autofoker/src/migration/run.ts: export function completionOf | cli/test/efficiency.test.ts: is one unit: claim, compare, finish<br>cli/test/efficiency.test.ts: a correction that nobody started closes when its component is proven |
+| `CommitIsAccepted` | Only what the gates accepted is committed. | `commitsall` | autofoker/src/finish.ts: async function commitWork | cli/test/efficiency.test.ts: goes on with the next unit, and does not claim one after a problem |
+| `ClaimIsClean` | The next unit starts with everything committed. | `claimsdirty` | autofoker/src/finish.ts: options.next && done | cli/test/efficiency.test.ts: goes on with the next unit, and does not claim one after a problem |
+| `FinishEnds` | A finish ends, also when it was cut. | - | autofoker/src/finish.ts: export async function finishItem | cli/test/efficiency.test.ts: goes on with the next unit, and does not claim one after a problem |
+
 ## MigrationRestore
 
 | Property | Requirement | Mutants detected | Code | Tests |
