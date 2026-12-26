@@ -30,7 +30,7 @@ export interface Trace {
   rules: { id: string; component: string; text: string; source: string; scenarios: string[] }[];
   /** Code that is new or changed in the workspace and that no component claims. */
   unclaimed: string[];
-  /** New files that hold no code of the application (Foker, manifests, settings, tests, documents): counted, not asked. */
+  /** New files that hold no code of the application (Foker, lock files, tests, documents): counted, not asked. */
   support: number;
   /** Files of the original that no component holds. */
   unassigned: string[];
@@ -45,7 +45,7 @@ export function traceTemplate(id: string, components: readonly { id: string; kin
     'components:',
     ...components.map((c) => `  ${c.id}: []   # ${c.kind} ${c.name.replace(/[\r\n]/g, ' ').slice(0, 100)}`),
     '# Code that belongs to no component, as folders when possible: what the new framework brings (`config/`). Tests,',
-    '# manifests, documents and the files of Foker need no line.',
+    '# lock files, documents and the files of Foker need no line.',
     'support: []',
     '',
   ].join('\n');
@@ -55,10 +55,10 @@ export function traceTemplate(id: string, components: readonly { id: string; kin
 const FOKER_FILE =
   /^(foker\/|\.claude\/|\.codex\/|\.agents\/|\.opencode\/|AGENTS\.md$|CLAUDE\.md$|foker\.config\.yaml$|opencode\.json$|\.mcp\.json$)/;
 /** Tests prove the application and are not part of it. */
-const TEST_FILE = /(^|\/)(tests?|specs?|__tests__|e2e)\/|[._-](test|spec)\.[^/]+$|(^|\/)test_[^/]+\.py$/i;
-/** A file that can hold behaviour: code, templates, styles, queries and anything without a known extension. */
+const TEST_FILE = /^(tests?|specs?|e2e|cypress)\/|(^|\/)__tests__\/|[._-](test|spec)\.[^/]+$|(^|\/)test_[^/]+\.py$/i;
+/** Files that cannot change what the application does. Settings, services and manifests can: those are asked for. */
 const INERT_FILE =
-  /(^|\/)(\.git(ignore|attributes|keep)|\.editorconfig|\.dockerignore|\.nvmrc|LICENSE[^/]*)$|(^|\/)\.env\.(example|sample|template)$|\.(md|lock|toml|ini|cfg|xml|dist)$|(^|\/)(package(-lock)?|composer|tsconfig[^/]*|nest-cli|requirements)\.(json|txt)$|(^|\/)(pnpm-lock|pnpm-workspace)\.yaml$/i;
+  /(^|\/)(\.git(ignore|attributes|keep)|\.editorconfig|\.dockerignore|\.nvmrc|LICENSE[^/]*)$|(^|\/)\.env\.(example|sample|template)$|\.(md|lock)$|(^|\/)(package-lock|npm-shrinkwrap|tsconfig[^/]*|nest-cli)\.json$|(^|\/)pnpm-lock\.yaml$|(^|\/)(phpunit|vitest|jest|pytest)[^/]*\.(xml|dist|ini)$/i;
 /** `trace.yaml` still names these when somebody wants to; nobody has to. */
 export const isSupportFile = (path: string): boolean =>
   FOKER_FILE.test(path) || TEST_FILE.test(path) || INERT_FILE.test(path);

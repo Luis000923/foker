@@ -443,10 +443,16 @@ async function judgeDelegation(root: string, input: HookInput, env: NodeJS.Proce
 async function unfinishedMigration(root: string): Promise<string | null> {
   if (!existsSync(join(root, '.foker', 'autofoker', 'migrations', 'index.json'))) return null;
   try {
-    const { migrationStatus } = await import('@foker/autofoker');
+    const { migrationStatus, nextItems, StateStore } = await import('@foker/autofoker');
     const s = await migrationStatus(root);
     if (s.migration.stage !== 'started' || s.completion.equivalence !== 'VERIFIED') return null;
-    const mine = s.completion.open.filter((id) => !s.completion.blocked.includes(id));
+    // Only what an agent can close now: what is paused, blocked or waits for a person is not asked for.
+    const state = await new StateStore(root).load();
+    const able = new Set([
+      ...nextItems(state, Number.POSITIVE_INFINITY).ready.map((i) => i.id),
+      ...state.items.filter((i) => i.status === 'claimed').map((i) => i.id),
+    ]);
+    const mine = s.completion.open.filter((id) => able.has(id) && !s.completion.blocked.includes(id));
     if (!mine.length) return null;
     return `La migración está comprobada pero NO está completa: quedan tareas abiertas (${mine.join(', ')}). Ciérralas con «foker autofoker claim <id>» y «foker autofoker finish <id> --next», o di a la persona exactamente qué queda sin cerrar.`;
   } catch {

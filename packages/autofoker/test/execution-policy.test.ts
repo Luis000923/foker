@@ -132,13 +132,14 @@ describe('the router', () => {
 });
 
 describe('files that nobody has to claim', () => {
-  it('leaves out what Foker, the manifests and the tests bring, and keeps the code', () => {
+  it('leaves out what Foker, the lock files and the tests bring, and keeps the code', () => {
     for (const f of [
       'AGENTS.md',
       'foker/migrations/MIG-0001/PLAN.md',
       '.claude/agents/foker-qa.md',
       'composer.lock',
-      'package.json',
+      'package-lock.json',
+      'phpunit.xml',
       'storage/logs/.gitignore',
       'tests/Feature/AppTest.php',
       'src/a.spec.ts',
@@ -154,6 +155,10 @@ describe('files that nobody has to claim', () => {
       'public/robots.txt',
       'data/prices.json',
       'src/contest.ts',
+      'package.json',
+      'config/security.xml',
+      'settings.toml',
+      'app/test/page.tsx',
     ])
       expect(isSupportFile(f), f).toBe(false);
   });

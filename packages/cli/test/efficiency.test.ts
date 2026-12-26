@@ -6,6 +6,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { StateStore } from '@foker/autofoker';
+import { installHooks } from '@foker/engine';
 import { afterAll, describe, expect, it } from 'vitest';
 import { compact } from '../src/compact.js';
 import { main } from '../src/main.js';
@@ -212,6 +213,45 @@ describe('finish', () => {
     expect(stopped.json().next).toBeUndefined();
     expect(git(j.place, 'rev-parse', 'HEAD')).toBe(head);
   }, 60_000);
+  it('does not commit what was edited after the gates', async () => {
+    const j = await open();
+    write(j.place, { 'src/a.ts': 'export const a = 1;\n' });
+    const held = await j.run(j.place, ['autofoker', 'finish', j.first, '--no-commit', '--compact']);
+    expect(held.json(), held.out).toMatchObject({ state: 'COMPLETED' });
+    const head = git(j.place, 'rev-parse', 'HEAD');
+    write(j.place, { 'src/b.ts': 'export const b = 1;\n' });
+    const later = await j.run(j.place, ['autofoker', 'finish', j.first, '--next', '--compact']);
+    expect(later.code).toBe(1);
+    expect(later.json().not_committed).toContain('edited later');
+    expect(later.json().not_claimed).toContain('not committed');
+    expect(git(j.place, 'rev-parse', 'HEAD')).toBe(head);
+    expect(git(j.place, 'diff', '--cached', '--name-only')).toBe('');
+    // Without that edit, a finish that was cut goes on.
+    rmSync(join(j.place, 'src/b.ts'));
+    const again = await j.run(j.place, ['autofoker', 'finish', j.first, '--compact']);
+    expect(again.code, again.out).toBe(0);
+    expect(git(j.place, 'show', '--name-only', '--format=', 'HEAD').trim()).toBe('src/a.ts');
+  }, 60_000);
+  it('commits a rename, and lets the hooks that Foker installed run', async () => {
+    const j = await open();
+    await installHooks(j.place);
+    write(j.place, { 'src/old.ts': 'export const a = 1;\n' });
+    const one = await j.run(j.place, ['autofoker', 'finish', j.first, '--next', '--compact']);
+    expect(one.code, one.out).toBe(0);
+    git(j.place, 'mv', 'src/old.ts', 'src/new.ts');
+    const two = await j.run(j.place, ['autofoker', 'finish', one.json().next.id, '--compact']);
+    expect(two.code, two.out).toBe(0);
+    expect(two.json().commit).toMatch(/^[0-9a-f]{40}/);
+    expect(git(j.place, 'status', '--porcelain')).toBe('');
+    // One more line in that hook is of somebody else.
+    const hook = join(dirname(j.place), 'no-hooks', 'commit-msg');
+    writeFileSync(hook, `${readFileSync(hook, 'utf8')}touch ran\n`);
+    const three = await j.run(j.place, ['autofoker', 'claim', j.items[2] as string, '--compact']);
+    expect(three.code, three.out).toBe(0);
+    write(j.place, { 'src/c.ts': 'export const c = 1;\n' });
+    const stopped = await j.run(j.place, ['autofoker', 'finish', j.items[2] as string, '--compact']);
+    expect(stopped.json().not_committed).toContain('commit-msg');
+  }, 60_000);
   it('leaves the commit to a person when the project has hooks', async () => {
     const j = await open();
     const hooks = join(dirname(j.place), 'no-hooks');
@@ -260,7 +300,9 @@ describe('--compact', () => {
     const long = 'x'.repeat(5000);
     const many = Array.from({ length: 50 }, (_, i) => `row ${i}`);
     const { data, lossy } = compact({
-      text: long,
+      body: long,
+      summary: { text: `<foker:output>${long}</foker:output>` },
+      scope: many,
       rows: many,
       empty: [],
       none: null,
@@ -269,7 +311,9 @@ describe('--compact', () => {
     });
     const small = data as Record<string, unknown>;
     expect(lossy).toBe(true);
-    expect((small['text'] as string).length).toBeLessThan(300);
+    expect((small['body'] as string).length).toBeLessThan(300);
+    expect((small['summary'] as { text: string }).text).toContain('</foker:output>');
+    expect(small['scope']).toHaveLength(50);
     expect(small['rows']).toHaveLength(13);
     expect(small).not.toHaveProperty('empty');
     expect(small).not.toHaveProperty('none');
@@ -285,6 +329,9 @@ describe('--compact', () => {
     if (process.platform !== 'win32') expect(statSync(ref).mode & 0o077).toBe(0);
     expect(JSON.parse(readFileSync(ref, 'utf8')).data.migration.id).toBe('MIG-0001');
     expect(status.out.length).toBeLessThan((await j.run(j.place, ['migrate', '--status', '--json'])).out.length / 3);
+    rmSync(join(j.place, '.foker/out'), { recursive: true });
+    await j.run(j.place, ['autofoker', 'next', '--dry-run', '--compact']);
+    expect(existsSync(join(j.place, '.foker/out'))).toBe(false);
     const wrong = await j.run(j.place, ['autofoker', 'finish', 'U99', '--compact']);
     expect(wrong.code).not.toBe(0);
     expect(wrong.json()).toMatchObject({ ok: false, errors: [{ message: expect.stringContaining('U99') }] });

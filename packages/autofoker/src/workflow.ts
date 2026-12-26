@@ -383,6 +383,8 @@ export interface Brief {
   kind: AutofokerItem['kind'];
   task_id: string | null;
   scope: string[];
+  /** The scope is the one that every unit gets when nobody named another. */
+  scope_default?: boolean;
   skills: string[];
   tests: string[];
   decision: RouteDecision;
@@ -483,6 +485,7 @@ export async function buildBrief(
     kind: item.kind,
     task_id: item.task_id,
     scope: item.scope,
+    ...(item.scope_default ? { scope_default: true } : {}),
     skills: item.skills,
     tests: item.tests,
     decision,

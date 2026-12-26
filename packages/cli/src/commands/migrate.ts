@@ -575,7 +575,7 @@ export const migrateCommand: Command = {
         {
           id: migration.id,
           // The comparison, not the migration: `completion` says what is left.
-          complete: completion.complete,
+          complete: overall === 'VERIFIED',
           completion,
           rules_untested: migration.verification?.rules?.filter((r) => r.verdict === 'NOT_TESTED').length ?? 0,
           ...migration.verification,

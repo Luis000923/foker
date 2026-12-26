@@ -95,7 +95,7 @@ export interface CostDiagnosis {
   sessions: SessionCost[];
   by_model: Record<string, SessionTokens & { calls: number; usd: number | null }>;
   /** Tokens written once and read again in each later call, shared by who put them there. Estimated. */
-  by_category: Partial<Record<CostCategory, { tokens: number; usd: number; percent: number }>>;
+  by_category: Partial<Record<CostCategory, { tokens: number; usd: number; percent: number | null }>>;
   /** Exact usage at list price. Null when a model has no known price. */
   usd: number | null;
   administrative_percent: number | null;
@@ -211,6 +211,7 @@ async function parse(file: string): Promise<Parsed> {
   const byId = new Map<string, Call>();
   const uses = new Map<string, Block>();
   const answered = new Set<string>();
+  const said = new Set<string>();
   let before: Shares[] = [];
   let failed = 0;
   let compactions = 0;
@@ -241,7 +242,13 @@ async function parse(file: string): Promise<Parsed> {
       }
       call.usage = message.usage;
       for (const b of blocks) {
-        if (b.type === 'text') call.made.push({ messages: b.text?.length ?? 0 });
+        if (b.type === 'text') {
+          // A message is written again while it grows: the same text counts once.
+          const key = `${message.id} ${b.text}`;
+          if (said.has(key)) continue;
+          said.add(key);
+          call.made.push({ messages: b.text?.length ?? 0 });
+        }
         if (b.type !== 'tool_use' || !b.id || uses.has(b.id)) continue;
         uses.set(b.id, b);
         call.made.push(useShares(b));
@@ -429,7 +436,10 @@ export async function diagnoseCost(file: string): Promise<CostDiagnosis> {
     by_category: Object.fromEntries(
       [...spent]
         .sort((a, b) => b[1].usd - a[1].usd)
-        .map(([kind, c]) => [kind, { tokens: Math.round(c.tokens), usd: c.usd, percent: share(c.usd) }]),
+        .map(([kind, c]) => [
+          kind,
+          { tokens: Math.round(c.tokens), usd: c.usd, percent: priced ? share(c.usd) : null },
+        ]),
     ),
     usd: priced ? total : null,
     administrative_percent: priced ? share(ADMINISTRATIVE.reduce((s, k) => s + (spent.get(k)?.usd ?? 0), 0)) : null,

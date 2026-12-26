@@ -6,7 +6,7 @@
 
 /** Keys whose content is never shortened: without them a decision could be wrong or unsafe. */
 const WHOLE =
-  /error|warning|problem|finding|block|reason|notice|issue|refus|denied|needs|decision|approv|conflict|secret|missing|hint|next|command/i;
+  /error|warning|problem|finding|block|reason|notice|issue|refus|denied|needs|decision|approv|conflict|secret|missing|hint|next|command|summary|text|message|group|fail|violation|differ|stdout|stderr|output|scope|accept|step|not_/i;
 const LIST = 12;
 const TEXT = 240;
 const DEPTH = 5;
@@ -22,7 +22,8 @@ export function compact(value: unknown): Compacted {
   const walk = (v: unknown, whole: boolean, depth: number): unknown => {
     if (v === null || v === undefined || v === '') return undefined;
     if (typeof v === 'string') {
-      if (whole || v.length <= TEXT) return v;
+      // Output of a program is data between two marks: without the last one it could pass for an instruction.
+      if (whole || v.length <= TEXT || v.includes('<foker:')) return v;
       lossy = true;
       return `${v.slice(0, TEXT)}…`;
     }

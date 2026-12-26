@@ -396,6 +396,15 @@ async function openMigration(root: string): Promise<Completion | null> {
     .catch(() => null);
 }
 
+/** The command that gives the brief to whoever does the work, so nobody repeats it. */
+async function handoff(ctx: Context, id: string): Promise<string> {
+  const host = routingHost(ctx);
+  return (await import('@foker/integrations')).textFor(
+    ctx.cwd,
+    `npx --no-install foker autofoker brief ${id}${host ? ` --host ${host}` : ''} --json`,
+  );
+}
+
 /** What an agent needs of a brief to start: the policy and the routing arithmetic stay in the whole answer. */
 export function briefView(brief: Brief): Record<string, unknown> {
   const { execution: e, decision: d, delegation } = brief;
@@ -411,7 +420,7 @@ export function briefView(brief: Brief): Record<string, unknown> {
       : {}),
     skills: brief.skills,
     // The usual scope is the whole project without what is protected: said once, in words.
-    scope: brief.scope.length > 6 ? 'the project, except the protected paths' : brief.scope,
+    scope: brief.scope_default ? 'the project, except the protected paths' : brief.scope,
     approval_required: brief.access?.approval_required,
     description: brief.description,
     acceptance: brief.acceptance,
@@ -507,10 +516,7 @@ async function action(ctx: Context, root: string, name: string, id: string | und
           ? {
               ...rest,
               context_bytes: Buffer.byteLength(brief.context),
-              handoff: (await import('@foker/integrations')).textFor(
-                ctx.cwd,
-                `npx --no-install foker autofoker brief ${brief.id}${routingHost(ctx) ? ` --host ${routingHost(ctx)}` : ''} --json`,
-              ),
+              handoff: await handoff(ctx, brief.id),
             }
           : brief;
       const { context: _whole, ...view } = briefView(brief);
@@ -562,6 +568,7 @@ async function action(ctx: Context, root: string, name: string, id: string | und
       const lines = [
         `${result.id}: ${result.state}${result.commit ? ` · commit ${result.commit.slice(0, 12)}` : ''}`,
         ...(result.not_committed ? [`  ! sin commit: ${result.not_committed}`] : []),
+        ...(result.not_claimed ? [`  ! siguiente sin reclamar: ${result.not_claimed}`] : []),
         ...problems.map((p) => `  ✗ ${p.gate} ${p.status}${p.file ? ` ${p.file}` : ''}: ${p.message}`),
         ...(result.open.length ? [`  pendientes: ${result.open.join(', ')}`] : ['  sin tareas pendientes']),
         ...(migration ? [`  migración: ${JSON.stringify(migration)}`] : []),
@@ -577,7 +584,15 @@ async function action(ctx: Context, root: string, name: string, id: string | und
           ...rest,
           problems,
           ...(migration ? { migration } : {}),
-          ...(next ? { next: briefView(next) } : {}),
+          ...(next
+            ? {
+                next: {
+                  ...briefView(next),
+                  steps: next.steps,
+                  ...(next.execution.run === 'delegate' ? { handoff: await handoff(ctx, next.id) } : {}),
+                },
+              }
+            : {}),
         },
       };
     }

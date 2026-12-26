@@ -31,7 +31,7 @@ function systemHint(error: unknown): string | undefined {
 const ROOTLESS = new Set(['init', 'spec', 'mcp']);
 /**
  * Keeps the last whole answer of a command in the local state of Foker, for whoever got the compact one. Only where that
- * state already exists, one file for each command, and never as a reason to fail.
+ * state already exists, one file for each command and subject, and never as a reason to fail.
  */
 async function keepWhole(result: Result, command: string, root: string): Promise<string | undefined> {
   try {
@@ -40,7 +40,7 @@ async function keepWhole(result: Result, command: string, root: string): Promise
     if (!(await lstat(join(root, '.foker'))).isDirectory()) return undefined;
     await mkdir(join(root, '.foker', 'out'), { recursive: true, mode: 0o700 });
     const { atomicJson } = await import('@foker/engine');
-    const path = `.foker/out/${command.replace(/[^a-z]+/g, '-')}.json`;
+    const path = `.foker/out/${command.replace(/[^A-Za-z0-9]+/g, '-').slice(0, 80)}.json`;
     if (!(await lstat(join(root, '.foker', 'out'))).isDirectory()) return undefined;
     await atomicJson(join(root, path), { data: result.data, warnings: result.warnings });
     return path;
@@ -227,8 +227,12 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv, io: IO): Prom
     const message = ({ code, message, hint }: Message) => ({ code, message, ...(hint ? { hint } : {}) });
     // What the command chose to leave out counts too: the whole answer stays one read away.
     const ref =
-      small.lossy || result.compact !== undefined
-        ? await keepWhole(result, [commandName, ...argv.slice(1, 2)].join(' '), workingRoot)
+      (small.lossy || result.compact !== undefined) && !argv.includes('--dry-run')
+        ? await keepWhole(
+            result,
+            [commandName, ...argv.slice(1, 3).filter((a) => !a.startsWith('-'))].join(' '),
+            workingRoot,
+          )
         : undefined;
     io.stdout(
       `${JSON.stringify({

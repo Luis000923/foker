@@ -1074,6 +1074,7 @@ export function completionOf(s: Omit<MigrationStatus, 'completion'>): Completion
   const total = s.increments.length;
   const v = s.migration.verification;
   const blocked = of('blocked');
+  const stopped = s.pending.flatMap((p) => (p.stopped && p.item ? [p.item] : []));
   const person = [
     ...s.decisions_needed,
     ...blocked.filter((i) => i.evidence.task_state === 'AWAITING_APPROVAL').map((i) => i.item ?? i.id),
@@ -1084,8 +1085,8 @@ export function completionOf(s: Omit<MigrationStatus, 'completion'>): Completion
     equivalence: !v ? 'NOT_RUN' : s.verification_stale ? 'STALE' : v.overall,
     tasks_closed: `${s.increments.filter((i) => i.status === 'done').length}/${total}`,
     open: [...new Set(s.pending.map((p) => p.item ?? p.increment))],
-    blocked: blocked.map((i) => i.item ?? i.id),
-    needs_person: [...new Set(person)],
+    blocked: [...blocked.map((i) => i.item ?? i.id), ...stopped],
+    needs_person: [...new Set([...person, ...stopped])],
   };
 }
 
@@ -1130,7 +1131,7 @@ export interface MigrationStatus {
   state: MigrationState;
   increments: IncrementStatus[];
   /** What is left before the migration is finished, each with the way on. */
-  pending: { increment: string; item: string | null; reason: string; next: string | null }[];
+  pending: { increment: string; item: string | null; reason: string; next: string | null; stopped?: boolean }[];
   /** The result belongs to other files than those in the workspace now. */
   verification_stale: boolean;
   decisions_needed: string[];
@@ -1346,6 +1347,8 @@ export async function migrationStatus(cwd: string, id?: string): Promise<Migrati
       item: i.id,
       reason: i.blocked_reason ?? `a correction is ${i.status}`,
       next: i.next_action ?? (i.status === 'pending' ? `foker autofoker claim ${i.id}` : null),
+      // Its agent cannot go on: a gate or a person decides first.
+      ...(['blocked', 'failed', 'paused'].includes(i.status) ? { stopped: true } : {}),
     })),
   ];
   const overall = overallState(migration, increments, stale);

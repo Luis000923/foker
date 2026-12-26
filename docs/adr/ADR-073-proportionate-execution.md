@@ -42,8 +42,9 @@ scope as a wide task, and the agent ignored that choice without anybody noticing
 5. **The model of a delegation is checked.** A hook refuses a call that asks for another family than the claim. What the
    host does not tell is `UNKNOWN`. It is a check of cost, so a doubt lets the call through.
 6. **One command closes a unit.** `foker autofoker finish` submits, commits what was validated, reconciles and can take
-   the next unit. It adds no permission: nothing is committed unless the ledger says `COMPLETED`, sensitive files are
-   left to a person, and with Git hooks in the project it does not commit.
+   the next unit. It adds no permission: nothing is committed unless the ledger says `COMPLETED` and
+   the files are the ones that the gates accepted; sensitive files are left to a person, and with Git hooks that Foker did
+   not write it does not commit.
 7. **`--compact` is an output for agents**: one line, without empty fields, with errors, warnings, blocks and reasons
    whole. The complete answer stays in `.foker/out/` and `ref` names it. The output for people does not change.
 8. **A rehearsal is not a result.** `migrate --verify --rehearsal` compares and saves nothing. A correction is added only

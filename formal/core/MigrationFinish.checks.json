@@ -20,6 +20,7 @@
       "profiles": ["fast", "standard", "deep", "release"]
     }
   ],
+  "mutant_only_actions": ["Rehearse"],
   "mutants": [
     {
       "name": "keepsrehearsal",
@@ -94,6 +95,15 @@
       "defect": "Work that the gates refused is committed."
     },
     {
+      "name": "commitslater",
+      "base": "MigrationFinishFast.cfg",
+      "set": {
+        "Variant": "\"commitslater\""
+      },
+      "violates": "CommitIsAccepted",
+      "defect": "A repeated finish commits what was edited after the gates (fixed)."
+    },
+    {
       "name": "claimsdirty",
       "base": "MigrationFinishFast.cfg",
       "set": {
@@ -101,6 +111,15 @@
       },
       "violates": "ClaimIsClean",
       "defect": "The next unit starts with uncommitted work."
+    },
+    {
+      "name": "stuck",
+      "base": "MigrationFinishLive.cfg",
+      "set": {
+        "Variant": "\"stuck\""
+      },
+      "violates": "FinishEnds",
+      "defect": "A finish that the gates refused never answers."
     }
   ],
   "witnesses": [
@@ -173,11 +192,9 @@
     },
     {
       "property": "CommitIsAccepted",
-      "requirement": "Only what the gates accepted is committed.",
+      "requirement": "Only the files that the gates accepted are committed, whatever was edited later.",
       "code": ["packages/autofoker/src/finish.ts#async function commitWork"],
-      "tests": [
-        "packages/cli/test/efficiency.test.ts#goes on with the next unit, and does not claim one after a problem"
-      ]
+      "tests": ["packages/cli/test/efficiency.test.ts#does not commit what was edited after the gates"]
     },
     {
       "property": "ClaimIsClean",

@@ -2,7 +2,16 @@ import { execFile } from 'node:child_process';
 import { readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { promisify } from 'node:util';
-import { FokerError, loadConfig, matchGlobs, pathInScope, submitTask, TaskStore } from '@foker/engine';
+import {
+  completedCandidateIntact,
+  FokerError,
+  loadConfig,
+  matchGlobs,
+  onlyFokerHooks,
+  pathInScope,
+  submitTask,
+  TaskStore,
+} from '@foker/engine';
 import type { TaskRecord } from '@foker/schemas';
 import { StateStore } from './store.js';
 import { type Brief, type ClaimOptions, claimItem, nextItems, reconcile, uncommittedPaths } from './workflow.js';
@@ -47,20 +56,26 @@ export interface FinishResult {
   /** Items that are not done, blocked ones included: while there is one, the work is not finished. */
   open: string[];
   next: Brief | null;
+  /** Why the next unit was not claimed, when it was asked for and could not be. */
+  not_claimed: string | null;
 }
 
 const COMMIT_HOOKS = ['pre-commit', 'prepare-commit-msg', 'commit-msg', 'post-commit'];
 
-/** Hooks that a commit would run. Foker runs none: whoever commits decides about them. */
+/** Hooks of the project that a commit would run: whoever commits decides about them. The ones Foker wrote may run. */
 async function commitHooks(root: string): Promise<string[]> {
   const dir = (await run('git', ['rev-parse', '--git-path', 'hooks'], { cwd: root })).stdout.trim();
   const names = await readdir(resolve(root, dir)).catch(() => [] as string[]);
-  return names.filter((n) => COMMIT_HOOKS.includes(n));
+  const found = names.filter((n) => COMMIT_HOOKS.includes(n));
+  if (!found.length) return found;
+  const own = await onlyFokerHooks(root);
+  return found.filter((n) => !own.includes(n));
 }
 
-/** Commits what the task validated and nothing else. */
+/** Commits what the task validated and nothing else: `intact` says that the files are still the ones that the gates saw. */
 async function commitWork(
   root: string,
+  intact: () => Promise<boolean>,
   scope: string[],
   message: string,
   configPath?: string,
@@ -72,11 +87,21 @@ async function commitWork(
   if (outside.length) return { commit: null, reason: `outside the scope: ${outside.slice(0, 5).join(', ')}` };
   const secret = all.filter((p) => matchGlobs(p, policy.secret_globs));
   if (secret.length) return { commit: null, reason: `a person commits secret files: ${secret.slice(0, 5).join(', ')}` };
+  const changed =
+    'the files are not the ones that the gates accepted: something was edited later, so commit it yourself';
+  if (!(await intact())) return { commit: null, reason: changed };
   const hooks = await commitHooks(root);
   if (hooks.length)
     return { commit: null, reason: `the project has Git hooks (${hooks.join(', ')}): commit it yourself` };
   try {
-    await run('git', ['add', '--', ...all.map((p) => `:(literal)${p}`)], { cwd: root });
+    await run('git', ['add', '-A'], { cwd: root });
+    // What another program wrote in the meantime is staged too, and is not committed.
+    const staged = await run('git', ['diff', '--cached', '--name-only', '--no-renames', '-z'], {
+      cwd: root,
+      maxBuffer: 64 * 1024 * 1024,
+    });
+    if (staged.stdout.split('\0').some((p) => p && !all.includes(p)) || !(await intact()))
+      return { commit: null, reason: changed };
     await run('git', ['commit', '--quiet', '-m', message], { cwd: root });
     return { commit: (await run('git', ['rev-parse', 'HEAD'], { cwd: root })).stdout.trim(), reason: null };
   } catch (error) {
@@ -127,15 +152,31 @@ export async function finishItem(root: string, id: string, options: FinishOption
   const done = task.state === 'COMPLETED';
   const saved =
     done && !options.noCommit
-      ? await commitWork(root, item.scope, (options.message || item.title).slice(0, 2000), options.configPath)
+      ? await commitWork(
+          root,
+          async () =>
+            completedCandidateIntact(root, task, await tasks.ledger(task.task_id), {
+              ...(options.configPath ? { configPath: options.configPath } : {}),
+            }),
+          item.scope,
+          (options.message || item.title).slice(0, 2000),
+          options.configPath,
+        )
       : { commit: null, reason: null };
   const state = await store.load();
   const ready = nextItems(state, Number.POSITIVE_INFINITY).ready.map((i) => i.id);
   const following = ready[0];
-  const next =
-    options.next && done && following && !saved.reason && !(await uncommittedPaths(root)).length
-      ? await claimItem(root, following, options)
-      : null;
+  let next: Brief | null = null;
+  let refused: string | null = null;
+  if (options.next && done && following) {
+    if (saved.reason || (await uncommittedPaths(root)).length) refused = 'there is work that is not committed';
+    // The commit is made: a claim that fails must not hide it.
+    else
+      next = await claimItem(root, following, options).catch((error: unknown) => {
+        refused = `${following}: ${error instanceof Error ? error.message : String(error)}`;
+        return null;
+      });
+  }
   return {
     id,
     task_id: item.task_id,
@@ -146,5 +187,6 @@ export async function finishItem(root: string, id: string, options: FinishOption
     ready: next ? ready.slice(1) : ready,
     open: state.items.filter((i) => !['done', 'cancelled'].includes(i.status)).map((i) => i.id),
     next,
+    not_claimed: refused,
   };
 }

@@ -85,8 +85,8 @@ Pregunta solo por lo que nadie más puede decidir, como el destino cuando no lo 
 6. **Verificación.** `foker migrate --verify --target-url http://127.0.0.1:8000`. Si algo que ya estaba cerrado deja de
    coincidir, se crea una tarea de corrección; se cierra sola si nadie la empezó y la siguiente comparación lo demuestra.
    Para probar que un fallo se detecta, añade `--rehearsal`: compara y no guarda nada. `foker migrate --trace` comprueba
-   que cada componente del original tiene su archivo en el destino; las pruebas, los manifiestos y los archivos de Foker
-   no hay que declararlos.
+   que cada componente del original tiene su archivo en el destino; las pruebas, los documentos y los archivos de
+   Foker no hay que declararlos.
 7. **Entrega.** Una persona revisa las diferencias y decide el despliegue. Foker no despliega.
 
 `--status` y `--resume` muestran la etapa y el siguiente comando desde cualquiera de las dos carpetas; no cambian nada.
