@@ -65,6 +65,8 @@ export interface TrustStatus {
   action?: string;
 }
 
+const LANGUAGE_UNSET = 'framework language not set: run "npx foker language es" or "npx foker language en"';
+
 export interface Report {
   root: string;
   version: string;
@@ -418,8 +420,7 @@ export async function setup(options: Options & { keepTargets?: boolean }): Promi
         'the "foker" command is not linked in node_modules/.bin (pnpm, Yarn and Bun link only direct dependencies): add @foker/cli as a devDependency so hooks and MCP can start it',
       );
     const finalLanguage = language ?? (await configTargets(root)).language;
-    if (!finalLanguage)
-      warnings.push('framework language not set: run "npx foker language es" or "npx foker language en"');
+    if (!finalLanguage) warnings.push(LANGUAGE_UNSET);
 
     // Only next to a real change: a repeated run reports nothing.
     if (actions.length && targets.includes('claude-code') && !existsSync(join(root, 'foker/config/models.yaml')))
@@ -486,17 +487,15 @@ export async function session(options: Options): Promise<{ context: string; ran:
   // Key taken before reading config and trust: if either changes while the context is built, the keys differ and
   // nothing is cached.
   const keyBefore = sessionKey(options.root, options.env, VERSION);
-  const { targets, language, launcher } = await configTargets(options.root);
+  const { language, launcher } = await configTargets(options.root);
   const trust = await trustStatus(options.root, options.trustBaseDir);
-  const lines = [
-    `Foker ${VERSION} is set up in this project (hosts: ${targets.join(', ') || 'none'}).`,
-    'Before editing, get focused context with the foker MCP tools or `npx foker context "<goal>"`; track work with `npx foker task begin "<goal>"`.',
-  ];
+  // AGENTS.md already says how to work with Foker: here goes only what changes from one session to another.
+  const lines = [`Foker ${VERSION} is set up in this project.`];
   if (language)
     lines.push(`Talk to the developer in ${language === 'es' ? 'Spanish' : 'English'} (framework language).`);
   else
     lines.push(
-      'Framework language is not set. Ask the user once: "Español (1) / English (2)", then run `npx foker language es` or `npx foker language en`. This does not change the language of the app being built.',
+      'Framework language is not set. Ask the user once, Español or English, and run `npx foker language es|en` (not the language of the app).',
     );
   if (trust.state === 'pending') {
     // Read-only preflight: names the renewal cause and the exact command. Never grants; silent when trusted.
@@ -508,7 +507,7 @@ export async function session(options: Options): Promise<{ context: string; ran:
     );
   }
   // Approval notes are for the person (setup, status, doctor): the agent cannot act on them.
-  const forAgent = warnings.filter((w) => !SESSION_HOOKS.some((h) => h.approval === w));
+  const forAgent = warnings.filter((w) => !SESSION_HOOKS.some((h) => h.approval === w) && w !== LANGUAGE_UNSET);
   for (const w of forAgent) lines.push(`Note: ${w}.`);
   const text = `${lines.join('\n')}\n`;
   const context = launcher === 'external' ? externalText(text) : text;

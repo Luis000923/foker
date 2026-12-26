@@ -511,6 +511,22 @@ export const doctorCommand: Command = {
         secret_protection,
         trust_status: checks.find((c) => c.id === 'trust')?.trust_status ?? null,
       },
+      // What is right needs no line. A control that is not proven to be active does, with its limits.
+      compact: {
+        passed: checks.filter((c) => c.status === 'ok').length,
+        problems: checks.filter((c) => c.status !== 'ok' && c.id !== 'secret-protection'),
+        fixed,
+        proposed,
+        secret_protection: {
+          notice: secret_protection.notice,
+          unproven_missing: [
+            ...secret_protection.hosts.flatMap((h) => h.mechanisms.map((m) => ({ ...m, id: `${h.host}:${m.id}` }))),
+            ...secret_protection.mechanisms,
+          ].filter((m) => m.state !== 'active'),
+          fail_open_warning: secret_protection.fail_open,
+        },
+      },
+      whole: true,
       warnings: [],
       human,
       exitCode: checks.some((c) => c.status === 'fail') ? 1 : 0,

@@ -63,7 +63,14 @@ import type { BudgetSettings, BudgetState } from './budget/types.js';
 import { readSession, sessionIsLive } from './checkpoint.js';
 import { bindDelegation, delegationSteps } from './delegation.js';
 import { designGate, prototypeFiles } from './design.js';
-import { adviseRun, chooseMode, EXECUTION_MODES, type ExecutionMode, type RunAdvice } from './execution-policy.js';
+import {
+  adviseRun,
+  chooseMode,
+  EXECUTION_MODES,
+  type ExecutionMode,
+  modeOfWritten,
+  type RunAdvice,
+} from './execution-policy.js';
 import { msg } from './messages.js';
 import {
   describeFailures,
@@ -399,6 +406,10 @@ export interface Brief {
   /** What has to be true at the end, and what the unit holds. */
   acceptance: string[];
   description?: string;
+  /** The whole procedure of a small unit, so that nothing else has to be read before starting (ADR-074). */
+  how?: string[];
+  /** Work that is already in the folder from before an interruption: it is continued, not repeated. */
+  already?: { changed: string[]; stopped_by: string[] };
   /** What the agent may do with each part of the project. */
   access?: ScopeAccess;
   /** FKR-POL-010 preflight (read-only; never grants). `notice` is present while a person must act. */
@@ -412,6 +423,24 @@ export interface BriefExecution extends RunAdvice {
   reasons: string[];
   /** Tokens of source that the unit changes; null when nobody knows. */
   source_tokens: number | null;
+}
+
+/** A unit whose title says that only words change. Behaviour, styles and data are not words. */
+const WORDING =
+  /\b(typos?|wording|spelling|rephrase|copy (?:edit|change|text)|erratas?|ortograf[ií]a|redacci[oó]n|(?:change|fix|update|correct|translate|cambia\w*|corrig\w*|correg\w*|actualiza\w*|traduc\w*) (?:the |a |el |la |los |las |un |una )?(?:texts?|labels?|headings?|captions?|placeholders?|textos?|etiquetas?|t[ií]tulos?|r[oó]tulos?|encabezados?))\b/i;
+export const changesOnlyWords = (item: Pick<AutofokerItem, 'title' | 'kind'>): boolean =>
+  item.kind === 'docs' || WORDING.test(item.title);
+
+/** Tokens of the files that a started unit has changed and nobody committed. Zero when that cannot be known. */
+async function observedTokens(root: string, item: AutofokerItem): Promise<number> {
+  if (item.status !== 'claimed') return 0;
+  const paths = (await uncommittedPaths(root).catch(() => [])).filter((p) => pathInScope(p, item.scope));
+  let bytes = 0;
+  // A lockfile or an image is large and is not written by anybody.
+  for (const path of paths)
+    if (!/(^|\/)[^/]*lock[^/]*$|\.(png|jpe?g|gif|webp|svg|ico|woff2?|pdf|zip|map|min\.\w+)$/i.test(path))
+      bytes += (await stat(join(root, path)).catch(() => null))?.size ?? 0;
+  return Math.ceil(bytes / 4);
 }
 
 /** Tokens of the files that a unit names. A default scope says nothing about its size, so it stays unknown. */
@@ -440,12 +469,34 @@ export async function executionOf(
   const asked = models?.execution?.policy ?? 'auto';
   const risk = classifyTask(item).risk;
   const planned = asked === 'auto' ? item.execution : undefined;
+  const observed = await observedTokens(root, item);
+  const level = Math.max(
+    planned ? EXECUTION_MODES.indexOf(planned) + failures : 0,
+    EXECUTION_MODES.indexOf(modeOfWritten(observed)),
+  );
   const choice = planned
     ? {
-        mode: EXECUTION_MODES[Math.min(EXECUTION_MODES.indexOf(planned) + failures, EXECUTION_MODES.length - 1)],
-        reasons: ['set by the plan', ...(failures ? [`failed ${failures} time(s)`] : [])],
+        mode: EXECUTION_MODES[Math.min(level, EXECUTION_MODES.length - 1)],
+        reasons: [
+          'set by the plan',
+          ...(failures ? [`failed ${failures} time(s)`] : []),
+          ...(level > EXECUTION_MODES.indexOf(planned) + failures
+            ? [`the change already has about ${observed} tokens`]
+            : []),
+        ],
       }
-    : chooseMode({ source_tokens: tokens, layers: 1, risk, uncertain: 0, failures }, asked);
+    : chooseMode(
+        {
+          source_tokens: tokens,
+          layers: 1,
+          risk,
+          uncertain: 0,
+          failures,
+          wording: changesOnlyWords(item),
+          observed_tokens: observed,
+        },
+        asked,
+      );
   const mode = choice.mode as ExecutionMode;
   const price = (id: string | null | undefined) => {
     const cost = models?.models?.find((m) => m.id === id)?.cost;
@@ -467,6 +518,25 @@ export async function executionOf(
   };
 }
 
+/**
+ * The procedure of a whole small migration, for the agent that does it alone. It is what `technology-migration` says for
+ * this case, without the files it would open. Larger ones keep the skill: they need its references.
+ */
+function migrationSteps(item: AutofokerItem): string[] {
+  const id = /^(MIG-\d{4}) M\d+: /.exec(item.title)?.[1];
+  if (!id || (item.execution !== 'direct' && item.execution !== 'light')) return [];
+  const dir = `foker/migrations/${id}`;
+  return [
+    `Read ${dir}/PLAN.md and the original code. The original is the specification: keep its rules, messages, addresses and formats, and never change it.`,
+    `Correct ${dir}/scenarios.yaml against that code: the normal case, invalid input, an empty result, something missing, no permission. Synthetic data only.`,
+    'Start the original on this computer and run `npx foker migrate --baseline --source-url http://127.0.0.1:PORT --compact` before writing code.',
+    'Write the new application here with its tests. Start it with the same data and run `npx foker migrate --verify --target-url http://127.0.0.1:PORT --compact`.',
+    `Correct the code and never a scenario to make it pass. If the answer has trace_missing, name the new files in ${dir}/trace.yaml.`,
+    `Close it with \`npx foker autofoker finish ${item.id} --message "<what changes>" --next --compact\`. It submits, commits and says what is left.`,
+    'More help only if this is not enough: `npx foker skill show technology-migration`.',
+  ];
+}
+
 /** Brief mínimo para el subagente: referencias, no conversaciones. */
 export async function buildBrief(
   root: string,
@@ -476,6 +546,7 @@ export async function buildBrief(
   models?: AutofokerModels | null,
 ): Promise<Brief> {
   const execution = await executionOf(root, item, decision, models === undefined ? await loadModels(root) : models);
+  const how = execution.run === 'self' ? migrationSteps(item) : [];
   const project = await readInside(root, PATHS.project);
   const context = project?.startsWith(PROJECT_MARKER) ? projectSections(project, item.spec) : '';
   return {
@@ -493,6 +564,7 @@ export async function buildBrief(
     execution,
     acceptance: item.acceptance ?? [],
     ...(item.description ? { description: item.description } : {}),
+    ...(how.length ? { how } : {}),
     context,
     // Only what exists: a reference to a missing file costs a call that fails.
     references: [
@@ -502,6 +574,7 @@ export async function buildBrief(
     ],
     steps: [
       ...(execution.run === 'delegate' ? delegationSteps(delegation, decision.host_model) : []),
+      ...how,
       `Carga solo las skills ${item.skills.join(', ') || '(ninguna)'} (en Claude Code /<skill>; si no, \`foker skill show <skill>\`).`,
       ...(execution.run === 'delegate'
         ? [
@@ -974,6 +1047,14 @@ export async function readBrief(
   const brief = await buildBrief(root, item, decision, delegation);
   if (item.status !== 'claimed' || decision.blocked) return brief;
   brief.access = scopeAccess(brief.scope, loaded.policy);
+  if (item.task_id) {
+    const changed = (await uncommittedPaths(root).catch(() => [])).filter((p) => pathInScope(p, item.scope));
+    const task = await new TaskStore(root).get(item.task_id).catch(() => undefined);
+    const stopped_by = (task?.last_gates ?? [])
+      .filter((g) => !['pass', 'skipped'].includes(g.status))
+      .map((g) => `${g.gate}: ${g.status}`);
+    if (changed.length || stopped_by.length) brief.already = { changed, stopped_by };
+  }
   const language = loaded.config.integrations.language === 'en' ? 'en' : 'es';
   return withDependencyRequirements(
     root,

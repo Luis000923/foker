@@ -1,6 +1,6 @@
 ---
 name: foker-docs-writer
-description: "Writes technical documentation, README, API docs and changelog with facts verified in the repository."
+description: "Writes documentation from facts verified in the repository."
 foker_tools: [foker_task_begin, foker_context, foker_search, foker_check, foker_task_submit, foker_task_get]
 native: edit
 tier: standard

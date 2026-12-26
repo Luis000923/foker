@@ -1,6 +1,6 @@
 ---
 name: foker-frontend
-description: "Autofoker Frontend Developer: implements components, pages, navigation, states and accessibility, respecting Design Tokens and the approved prototype."
+description: "Implements pages, components, states and accessibility from the approved design."
 foker_tools: [foker_task_begin, foker_context, foker_search, foker_impact, foker_check, foker_task_submit, foker_task_get]
 native: edit
 tier: standard

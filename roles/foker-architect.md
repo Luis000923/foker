@@ -1,6 +1,6 @@
 ---
 name: foker-architect
-description: "Autofoker Software Architect: selects technologies, organizes modules, designs API and data, and records decisions as ADRs with rationale and alternatives."
+description: "Chooses technologies, designs modules, API and data, and writes ADRs."
 foker_tools: [foker_task_begin, foker_context, foker_search, foker_impact, foker_check, foker_task_submit, foker_task_get]
 native: edit
 tier: advanced

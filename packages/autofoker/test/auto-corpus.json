@@ -1,0 +1,261 @@
+{
+  "note": "What `auto` should choose for work of many kinds (ADR-074). `accept` was written from the size, the risk and what is unknown before the rules were changed. The rules were adjusted with `design` only; `reserved` was run afterwards and is not a blind set, because the same author wrote both. Sizes are bytes.",
+  "cases": [
+    {
+      "set": "design",
+      "category": "text",
+      "title": "Fix the typo in the pricing page heading",
+      "kind": "component",
+      "files": { "src/pricing.tsx": 62000 },
+      "accept": ["direct"]
+    },
+    {
+      "set": "design",
+      "category": "text",
+      "title": "Actualiza el texto del aviso de envío",
+      "kind": "component",
+      "files": { "views/envio.blade.php": 24000 },
+      "accept": ["direct"]
+    },
+    {
+      "set": "reserved",
+      "category": "text",
+      "title": "Rename the label of the save button",
+      "kind": "component",
+      "files": { "app/editor.vue": 30000 },
+      "accept": ["direct"]
+    },
+    {
+      "set": "design",
+      "category": "component",
+      "title": "Fix the date picker that closes on blur",
+      "kind": "fix",
+      "files": { "src/DatePicker.tsx": 5200 },
+      "accept": ["direct"]
+    },
+    {
+      "set": "design",
+      "category": "component",
+      "title": "Corrige el menú lateral que no se cierra en móvil",
+      "kind": "fix",
+      "files": { "src/Menu.svelte": 6100, "src/menu.css": 4200 },
+      "accept": ["direct", "light"]
+    },
+    {
+      "set": "reserved",
+      "category": "component",
+      "title": "The carousel skips the last slide",
+      "kind": "fix",
+      "files": { "js/carousel.js": 4400 },
+      "accept": ["direct"]
+    },
+    {
+      "set": "design",
+      "category": "endpoint",
+      "title": "Repair GET /orders that answers 500 for an empty cart",
+      "kind": "fix",
+      "files": { "app/orders.py": 4800 },
+      "accept": ["direct"]
+    },
+    {
+      "set": "design",
+      "category": "endpoint",
+      "title": "Fix the login endpoint that accepts an expired session",
+      "kind": "fix",
+      "files": { "src/login.go": 3000 },
+      "accept": ["light"]
+    },
+    {
+      "set": "reserved",
+      "category": "endpoint",
+      "title": "Return 404 and not 200 when the invoice does not exist",
+      "kind": "fix",
+      "files": { "src/InvoiceController.java": 7800 },
+      "accept": ["direct", "light"]
+    },
+    {
+      "set": "design",
+      "category": "feature",
+      "title": "Add a CSV export to the reports page",
+      "kind": "feature",
+      "files": { "src/reports.ts": 9000, "src/export.ts": 2000 },
+      "accept": ["direct", "light"]
+    },
+    {
+      "set": "design",
+      "category": "feature",
+      "title": "Add saved filters with sharing between teams",
+      "kind": "feature",
+      "files": { "src/filters.ts": 22000, "src/teams.ts": 14000, "src/api.ts": 12000 },
+      "accept": ["standard"]
+    },
+    {
+      "set": "reserved",
+      "category": "feature",
+      "title": "Add a stripe checkout for annual plans",
+      "kind": "feature",
+      "files": { "src/plans.rb": 5000 },
+      "accept": ["light", "standard"]
+    },
+    {
+      "set": "design",
+      "category": "frontend",
+      "title": "Build the settings page with its four sections",
+      "kind": "component",
+      "files": { "src/settings.tsx": 9000, "src/form.tsx": 5000 },
+      "accept": ["light"]
+    },
+    {
+      "set": "reserved",
+      "category": "frontend",
+      "title": "Move the dashboard to the new grid",
+      "kind": "component",
+      "files": { "src/dashboard.tsx": 48000, "src/grid.css": 9000 },
+      "accept": ["standard"]
+    },
+    {
+      "set": "design",
+      "category": "backend",
+      "title": "Queue the thumbnails instead of making them in the request",
+      "kind": "feature",
+      "files": { "app/upload.py": 11000, "app/worker.py": 3000 },
+      "accept": ["light"]
+    },
+    {
+      "set": "reserved",
+      "category": "backend",
+      "title": "Page the audit log query",
+      "kind": "feature",
+      "files": { "internal/audit/store.go": 5600 },
+      "accept": ["direct"]
+    },
+    {
+      "set": "design",
+      "category": "refactor",
+      "title": "Split the scheduler into parsing and running",
+      "kind": "refactor",
+      "files": { "src/scheduler.rs": 88000 },
+      "accept": ["standard"]
+    },
+    {
+      "set": "reserved",
+      "category": "refactor",
+      "title": "Extrae el cálculo de impuestos a su módulo",
+      "kind": "refactor",
+      "files": { "src/pedido.php": 9800 },
+      "accept": ["light"]
+    },
+    {
+      "set": "design",
+      "category": "partial_migration",
+      "title": "Move the templates from EJS to React",
+      "kind": "feature",
+      "files": { "views/a.ejs": 26000, "views/b.ejs": 21000 },
+      "accept": ["standard"]
+    },
+    {
+      "set": "reserved",
+      "category": "partial_migration",
+      "title": "Change the database schema from MySQL to PostgreSQL",
+      "kind": "data",
+      "files": { "db/schema.sql": 5000 },
+      "accept": ["light", "standard"]
+    },
+    {
+      "set": "design",
+      "category": "full_migration",
+      "title": "Migration of the whole shop to Spring",
+      "kind": "feature",
+      "files": { "src/a.php": 90000, "src/b.php": 85000 },
+      "accept": ["advanced"]
+    },
+    {
+      "set": "reserved",
+      "category": "full_migration",
+      "title": "Rewrite the reporting service in Go",
+      "kind": "feature",
+      "files": { "report/main.py": 130000, "report/pdf.py": 70000 },
+      "accept": ["advanced"]
+    },
+    {
+      "set": "design",
+      "category": "multilanguage",
+      "title": "Send the new field from the client to the worker",
+      "kind": "feature",
+      "files": { "web/form.ts": 8000, "api/form.py": 7000, "worker/form.go": 9000 },
+      "accept": ["standard"]
+    },
+    {
+      "set": "reserved",
+      "category": "multilanguage",
+      "title": "Read the same settings file in the service and the script",
+      "kind": "feature",
+      "files": { "svc/conf.rs": 3000, "tools/conf.py": 2000 },
+      "accept": ["direct"]
+    },
+    {
+      "set": "design",
+      "category": "legacy",
+      "title": "Stop the nightly import from running twice",
+      "kind": "fix",
+      "scope": ["legacy/**"],
+      "accept": ["standard"]
+    },
+    {
+      "set": "reserved",
+      "category": "legacy",
+      "title": "Change the rounding of the old payment batch",
+      "kind": "fix",
+      "files": { "BATCH/PAY.CBL": 52000 },
+      "accept": ["standard"]
+    },
+    {
+      "set": "design",
+      "category": "monorepo",
+      "title": "Replace the logger in every package",
+      "kind": "refactor",
+      "files": { "packages/a/i.ts": 60000, "packages/b/i.ts": 60000, "packages/c/i.ts": 60000 },
+      "accept": ["advanced"]
+    },
+    {
+      "set": "reserved",
+      "category": "monorepo",
+      "title": "Raise the timeout of one package",
+      "kind": "fix",
+      "files": { "packages/http/src/client.ts": 5000 },
+      "accept": ["direct"]
+    },
+    {
+      "set": "design",
+      "category": "docs",
+      "title": "Document the retry policy",
+      "kind": "docs",
+      "files": { "docs/operations.md": 70000 },
+      "accept": ["direct"]
+    },
+    {
+      "set": "reserved",
+      "category": "docs",
+      "title": "Explain how to restore a backup",
+      "kind": "docs",
+      "files": { "README.md": 26000 },
+      "accept": ["direct"]
+    },
+    {
+      "set": "design",
+      "category": "risk_in_text",
+      "title": "Fix the typo in the permission check message",
+      "kind": "security",
+      "files": { "src/permissions.ts": 21000 },
+      "accept": ["standard"]
+    },
+    {
+      "set": "reserved",
+      "category": "risk_in_text",
+      "title": "Update the text of the password policy and its validation",
+      "kind": "fix",
+      "files": { "src/password.ts": 9000 },
+      "accept": ["light", "standard"]
+    }
+  ]
+}
