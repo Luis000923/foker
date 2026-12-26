@@ -289,6 +289,20 @@ describe('a whole migration with public commands and a simulated agent', () => {
     expect(j.start.readiness.trust).toBe('foker trust');
   }, 60_000);
 
+  it('a Node workspace without its dependencies cannot run Foker, and the start says how to install them', async () => {
+    const manifest = '{ "name": "app", "private": true, "devDependencies": { "@foker/cli": "0.1.6" } }\n';
+    const j = await journey({
+      ...NODE,
+      files: { ...NODE.files, 'package.json': manifest, 'package-lock.json': '{}\n' },
+    });
+    expect(j.start.readiness).toMatchObject({ install: 'npm ci', ready: false });
+    await j.run(j.place, ['trust'], true);
+    const again = async () => (await j.run(j.root, ['migrate', '--start'])).body.data.readiness;
+    expect((await again()).install).toBe('npm ci');
+    write(j.place, { 'node_modules/.bin/foker': '' });
+    expect((await again()).install).toBeNull();
+  }, 60_000);
+
   it('a task that asks for protected files leaves them to a person, and nobody else closes that step', async () => {
     const j = await journey({ ...NODE, policy: POLICY });
     await j.run(j.place, ['trust'], true);

@@ -26,7 +26,8 @@ the server was not in the plan, and the status said that nothing had been done. 
    an entry that no component holds blocks the plan.
 6. **The status is derived, not stored.** It joins the ledger, the backlog, the trace and the last verification of the
    current files. Verified and finished are different, and cancelling a task does not hide what was proven.
-7. **What only a person can do is told at the start**: trust, uncommitted configuration, absent checks.
+7. **What only a person can do is told at the start**: trust, uncommitted configuration, absent checks, and in a Node project the
+   dependencies, because Git does not copy `node_modules` and Foker runs from there.
 
 ## Consequences
 

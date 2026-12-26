@@ -119,6 +119,11 @@ function renderReadiness(r: Readiness | null, es: boolean): string[] {
   if (!r || r.ready) return [];
   return [
     `! ${es ? 'Antes de empezar, una persona hace esto en la carpeta de trabajo' : 'Before the work, a person does this in the workspace'}:`,
+    ...(r.install
+      ? [
+          `  ${r.install}   # ${es ? 'sin esto, Foker y sus controles no arrancan en esa carpeta' : 'without it, Foker and its checks do not start in that folder'}`,
+        ]
+      : []),
     ...r.absent.map(
       (c) =>
         `  ${c.check}: ${c.state}. ${es ? 'Decláralo en validation.checks, o acepta otro en validation.alternatives; si no, cada tarea esperará tu revisión' : 'Declare it in validation.checks, or accept another one in validation.alternatives; otherwise each task waits for your review'}`,

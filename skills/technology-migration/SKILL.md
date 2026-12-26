@@ -16,7 +16,8 @@ The original is the specification and is never changed. The person chooses the d
 1. Run `npx foker migrate --status --json`. Without a migration, plan one with
    `npx foker migrate "<request in the words of the person>"` and read `foker/migrations/<id>/PLAN.md`. Show the
    blockers, warnings and decisions to the person. Details: [references/planning.md](references/planning.md).
-2. `npx foker migrate --start` creates the isolated workspace. Work only there.
+2. `npx foker migrate --start` creates the isolated workspace. Work only there. If `foker` is not found there,
+   install the dependencies of the project first (`npm ci`): Git does not copy `node_modules`.
 3. Record the original before writing code. Read the rules `Rxx` of the plan and the generated scenarios, correct them
    against the code, add what is missing, then `npx foker migrate --baseline`.
    Details: [references/verification.md](references/verification.md).

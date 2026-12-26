@@ -136,4 +136,6 @@ repite `--verify`.
 - El inventario sale de reglas que leen archivos. No ve la configuración del servidor, las tareas programadas fuera del
   proyecto ni lo que otros sistemas llaman.
 - Las peticiones no miden carga, aspecto visual ni accesibilidad.
+- En un proyecto de Node, la carpeta de trabajo nace sin `node_modules`: hasta que instales las dependencias en ella, Foker
+  y sus ganchos no arrancan ahí. `foker migrate --start` dice la orden.
 - La carpeta de trabajo aísla los archivos, no los procesos: arranca las aplicaciones sin credenciales reales.

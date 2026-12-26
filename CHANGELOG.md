@@ -28,6 +28,8 @@ El detalle de cada versión, con evidencias y límites, está en [docs/versions/
   - las tareas del plan nacen con un alcance que un agente puede reclamar, y lo protegido pasa a un paso de una persona;
   - el plan incluye el archivo que arranca la aplicación, se llame como se llame, y ningún archivo de código queda fuera
     sin avisar;
+  - `migrate --start` avisa de que en un proyecto de Node hay que instalar las dependencias en la carpeta de trabajo: sin
+    ellas no arrancaban ahí ni Foker ni sus ganchos;
   - `migrate --status` distingue implementada, verificada, bloqueada, cancelada y finalizada, y no oculta una equivalencia
     demostrada; `--trace` no cuenta lo que Git ignora;
   - el evaluador separa la instalación de Foker de los cambios del original.
