@@ -247,6 +247,7 @@ baseline: McpBaseline
 allowed_paths: Glob[]
 protected_paths_in_scope: string[]
 checks: string[]
+absent_checks?: string[]
 diagnostics?: Diagnostics
 context?: McpTaskContext
 /**
@@ -915,6 +916,15 @@ profiles?: {
  */
 checks: [Name, ...(Name)[]]
 } | undefined
+}
+/**
+ * Checks that this project accepts instead of one that a skill asks for and the project does not have, for example `lint: [syntax, security]`. All of them have to pass. The evidence still says that the absent check did not run. It is part of the command hash: changing it needs `foker trust`.
+ */
+alternatives?: {
+/**
+ * @minItems 1
+ */
+[k: string]: [Name, ...(Name)[]] | undefined
 }
 checks?: {
 [k: string]: CheckConfig | undefined
@@ -2354,6 +2364,10 @@ provider?: (string | null)
 errors?: []|[string]|[string, string]|[string, string, string]|[string, string, string, string]|[string, string, string, string, string]|[string, string, string, string, string, string]|[string, string, string, string, string, string, string]|[string, string, string, string, string, string, string, string]|[string, string, string, string, string, string, string, string, string]|[string, string, string, string, string, string, string, string, string, string]
 next_action?: (string | null)
 paused_from?: ("pending" | "blocked" | "failed" | null)
+/**
+ * Task that this step of a person was separated from, because its paths are protected.
+ */
+split_from?: string
 evidence_stale?: boolean
 /**
  * Set when the Token Budget refused the claim: ledger history length, run session and blocked reason at that moment. A later human raise re-queues the item once.

@@ -115,6 +115,11 @@ resultados con `snapshot: { original: a.json, migrated: b.json }`.
 Que compile o arranque no cambia ningún estado. Si el código cambia después, `--status` avisa de que el resultado es
 antiguo.
 
+`foker migrate --status` dice en qué punto está cada paso según los registros. «Verificada» quiere decir que la última
+comparación demostró los archivos actuales; «finalizada», que además sus tareas están cerradas. Si cambias el código, la
+verificación deja de contar. Foker no lee las carpetas que escribe una compilación (`dist`, `build`): si cambias solo eso,
+repite `--verify`.
+
 ### Volver atrás
 
 - **Archivos:** el original no se modifica. `foker migrate --rollback` cierra la migración y conserva la carpeta de
@@ -131,4 +136,6 @@ antiguo.
 - El inventario sale de reglas que leen archivos. No ve la configuración del servidor, las tareas programadas fuera del
   proyecto ni lo que otros sistemas llaman.
 - Las peticiones no miden carga, aspecto visual ni accesibilidad.
+- En un proyecto de Node, la carpeta de trabajo nace sin `node_modules`: hasta que instales las dependencias en ella, Foker
+  y sus ganchos no arrancan ahí. `foker migrate --start` dice la orden.
 - La carpeta de trabajo aísla los archivos, no los procesos: arranca las aplicaciones sin credenciales reales.

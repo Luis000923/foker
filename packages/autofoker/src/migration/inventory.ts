@@ -2,6 +2,7 @@ import { scanTree } from '../recognize.js';
 import { readInside } from '../store.js';
 import { languageOf, type TechnologyProfile } from '../technology/index.js';
 import { type Discovery, discover, markup } from './discovery.js';
+import { type Entry, findEntries, RUNS, sidesOf } from './entries.js';
 
 /**
  * Discovery: the parts of an application that a migration has to account for. It reads the source and runs nothing.
@@ -42,6 +43,8 @@ export interface Inventory {
   /** Files with code that no component holds. */
   unassigned: string[];
   limits: string[];
+  /** Files that start the application. Plans made before 0.1.6-beta.5 do not have them. */
+  entries?: Entry[];
   /** Plans made before 0.1.6-beta.4 do not have what follows. */
   rules?: Discovery['rules'];
   links?: Discovery['links'];
@@ -53,9 +56,18 @@ export interface Inventory {
 const MAX_SOURCES = 1500;
 const MAX_TEXT = 256 * 1024;
 const MAX_COMPONENTS = 400;
-const CLIENT = /\.(js|mjs|jsx|ts|tsx|vue|svelte)$/i;
+const CLIENT = /\.([mc]?[jt]s|[jt]sx|vue|svelte)$/i;
 const STATIC = /\.(css|scss|less|png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|otf|eot|pdf|mp4|webm|mp3|zip)$/i;
-const SERVER = new Set(['php', 'python', 'java', 'csharp', 'ruby', 'go', 'rust', 'kotlin']);
+const DATA = /\.(json|csv|tsv|xml|ya?ml|sql)$/i;
+/** Manifests, locks and test material: tools read them, not the application. */
+const NOT_DATA =
+  /(^|\/)(package(-lock)?|composer|tsconfig[^/]*|[^/]+\.lock|pnpm-(lock|workspace)|(docker-)?compose[^/]*|openapi[^/]*)\.(json|ya?ml)$|(^|\/)\.|(^|\/)(tests?|__tests__|specs?|fixtures)\//i;
+/** Settings of a tool, written as code. */
+const SETTINGS = /(^|\/)[\w.-]+\.config\.(m|c)?(j|t)s$|(^|\/)(gulpfile|gruntfile|\.eslintrc)\.(m|c)?js$/i;
+const script = (path: string) => ['javascript', 'typescript'].includes(languageOf(path)?.id ?? '');
+/** Code that runs in a server or as a program. JavaScript is told apart by who loads it. */
+const server = (path: string) =>
+  Boolean(languageOf(path)?.programming) && !script(path) && !/\.(vue|svelte|astro)$/i.test(path);
 
 const lineOf = (text: string, index: number) => text.slice(0, index).split('\n').length;
 const clean = (value: string) => value.replace(/\s+/g, ' ').trim().slice(0, 120);
@@ -99,8 +111,15 @@ export async function takeInventory(root: string, profile: TechnologyProfile): P
   const limits = [...profile.limits];
   if (scan.truncated) limits.push('The tree is larger than what is read.');
   const own = scan.files.filter((f) => !/^(\.claude|\.codex|\.agents|\.opencode|foker)\//.test(f));
+  // A file without an extension can be a program, as `bin/www`. Only its first line tells.
+  const bare = own.filter((f) => /(^|\/)[A-Za-z][\w-]*$/.test(f) && !RUNS.test(f));
+  if (bare.length > 200) limits.push(`Only 200 of ${bare.length} files without an extension were read.`);
+  const programs: string[] = [];
+  for (const path of bare.slice(0, 200))
+    if ((await readInside(root, path, MAX_TEXT).catch(() => undefined))?.startsWith('#!')) programs.push(path);
+  const runnable = new Set(programs);
   const readable = own.filter(
-    (f) => languageOf(f) || /(^|\/)(\.htaccess|web\.config|robots\.txt|sitemap\.xml)$/.test(f),
+    (f) => languageOf(f) || runnable.has(f) || /(^|\/)(\.htaccess|web\.config|robots\.txt|sitemap\.xml)$/.test(f),
   );
   if (readable.length > MAX_SOURCES) limits.push(`Only ${MAX_SOURCES} of ${readable.length} source files were read.`);
   const texts = new Map<string, string>();
@@ -109,6 +128,18 @@ export async function takeInventory(root: string, profile: TechnologyProfile): P
     if (text === undefined) limits.push(`${path} was not read (too large or not a regular file).`);
     else texts.set(path, text);
   }
+  const running = new Map(texts);
+  const manifestFiles = own.filter((f) => RUNS.test(f) && !texts.has(f));
+  if (manifestFiles.length > 200) limits.push(`Only 200 of ${manifestFiles.length} manifests were read.`);
+  for (const path of manifestFiles.slice(0, 200)) {
+    const text = await readInside(root, path, MAX_TEXT).catch(() => undefined);
+    if (text !== undefined) running.set(path, text);
+  }
+  const { entries, absent } = findEntries(own, running);
+  for (const { name, evidence } of absent)
+    limits.push(`${evidence} runs ${name}, and the project does not have it: a build may write it.`);
+  const frontend = profile.technologies.some((t) => /^(react|vue|angular|svelte|jquery|next|nuxt|astro)/.test(t.id));
+  const sides = sidesOf(texts, new Set(own), entries, frontend);
 
   const parts: Omit<Component, 'id' | 'legacy'>[] = [];
   const add = (kind: ComponentKind, name: string, sources: string[], detail: string[] = []): void => {
@@ -192,11 +223,16 @@ export async function takeInventory(root: string, profile: TechnologyProfile): P
     }
     if (/(^|\/)(robots\.txt|sitemap\.xml)$/.test(path)) add('seo', 'search and sharing metadata', [path]);
     if (/(^|\/)(\.htaccess|web\.config)$/.test(path)) add('configuration', path, [path]);
-    if (CLIENT.test(path) && !covered.has(path) && !SERVER.has(language ?? '')) {
-      if (!/\b(require\(['"]express|createServer|app\.listen)\b/.test(text)) {
-        covered.add(path);
-        add('client', path, [path]);
-      }
+    if (SETTINGS.test(path)) {
+      covered.add(path);
+      add('configuration', path, [path]);
+    } else if ((CLIENT.test(path) || runnable.has(path)) && !covered.has(path)) {
+      covered.add(path);
+      const starts = entries.find((e) => e.file === path);
+      if (sides.client.has(path)) add('client', path, [path]);
+      // A file that both sides load is moved twice: each side needs its own.
+      if (sides.server.has(path) || runnable.has(path))
+        add('module', path, [path], starts ? [`starts the application (${starts.evidence.join(', ')})`] : []);
     }
   }
   for (const [name, entry] of tables) {
@@ -205,9 +241,29 @@ export async function takeInventory(root: string, profile: TechnologyProfile): P
     add('table', name, entry.sources, detail);
   }
   for (const [path] of texts) {
-    if (covered.has(path) || !SERVER.has(languageOf(path)?.id ?? '')) continue;
+    if (covered.has(path) || !server(path)) continue;
     covered.add(path);
-    add('module', path, [path]);
+    const starts = entries.find((e) => e.file === path);
+    add('module', path, [path], starts ? [`starts the application (${starts.evidence.join(', ')})`] : []);
+  }
+  // What starts the application always has a component, also a shell script that nothing else would read.
+  for (const { file, evidence } of entries) {
+    if (covered.has(file) || !texts.has(file)) continue;
+    covered.add(file);
+    add('module', file, [file], [`starts the application (${evidence.join(', ')})`]);
+  }
+  // Data that the code names, or rows that a script inserts: without them the new application starts empty.
+  const code = [...texts].filter(([path]) => languageOf(path)?.programming).map(([, text]) => text);
+  for (const path of own) {
+    if (!DATA.test(path) || NOT_DATA.test(path)) continue;
+    const name = path.slice(path.lastIndexOf('/') + 1);
+    const rows = /\.sql$/i.test(path) && /\binsert\s+into\b/i.test(texts.get(path) ?? '');
+    if (rows) add('configuration', path, [path], ['rows that the script inserts']);
+    else if (
+      !/\.sql$/i.test(path) &&
+      code.some((text) => [`/${name}`, `'${name}`, `"${name}`, `\`${name}`].some((n) => text.includes(n)))
+    )
+      add('configuration', path, [path], ['data that the code reads']);
   }
   const statics = own.filter((f) => STATIC.test(f));
   const folders = new Map<string, number>();
@@ -235,10 +291,10 @@ export async function takeInventory(root: string, profile: TechnologyProfile): P
       legacy: profile.legacy.filter((l) => l.evidence.some((e) => files.has(fileOf(e)))).map((l) => l.id),
     };
   });
-  const unassigned = readable.filter((f) => SERVER.has(languageOf(f)?.id ?? '') && !covered.has(f));
+  const unassigned = readable.filter((f) => languageOf(f)?.programming && !covered.has(f));
   const found = discover(texts, components, new Set(own), await manifests(root, own));
   if (found.rules.length >= 400) limits.push('Only the first 400 rules are listed.');
-  return { components, unassigned, limits, ...found };
+  return { components, unassigned, limits, entries, ...found };
 }
 
 /** Packages that the manifests of the project declare, to tell a dependency that is used and not declared. */

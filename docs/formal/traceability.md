@@ -46,6 +46,25 @@ that the code was proved.
 | `NoCircularWait` | No set of commands waits for each other. | `inverted` | engine/src/tasks/storage.ts: function withLock<br>engine/src/authz/registry.ts: registry.lock | engine/test/ftie7-linearization.test.ts: orden global: registry.lock pedido con un lock de tarea tomado falla al instante<br>engine/test/ftie7-linearization.test.ts: reentrada: registry.lock dentro de registry.lock falla al instante |
 | `CommandsEnd` | Every command that takes several locks ends. | `inverted-live` | engine/src/tasks/storage.ts: function withLock | engine/test/ftie7-linearization.test.ts: timeout acotado: registry.lock ajeno retenido |
 
+## MigrationClose
+
+| Property | Requirement | Mutants detected | Code | Tests |
+| --- | --- | --- | --- | --- |
+| `Executable` | A task of a plan has a scope that an agent can claim, or says from the start what stops it. | `wholescope` | autofoker/src/tasks.ts: splitScope(asked<br>autofoker/src/workflow.ts: export async function claimItem | autofoker/test/migration-closure.test.ts: 2. every task of a plan can be claimed<br>cli/test/migration-journey.test.ts: a task that asks for protected files leaves them to a person |
+| `NothingDropped` | What an agent may not do stays in the plan as a step of a person. | `dropscope` | autofoker/src/tasks.ts: splitScope(asked | cli/test/migration-journey.test.ts: a task that asks for protected files leaves them to a person |
+| `NoNewPermission` | Dividing a task gives no agent a permission. | `reorder` | autofoker/src/tasks.ts: splitScope(asked | cli/test/migration-journey.test.ts: a task that asks for protected files leaves them to a person |
+| `OnlyPersonConfirms` | Only a person closes the step of a person. | `selfconfirm` | autofoker/src/tasks.ts: export async function confirmPersonStep | cli/test/migration-journey.test.ts: a task that asks for protected files leaves them to a person |
+| `OnlyPersonDecidesPolicy` | No agent accepts an alternative or a command for itself. | `selfpolicy` | engine/src/capabilities.ts: export async function requiredChecks | cli/test/migration-journey.test.ts: no lint and no tests, and no policy |
+| `AbsentIsNotPassed` | A check that did not run closes nothing without the policy or a person. | `absentpass`, `excused` | engine/src/tasks/gates.ts: skill/check-absent | autofoker/test/migration-closure.test.ts: 1. a check that the skill wants<br>cli/test/migration-journey.test.ts: no lint and no tests, and no policy |
+| `ClosedHasEvidence` | A task closes only through its gates. | `proofcloses` | engine/src/tasks/gates.ts: requiredChecks | cli/test/migration-journey.test.ts: every task closes with the policy that a person approved |
+| `EvidenceKept` | Every submission keeps its evidence. | `noevidence` | engine/src/tasks/gates.ts: requiredChecks | autofoker/test/migration-closure.test.ts: 1. a check that the skill wants |
+| `ProofIsShown` | A proven equivalence shows while tasks are open, blocked or cancelled. | `backlogonly`, `cancelhides` | autofoker/src/migration/run.ts: function overallState | autofoker/test/migration-closure.test.ts: 4. an equivalence that was proven<br>cli/test/migration-journey.test.ts: an interrupted migration goes on from another session |
+| `ShownIsTrue` | The status says no more than the records. | `stale`, `closedisdone` | autofoker/src/migration/run.ts: async function incrementStates | cli/test/migration-journey.test.ts: every task closes with the policy that a person approved |
+| `OneTask` | A repeated claim does not create another task. | `newtask` | autofoker/src/workflow.ts: client_token: claimToken(item) | cli/test/migration-journey.test.ts: an interrupted migration goes on from another session |
+| `OriginalUntouched` | The original project does not change. | `inplace` | autofoker/src/migration/run.ts: export async function startMigration | cli/test/migration-journey.test.ts: every task closes with the policy that a person approved |
+| `SubmitSettles` | A submission ends closed or waiting for a person; cancelling is never the only way on. | `throws` | engine/src/tasks/gates.ts: skill/check-absent | autofoker/test/migration-closure.test.ts: 1. a check that the skill wants<br>cli/test/migration-journey.test.ts: no lint and no tests, and no policy |
+| `StepWaits` | A step of a person waits for the same work as its task. | `early` | autofoker/src/tasks.ts: tasks.confirmWaits | autofoker/test/migration-review.test.ts: a step of a person waits for the same work |
+
 ## MigrationRestore
 
 | Property | Requirement | Mutants detected | Code | Tests |

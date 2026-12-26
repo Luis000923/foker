@@ -1,6 +1,6 @@
 schema_version: 1
 name: technology-migration
-version: 1.1.0
+version: 1.2.0
 purpose: "Moves a project or a layer to another language, framework, version or database and proves it behaves the same. Use when the person asks to change technology."
 triggers:
   keywords: [technology-migration]

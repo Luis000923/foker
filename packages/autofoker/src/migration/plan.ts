@@ -107,6 +107,26 @@ function issuesOf(
         'do not ask to keep it',
       );
   }
+  if (layers.includes('backend') || layers.includes('language')) {
+    const held = new Set(inv.components.flatMap((c) => c.sources.map((s) => s.replace(/:\d+$/, ''))));
+    const outside = (inv.entries ?? []).filter((e) => !held.has(e.file));
+    if (outside.length)
+      add(
+        'entry-not-covered',
+        'blocker',
+        `The application starts in ${outside.map((e) => e.file).join(', ')} and no component of the plan holds it.`,
+        'migrate a smaller folder, so that all of it is read',
+        'plan again after making the file readable',
+      );
+    else if (inv.entries && !inv.entries.length && !inv.components.some((c) => c.kind === 'page'))
+      add(
+        'entry-not-found',
+        'warning',
+        'Nothing in the project says which file starts the application.',
+        'say in the base increment how the original starts',
+        'declare it in the manifest of the project and plan again',
+      );
+  }
   if (!layers.length)
     add(
       'nothing-changes',

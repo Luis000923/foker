@@ -1,4 +1,4 @@
-import { type ActionOrigin, FokerError, originReason, TaskStore } from '@foker/engine';
+import { type ActionOrigin, FokerError, loadConfig, originReason, splitScope, TaskStore } from '@foker/engine';
 import type { AutofokerItem, AutofokerState } from '@foker/schemas';
 import { parse } from 'yaml';
 import { msg } from './messages.js';
@@ -353,6 +353,11 @@ export function classifyTitle(title: string): { kind: AutofokerItem['kind']; age
 export interface AddTasksOptions {
   /** Scope for tasks that do not declare one. Broad scopes serialize writers through `next`. */
   defaultScope: string[];
+  /**
+   * Globs that no agent may write. `addTasks` reads them from the policy of the project, so that no task is created
+   * with a scope that `claim` would refuse.
+   */
+  protectedPaths?: readonly string[];
   objective?: string;
   provider?: string;
   clock?: () => number;
@@ -363,6 +368,8 @@ export interface AddTasksResult {
   skipped: { title: string; reason: 'duplicate' | 'empty'; duplicate_of?: string }[];
   inferred_deps: { id: string; deps: string[]; rule: string }[];
   order: string[];
+  /** Steps that were separated from a task because only a person may change their paths. */
+  person: { id: string; for: string; paths: string[] }[];
 }
 
 const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -407,6 +414,10 @@ export async function addTasks(root: string, inputs: TaskInput[], options: AddTa
   if (inputs.length > MAX_TASKS_PER_CALL)
     throw new FokerError('FKR-INP-001', msg('tasks.tooManyPerCall', { max: MAX_TASKS_PER_CALL }));
   const store = new StateStore(root, options.clock);
+  options = {
+    ...options,
+    protectedPaths: options.protectedPaths ?? (await loadConfig(root)).policy.protected_paths,
+  };
   if (!(await store.exists())) {
     // Validate against an empty run first: a rejected list leaves no state behind, and nothing is deleted.
     const initial = emptyState(store.now(), options.objective);
@@ -424,7 +435,7 @@ export async function addTasks(root: string, inputs: TaskInput[], options: AddTa
 /** Validates the list against `state` and appends it in memory. Throws before any change on invalid input. */
 export function applyTasks(state: AutofokerState, inputs: TaskInput[], options: AddTasksOptions): AddTasksResult {
   if (options.objective && !state.objective) state.objective = sanitizeText(options.objective, 500);
-  const result: AddTasksResult = { added: [], skipped: [], inferred_deps: [], order: [] };
+  const result: AddTasksResult = { added: [], skipped: [], inferred_deps: [], order: [], person: [] };
   const keys = new Map<string, string>();
   for (const item of state.items) if (item.status !== 'cancelled') keys.set(taskKey(item.title), item.id);
   // Titles of this call that were cut to 200 characters are told apart by their whole text, and only those.
@@ -432,6 +443,10 @@ export function applyTasks(state: AutofokerState, inputs: TaskInput[], options: 
   const cut = new Set<string>();
   let next = Math.max(0, ...state.items.filter((i) => /^U\d+$/.test(i.id)).map((i) => Number(i.id.slice(1)))) + 1;
   const fresh: { item: AutofokerItem; rawDeps: string[]; explicit: boolean }[] = [];
+  /** Task to the step of a person that was separated from it. */
+  const persons = new Map<string, string>();
+  for (const item of state.items)
+    if (item.split_from && item.status !== 'cancelled') persons.set(item.split_from, item.id);
   for (const input of inputs) {
     const full = sanitizeText(input.title ?? '', MAX_TASK_INPUT_BYTES);
     const title = full.slice(0, 200);
@@ -462,8 +477,13 @@ export function applyTasks(state: AutofokerState, inputs: TaskInput[], options: 
       throw new FokerError('FKR-INP-001', msg('tasks.invalidAgent', { id, agent }));
     if (input.priority !== undefined && (input.priority < 0 || input.priority > 9))
       throw new FokerError('FKR-INP-001', msg('tasks.priorityMustBe', { id }));
-    const scope = cleanList(input.scope?.length ? input.scope : options.defaultScope, 32, 'scope', SCOPE_GLOB);
-    if (!scope.length) throw new FokerError('FKR-INP-001', msg('tasks.noScope', { id }));
+    const asked = cleanList(input.scope?.length ? input.scope : options.defaultScope, 32, 'scope', SCOPE_GLOB);
+    if (!asked.length) throw new FokerError('FKR-INP-001', msg('tasks.noScope', { id }));
+    if (asked.every((glob) => glob.startsWith('!'))) throw new FokerError('FKR-INP-001', msg('tasks.noScope', { id }));
+    const { writable, person } = splitScope(asked, options.protectedPaths ?? []);
+    if (writable.length > 32) throw new FokerError('FKR-INP-001', msg('tasks.tooMany', { field: 'scope', max: 32 }));
+    // A task that only asks for protected paths is the step of a person from the start.
+    const scope = writable.length ? writable : person;
     const description = input.description ? sanitizeText(input.description, 2000) : '';
     const item: AutofokerItem = {
       id,
@@ -490,7 +510,24 @@ export function applyTasks(state: AutofokerState, inputs: TaskInput[], options: 
       errors: [],
       next_action: null,
     };
+    if (!writable.length) personStep(item);
     fresh.push({ item, rawDeps: input.deps ?? [], explicit: input.deps !== undefined });
+    if (!person.length) continue;
+    if (!writable.length) {
+      result.person.push({ id, for: id, paths: person });
+      continue;
+    }
+    if (next > 999) throw new FokerError('FKR-INP-001', msg('tasks.backlogFull'));
+    const step: AutofokerItem = structuredClone(item);
+    step.id = `U${String(next++).padStart(2, '0')}`;
+    step.title = msg('tasks.personTitle', { id, title }).slice(0, 200);
+    step.scope = person;
+    step.split_from = id;
+    personStep(step);
+    // It waits for the same work as the task that it was separated from.
+    fresh.push({ item: step, rawDeps: input.deps ?? [], explicit: input.deps !== undefined });
+    persons.set(id, step.id);
+    result.person.push({ id: step.id, for: id, paths: person });
   }
   // Resolve dependencies: ids or titles of the backlog or of this list.
   const byKey = new Map<string, string>([...keys]);
@@ -507,6 +544,10 @@ export function applyTasks(state: AutofokerState, inputs: TaskInput[], options: 
       if (id === f.item.id) throw new FokerError('FKR-INP-001', msg('tasks.selfDependency', { id: f.item.id }));
       if (!f.item.deps.includes(id)) f.item.deps.push(id);
     }
+  }
+  // Whoever waits for the task waits for all of it, also for what was left to a person.
+  for (const f of fresh) {
+    f.item.deps = [...new Set(f.item.deps.flatMap((d) => [d, ...(persons.has(d) ? [persons.get(d) as string] : [])]))];
   }
   // Inferred rule, only for tasks without explicit deps: tests and docs wait for the features of the same list.
   const builders = fresh.filter((f) => !['test', 'docs'].includes(f.item.kind)).map((f) => f.item.id);
@@ -536,6 +577,47 @@ export function applyTasks(state: AutofokerState, inputs: TaskInput[], options: 
     });
   }
   return result;
+}
+
+/** Marks an item as work that no agent can do: it waits, with its reason and the way on, from the moment it exists. */
+function personStep(item: AutofokerItem): void {
+  item.status = 'blocked';
+  item.blocked_reason = msg('tasks.personReason', { paths: item.scope.join(', ') }).slice(0, 500);
+  item.next_action = `foker autofoker confirm ${item.id}`;
+}
+
+/** True for an item whose every path is protected: Foker never gives it to an agent. */
+export const isPersonStep = (item: Pick<AutofokerItem, 'scope'>, protectedPaths: readonly string[]): boolean =>
+  item.scope.length > 0 && splitScope(item.scope, protectedPaths).writable.length === 0;
+
+/**
+ * A person says that their step is done. Only an interactive terminal counts. It gives no permission to anybody and
+ * proves nothing about the files: the record says who confirmed it and when.
+ */
+export async function confirmPersonStep(
+  root: string,
+  id: string,
+  options: { origin: ActionOrigin; actor: string; clock?: () => number },
+): Promise<{ id: string; status: AutofokerItem['status']; changed: boolean }> {
+  const { protected_paths } = (await loadConfig(root)).policy;
+  const store = new StateStore(root, options.clock);
+  return store.update(async (state) => {
+    const item = state.items.find((i) => i.id === id);
+    if (!item) throw new FokerError('FKR-INP-001', msg('tasks.unknownItem', { id }));
+    if (item.task_id || !isPersonStep(item, protected_paths))
+      throw new FokerError('FKR-INP-001', msg('tasks.notPersonStep', { id }));
+    if (item.status === 'done') return { id, status: item.status, changed: false };
+    if (options.origin.kind !== 'terminal') throw new FokerError('FKR-POL-010', msg('tasks.confirmPerson', { id }));
+    if (item.status !== 'blocked')
+      throw new FokerError('FKR-TSK-002', msg('tasks.confirmState', { id, status: item.status }));
+    const waits = item.deps.filter((d) => state.items.find((i) => i.id === d)?.status !== 'done');
+    if (waits.length) throw new FokerError('FKR-TSK-002', msg('tasks.confirmWaits', { id, deps: waits.join(', ') }));
+    item.status = 'done';
+    item.blocked_reason = null;
+    item.next_action = null;
+    await store.event('item.confirmed', { id, by: options.actor, paths: item.scope });
+    return { id, status: item.status, changed: true };
+  });
 }
 
 /** Pauses an item that no agent holds. A claimed item must be submitted or cancelled first. */

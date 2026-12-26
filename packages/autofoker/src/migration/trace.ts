@@ -2,7 +2,7 @@ import { FokerError } from '@foker/engine';
 import { parse } from 'yaml';
 import { readInside } from '../store.js';
 import { parseScenarios, type Verdict } from './equivalence.js';
-import { findMigration, hashTree, scenariosPath } from './run.js';
+import { findMigration, hashTree, ignoredBy, scenariosPath } from './run.js';
 
 /**
  * From each part of the original to where it went. The agent that moves a component writes its files in `trace.yaml`;
@@ -78,10 +78,13 @@ export async function traceMigration(cwd: string, id?: string): Promise<Trace> {
   if (wrong.length) throw bad(`trace.yaml nombra componentes desconocidos: ${wrong.slice(0, 5).join(', ')}`);
   const scenarios = parseScenarios((await readInside(home, scenariosPath(m.id), 4 * 1024 * 1024)) ?? '').scenarios;
   const { files } = await hashTree(place);
-  const names = Object.keys(files);
+  // What Git ignores is written by tools and does not leave the workspace: it is neither work nor a destination.
+  const ignored = await ignoredBy(place);
+  const names = Object.keys(files).filter((f) => !ignored(f));
+  const visible = new Set(names);
   // A folder may stand for its files, as `resources/views/`.
   const matches = (target: string) =>
-    target.endsWith('/') ? names.filter((n) => n.startsWith(target)) : files[target] ? [target] : [];
+    target.endsWith('/') ? names.filter((n) => n.startsWith(target)) : visible.has(target) ? [target] : [];
   const claimed = new Set(list(data.support, 'support').flatMap(matches));
   const verdicts = new Map(m.verification?.components.map((c) => [c.component, c.verdict]));
   const rows = m.plan.mapping.map((row): TraceRow => {

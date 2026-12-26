@@ -1,6 +1,6 @@
 import { open } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { currentEvidenceInputs, gitRead, loadSealed, matchGlobs, resolveAuthz, TaskStore } from '@foker/engine';
+import { currentEvidenceInputs, gitRead, loadSealed, pathInScope, resolveAuthz, TaskStore } from '@foker/engine';
 import type { AutofokerItem, VerifyRecord } from '@foker/schemas';
 
 /**
@@ -64,13 +64,13 @@ export function classifyChanges(input: {
   configPath?: string;
 }): ChangeSet {
   const out: ChangeSet = { related: [], dependency: [], policy: [], config: [], unknown: [], independent: [] };
-  const scope = [...input.itemScope, ...input.taskScope].map(normalize);
+  const scopes = [input.itemScope, input.taskScope].map((scope) => scope.map(normalize));
   const configPath = input.configPath ? normalize(input.configPath) : POLICY_FILE;
   for (const path of [...new Set(input.changed.map(normalize))].sort()) {
     const name = path.slice(path.lastIndexOf('/') + 1);
     let category: ChangeCategory;
     if (FOKER_RUNTIME.test(path)) continue;
-    if (scope.length && matchGlobs(path, scope)) category = 'related';
+    if (scopes.some((scope) => pathInScope(path, scope))) category = 'related';
     else if (DEPENDENCY.test(name)) category = 'dependency';
     else if (path === configPath || path === POLICY_FILE) category = 'policy';
     else if (path.startsWith('.foker/') || path.startsWith('.github/workflows/') || CONFIG_NAME.test(name))

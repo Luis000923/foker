@@ -13,9 +13,13 @@ import {
   loadConfig,
   matchGlobs,
   type PreflightNotice,
+  pathInScope,
   protectedPathsInScope,
   renderTokensCss,
   resolveTask,
+  type ScopeAccess,
+  scopeAccess,
+  splitScope,
   TaskStore,
   trustPreflight,
   trustPreflightNotice,
@@ -203,10 +207,13 @@ export async function applyPlan(
     JSON.stringify(plan.files.find((f) => f.path === PATHS.answers)?.content ?? ''),
   );
   if (await store.exists()) {
+    const { protected_paths } = (await loadConfig(root)).policy;
+    // A claim takes the protected paths out of an older scope: that is still the same work.
+    const reach = (i: AutofokerItem) => JSON.stringify(splitScope(i.scope, protected_paths));
     return store.update(async (state) => {
       const previous = new Map(state.items.map((i) => [i.id, i]));
       const same = (a: AutofokerItem, b: AutofokerItem) =>
-        a.title === b.title && JSON.stringify(a.scope) === JSON.stringify(b.scope) && a.agent === b.agent;
+        a.title === b.title && reach(a) === reach(b) && a.agent === b.agent;
       const kept: string[] = [];
       const added: string[] = [];
       const next = plan.items.map((item) => {
@@ -381,6 +388,8 @@ export interface Brief {
   context: string;
   references: string[];
   steps: string[];
+  /** What the agent may do with each part of the project. */
+  access?: ScopeAccess;
   /** FKR-POL-010 preflight (read-only; never grants). `notice` is present while a person must act. */
   trust_preflight?: PreflightNotice;
   /** What a dependency change in this scope will need (read-only, before editing); absent when it cannot touch one. */
@@ -432,7 +441,7 @@ const run = promisify(execFile);
  * el plan sin commitear acabaría BLOCKED. Se rechaza antes de crearla, con la causa y la acción.
  */
 async function dirtyOutsideScope(root: string, scope: string[]): Promise<string[]> {
-  return (await uncommittedPaths(root)).filter((p) => !matchGlobs(p, scope));
+  return (await uncommittedPaths(root)).filter((p) => !pathInScope(p, scope));
 }
 
 /** Uncommitted paths (modified or untracked, not ignored), sorted. */
@@ -459,7 +468,7 @@ function blockedOwners(state: AutofokerState, item: AutofokerItem, dirty: string
     ...new Set(
       state.items
         .filter(
-          (o) => o.id !== item.id && o.status === 'blocked' && o.task_id && dirty.some((p) => matchGlobs(p, o.scope)),
+          (o) => o.id !== item.id && o.status === 'blocked' && o.task_id && dirty.some((p) => pathInScope(p, o.scope)),
         )
         .map((o) => o.id),
     ),
@@ -483,16 +492,16 @@ export async function uncommittedSecretWork(
 ): Promise<{ files: string[]; items: string[]; command: string } | null> {
   const loaded = await loadConfig(root);
   const all = await uncommittedPaths(root);
-  const done = state.items.filter((i) => i.status === 'done' && all.some((p) => matchGlobs(p, i.scope)));
+  const done = state.items.filter((i) => i.status === 'done' && all.some((p) => pathInScope(p, i.scope)));
   if (done.length !== 1 || !done[0]?.task_id) return null;
   const item = done[0];
-  const files = all.filter((p) => matchGlobs(p, item.scope));
+  const files = all.filter((p) => pathInScope(p, item.scope));
   if (files.length !== all.length) return null;
   if (!files.some((p) => matchGlobs(p, loaded.policy.secret_globs))) return null;
   if (!files.every((p) => COMMITTABLE_PATH.test(p))) return null;
   // Any other unfinished item (started or only planned) that claims one of the files keeps the decision away.
   const unfinished = state.items.filter((i) => i.id !== item.id && i.status !== 'done');
-  if (files.some((p) => unfinished.some((i) => matchGlobs(p, i.scope)))) return null;
+  if (files.some((p) => unfinished.some((i) => pathInScope(p, i.scope)))) return null;
   const taskId = item.task_id as string;
   if (!(await completedCandidateIntact(root, await tasks.get(taskId), await tasks.ledger(taskId)))) return null;
   const paths = files.join(' ');
@@ -526,7 +535,7 @@ export async function heldByUncommitted(
   for (const id of ids) {
     const item = state.items.find((i) => i.id === id);
     if (!item) continue;
-    const dirty = all.filter((p) => !matchGlobs(p, item.scope));
+    const dirty = all.filter((p) => !pathInScope(p, item.scope));
     if (dirty.length) held.push({ id, owners: blockedOwners(state, item, dirty), files: dirty.length });
   }
   return held;
@@ -581,6 +590,9 @@ function claimToken(item: AutofokerItem): string {
   const requeue = item.budget_requeues ? `-r${item.budget_requeues}` : '';
   return `autofoker-${item.id}-${item.escalations}-${item.attempts}${requeue}`;
 }
+
+/** Skill whose checks count when an item of a migration is submitted. */
+const MIGRATION_SKILL = 'technology-migration';
 
 /** Reclama una tarea lista: decide modelo, crea la tarea Foker con su alcance y devuelve el brief. */
 export async function claimItem(root: string, id: string, options: ClaimOptions = {}): Promise<Brief> {
@@ -644,6 +656,13 @@ export async function claimItem(root: string, id: string, options: ClaimOptions 
       await store.event('item.blocked', { id, reason: item.blocked_reason });
       return buildBrief(root, item, decision);
     }
+    // Plans made before 0.1.6-beta.5 hold scopes that reach protected paths: those paths leave the scope, never the
+    // policy. What is only protected stays refused.
+    const { writable, person } = splitScope(item.scope, loaded.policy.protected_paths);
+    if (writable.length && !person.length && writable.length <= 50 && writable.length !== item.scope.length) {
+      item.scope = writable;
+      await store.event('item.scope_narrowed', { id, scope: writable });
+    }
     assertUnprotectedScope(item.scope, loaded.policy.protected_paths);
     const tasks = new TaskStore(root, {
       actor: options.actor ?? 'foker',
@@ -656,6 +675,8 @@ export async function claimItem(root: string, id: string, options: ClaimOptions 
           description: taskDescription(item),
           scope: { paths: item.scope as [string, ...string[]] },
           profile: 'default',
+          // The checks of a migration are part of its task: one that the project lacks is told, not passed over.
+          ...(item.skills.includes(MIGRATION_SKILL) ? { skill: MIGRATION_SKILL } : {}),
           max_attempts: loaded.policy.tasks.max_attempts_default ?? 3,
           // Cambia con cada escalado o cancelación: un claim repetido tras un fallo de escritura reutiliza la tarea;
           // uno nuevo tras CANCELLED no recibe la tarea cancelada.
@@ -783,6 +804,7 @@ export async function claimItem(root: string, id: string, options: ClaimOptions 
       language,
       options.trustBaseDir,
     );
+    brief.access = scopeAccess(brief.scope, loaded.policy);
     return withDependencyRequirements(root, brief, loaded.policy);
   });
 }
@@ -846,6 +868,7 @@ export async function readBrief(
   const { decision, delegation } = await bindDelegation(root, item.agent, routed, options.host);
   const brief = await buildBrief(root, item, decision, delegation);
   if (item.status !== 'claimed' || decision.blocked) return brief;
+  brief.access = scopeAccess(brief.scope, loaded.policy);
   const language = loaded.config.integrations.language === 'en' ? 'en' : 'es';
   return withDependencyRequirements(
     root,
@@ -1009,7 +1032,10 @@ export async function reconcile(
           // Never done while thresholds fail: queue the fixes, or stay blocked and re-evaluate later.
           await settleClaim(root, item.task_id, options.clock);
           const reason = performanceReport ? describeFailures(performanceReport) : 'not evaluated yet';
-          if (performanceReport && queueGateFixes(state, performanceReport)) {
+          if (
+            performanceReport &&
+            queueGateFixes(state, performanceReport, (await loadConfig(root)).policy.protected_paths)
+          ) {
             item.status = 'pending';
             item.task_id = null;
             item.blocked_reason = null;

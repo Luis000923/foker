@@ -515,11 +515,9 @@ export async function submitTask(
     if (changes !== null) {
       try {
         const loaded = await loadConfig(root, options.configPath ? { configPath: options.configPath } : {});
-        const skill = await skillFor(root, initial, options);
-        assertChecksExist(loaded.config.validation.checks, [
-          ...profileChecks(loaded, initial.profile).map((name) => ({ name, origin: `perfil «${initial.profile}»` })),
-          ...(skill?.validation.checks ?? []).map((name) => ({ name, origin: `skill «${initial.skill}»` })),
-        ]);
+        // An absent check is the result of a gate. Only what gives no result at all is refused before starting.
+        await skillFor(root, initial, options);
+        profileChecks(loaded, initial.profile);
       } catch (error) {
         if (
           !changes.some(

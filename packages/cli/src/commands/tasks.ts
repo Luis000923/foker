@@ -4,6 +4,8 @@ import { FokerError } from '@foker/core';
 import {
   assertProfileExists,
   assertUnprotectedScope,
+  type Capability,
+  discoverCapabilities,
   type HumanOptions,
   loadConfig,
   openEngine,
@@ -106,8 +108,16 @@ export const validateCommand: Command = {
     flag('checks', 'string', 'Lista de checks'),
     flag('packages', 'string', 'Lista de paquetes'),
     flag('changed', 'boolean', 'Solo cambios'),
+    flag('discover', 'boolean', 'Qué puede validar este proyecto y qué falta, sin ejecutar nada'),
   ],
   async run(ctx) {
+    if (ctx.flags['discover']) {
+      const loaded = await loadConfig(ctx.cwd, ctx.flags['config'] ? { configPath: String(ctx.flags['config']) } : {});
+      const capabilities = await discoverCapabilities(ctx.cwd, loaded.config.validation.checks);
+      const row = (c: Capability) =>
+        `  ${c.state.padEnd(17)} ${c.check.padEnd(12)} ${c.by.join(', ') || c.reason}${c.proposal ? `\n${' '.repeat(33)}${c.check}: { run: ${JSON.stringify(c.proposal.run)}${c.proposal.cwd ? `, cwd: ${JSON.stringify(c.proposal.cwd)}` : ''} }` : ''}`;
+      return { data: { capabilities }, warnings: [], exitCode: 0, human: `${capabilities.map(row).join('\n')}\n` };
+    }
     const data = await validateProfile(ctx.cwd, {
       ...options(ctx),
       profile: String(ctx.flags['profile'] || 'default'),

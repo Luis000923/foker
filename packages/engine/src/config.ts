@@ -37,6 +37,9 @@ export function resolveConfig(project: FokerConfig, source: string | null = null
     ),
     // FTIE-2: solo presente si se configura, para no cambiar el hash de comandos de quien no la usa.
     ...(project.validation?.isolation ? { isolation: project.validation.isolation } : {}),
+    ...(Object.keys(project.validation?.alternatives ?? {}).length
+      ? { alternatives: project.validation?.alternatives }
+      : {}),
     // ADR-059: measures are commands, so trust covers them like checks. Absent = the hash does not change.
     ...(measures.length
       ? {
