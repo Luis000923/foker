@@ -12,6 +12,10 @@ El detalle de cada versión, con evidencias y límites, está en [docs/versions/
 
 - `foker --help` muestra un índice breve (unos 800 tokens estimados en lugar de 12.200). La referencia completa sale con
   `foker --help --verbose` y sigue en `docs/cli.md`; la ayuda de cada comando no cambia.
+- `foker compact` acorta la salida larga de otro programa que llega por stdin
+  ([ADR-077](docs/adr/ADR-077-foker-compact.md), [guía](docs/compact.md)). Apagado por defecto, no ejecuta comandos y lo
+  que omite se recupera con `foker log`. Con `foker compact keep DÍAS` los logs caducan; sin eso, no. El
+  ahorro son estimaciones: ninguna ejecución con un modelo lo ha medido.
 - `foker migrate` compara qué pasa cuando llegan varias peticiones a la vez
   ([ADR-076](docs/adr/ADR-076-requests-at-once.md)). Un escenario con `concurrent` se envía igual a las dos
   aplicaciones; el resultado separa si se comportan igual de si los datos quedan bien, así que una pérdida heredada del
@@ -21,6 +25,10 @@ El detalle de cada versión, con evidencias y límites, está en [docs/versions/
 
 ### Corregido
 
+- `foker exec` dejaba en su log el cuerpo de una clave privada que ocupa varias líneas.
+- El resumen de salidas perdía avisos como `process killed` o un CVE, y cambiaba los números largos y las claves repetidas
+  de un JSON.
+- `foker exec` resume los fallos de `node --test` con archivo, línea, valor esperado y obtenido.
 - `foker sync` a la vez en el mismo proyecto: dos procesos podían escribir al mismo tiempo, el que esperaba podía recibir
   un error del sistema en vez de `FKR-SYN-002`, y a veces quedaba un cerrojo abandonado. Ahora usa el mismo cerrojo que
   las tareas.

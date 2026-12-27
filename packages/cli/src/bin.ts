@@ -42,6 +42,12 @@ const ask = async (message: string) => {
   }
 };
 
+const readStdin = async () => {
+  const chunks: Buffer[] = [];
+  for await (const chunk of process.stdin) chunks.push(chunk as Buffer);
+  return Buffer.concat(chunks);
+};
+
 try {
   process.exitCode = await main(process.argv.slice(2), process.env, {
     stdout: (text) => {
@@ -52,10 +58,12 @@ try {
     },
     confirm: async (message) => /^(s|si|sí|y|yes)$/i.test((await ask(message)).trim()),
     prompt: ask,
-    stdin: async () => {
-      const chunks: Buffer[] = [];
-      for await (const chunk of process.stdin) chunks.push(chunk as Buffer);
-      return Buffer.concat(chunks).toString('utf8');
+    stdin: async () => (await readStdin()).toString('utf8'),
+    bytes: {
+      read: readStdin,
+      write: (data) => {
+        process.stdout.write(data);
+      },
     },
     isTTY: Boolean(process.stdin.isTTY),
     stderrIsTTY: Boolean(process.stderr.isTTY),
