@@ -132,51 +132,58 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Node antes que pnpm: el instalador de pnpm/action-setup ejecuta `npm ci` y los contenedores
+      # (rust:1.98.0-bookworm) no traen Node; en ubuntu-24.04-arm fallaba con `spawn npm ENOENT`.
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22.14.0
       # A pull request that does not touch what the addon is made of reuses the one already built from the same inputs
       # (exact key, no prefix). Only a push to main saves it, always compiled there, never restored; this workflow
       # saves none from a pull request.
       - name: Key of the addon
         id: key
         shell: bash
-        run: echo "addon=addon-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('crates/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'rust-toolchain.toml', 'package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml', 'packages/core/package.json', 'scripts/build-native.mjs', 'scripts/build-addon-cargo.mjs', 'scripts/native-pack.mjs', '.github/workflows/ci.yml') }}" >> "$GITHUB_OUTPUT"
+        run: echo "addon=addon-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('crates/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'rust-toolchain.toml', 'package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml', 'packages/core/package.json', 'scripts/build-native.mjs', 'scripts/build-addon-cargo.mjs', 'scripts/native-pack.mjs', 'scripts/ci-addon.mjs', '.github/workflows/ci.yml') }}" >> "$GITHUB_OUTPUT"
       - name: Addon built from the same sources
-        id: addon
         if: github.event_name == 'pull_request'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: packages/core/*.node
+          path: target/ci-addon
           key: ${{ steps.key.outputs.addon }}
-      # Node antes que pnpm: el instalador de pnpm/action-setup ejecuta `npm ci` y los contenedores
-      # (rust:1.98.0-bookworm) no traen Node; en ubuntu-24.04-arm fallaba con `spawn npm ENOENT`.
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: 22.14.0
+      # Digest, platform, version and a real load. A damaged or incomplete copy is removed and the addon is compiled.
+      - name: Check the restored addon
+        id: addon
+        if: github.event_name == 'pull_request'
+        run: node scripts/ci-addon.mjs open ${{ steps.key.outputs.addon }}
       - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 22.14.0
           cache: pnpm
       - name: Toolchain de Rust (rust-toolchain.toml)
-        if: matrix.extra || steps.addon.outputs.cache-hit != 'true'
+        if: matrix.extra || steps.addon.outputs.valid != 'true'
         run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
-        if: matrix.extra || steps.addon.outputs.cache-hit != 'true'
+        if: matrix.extra || steps.addon.outputs.valid != 'true'
         with:
           # The other shards compile less: whichever saved first would leave the cache incomplete.
           save-if: ${{ matrix.extra }}
       - run: pnpm install --frozen-lockfile
       - name: Addon nativo
-        if: runner.os != 'Windows' && steps.addon.outputs.cache-hit != 'true'
+        if: runner.os != 'Windows' && steps.addon.outputs.valid != 'true'
         run: pnpm build:native
       # `napi build` agota el bloqueo de reconciliación del sistema de archivos en Windows (2 min, ETIMEDOUT).
       - name: Addon nativo (Windows, cargo directo)
-        if: runner.os == 'Windows' && steps.addon.outputs.cache-hit != 'true'
+        if: runner.os == 'Windows' && steps.addon.outputs.valid != 'true'
         run: node scripts/build-addon-cargo.mjs x86_64-pc-windows-msvc packages/core
+      - name: Seal the addon
+        if: github.event_name == 'push' && matrix.extra
+        run: node scripts/ci-addon.mjs seal ${{ steps.key.outputs.addon }}
       - name: Keep the addon
         if: github.event_name == 'push' && matrix.extra
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: packages/core/*.node
+          path: target/ci-addon
           key: ${{ steps.key.outputs.addon }}
       - name: Build TypeScript
         run: pnpm build
