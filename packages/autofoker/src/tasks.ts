@@ -445,7 +445,7 @@ export async function addTasks(root: string, inputs: TaskInput[], options: AddTa
  */
 export const requestOf = (title: string): string =>
   taskKey(
-    /^(?:Performance \([a-z]+\)(?=:)|Performance thresholds(?=:)|MIG-\d{4} (?:fix C|redo I)\d+(?= ))/.exec(
+    /^(?:Performance \([a-z]+\)(?=:)|Performance thresholds(?=:)|MIG-\d{4} (?:fix C|redo M)\d+(?= ))/.exec(
       title,
     )?.[0] ?? title,
   );
