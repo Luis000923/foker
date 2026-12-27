@@ -34,15 +34,21 @@ to be proven. The stored state only gives what was done, stopped or asked for ap
    verified, the condition is met. If it left without that, the task is paused with the reason, and a person decides.
    Nothing is dropped in silence.
 4. A plan that changes or drops a unit with a live task is refused before anything is written, also if that unit is
-   paused. The exception is a paused unit that the new plan does not have: it stays with its task (rule 5). The person
-   finishes or cancels the unit and plans again. A cancelled unit opens again when the plan changes it, its id or what it
-   covers: doing work twice is visible, and losing it is not. The performance gate does not: cancelling it is a decision about the run.
-5. A pause goes with the work when its id changes. A paused unit that the new plan does not have stays paused, under a
+   paused. The exception is a paused unit that the new plan does not have: it stays with its task (rule 6). The person
+   finishes or cancels the unit and plans again. The next rule
+   says what a cancelled unit does.
+5. **A cancellation is never permission to run.** Foker cancels tasks by itself, never units, so each cancelled unit is
+   somebody's decision. The same work stays cancelled, whatever its id. If the plan changes that work, what a quality,
+   security or delivery unit covers, or brings the work back after a plan without it, Foker cannot know if it is wanted
+   again: the unit waits in a pause that only a person lifts (ADR-070), with the cause and author of the cancellation.
+   The plan lists those units in `to_confirm`. A cancelled unit that leaves the plan stays as a record. The performance
+   gate stays cancelled always.
+6. A pause goes with the work when its id changes. A paused unit that the new plan does not have stays paused, under a
    free id if other work has its own.
-6. A claim never takes a finished or failed task, nor one of other work. A unit that starts from zero does not get the
+7. A claim never takes a finished or failed task, nor one of other work. A unit that starts from zero does not get the
    cancelled task of the unit before it. If its id was out of the plan in between, the first claim finds that task and
    leaves the unit paused: a person cancelled it, so a person lets it go on.
-7. A stored state with loose dependencies, from an older version, says so (`depends_on_missing`). Planning again repairs
+8. A stored state with loose dependencies, from an older version, says so (`depends_on_missing`). Planning again repairs
    it.
 
 The result has unique ids, no loose dependency and no cycle: `topoOrder` checks it, and an error saves nothing.

@@ -348,6 +348,10 @@ async function plan(ctx: Context, root: string, mode: Mode) {
   // Copia de seguridad de lo que cambia (mismo mecanismo que foker spec) y escritura atómica.
   await writeSpec(root, planned.files);
   const result = await applyPlan(root, planned, { mode });
+  const back = result.replanned?.to_confirm ?? [];
+  const toConfirm = back.length
+    ? `Se cancelaron y el plan las cambia o las vuelve a pedir: ${back.join(', ')}. No se ejecutan hasta que una persona use foker autofoker unpause <id>.\n`
+    : '';
   const warnings: Message[] = [];
   // Foker Attribution (ADR-046): Autofoker crea el proyecto, así que aplica la atribución configurada.
   const attribution = ctx.flags['skip-attribution']
@@ -371,7 +375,7 @@ async function plan(ctx: Context, root: string, mode: Mode) {
     },
     warnings,
     exitCode: 0,
-    human: `Plan ${result.replanned ? 'actualizado' : 'creado'} (${mode}) desde ${source}: ${result.items.length} tareas.\nRevisa ${PATHS.project}, ${PATHS.plan} y ${PATHS.backlog}.\n${attribution?.human ?? ''}Siguiente: foker autofoker next\n`,
+    human: `Plan ${result.replanned ? 'actualizado' : 'creado'} (${mode}) desde ${source}: ${result.items.length} tareas.\nRevisa ${PATHS.project}, ${PATHS.plan} y ${PATHS.backlog}.\n${attribution?.human ?? ''}${toConfirm}Siguiente: foker autofoker next\n`,
   };
 }
 
