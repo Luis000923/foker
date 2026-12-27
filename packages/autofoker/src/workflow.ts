@@ -127,7 +127,9 @@ export function computePhase(items: AutofokerItem[]): AutofokerPhase {
   if (!done(items, 'P01')) return 'planning';
   if (!done(items, 'A01') || !done(items, 'D01')) return 'design';
   if (!done(items, 'D02')) return 'design_review';
-  if (!all((i) => /^T\d+$/.test(i.id))) return 'development';
+  // A cancelled unit that nothing waits for is a record of work that left the plan (ADR-079).
+  const record = (i: AutofokerItem) => i.status === 'cancelled' && !items.some((x) => x.deps.includes(i.id));
+  if (!all((i) => /^T\d+$/.test(i.id) && !record(i))) return 'development';
   if (!items.filter((i) => i.origin === 'user').every(settled)) return 'development';
   // `O01` exists only in runs planned with the performance phase; older runs finish as before.
   // A cancelled `O01` is a person's decision (`cancelItem` refuses anyone else) and settles the gate.
@@ -179,7 +181,7 @@ export interface PlanResult {
   files: PlannedFile[];
   items: AutofokerItem[];
   /** `added` holds every unit that starts from zero; `reopened`, those of them that were done. */
-  replanned: { kept: string[]; added: string[]; reopened: string[]; removed: string[] } | null;
+  replanned: { kept: string[]; added: string[]; reopened: string[]; removed: string[]; to_confirm: string[] } | null;
 }
 
 /** Calcula documentos, prototipo y backlog sin escribir nada. */
@@ -293,7 +295,12 @@ export function scopesOverlap(a: readonly string[], b: readonly string[]): boole
   return protectedPathsInScope([...a], [...b]).length > 0 || protectedPathsInScope([...b], [...a]).length > 0;
 }
 
-export type WaitingReason = 'depends_on_blocked' | 'depends_on_paused' | 'depends_on_failed' | 'depends_on_missing';
+export type WaitingReason =
+  | 'depends_on_blocked'
+  | 'depends_on_paused'
+  | 'depends_on_failed'
+  | 'depends_on_missing'
+  | 'depends_on_cancelled';
 
 export interface WaitingEntry {
   id: string;
@@ -314,7 +321,9 @@ export function waitingItems(items: AutofokerItem[], stopped: Set<string>): Wait
     seen.add(id);
     const item = byId.get(id);
     if (!item) return [];
-    return item.deps.flatMap((d) => (stopped.has(d) || !byId.has(d) ? [d] : roots(d, seen)));
+    return item.deps.flatMap((d) =>
+      stopped.has(d) || !byId.has(d) || byId.get(d)?.status === 'cancelled' ? [d] : roots(d, seen),
+    );
   };
   const out: WaitingEntry[] = [];
   for (const item of items) {
@@ -328,7 +337,9 @@ export function waitingItems(items: AutofokerItem[], stopped: Set<string>): Wait
         ? 'depends_on_paused'
         : first.status === 'failed'
           ? 'depends_on_failed'
-          : 'depends_on_blocked';
+          : first.status === 'cancelled'
+            ? 'depends_on_cancelled'
+            : 'depends_on_blocked';
     out.push({ id: item.id, title: shortTitle(item.title), reason, waits_on: waitsOn });
   }
   return out.sort((a, b) => a.id.localeCompare(b.id));

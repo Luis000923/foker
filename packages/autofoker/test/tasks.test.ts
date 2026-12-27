@@ -335,6 +335,28 @@ describe('item lifecycle', () => {
     expect(await cancelItem(root, 'U01')).toMatchObject({ status: 'cancelled', task_cancelled: true });
   }, 60_000);
 
+  it('a task that a person cancelled waits for a person when somebody asks for it again', async () => {
+    const { root } = await project();
+    const task = scoped('Build api', 'api/**');
+    const add = () => addTasks(root, [task], { defaultScope: ['src/**'] });
+    await add();
+    await cancelItem(root, 'U01', { actor: 'cli:ana', origin: { kind: 'terminal' } });
+    expect((await add()).to_confirm).toEqual(['U02']);
+    expect((await load(root)).items[1]).toMatchObject({ status: 'paused', stop: { cause: 'person_request' } });
+    await expect(claimItem(root, 'U02')).rejects.toThrow();
+    await personResumes(root, 'U02');
+    expect((await load(root)).items[1]?.status).toBe('pending');
+  }, 60_000);
+
+  it('a task that an agent cancelled can be asked for again', async () => {
+    const { root } = await project();
+    const add = () => addTasks(root, [scoped('Build api', 'api/**')], { defaultScope: ['src/**'] });
+    await add();
+    await cancelItem(root, 'U01', { origin: { kind: 'agent', host: 'claude-code' } });
+    expect(await add()).toMatchObject({ added: [{ id: 'U02' }], to_confirm: [] });
+    expect((await load(root)).items[1]?.status).toBe('pending');
+  }, 60_000);
+
   it('S29 done items are never claimed, paused or cancelled again', async () => {
     const { root } = await project();
     await addTasks(root, [scoped('Build api', 'api/**')], { defaultScope: ['src/**'] });

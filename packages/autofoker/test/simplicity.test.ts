@@ -452,6 +452,31 @@ describe('a run keeps the cut it began with', () => {
     expect(mine?.blocked_reason).toContain('Ruta /about:');
   });
 
+  it.each(['cancelled', 'paused'] as const)(
+    'and a part of a %s unit that leaves the plan is not forgotten',
+    async (status) => {
+      await set('balanced');
+      const routes = [...pages, { path: '/faq' }] as Route[];
+      const { items: first } = await applyPlan(root, await plan(routes), { mode: 'guided' });
+      const both = first.find((i) => i.title.includes('/about')) as AutofokerItem;
+      expect(both.title).toContain('Ruta /faq:');
+      await new StateStore(root).update(async (state) => {
+        const item = state.items.find((i) => i.id === both.id);
+        const stop = { cause: 'person_request', actor: 'cli:ana', action: 'cancel', at: '2026-01-01T00:00:00.000Z' };
+        if (item) Object.assign(item, { status, stop, ...(status === 'paused' ? { paused_from: 'pending' } : {}) });
+      });
+      const holds = (items: AutofokerItem[], path: string) => items.filter((i) => i.title.includes(`Ruta ${path}:`));
+      const { items: less } = await applyPlan(root, await plan([...pages]), { mode: 'guided' });
+      expect(holds(less, '/faq')).toMatchObject([{ status, stop: { cause: 'person_request' }, task_id: null }]);
+      expect(holds(less, '/faq')[0]?.title).not.toContain('/about');
+      expect(holds(less, '/about')).toMatchObject([{ status: 'paused' }]);
+      // The same plan again changes nothing, and the part comes back stopped.
+      expect((await applyPlan(root, await plan([...pages]), { mode: 'guided' })).items).toEqual(less);
+      const { items: more } = await applyPlan(root, await plan(routes), { mode: 'guided' });
+      expect(holds(more, '/faq')).toMatchObject([{ status: 'paused', stop: { cause: 'person_request' } }]);
+    },
+  );
+
   it('and a page that enters a joined unit takes its pause and what waits for it', async () => {
     await set('balanced');
     const [about, list, detail] = [{ path: '/about' }, { path: '/products' }, { path: '/products/[id]' }] as Route[];

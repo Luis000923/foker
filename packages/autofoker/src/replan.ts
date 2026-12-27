@@ -18,16 +18,18 @@ export interface Reconciled {
   removed: string[];
   /** Units with a live task whose work the new plan changes or drops: with any of these the plan is refused. */
   busy: string[];
+  /** Cancelled units whose work the new plan changes or asks for again: they wait for a person. */
+  to_confirm: string[];
 }
 
 /**
  * What a title names, without what can change in it: the purpose of a page or the way to sign in. A joined unit
  * (ADR-078) names each of its parts.
  */
-const namesOf = (item: AutofokerItem): string[] =>
-  (item.joined ? item.title.split(/; (?=Modelo |Ruta \/)/) : [item.title]).map(
-    (title) => /^(?:Ruta \S+:|Autenticación)/.exec(title)?.[0] ?? title,
-  );
+const nameOf = (title: string): string => /^(?:Ruta \S+:|Autenticación)/.exec(title)?.[0] ?? title;
+const titlesOf = (item: AutofokerItem): string[] =>
+  item.joined ? item.title.split(/; (?=Modelo |Ruta \/)/) : [item.title];
+const namesOf = (item: AutofokerItem): string[] => titlesOf(item).map(nameOf);
 
 /** Quality, security, performance and delivery speak about all the work, not about one part of it. */
 const speaksOfAll = (item: AutofokerItem) => /^[QSOL]\d+$/.test(item.id);
@@ -50,6 +52,9 @@ export function reconcilePlan(
     a.kind === b.kind &&
     JSON.stringify(a.tests) === JSON.stringify(b.tests) &&
     JSON.stringify(split(a)) === JSON.stringify(split(b));
+  /** The same work under another id. The checks of a unit begin with its id. */
+  const sameWork = (a: AutofokerItem, b: AutofokerItem) =>
+    same({ ...a, tests: a.tests.map((t) => t.replace(a.id, b.id)) }, b);
   const covers = (a: AutofokerItem, b: AutofokerItem) => {
     const files = split(b).writable.filter((p) => !p.startsWith('!'));
     if (!files.length) return a.id === b.id;
@@ -61,10 +66,14 @@ export function reconcilePlan(
    * comes first. The files only find a unit with a new name, and then more than one can be the answer.
    */
   const names = new Set(state.items.filter((i) => i.origin === 'plan').flatMap(namesOf));
+  const isNamed = (item: AutofokerItem, name: string, old: AutofokerItem) =>
+    item.agent === old.agent && namesOf(item).includes(name);
   const heirsOf = (old: AutofokerItem): AutofokerItem[] => {
-    const own = new Set(namesOf(old));
-    const named = plan.filter((i) => i.agent === old.agent && namesOf(i).some((name) => own.has(name)));
-    if (named.length) return named;
+    const named = namesOf(old).flatMap((name) => {
+      const all = plan.filter((i) => isNamed(i, name, old));
+      return all.find((i) => i.id === old.id) ?? all[0] ?? [];
+    });
+    if (named.length) return [...new Set(named)];
     const renamed = plan.filter((i) => !namesOf(i).some((name) => names.has(name)) && covers(i, old));
     const sameId = renamed.find((i) => i.id === old.id);
     return sameId ? [sameId] : renamed;
@@ -95,7 +104,7 @@ export function reconcilePlan(
 
   // 2. What was proven on top of it. The plan lists each unit after those it waits for.
   const again = new Set<string>();
-  // Work cancelled so that the plan could change is work again. The performance gate has its own rule above.
+  // What a cancelled unit does then is decided below. The performance gate has its own rule above.
   const settled = (i: AutofokerItem) =>
     i.status === 'done' || isBusy(i) || (i.status === 'cancelled' && i.id !== PERFORMANCE_ITEM);
   for (const item of plan) {
@@ -113,19 +122,66 @@ export function reconcilePlan(
     if (onChanged || all) again.add(item.id);
   }
   const starts = (id: string) => fresh.has(id) || again.has(id);
-  // A paused unit that the new plan has nowhere stays: a later plan could bring it back as pending. If other work has
-  // its id now, it takes a free one.
-  const gone = state.items.filter((i) => i.origin === 'plan' && i.status === 'paused' && !heirsOf(i).length);
+  // A paused or cancelled unit that the new plan does not name stays, even if other work has its files: a later plan
+  // could bring it back as pending. If other work has its id now, it takes a free one.
+  const isStopped = (i: AutofokerItem) => i.status === 'paused' || i.status === 'cancelled';
+  const unnamed = (i: AutofokerItem) => namesOf(i).filter((name) => !plan.some((p) => isNamed(p, name, i)));
+  const gone = state.items.filter((i) => i.origin === 'plan' && isStopped(i) && unnamed(i).length > 0);
   const moved = new Map<string, string>();
   let last = Math.max(
     0,
     ...[...plan, ...state.items].flatMap((i) => (/^T\d+$/.test(i.id) ? [Number(i.id.slice(1))] : [])),
   );
-  for (const i of gone) if (planIds.has(i.id)) moved.set(i.id, `T${String(++last).padStart(2, '0')}`);
+  // The plan has some parts of a joined unit: only the others stay, as a unit that never began.
+  const partly = new Map(
+    gone
+      .map((i) => [i.id, unnamed(i)] as const)
+      .filter(([id, lost]) => {
+        const old = previous.get(id) as AutofokerItem;
+        return lost.length < namesOf(old).length;
+      }),
+  );
+  for (const i of gone)
+    if (planIds.has(i.id) || partly.has(i.id)) moved.set(i.id, `T${String(++last).padStart(2, '0')}`);
   const goneIds = new Set(gone.map((i) => i.id));
   const busy = state.items
-    .filter((i) => i.origin === 'plan' && isBusy(i) && !goneIds.has(i.id) && (!planIds.has(i.id) || starts(i.id)))
+    .filter(
+      (i) =>
+        i.origin === 'plan' &&
+        isBusy(i) &&
+        (!goneIds.has(i.id) || heirsOf(i).length > 0) &&
+        (!planIds.has(i.id) || starts(i.id)),
+    )
     .map((i) => i.id);
+
+  const toConfirm: string[] = [];
+  /**
+   * Foker never cancels a unit by itself (it only cancels its tasks), so a cancelled one is a decision that no plan can
+   * undo. The same work stays cancelled, whatever its id. Work that changed, or that comes back after a plan without it,
+   * could be wanted again: only a person knows, so it waits in a pause.
+   */
+  const afterCancel = (cancelled: AutofokerItem, item: AutofokerItem, deps: string[]): AutofokerItem => {
+    const old = previous.get(item.id);
+    const requeues = Math.max((old?.budget_requeues ?? 0) + (old?.task_id ? 1 : 0), cancelled.budget_requeues ?? 0);
+    const count = requeues ? { budget_requeues: requeues } : {};
+    const returns = /^T\d+$/.test(cancelled.id) && !state.items.some((i) => i.deps.includes(cancelled.id));
+    const changed = returns || !sameWork(cancelled, item) || (speaksOfAll(item) && starts(item.id));
+    if (!changed)
+      return cancelled.id === item.id
+        ? { ...cancelled, deps }
+        : { ...cancelled, ...count, id: item.id, tests: item.tests, deps };
+    toConfirm.push(item.id);
+    return {
+      ...item,
+      ...count,
+      deps,
+      status: 'paused',
+      paused_from: 'pending',
+      blocked_reason: msg('replan.cancelledWork'),
+      next_action: `foker autofoker unpause ${item.id}`,
+      stop: cancelled.stop ?? { cause: 'unconfirmed_request', actor: 'unknown', action: 'cancel', at },
+    };
+  };
 
   // 3. The graph of the new plan, with what each unit already had.
   const planned = plan
@@ -135,6 +191,8 @@ export function reconcilePlan(
       const before = comesFrom(item);
       const extra = before.flatMap((i) => i.deps.filter((d) => apartIds.has(d)));
       const deps = [...new Set([...item.deps.filter((d) => !(noGate && d === PERFORMANCE_ITEM)), ...extra])];
+      const cancelled = before.find((i) => i.status === 'cancelled' && i.id !== PERFORMANCE_ITEM);
+      if (cancelled && !before.some((i) => i.status === 'paused')) return afterCancel(cancelled, item, deps);
       if (old && !starts(item.id)) return { ...old, deps };
       // A new plan changes the work, not the decision to stop it, even when the work has another id now.
       const stopped = before.find((i) => i.status === 'paused');
@@ -154,7 +212,11 @@ export function reconcilePlan(
   // 4. What a paused item waits for stays too, unless the plan has it: without it the item would be ready too soon, or
   // never.
   const planById = new Map(planned.map((i) => [i.id, i]));
-  const stays = new Set([...gone, ...[...planned, ...apart].filter((i) => i.status === 'paused')].map((i) => i.id));
+  const stays = new Set(
+    [...gone.filter((i) => i.status === 'paused'), ...[...planned, ...apart].filter((i) => i.status === 'paused')].map(
+      (i) => i.id,
+    ),
+  );
   // A Set also visits what is added while it is walked.
   for (const id of stays)
     for (const dep of ((goneIds.has(id) ? undefined : planById.get(id)) ?? previous.get(id))?.deps ?? []) {
@@ -165,6 +227,21 @@ export function reconcilePlan(
     .filter((i) => goneIds.has(i.id) || (droppedIds.has(i.id) && stays.has(i.id)))
     .map((i): AutofokerItem => {
       const id = moved.get(i.id);
+      const parts = partly.get(i.id);
+      if (id && parts) {
+        const { joined, ...rest } = i;
+        const lost = titlesOf(i).filter((title) => parts.includes(nameOf(title)));
+        return {
+          ...rest,
+          id,
+          title: lost.join('; '),
+          // Always ids before its own, so they own no unit of a later plan (`joinedOwners`).
+          ...(lost.length > 1 ? { joined: joined?.slice(0, lost.length - 1) } : {}),
+          task_id: null,
+          evidence_hash: null,
+          next_action: i.next_action?.replace(i.id, id) ?? null,
+        } as AutofokerItem;
+      }
       return id ? { ...i, id, next_action: i.next_action?.replace(i.id, id) ?? null } : i;
     });
   const known = new Set([...planned, ...held, ...apart].map((i) => i.id));
@@ -182,7 +259,8 @@ export function reconcilePlan(
         return heirs.map((i) => i.id).filter((id) => id !== item.id);
       }
       const now = moved.get(d) ?? d;
-      if (target && (goneIds.has(d) || droppedIds.has(d)) && known.has(now)) return [now];
+      if (target && target.status !== 'cancelled' && (goneIds.has(d) || droppedIds.has(d)) && known.has(now))
+        return [now];
       // Work that was verified before it left the plan is a condition already met.
       if (target?.status !== 'done') lost.push(name);
       return [];
@@ -204,13 +282,14 @@ export function reconcilePlan(
 
   const items = [...planned, ...held.map(follow), ...apart.map(follow)];
   topoOrder(items);
-  const here = new Set(planned.map((i) => i.id));
+  const here = new Set(planned.filter((i) => i.status !== 'cancelled').map((i) => i.id));
   return {
     items,
     kept: [...planned.filter((i) => !starts(i.id)), ...held, ...apart].map((i) => i.id),
     added: [...fresh, ...again].filter((id) => here.has(id)),
     reopened: [...fresh, ...again].filter((id) => here.has(id) && previous.get(id)?.status === 'done'),
-    removed: dropped.filter((i) => !stays.has(i.id)).map((i) => i.id),
+    removed: dropped.filter((i) => !stays.has(i.id) && !goneIds.has(i.id)).map((i) => i.id),
     busy,
+    to_confirm: toConfirm,
   };
 }

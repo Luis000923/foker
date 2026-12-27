@@ -373,6 +373,8 @@ export interface AddTasksResult {
   order: string[];
   /** Steps that were separated from a task because only a person may change their paths. */
   person: { id: string; for: string; paths: string[] }[];
+  /** Tasks that a person had cancelled before: they wait in a pause until a person resumes them. */
+  to_confirm: string[];
 }
 
 const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -438,7 +440,7 @@ export async function addTasks(root: string, inputs: TaskInput[], options: AddTa
 /** Validates the list against `state` and appends it in memory. Throws before any change on invalid input. */
 export function applyTasks(state: AutofokerState, inputs: TaskInput[], options: AddTasksOptions): AddTasksResult {
   if (options.objective && !state.objective) state.objective = sanitizeText(options.objective, 500);
-  const result: AddTasksResult = { added: [], skipped: [], inferred_deps: [], order: [], person: [] };
+  const result: AddTasksResult = { added: [], skipped: [], inferred_deps: [], order: [], person: [], to_confirm: [] };
   const keys = new Map<string, string>();
   for (const item of state.items) if (item.status !== 'cancelled') keys.set(taskKey(item.title), item.id);
   // Titles of this call that were cut to 200 characters are told apart by their whole text, and only those.
@@ -516,6 +518,20 @@ export function applyTasks(state: AutofokerState, inputs: TaskInput[], options: 
       next_action: null,
     };
     if (!writable.length) personStep(item);
+    // Asking for it again, maybe from an agent or a script, does not undo what the person decided.
+    const refused = state.items.findLast(
+      (i) => i.status === 'cancelled' && i.stop?.cause === 'person_request' && taskKey(i.title) === key,
+    );
+    if (refused?.stop && writable.length) {
+      Object.assign(item, {
+        status: 'paused',
+        paused_from: 'pending',
+        blocked_reason: msg('tasks.cancelledBefore', { id: refused.id }),
+        next_action: `foker autofoker unpause ${id}`,
+        stop: refused.stop,
+      });
+      result.to_confirm.push(id);
+    }
     fresh.push({ item, rawDeps: input.deps ?? [], explicit: input.deps !== undefined });
     if (!person.length) continue;
     if (!writable.length) {

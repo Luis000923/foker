@@ -6,18 +6,22 @@ import {
   applyPlan,
   cancelItem,
   claimItem,
+  computePhase,
   mergeSiblings,
   nextItems,
   plainUnits,
   planItems,
   planProject,
+  queueGateFixes,
   reconcile,
   reconcilePlan,
   resolveProject,
   StateStore,
+  unpauseItem,
   waitingItems,
 } from '../src/index.js';
 import { ANSWERS, commitAll, project, TARGET, work } from './helpers.js';
+import { asAgent, personResumes } from './person.js';
 
 type Route = { path: string; purpose?: string; auth?: boolean };
 interface Needs {
@@ -210,8 +214,10 @@ describe('work cancelled to change the plan', () => {
   const cancelled = (id: string) =>
     finished(small).map((i): AutofokerItem => (i.id === id ? { ...i, status: 'cancelled', task_id: 'tsk_1' } : i));
 
-  it.each(['Q01', 'S01', 'L01'])('opens %s again when what it covers changes, and only then', (id) => {
-    expect(replan(cancelled(id), more).items.find((i) => i.id === id)?.status).toBe('pending');
+  it.each(['Q01', 'S01', 'L01'])('asks a person about %s when what it covers changes, and only then', (id) => {
+    const { items, to_confirm } = replan(cancelled(id), more);
+    expect(items.find((i) => i.id === id)).toMatchObject({ status: 'paused', paused_from: 'pending' });
+    expect(to_confirm).toEqual([id]);
     expect(replan(cancelled(id), small).items.find((i) => i.id === id)?.status).toBe('cancelled');
   });
 
@@ -228,6 +234,115 @@ describe('work cancelled to change the plan', () => {
 
   it('asks for another task than the cancelled one', () => {
     expect(replan(cancelled('Q01'), more).items.find((i) => i.id === 'Q01')).toMatchObject({ budget_requeues: 1 });
+  });
+});
+
+describe('a unit that somebody cancelled', () => {
+  const start: Needs = { entities: ['A'], routes: [page('/'), page('/x'), page('/y')] };
+  const by = (cause: 'person_request' | 'agent_cancel' | 'unconfirmed_request') => ({
+    status: 'cancelled' as const,
+    stop: { cause, actor: 'cli:ana', action: 'cancel' as const, at: AT },
+  });
+  const cancelX = (cause: Parameters<typeof by>[0] = 'person_request') => {
+    const items = planOf(start);
+    Object.assign(named(items, 'Ruta /x'), by(cause));
+    return items;
+  };
+  const x = (items: AutofokerItem[]) => named(items, 'Ruta /x');
+
+  it.each([
+    ['a unit is inserted before', { ...start, entities: ['A', 'B'] }],
+    ['the pages are reordered', { ...start, routes: [page('/x'), page('/y'), page('/')] }],
+    ['a page before it goes away', { ...start, routes: [page('/x'), page('/y')] }],
+    ['nothing changes', start],
+  ])('stays cancelled when %s', (_case, next) => {
+    const { items, to_confirm } = replan(cancelX(), next);
+    expect(x(items)).toMatchObject(by('person_request'));
+    expect(to_confirm).toEqual([]);
+    // Its old id does not stop the work that has it now.
+    expect(items.filter((i) => i.status === 'cancelled')).toHaveLength(1);
+  });
+
+  it.each(['person_request', 'agent_cancel', 'unconfirmed_request'] as const)(
+    'waits for a person, with its cause (%s), when the plan changes the work',
+    (cause) => {
+      for (const to of [page('/x', true), { ...page('/x'), purpose: 'other' }]) {
+        const { items, to_confirm } = replan(cancelX(cause), { ...start, routes: [page('/'), to, page('/y')] });
+        expect(x(items)).toMatchObject({ status: 'paused', paused_from: 'pending', stop: { cause } });
+        expect(to_confirm).toEqual([x(items).id]);
+        expect(nextItems(stateOf(items), 99).ready.map((i) => i.id)).not.toContain(x(items).id);
+      }
+    },
+  );
+
+  it('waits for a person when it comes back after a plan without it, also if other work took its id', () => {
+    const away = replan(cancelX(), { ...start, routes: [page('/'), page('/z'), page('/y')] });
+    expect(x(away.items)).toMatchObject({ status: 'cancelled' });
+    expect(named(away.items, 'Ruta /z').status).toBe('pending');
+    expect(new Set(away.items.map((i) => i.id)).size).toBe(away.items.length);
+    const back = replan(away.items, start);
+    expect(x(back.items)).toMatchObject({ status: 'paused', stop: { cause: 'person_request' } });
+  });
+
+  it.each(['cancelled', 'paused'] as const)('is not forgotten (%s) when another page takes its files', (status) => {
+    const needs = { ...start, routes: [page('/'), page('/p')] };
+    const items = planOf(needs);
+    Object.assign(named(items, 'Ruta /p:'), by('person_request'), { status });
+    const detail = replan(items, { ...needs, routes: [page('/'), page('/p/[id]')] });
+    expect(named(detail.items, 'Ruta /p/[id]').status).toBe('paused');
+    const both = replan(detail.items, { ...needs, routes: [page('/'), page('/p'), page('/p/[id]')] });
+    expect(named(both.items, 'Ruta /p:').status).toBe('paused');
+    expect(both.items.filter((i) => i.title.startsWith('Ruta /p:'))).toHaveLength(1);
+  });
+
+  it('is told apart from finished work with the same name', () => {
+    const twice = { ...start, entities: ['A', 'A'] };
+    const items = finished(twice);
+    const [, second] = items.filter((i) => i.title === 'Modelo A');
+    Object.assign(second as AutofokerItem, by('person_request'));
+    expect(replan(items, twice)).toMatchObject({ items, added: [], to_confirm: [] });
+  });
+
+  it('is not queued again by the performance gate', () => {
+    const items = planOf(start);
+    const state = stateOf(items);
+    const gate = (...ids: string[]) => {
+      const findings = ids.map((id) => ({ id, area: 'frontend', severity: 'warning', path: 'public/a.png' }));
+      return { areas: ['frontend'], findings, pass: false, failures: [], not_analysed: [] } as never;
+    };
+    expect(queueGateFixes(state, gate('PERF-FE-001'), [])).toBe(true);
+    const fix = state.items.at(-1) as AutofokerItem;
+    expect(fix.title).toMatch(/^Performance/);
+    Object.assign(fix, by('person_request'));
+    const count = state.items.length;
+    expect(queueGateFixes(state, gate('PERF-FE-001'), [])).toBe(false);
+    expect(queueGateFixes(state, gate('PERF-FE-001', 'PERF-FE-002'), [])).toBe(false);
+    expect(state.items).toHaveLength(count);
+  });
+
+  it('does not stop the run once the plan is without it', () => {
+    const { items } = replan(cancelX(), { ...start, routes: [page('/'), page('/y')] });
+    for (const i of items) if (i.status === 'pending') i.status = 'done';
+    expect(computePhase(items)).toBe('done');
+  });
+
+  it('is what the units that wait for it name', () => {
+    const items = cancelX();
+    for (const i of items) if (/^[PADT]/.test(i.id) && i.status === 'pending') i.status = 'done';
+    const id = x(items).id;
+    expect(waitingItems(items, new Set()).find((w) => w.id === 'Q01')).toMatchObject({
+      reason: 'depends_on_cancelled',
+      waits_on: [id],
+    });
+  });
+
+  it('stops the task of a person that waited for it when it leaves the plan', () => {
+    const before = cancelX();
+    const { items } = replan([...before, asked({ deps: [x(before).id] })], {
+      ...start,
+      routes: [page('/'), page('/y')],
+    });
+    expect(items.find((i) => i.id === 'U01')).toMatchObject({ status: 'paused', deps: [] });
   });
 });
 
@@ -377,14 +492,20 @@ describe('over real tasks', () => {
     expect((await run.get('Modelo B')).status).toBe('claimed');
   }, 60_000);
 
-  it('after cancelling and planning again the unit can be claimed', async () => {
+  it('after cancelling and planning again the unit waits for a person, and then can be claimed', async () => {
     const run = await start({ ...both, fields: ['id'] });
     const { id } = await run.get('Modelo B');
     await claimItem(run.env.root, id);
     const next = { ...both, fields: ['id', 'name'] };
     await expect(run.plan(next)).rejects.toMatchObject({ code: 'FKR-TSK-002' });
     await cancelItem(run.env.root, id);
-    await run.plan(next);
+    const { replanned } = await run.plan(next);
+    expect(replanned?.to_confirm).toEqual([id]);
+    await expect(claimItem(run.env.root, id)).rejects.toThrow();
+    // A new session reads the same state: it cannot go on without the person.
+    await expect(asAgent(() => unpauseItem(run.env.root, id, { confirm: async () => true }))).rejects.toThrow();
+    expect((await run.get('Modelo B')).status).toBe('paused');
+    await personResumes(run.env.root, id);
     await claimItem(run.env.root, id);
     expect((await run.get('Modelo B')).status).toBe('claimed');
   }, 60_000);
@@ -430,7 +551,7 @@ describe('over real tasks', () => {
  * Random sequences, not a proof. The seed of a failure is in its message: add it to `SEEDS` to keep it.
  */
 describe('sequences of changes', () => {
-  const SEEDS = Array.from({ length: 150 }, (_, i) => i + 1);
+  const SEEDS = [...Array.from({ length: 150 }, (_, i) => i + 1), 100566, 100858, 400374];
   const random = (seed: number) => {
     let a = seed;
     return (n: number) => {
@@ -508,7 +629,9 @@ describe('sequences of changes', () => {
       const auth = wanted.find((i) => i.title.startsWith('Autenticación'))?.id;
       for (const w of wanted) {
         const item = byId.get(w.id) as AutofokerItem;
-        for (const d of w.deps) expect(item.deps, `${w.id}, ${where}`).toContain(d);
+        // Nothing waits for a gate that a person cancelled.
+        const waits = w.deps.filter((d) => d !== 'O01' || byId.get('O01')?.status !== 'cancelled');
+        for (const d of waits) expect(item.deps, `${w.id}, ${where}`).toContain(d);
         expect([item.title, item.tests], where).toEqual([w.title, w.tests]);
         if (w.tests.join().includes('exige sesión')) expect(item.deps, where).toContain(auth);
       }
@@ -531,7 +654,7 @@ describe('sequences of changes', () => {
         (i) => i.status === 'pending' && i.deps.every((d) => items.find((x) => x.id === d)?.status === 'done'),
       );
       const one = ready[pick(ready.length || 1)];
-      const what = pick(9);
+      const what = pick(10);
       if (what <= 2) {
         for (const i of what === 0 ? ready : one ? [one] : []) i.status = 'done';
         log.push(what === 0 ? 'work-all' : `work:${one?.id}`);
@@ -541,6 +664,12 @@ describe('sequences of changes', () => {
       } else if (what === 4 && one && one.kind !== 'approval') {
         Object.assign(one, { status: 'paused', paused_from: 'pending' });
         log.push(`pause:${one.id}`);
+      } else if (what === 9 && one && one.kind !== 'approval') {
+        Object.assign(one, {
+          status: 'cancelled',
+          stop: { cause: 'person_request', actor: 'cli:ana', action: 'cancel', at: AT },
+        });
+        log.push(`cancel:${one.id}`);
       } else if (what === 5) {
         for (const i of items) if (i.status === 'paused') i.status = 'pending';
         log.push('resume');
@@ -574,10 +703,18 @@ describe('sequences of changes', () => {
           const stopped = (list: AutofokerItem[]) => new Set(parts(list.filter((i) => i.status === 'paused')));
           const now = parts(result.items);
           expect(new Set(now).size, `one unit for each work, ${where}`).toBe(now.length);
-          const [was, is] = [stopped(items), stopped(result.items)];
-          if (simplicity === 'off') expect(is, `pauses, ${where}`).toEqual(was);
-          // Work that joins a paused unit stops with it. The other way round is what may not happen.
-          else for (const t of was) if (now.includes(t)) expect(is.has(t), `${t} released, ${where}`).toBe(true);
+          const statusOf = (title: string) =>
+            result.items.find((i) => i.origin === 'plan' && parts([i]).includes(title))?.status;
+          for (const t of stopped(items)) expect(statusOf(t), `pause of ${t}, ${where}`).toBe('paused');
+          // Only a person can let cancelled work go on.
+          for (const t of parts(items.filter((i) => i.status === 'cancelled')))
+            expect(['cancelled', 'paused'], `${t} came back, ${where}`).toContain(statusOf(t));
+          // Work that joins a stopped unit stops with it, and so does work that takes the files of a paused one.
+          const takesPaused = (i: AutofokerItem) =>
+            items.some((x) => x.status === 'paused' && x.scope.some((f) => i.scope.includes(f)));
+          for (const i of result.items.filter((n) => n.origin === 'plan' && n.status === 'paused'))
+            if (!parts([i]).some((t) => stopped(items).has(t)) && !takesPaused(i))
+              expect(result.to_confirm, `pause of ${i.id}, ${where}`).toContain(i.id);
           for (const was of items.filter((x) => x.origin === 'user' && x.status === 'pending')) {
             const is = result.items.find((x) => x.id === was.id) as AutofokerItem;
             const wanted = parts(items.filter((x) => was.deps.includes(x.id) && x.status !== 'done'));

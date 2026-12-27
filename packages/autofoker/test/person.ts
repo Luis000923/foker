@@ -1,9 +1,15 @@
 import { caller, unpauseItem } from '../src/resume.js';
 
 /** Runs `body` as if this process were a person at a terminal: the tests may run inside an agent session or in CI. */
-export async function asPerson<T>(body: () => Promise<T>): Promise<T> {
+export const asPerson = <T>(body: () => Promise<T>): Promise<T> => observedAs({ kind: 'terminal' }, body);
+
+/** Runs `body` as if this process were inside an agent session. */
+export const asAgent = <T>(body: () => Promise<T>): Promise<T> =>
+  observedAs({ kind: 'agent', host: 'claude-code' }, body);
+
+async function observedAs<T>(who: Awaited<ReturnType<typeof caller.observe>>, body: () => Promise<T>): Promise<T> {
   const observe = caller.observe;
-  caller.observe = async () => ({ kind: 'terminal' });
+  caller.observe = async () => who;
   try {
     return await body();
   } finally {

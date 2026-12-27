@@ -196,8 +196,20 @@ export const MESSAGES = {
   },
   'tasks.pauseNothing': { es: '{id} está {status}: nada que pausar', en: '{id} is {status}: nothing to pause' },
   'replan.busy': {
-    es: 'El plan nuevo cambia o quita trabajo en curso: {ids}. Termínalo, o cancélalo con `foker autofoker cancel {id}`, y repite el plan. No se ha escrito nada',
-    en: 'The new plan changes or drops work in progress: {ids}. Finish it, or cancel it with `foker autofoker cancel {id}`, and plan again. Nothing was written',
+    es: 'El plan nuevo cambia o quita trabajo en curso: {ids}. Termínalo, o cancélalo con `foker autofoker cancel {id}`, y repite el plan; lo cancelado espera después a que una persona lo reanude. No se ha escrito nada',
+    en: 'The new plan changes or drops work in progress: {ids}. Finish it, or cancel it with `foker autofoker cancel {id}`, and plan again; cancelled work then waits for a person to resume it. Nothing was written',
+  },
+  'cli.tasks.toConfirm': {
+    es: 'Una persona canceló antes: {ids}. Quedan en pausa hasta que una persona use `foker autofoker unpause <id>`',
+    en: 'A person cancelled these before: {ids}. They stay paused until a person runs `foker autofoker unpause <id>`',
+  },
+  'tasks.cancelledBefore': {
+    es: 'Una persona canceló antes esta misma tarea ({id}). Reanúdala si la quieres',
+    en: 'A person cancelled this same task before ({id}). Resume it if you want it',
+  },
+  'replan.cancelledWork': {
+    es: 'Se canceló, y el plan nuevo lo cambia o lo vuelve a pedir. Reanúdalo si lo quieres; si no, cancélalo otra vez',
+    en: 'It was cancelled, and the new plan changes it or asks for it again. Resume it if you want it; if not, cancel it again',
   },
   'replan.lostDependency': {
     es: 'El plan nuevo ya no tiene {deps}, que esta tarea necesitaba y no se llegó a verificar',
@@ -940,6 +952,10 @@ export const MESSAGES = {
   'autonomy.waitReason.depends_on_missing': {
     es: 'depende de {ids}, que ya no existe: repite `foker autofoker --plan`',
     en: 'depends on {ids}, which no longer exists: run `foker autofoker --plan` again',
+  },
+  'autonomy.waitReason.depends_on_cancelled': {
+    es: 'depende de cancelada {ids}: quítala de los requisitos y repite `foker autofoker --plan`',
+    en: 'depends on cancelled {ids}: take it out of the requirements and run `foker autofoker --plan` again',
   },
   'autonomy.waitReason.depends_on_failed': { es: 'depende de fallida {ids}', en: 'depends on failed {ids}' },
   'autonomy.pendingHead': {

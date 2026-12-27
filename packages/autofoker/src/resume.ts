@@ -102,6 +102,7 @@ export async function unpauseItem(root: string, id: string, options: ResumeOptio
         item.status = item.paused_from ?? 'pending';
         item.paused_from = null;
         item.next_action = null;
+        if (item.status === 'pending') item.blocked_reason = null;
         delete item.stop;
         // The record goes first: a crash may leave a record of a pause that still holds, never a resume without one.
         await store.event('item.unpaused', { id, status: item.status, by, pause: stop ?? null });
