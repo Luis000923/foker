@@ -57,12 +57,15 @@ export {
   originReason,
 } from './origin.js';
 export {
+  acquireLock as acquireFileLock,
   atomicJson,
+  type HeldLock,
   isSharingError,
   type ProcessIdentity,
   processEnded,
   processIdentity,
   processStartTime,
+  removeAbandonedLockFiles,
   retrySharing,
   withLock,
 } from './storage.js';

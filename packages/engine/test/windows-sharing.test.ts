@@ -119,8 +119,8 @@ describe('sharing violations on Windows', () => {
 
   it('elsewhere the same codes are real errors: no retry', async () => {
     on('linux');
-    faults.push({ op: 'link', match: /x\.lock$/, code: 'EPERM', times: 1 });
-    await expect(withLock(lock, async () => {})).rejects.toThrow(/EPERM/);
+    faults.push({ op: 'link', match: /x\.lock$/, code: 'EBUSY', times: 1 });
+    await expect(withLock(lock, async () => {})).rejects.toThrow(/EBUSY/);
     let calls = 0;
     const denied = Object.assign(new Error('x'), { code: 'EBUSY' });
     const operation = () => {
