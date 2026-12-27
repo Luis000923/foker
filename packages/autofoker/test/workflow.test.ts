@@ -16,7 +16,7 @@ import {
   runStatus,
   StateStore,
 } from '../src/index.js';
-import { ANSWERS, planned, project, TARGET, work } from './helpers.js';
+import { ANSWERS, planned, project, SMALL_ANSWERS, TARGET, work } from './helpers.js';
 import { personResumes } from './person.js';
 
 const state = (root: string) => new StateStore(root).load();
@@ -106,9 +106,14 @@ describe('Escenario 2: desarrollo autónomo con evidencia', () => {
     for (const h of ready.held) await expect(claimItem(env.root, h.id)).rejects.toThrow();
   });
 
+  // Each item is a real submit, about a hundred `git` processes: the second model or private route would add time
+  // on Windows ARM64 and no new case. The first check keeps the small plan as varied as the complete one.
   it('recorre el plan completo hasta la fase done', async () => {
     const env = await project();
-    await planned(env.root, 'full');
+    const wholePlan = await planProject(env.root, ANSWERS, { mode: 'full', target: TARGET });
+    const plan = await planned(env.root, 'full', undefined, SMALL_ANSWERS);
+    const cases = (items: readonly AutofokerItem[]) => [...new Set(items.map((i) => `${i.kind} ${i.agent}`))].sort();
+    expect(cases(plan.items)).toEqual(cases(wholePlan.items));
     for (let guard = 0; guard < 60; guard++) {
       const s = await state(env.root);
       const next = nextItems(s, 1);

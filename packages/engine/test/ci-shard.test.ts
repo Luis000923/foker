@@ -1,7 +1,7 @@
 import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { longestFirst, partition, readWeights } from '../../../scripts/test-shard.js';
+import { longestFirst, partition, readWeights, unmeasured } from '../../../scripts/test-shard.js';
 import { weightsFromLogs } from '../../../scripts/test-weights.mjs';
 
 const packagesDir = fileURLToPath(new URL('../../', import.meta.url));
@@ -28,6 +28,10 @@ describe('test shards', () => {
     const shards = partition(files, 2, { a: 9, b: 1, deleted: 50 });
     expect(shards.flat().sort()).toEqual([...files].sort());
     expect(partition(files, 2, {}).flat().sort()).toEqual([...files].sort());
+  });
+
+  it('knows which files have no weight', () => {
+    expect(unmeasured(['a', 'new', 'constructor'], { a: 1, deleted: 2 })).toEqual(['new', 'constructor']);
   });
 
   it('balances the load and starts with the longest file', () => {

@@ -37,6 +37,11 @@ export function partition(files: readonly string[], count: number, weights: Weig
   return groups.map((group) => group.files);
 }
 
+/** Files without a weight. New tests make the shards drift apart little by little: past a tenth, the run says it. */
+export function unmeasured(files: readonly string[], weights: Weights): string[] {
+  return files.filter((file) => !Object.hasOwn(weights, file));
+}
+
 export function readWeights(): Weights {
   return JSON.parse(readFileSync(new URL('./test-weights.json', import.meta.url), 'utf8'));
 }
@@ -49,7 +54,11 @@ export class DurationSequencer extends BaseSequencer {
   override async shard(files: TestSpecification[]): Promise<TestSpecification[]> {
     const { index, count } = this.ctx.config.shard ?? { index: 1, count: 1 };
     const paths = files.map((spec) => this.path(spec));
-    const mine = new Set(partition(paths, count, readWeights())[index - 1]);
+    const weights = readWeights();
+    const unknown = unmeasured(paths, weights).length;
+    if (unknown > paths.length / 10)
+      console.warn(`${unknown} of ${paths.length} test files have no weight: renew it with scripts/test-weights.mjs`);
+    const mine = new Set(partition(paths, count, weights)[index - 1]);
     return files.filter((spec) => mine.has(this.path(spec)));
   }
 
