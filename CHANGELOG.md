@@ -16,7 +16,7 @@ El detalle de cada versión, con evidencias y límites, está en [docs/versions/
   original ya no da `VERIFIED`. En una migración nueva cuyo original acepta escrituras, hace falta ese escenario o
   `no_concurrency` con el motivo. Las migraciones ya empezadas siguen con la regla anterior.
 - `execution.simplicity: balanced` en `foker/config/models.yaml`, experimental y desactivado por defecto
-  ([ADR-078](docs/adr/ADR-078-smallest-change.md)): agrupa las unidades del plan que solo difieren en lo que nombran, las
+  ([ADR-078](docs/adr/ADR-078-smallest-change.md)): agrupa las entidades y páginas públicas que los requisitos declaran sencillas, las
   pruebas pedidas junto a un trabajo pasan a ser un criterio suyo y el brief de código lleva una regla de reutilización
   adaptada de Ponytail. No cambia gates, alcances ni aprobaciones.
 - El escáner de secretos lee los comentarios de los archivos de configuración (`secret/config-comment`).
