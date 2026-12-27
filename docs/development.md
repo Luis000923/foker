@@ -125,6 +125,9 @@ Measured in December 2026 on the runners of GitHub, before and while changing `c
 - **The temporary directory was on `C:`**, a much slower disk than `D:`, where the checkout is. The zero-config smoke
   installs the packages about a dozen times: 518 s on `C:`, 63 to 114 s on `D:`. `ci.yml` moves `TEMP` and `TMP`;
   `nightly.yml` keeps the default directory on x64.
+- The default plan of 17 items is walked to `done` by `whole-plan.test.ts`, with its dependencies, agents, ledger and
+  three interruptions: on Linux in every CI run, on the six platforms in `nightly.yml` (`FOKER_WHOLE_PLAN=1`). The
+  other systems walk a plan of 14 items in CI, with the same kinds of item (`workflow.test.ts`).
 - **The slow suites of Windows wait for Git.** One suite of 7 tests starts 4688 `git` processes, at about 40 ms each on
   Windows. Neither a faster disk nor a RAM disk changes that much. Fewer processes per snapshot
   (`repoInfo` and `git config` in `packages/engine/src/integrity/snapshot.ts`) would.

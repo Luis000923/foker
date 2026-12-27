@@ -107,8 +107,9 @@ describe('Escenario 2: desarrollo autónomo con evidencia', () => {
   });
 
   // Each item is a real submit, about a hundred `git` processes: the second model or private route would add time
-  // on Windows ARM64 and no new case. The first check keeps the small plan as varied as the complete one.
-  it('recorre el plan completo hasta la fase done', async () => {
+  // on Windows ARM64 and no new case. The first check keeps the small plan as varied as the complete one, which
+  // `whole-plan.test.ts` walks on Linux and in the nightly run.
+  it('recorre un plan reducido hasta la fase done', async () => {
     const env = await project();
     const wholePlan = await planProject(env.root, ANSWERS, { mode: 'full', target: TARGET });
     const plan = await planned(env.root, 'full', undefined, SMALL_ANSWERS);
