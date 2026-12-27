@@ -1,7 +1,7 @@
 # Formal verification report: 0.1.6-beta.4.1
 
 State of the TLA+ models of Foker at the end of the consolidation of `0.1.6-beta.4.1` (`f3429cd`), with the changes that this
-report comes with and the pull requests #105 (`37ea034`) and #107 (`9128100`), which were merged meanwhile. The guide for daily work is
+report comes with and the pull requests #105 (`37ea034`), #107 (`9128100`) and #108 (`42c0353`), which were merged meanwhile. The guide for daily work is
 [README.md](README.md); the join between each property and the code is in [traceability.md](traceability.md).
 
 **What this shows.** TLC visited every state of small models of the critical mechanisms, and no property failed.
@@ -63,9 +63,13 @@ or invariant was reduced to reach it.
 
 ### EXTENDED
 
-Two domains of the budget remain in this profile, `Budget.cfg` and `BudgetWide.cfg`. They are **incomplete**. The longest local
-runs visited 15,529,795 distinct states (depth 9, 40 min) and 13,577,988 (depth 8, 25 min) without a violation. A run in Actions
-([51998844000](https://github.com/Luis000923/Foker/actions/runs/51998844000)) has a limit of 355 minutes and was still working when this text was written.
+Two domains of the budget remain in this profile, `Budget.cfg` and `BudgetWide.cfg`. They are **incomplete**.
+
+- `Budget.cfg`: a run in Actions ([51998844000](https://github.com/Luis000923/Foker/actions/runs/51998844000), on `f3429cd`) was cut by its
+  limit of 355 minutes. It had visited 41,259,391 distinct states (2,263,795,373 generated, depth 14) without a violation, and
+  10,675,897 were waiting. The queue had stopped growing, but nobody knows how much was left.
+- `BudgetWide.cfg`: that run did not reach it. Its longest run is local, with an earlier revision of the model: 13,577,988
+  distinct states (depth 8, 25 min) without a violation.
 
 ### `FileLockWide.cfg`: from incomplete to complete
 
@@ -131,7 +135,7 @@ tests that the row cites were run. All 47 are now detected. The first pass left 
 | `FileLock.HolderKeepsLock`, `RightIsExclusive` | The tests of a blind release and of the right of a living process existed and were not cited |
 | `SyncTx.EditKept`, `StagingIsHarmless`, `JournalCoversChanges` | The row named a test or a place that was too general |
 
-The 47 were repeated, with the same result, on the code that the pull requests #105 and #107 changed. The other models,
+The 47 were repeated, with the same result, on the code that the pull requests #105, #107 and #108 changed. The other models,
 `MigrationClose` and `MigrationFinish` among them, have the same table, and their mutants were not repeated in the code. `MigrationRun.CommandsEnd` cites no
 test: that every command of a migration ends is shown only in the model.
 
@@ -189,9 +193,9 @@ is not lifted without a person, that a damaged checkpoint is skipped, that `sync
 with checkpoint, restore and rollback, and the uninstall. The native package of `linux-x64` was built on the computer of the
 maintainer, so that run does not compare it. The same script passed there. `linux-arm64` was compared and not installed.
 
-## Effect of the pull requests #105 and #107
+## Effect of the pull requests #105, #107 and #108
 
-They added the models `MigrationClose` and `MigrationFinish` and changed sources that are modelled here, so earlier results did not cover them:
+The first two added the models `MigrationClose` and `MigrationFinish` and changed sources that are modelled here, so earlier results did not cover them:
 
 | Changed source | Models concerned |
 | --- | --- |
@@ -204,9 +208,17 @@ They added the models `MigrationClose` and `MigrationFinish` and changed sources
 | --- | --- |
 | STANDARD on the merge `37ea034` ([run 52003999923](https://github.com/Luis000923/Foker/actions/runs/52003999923)) | 286 checks, as expected |
 | STANDARD on the merge `9128100` ([run 52023948445](https://github.com/Luis000923/Foker/actions/runs/52023948445)) | 304 checks, as expected |
+| STANDARD on the merge `42c0353` ([run 52035381481](https://github.com/Luis000923/Foker/actions/runs/52035381481)) | 304 checks, as expected |
 | FAST, STANDARD and RELEASE with the present models, on this computer | The table above |
 | The 47 changes in the code and the tests that the traceability cites | All detected |
 | DEEP with #105 and without #107 ([run 52009052508](https://github.com/Luis000923/Foker/actions/runs/52009052508)) | 298 checks, as expected, `FileLockWide.cfg` and `Autonomy.cfg` among them |
+
+#108 changes no model, so TLC gives the same result; what was repeated is the join with the code. It touches three modelled
+sources. `migration/recover.ts` (`MigrationRestore`) saves a checkpoint after a comparison that proves more than the earlier
+ones, with the write and the prune that the model describes; a test restores such a checkpoint. The step that discards it
+when a file changed during the copy is not in the model and no test covers it. `workflow.ts` (`RunControl`) changes the
+advice and the text that an agent gets, not claims, pauses or reservations. `integrations/src/sync.ts` changes the plan of a sync,
+before the transaction that `SyncTx` describes.
 
 DEEP was not repeated after #107. That pull request changes no earlier model, and its own largest configuration,
 `MigrationFinishDeep.cfg`, is also in RELEASE.

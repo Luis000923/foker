@@ -79,7 +79,8 @@ fairness on `Recover`.
 
 | Config | Bounds beyond core | Explored before timeout | Result |
 | --- | --- | --- | --- |
-| `Budget.cfg` | 2 providers, 2 tokens, shares on | 476,484,122 generated, 15,529,795 distinct, depth 9, 40 min | no violation found, **incomplete** |
+| `Budget.cfg` | 2 providers, 2 tokens | 2,263,795,373 generated, 41,259,391 distinct, depth 14, 355 min in Actions | no violation found, **incomplete** |
+| `Budget.cfg` | 2 providers, 2 tokens, shares on | 476,484,122 generated, 15,529,795 distinct, depth 9, 40 min | no violation found, **incomplete** (earlier model revision) |
 | `BudgetWide.cfg` | also limits up to 3 | 348,230,631 generated, 13,577,988 distinct, depth 8, 25 min | no violation found, **incomplete** (earlier model revision) |
 
 These runs are not a verification: they only show that no violation exists within the explored
