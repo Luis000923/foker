@@ -8,7 +8,7 @@
  */
 import { StringDecoder } from 'node:string_decoder';
 import { FokerError } from '@foker/core';
-import { DEFAULT_POLICY, redact, redactSecrets, runCheck } from '@foker/policy';
+import { DEFAULT_POLICY, lineRedactor, redact, runCheck } from '@foker/policy';
 import { trustDenialMessage, trustOptions, trustState } from '../authz/trust.js';
 import { loadConfig } from '../config.js';
 import { runDependencyCheck } from '../dependencies.js';
@@ -157,11 +157,16 @@ export async function execCheck(root: string, name: string, options: ExecOptions
   let optimizerError: ExecResult['optimizer_error'];
   let overhead = 0;
   let writeChain: Promise<void> = Promise.resolve();
+  // A private key takes many lines, and those of both streams may come mixed: each stream remembers its own.
+  const clean = {
+    stdout: lineRedactor((line) => redact(line, env, allowlist)),
+    stderr: lineRedactor((line) => redact(line, env, allowlist)),
+  };
   const record = (stream: OutputStream, raw: string) => {
     const t0 = performance.now();
     try {
       // Redacción antes de cualquier persistencia o resumen: variables no permitidas y patrones.
-      const safe = redactSecrets(redact(raw, env, allowlist));
+      const safe = clean[stream](raw);
       digest.push(stream, safe);
       options.onLine?.(stream, safe);
       writeChain = writeChain
