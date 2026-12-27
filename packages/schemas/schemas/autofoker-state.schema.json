@@ -115,6 +115,12 @@
           "description": "How much process the plan gave this work (ADR-073).",
           "enum": ["direct", "light", "standard", "advanced"]
         },
+        "joined": {
+          "description": "Planned units that this one took in (ADR-078). A new plan joins these again and no others.",
+          "type": "array",
+          "maxItems": 20,
+          "items": { "type": "string", "pattern": "^T[0-9]{2,3}$" }
+        },
         "scope_default": {
           "description": "The scope is the default of the command that added the task: it says where the agent may write, not how wide the work is.",
           "type": "boolean"

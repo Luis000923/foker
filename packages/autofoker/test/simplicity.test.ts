@@ -21,11 +21,16 @@ import {
 import { ANSWERS, TARGET } from './helpers.js';
 
 const balanced = { schema_version: 1, execution: { simplicity: 'balanced' } } as never;
-const foldTestInputs = (inputs: Parameters<typeof foldInputs>[0], existing: string[] = []) =>
-  foldInputs(inputs, existing);
+const foldTestInputs = (inputs: Parameters<typeof foldInputs>[0], existing: string[] = [], tested = false) =>
+  foldInputs(inputs, new Map(existing.map((k) => [k, tested])));
 const prompt = (text: string, on: boolean) =>
-  optimizePrompt({ recognition: null, skills: [], text, language: 'en', ...(on ? { balanced: { existing: [] } } : {}) })
-    .tasks;
+  optimizePrompt({
+    recognition: null,
+    skills: [],
+    text,
+    language: 'en',
+    ...(on ? { balanced: { existing: new Map() } } : {}),
+  }).tasks;
 
 describe('tests asked for with the work', () => {
   it.each([
@@ -70,6 +75,11 @@ describe('tests asked for with the work', () => {
   ])('stay a unit with %s', (_case, titles, existing) => {
     const inputs = titles.map((title) => ({ title }));
     expect(foldTestInputs(inputs, existing)).toEqual(inputs);
+  });
+
+  it('are not added again when the backlog unit already has them', () => {
+    const out = foldTestInputs([{ title: 'Create login page' }, { title: 'write tests' }], ['create login page'], true);
+    expect(out.map((o) => o.title)).toEqual(['Create login page']);
   });
 
   it('reach the work written after them too', () => {
@@ -243,6 +253,28 @@ describe('a run keeps the cut it began with', () => {
     const again = await applyPlan(root, await plan([...pages, { path: '/faq' }]), { mode: 'guided' });
     expect(again.items.find((i) => i.id === pagesDone?.id)).toMatchObject({ title: pagesDone?.title, status: 'done' });
     expect(again.items.find((i) => i.title.startsWith('Ruta /faq'))?.status).toBe('pending');
+  });
+
+  it.each([
+    ['a purpose changes', [pages[0], { path: '/about', purpose: 'Otro' }, { path: '/faq' }]],
+    ['the pages change order', [{ path: '/faq' }, pages[0], { path: '/about' }]],
+    ['a page goes away', [pages[0], { path: '/faq' }]],
+  ] as [string, Route[]][])('and paused work stays paused when %s', async (_case, routes) => {
+    await set('balanced');
+    await applyPlan(root, await plan([...pages, { path: '/faq' }]), { mode: 'guided' });
+    await new StateStore(root).update(async (state) => {
+      for (const item of state.items)
+        if (/^T/.test(item.id)) Object.assign(item, { status: 'paused', paused_from: 'pending' });
+    });
+    const again = await applyPlan(root, await plan(routes), { mode: 'guided' });
+    expect(again.items.filter((i) => /^T/.test(i.id) && i.status !== 'paused')).toEqual([]);
+  });
+
+  it('and a state that cannot be read does not stop a plan that writes nothing', async () => {
+    await set('off');
+    await begin();
+    await writeFile(join(root, '.foker/autofoker/state.json'), '{broken');
+    expect((await plan()).items.length).toBeGreaterThan(0);
   });
 
   it('but tasks of the person before the first plan do not decide it', async () => {

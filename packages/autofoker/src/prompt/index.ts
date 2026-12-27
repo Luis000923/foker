@@ -4,7 +4,7 @@ import type { AutofokerItem } from '@foker/schemas';
 import { msg } from '../messages.js';
 import { cleanText, sanitizeText } from '../protect.js';
 import type { ProjectRecognition } from '../recognize.js';
-import { foldTests } from '../simplicity.js';
+import { type Backlog, foldTests } from '../simplicity.js';
 import { classifyTitle, MAX_TASK_INPUT_BYTES, MAX_TASKS_PER_CALL } from '../tasks.js';
 import { conceptsOf } from './concepts.js';
 import { type Criterion, isTrivial, type QualityLine, qualityFor } from './criteria.js';
@@ -40,8 +40,8 @@ export interface PromptProject {
   checks?: readonly string[];
   /** Existing files from the Project Map. */
   paths?: readonly string[];
-  /** Only with `execution.simplicity: balanced` (ADR-078): `taskKey` of the backlog, whose units take no more work. */
-  balanced?: { existing: readonly string[] };
+  /** Only with `execution.simplicity: balanced` (ADR-078): what the backlog already has. */
+  balanced?: { existing: Backlog };
 }
 
 export interface PromptInput extends PromptProject {

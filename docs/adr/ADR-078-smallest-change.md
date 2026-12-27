@@ -43,8 +43,9 @@ are theirs, on Claude Code without Foker, and were not repeated here.
    and sessions are never joined, nor is a title with a risk that the router knows or a common name of people, access or
    money. That list of names is lexical: a delicate entity with another name can be joined, with its checks intact.
    Preparation, approval, quality, security and delivery stay as they are.
-4. **A run keeps its cut.** A plan that already has units joins again only what its stored titles show as joined.
-   Changing the setting, or adding a page, does not open finished units again.
+4. **A run keeps its cut.** Each joined unit stores the ids it took in (`joined`), and a new plan joins those and no
+   others. Changing the setting, or adding a page at the end, does not open finished units again. Work that leaves a
+   joined unit keeps its pause.
 5. **One rule in the brief of code**, adapted from Ponytail: 492 characters, once for each unit, and none at the start.
    It says what may never be cut.
 6. **Review of complexity on request.** The skill `code-review` names a reference that is read only when a person asks.
@@ -70,6 +71,7 @@ Not known until a paid run is authorized: cost, tokens, quality, and whether age
 
 ## Consequences
 
+- Changing or removing one part of a finished joined unit opens all of it again. Apart, only that part would open.
 - A joined unit that fails is repeated whole, and its parts cannot go in parallel.
 - The host has fewer hand-overs, and each code brief is 492 characters longer.
 - Text from Ponytail is under MIT; the notice is in `NOTICE`. It is not updated automatically.

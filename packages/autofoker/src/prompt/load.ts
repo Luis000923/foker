@@ -14,9 +14,9 @@ import type { ProjectMap } from '@foker/schemas';
 import { parse } from 'yaml';
 import { sanitizeText } from '../protect.js';
 import { recognizeProject } from '../recognize.js';
-import { isBalanced } from '../simplicity.js';
+import { backlogOf, isBalanced } from '../simplicity.js';
 import { loadModels, PATHS, readInside, StateStore } from '../store.js';
-import { type TaskInput, taskKey } from '../tasks.js';
+import type { TaskInput } from '../tasks.js';
 import { technologyIds, technologyProfile } from '../technology/index.js';
 import { describeTasks, type PromptProject } from './index.js';
 import type { SkillInfo } from './skills.js';
@@ -93,10 +93,14 @@ async function mapPaths(root: string): Promise<string[]> {
   }
 }
 
-async function backlogKeys(root: string): Promise<string[]> {
-  const store = new StateStore(root);
-  if (!(await store.exists())) return [];
-  return (await store.load()).items.filter((i) => i.status !== 'cancelled').map((i) => taskKey(i.title));
+/** Without a backlog that can be read nobody knows what is new, so nothing is folded. */
+async function balancedWith(root: string): Promise<Pick<PromptProject, 'balanced'>> {
+  try {
+    const store = new StateStore(root);
+    return { balanced: { existing: backlogOf((await store.exists()) ? (await store.load()).items : []) } };
+  } catch {
+    return {};
+  }
 }
 
 export async function loadPromptProject(root: string): Promise<PromptProject> {
@@ -124,7 +128,7 @@ export async function loadPromptProject(root: string): Promise<PromptProject> {
     paths,
     requirements: documents.join('\n'),
     checks: Object.keys(config?.validation?.checks ?? {}),
-    ...(isBalanced(models) ? { balanced: { existing: await backlogKeys(root) } } : {}),
+    ...(isBalanced(models) ? await balancedWith(root) : {}),
   };
 }
 

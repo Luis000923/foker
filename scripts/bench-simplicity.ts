@@ -62,7 +62,7 @@ const rows = [
         skills: [],
         text,
         language: 'en',
-        ...(balanced ? { balanced: { existing: [] } } : {}),
+        ...(balanced ? { balanced: { existing: new Map() } } : {}),
       }).tasks;
     const [a, b] = [run(false), run(true)];
     const said = b.flatMap((t) => [t.title, ...t.criteria.map((c) => c.text)]);

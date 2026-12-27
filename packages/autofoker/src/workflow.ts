@@ -96,7 +96,7 @@ import {
   route,
   tierIndex,
 } from './router.js';
-import { isBalanced, mergeSiblings, simplicitySteps } from './simplicity.js';
+import { isBalanced, joinedOwners, mergeSiblings, simplicitySteps } from './simplicity.js';
 import { cancellationStop } from './stop.js';
 import { loadModels, PATHS, readInside, StateStore, validateProject } from './store.js';
 import { spentSoFar } from './usage.js';
@@ -190,9 +190,11 @@ export async function planProject(
   const resolved = resolveProject(project, options.target);
   const planned = planItems(resolved, options.floors ?? (await agentFloors()));
   const store = new StateStore(root);
-  const units = (await store.exists()) ? (await store.load()).items.filter((i) => /^T\d+$/.test(i.id)) : [];
+  // `applyPlan` is what refuses a state that cannot be read.
+  const saved = await store.load().catch(() => null);
+  const units = (saved?.items ?? []).filter((i) => /^T\d+$/.test(i.id));
   const items = units.length
-    ? mergeSiblings(planned, new Map(units.map((i) => [i.id, i.title])))
+    ? mergeSiblings(planned, units)
     : isBalanced(await loadModels(root).catch(() => null))
       ? mergeSiblings(planned)
       : planned;
@@ -238,8 +240,10 @@ export async function applyPlan(
         a.title === b.title && reach(a) === reach(b) && a.agent === b.agent;
       const kept: string[] = [];
       const added: string[] = [];
+      const owner = joinedOwners(state.items);
       const next = plan.items.map((item) => {
-        const old = previous.get(item.id);
+        // A unit that leaves a joined one keeps its pause.
+        const old = previous.get(item.id) ?? previous.get(owner.get(item.id) ?? '');
         if (old && same(old, item)) {
           kept.push(item.id);
           return old;

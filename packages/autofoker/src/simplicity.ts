@@ -37,27 +37,38 @@ export function isBareTests(title: string): boolean {
   return list.some((w) => w === 'tests' || w === 'pruebas') && list.every((w) => TEST_WORDS.has(w));
 }
 
+/** `taskKey` of each unit of the backlog, and whether it already has the tests of its work as a criterion. */
+export type Backlog = ReadonlyMap<string, boolean>;
+
+export const backlogOf = (items: readonly AutofokerItem[]): Backlog =>
+  new Map(
+    items
+      .filter((i) => i.status !== 'cancelled')
+      .map((i) => [taskKey(i.title), (i.acceptance ?? []).some(isBareTests)]),
+  );
+
 /**
  * Tests asked for with the work are proven by the units that do it: a criterion of each one, not one more unit. It
- * happens only when nothing can be lost: every other unit writes code (documents need no tests), all of them are new
- * and `add` finds room in each. In any other case the list is returned as it was.
+ * happens only when nothing can be lost: every other unit writes code (documents need no tests) and either is new and
+ * has room, or is in the backlog with its tests already. In any other case the list is returned as it was.
  */
 export function foldTests<T extends { title: string }>(
   units: readonly T[],
-  existing: readonly string[],
+  existing: Backlog,
   add: (unit: T, criterion: string) => T | null,
 ): T[] {
   const tests = units.filter((u) => isBareTests(u.title));
   const [bare] = tests;
   if (!bare || tests.length > 1) return [...units];
-  const taken = new Set(existing);
   const out: T[] = [];
   let hosts = 0;
   for (const unit of units) {
     if (unit === bare) continue;
     const { kind } = classifyTitle(unit.title);
-    const next = kind === 'docs' ? unit : WRITES_CODE.has(kind) ? add(unit, bare.title) : null;
-    if (!next || taken.has(taskKey(unit.title))) return [...units];
+    const covered = existing.get(taskKey(unit.title));
+    if (kind !== 'docs' && (!WRITES_CODE.has(kind) || covered === false)) return [...units];
+    const next = kind === 'docs' ? unit : (add(unit, bare.title) ?? (covered ? unit : null));
+    if (!next) return [...units];
     if (kind !== 'docs') hosts++;
     out.push(next);
   }
@@ -68,7 +79,7 @@ export function foldTests<T extends { title: string }>(
  * `foldTests` for the backlog, where a unit holds 20 criteria. A narrower scope was proposed for the work without its
  * tests, so the unit that takes them goes back to the scope that the person authorized.
  */
-export const foldTestInputs = (inputs: readonly TaskInput[], existing: readonly string[]): TaskInput[] =>
+export const foldTestInputs = (inputs: readonly TaskInput[], existing: Backlog): TaskInput[] =>
   foldTests(inputs, existing, ({ scope: _proposed, ...unit }, criterion) =>
     (unit.acceptance?.length ?? 0) < 20 ? { ...unit, acceptance: [...(unit.acceptance ?? []), criterion] } : null,
   );
@@ -81,12 +92,17 @@ const MAX_TITLE = 200;
 const DELICATE =
   /user|usuari|account|cuenta|role|\brol|permi|session|sesion|token|secret|key|clave|passw|contras|auth|login|admin|pay|pago|card|tarjeta|invoice|factur|refund|reembols|order.?pay|billing|cobro/;
 
+/** The unit that holds each planned id: itself, or the one that took it in. */
+export const joinedOwners = (items: readonly AutofokerItem[]): Map<string, string> =>
+  new Map(items.flatMap((i) => [i.id, ...(i.joined ?? [])].map((id): [string, string] => [id, i.id])));
+
 /**
  * Joins planned entities and public pages that differ only in what they name: same role, kind, dependencies, context
- * and skills. Nothing is lost: scope and tests are the union. `stored` holds the titles by id of a run that already has
- * units: then only what that run had joined is joined, so finished work is not opened again.
+ * and skills. Nothing is lost: scope and tests are the union. `stored` holds the units of a run that already has some:
+ * then only what that run had joined is joined.
  */
-export function mergeSiblings(items: readonly AutofokerItem[], stored?: ReadonlyMap<string, string>): AutofokerItem[] {
+export function mergeSiblings(items: readonly AutofokerItem[], stored?: readonly AutofokerItem[]): AutofokerItem[] {
+  const owner = joinedOwners(stored ?? []);
   const alias = new Map<string, string>();
   const out: AutofokerItem[] = [];
   const open = new Map<string, AutofokerItem>();
@@ -98,17 +114,31 @@ export function mergeSiblings(items: readonly AutofokerItem[], stored?: Readonly
       (item.kind === 'data' || item.kind === 'component') &&
       classifyTask(item).risk.length === 0 &&
       !DELICATE.test(fold(item.title));
-    const key = JSON.stringify([item.agent, item.kind, item.tier, item.deps, item.spec, item.skills, item.priority]);
+    const group = stored ? (owner.get(item.id) ?? item.id) : '';
+    const key = JSON.stringify([
+      group,
+      item.agent,
+      item.kind,
+      item.tier,
+      item.deps,
+      item.spec,
+      item.skills,
+      item.priority,
+    ]);
     const host = mergeable ? open.get(key) : undefined;
     const title = host ? `${host.title}; ${item.title}` : '';
     const scope = host ? [...new Set([...host.scope, ...item.scope])] : [];
-    const kept = !stored || (host && `${stored.get(host.id)}; `.startsWith(`${title}; `));
-    if (host && kept && title.length <= MAX_TITLE && scope.length <= MAX_SCOPE) {
-      Object.assign(host, { title, scope, tests: [...new Set([...host.tests, ...item.tests])] });
+    if (host && title.length <= MAX_TITLE && scope.length <= MAX_SCOPE) {
+      Object.assign(host, {
+        title,
+        scope,
+        tests: [...new Set([...host.tests, ...item.tests])],
+        joined: [...(host.joined ?? []), item.id],
+      });
       alias.set(item.id, host.id);
     } else {
       out.push(item);
-      if (mergeable && (!stored || !host)) open.set(key, item);
+      if (mergeable) open.set(key, item);
     }
   }
   return out;

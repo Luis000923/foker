@@ -1143,6 +1143,17 @@ async function runAutofoker(ctx: Context): Promise<Result> {
       const enriched = project ? enrichTaskInputs(vetted.inputs, project, getMessageLanguage()) : vetted.inputs;
       // A list in a file is already cut by the person.
       const units = project?.balanced && !file ? foldTestInputs(enriched, project.balanced.existing) : enriched;
+      // Folded tests are no unit, and the unit that took them has the authorized scope.
+      const shown =
+        units.length === enriched.length
+          ? scopes
+          : scopes.flatMap((s) => {
+              const unit = units.find((u) => u.title === s.title);
+              if (!unit) return [];
+              return unit.scope || s.basis !== 'module-match'
+                ? [s]
+                : [{ ...s, scope: authorized, basis: 'default' as const, reason: msg('scope.notIndependent') }];
+            });
       const result = await addTasks(root, units, {
         defaultScope: authorized,
         ...(text(ctx, 'objective') ? { objective: text(ctx, 'objective') } : {}),
@@ -1154,7 +1165,7 @@ async function runAutofoker(ctx: Context): Promise<Result> {
       return {
         data: {
           ...result,
-          scopes: scopes.map((s) => ({ title: s.title, scope: s.scope, basis: s.basis, reason: s.reason })),
+          scopes: shown.map((s) => ({ title: s.title, scope: s.scope, basis: s.basis, reason: s.reason })),
           next: { ...next, ready: next.ready.map(publicItem) },
         },
         warnings: [
