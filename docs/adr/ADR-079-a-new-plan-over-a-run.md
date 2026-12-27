@@ -29,16 +29,19 @@ to be proven. The stored state only gives what was done, stopped or asked for ap
    performance and delivery open again when a unit that they waited for changes or leaves, or when there is one that they
    never waited for.
 3. Tasks of the person and findings of the audit stay. Their dependencies follow the unit to its new id. A unit is found
-   by its title, and by its files only if its title is new, because two pages can share files. If the unit left the plan
+   by its name (the path of a page, the name of an entity), and by its files only if that name is new, because two pages
+   can share files. If the unit left the plan
    verified, the condition is met. If it left without that, the task is paused with the reason, and a person decides.
    Nothing is dropped in silence.
 4. A plan that changes or drops a unit with a live task is refused before anything is written, also if that unit is
-   paused. The person finishes or cancels it and plans again. A cancelled unit opens again when the plan changes it or
-   what it covers. The performance gate does not: cancelling it is a decision about the run.
+   paused. The exception is a paused unit that the new plan does not have: it stays with its task (rule 5). The person
+   finishes or cancels the unit and plans again. A cancelled unit opens again when the plan changes it, its id or what it
+   covers: doing work twice is visible, and losing it is not. The performance gate does not: cancelling it is a decision about the run.
 5. A pause goes with the work when its id changes. A paused unit that the new plan does not have stays paused, under a
    free id if other work has its own.
 6. A claim never takes a finished or failed task, nor one of other work. A unit that starts from zero does not get the
-   cancelled task of the unit before it.
+   cancelled task of the unit before it. If its id was out of the plan in between, the first claim finds that task and
+   leaves the unit paused: a person cancelled it, so a person lets it go on.
 7. A stored state with loose dependencies, from an older version, says so (`depends_on_missing`). Planning again repairs
    it.
 

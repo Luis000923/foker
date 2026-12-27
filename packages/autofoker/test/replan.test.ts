@@ -180,6 +180,16 @@ describe('units that share files', () => {
     expect(items.find((i) => i.id === 'U01')?.deps).toEqual([named(items, 'Ruta /p/[id]').id]);
   });
 
+  it('are told apart by their path when their purposes change too', () => {
+    const before = planOf(list);
+    const p = named(before, 'Ruta /p:');
+    Object.assign(p, { status: 'paused', paused_from: 'pending' });
+    const routes = less.routes.map((r) => ({ ...r, purpose: 'other' }));
+    const { items } = replan([...before, asked({ deps: [p.id] })], { ...less, routes });
+    expect(items.filter((i) => i.status === 'paused').map((i) => i.title)).toEqual(['Ruta /p: other']);
+    expect(items.find((i) => i.id === 'U01')?.deps).toEqual([named(items, 'Ruta /p:').id]);
+  });
+
   it('do not stop the authentication with the login page', () => {
     const needs = { ...list, routes: [page('/'), page('/login')] };
     const before = planOf(needs);
@@ -202,6 +212,13 @@ describe('work cancelled to change the plan', () => {
 
   it('does not open the performance gate again', () => {
     expect(replan(cancelled('O01'), more).items.find((i) => i.id === 'O01')?.status).toBe('cancelled');
+  });
+
+  it.each(['Q01', 'S01'])('does not open the gate again for a cancelled %s', (id) => {
+    const before = cancelled(id);
+    const gate = before.find((i) => i.id === 'O01') as AutofokerItem;
+    gate.deps = gate.deps.filter((d) => d !== id);
+    expect(replan(before, small).added).toEqual([]);
   });
 
   it('asks for another task than the cancelled one', () => {
@@ -373,6 +390,27 @@ describe('over real tasks', () => {
     const plan = await planProject(run.env.root, answers(both), { mode: 'full', target: TARGET });
     expect(plan.items.length).toBeGreaterThan(0);
     await expect(applyPlan(run.env.root, plan, { mode: 'full' })).rejects.toThrow();
+  }, 60_000);
+
+  it('a claim does not cancel the live task of a paused unit that lost its id', async () => {
+    const run = await start(both);
+    const { id } = await run.get('Modelo B');
+    await claimItem(run.env.root, id);
+    const live = (await run.get('Modelo B')).task_id as string;
+    await run.store.update(async (s) => {
+      Object.assign(named(s.items, 'Modelo B'), { status: 'paused', paused_from: 'blocked' });
+    });
+    // Its count goes with it, so the token of the next unit with the id is the same.
+    await run.plan({ ...both, entities: ['A'] });
+    await run.plan({ ...both, entities: ['A', 'C'] });
+    await run.store.update(async (s) => {
+      const c = named(s.items, 'Modelo C');
+      c.id = id;
+      delete c.budget_requeues;
+    });
+    await claimItem(run.env.root, id);
+    expect((await new TaskStore(run.env.root).get(live)).state).toBe('RUNNING');
+    expect((await run.get('Modelo C')).task_id).not.toBe(live);
   }, 60_000);
 
   it('the tasks of the person are still there', async () => {

@@ -21,6 +21,9 @@ export interface Reconciled {
 }
 
 /** Quality, security, performance and delivery speak about all the work, not about one part of it. */
+/** What a title names, without what can change in it: the purpose of a page or the way to sign in. */
+const nameOf = (item: AutofokerItem) => /^(?:Ruta \S+:|Autenticación)/.exec(item.title)?.[0] ?? item.title;
+
 const speaksOfAll = (item: AutofokerItem) => /^[QSOL]\d+$/.test(item.id);
 
 /** `liveTasks`: tasks that did not end, because a paused unit can still have one. */
@@ -48,14 +51,14 @@ export function reconcilePlan(
     return files.every((p) => own.has(p));
   };
   /**
-   * Where the work of a stored unit is now. Ids move when the plan changes and two pages can share files, so the title
-   * comes first. The files only find a unit with a new title, and then more than one can be the answer.
+   * Where the work of a stored unit is now. Ids move when the plan changes and two pages can share files, so the name
+   * comes first. The files only find a unit with a new name, and then more than one can be the answer.
    */
-  const titles = new Set(state.items.filter((i) => i.origin === 'plan').map((i) => i.title));
+  const names = new Set(state.items.filter((i) => i.origin === 'plan').map(nameOf));
   const heirsOf = (old: AutofokerItem): AutofokerItem[] => {
-    const named = plan.find((i) => i.title === old.title && i.agent === old.agent);
+    const named = plan.find((i) => nameOf(i) === nameOf(old) && i.agent === old.agent);
     if (named) return [named];
-    const renamed = plan.filter((i) => !titles.has(i.title) && covers(i, old));
+    const renamed = plan.filter((i) => !names.has(nameOf(i)) && covers(i, old));
     const sameId = renamed.find((i) => i.id === old.id);
     return sameId ? [sameId] : renamed;
   };
@@ -90,7 +93,10 @@ export function reconcilePlan(
     // What it looked at is gone, starts again, or was never there for it.
     const all =
       speaksOfAll(item) &&
-      (item.deps.some((d) => again.has(d) || (d !== PERFORMANCE_ITEM && !old.deps.includes(d))) ||
+      (item.deps.some(
+        (d) =>
+          again.has(d) || (d !== PERFORMANCE_ITEM && previous.get(d)?.status !== 'cancelled' && !old.deps.includes(d)),
+      ) ||
         old.deps.some((d) => droppedIds.has(d)));
     if (onChanged || all) again.add(item.id);
   }

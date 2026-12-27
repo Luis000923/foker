@@ -905,8 +905,9 @@ export async function claimItem(root: string, id: string, options: ClaimOptions 
       const foreign =
         other.description !== taskDescription(item) || JSON.stringify(other.scope.paths) !== JSON.stringify(item.scope);
       if (!ended && !foreign) break;
-      // No item names it any more: it would hold a place among the active tasks for ever.
-      if (!ended && other.state !== 'CANCELLED') {
+      // A task that no item names would hold a place among the active ones for ever.
+      const named = state.items.some((i) => i.task_id === other.task_id);
+      if (!ended && !named && other.state !== 'CANCELLED') {
         await new TaskStore(root, { actor: 'foker' }).cancel(other.task_id, 'cancel:claim');
         await settleClaim(root, other.task_id, options.clock);
       }
