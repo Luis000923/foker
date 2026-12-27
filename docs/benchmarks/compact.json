@@ -1,0 +1,478 @@
+[
+  {
+    "name": "biome-fail",
+    "chars": 2499,
+    "before": 1153,
+    "balanced": {
+      "after": 1153,
+      "method": "none"
+    },
+    "aggressive": {
+      "after": 1153,
+      "method": "none"
+    },
+    "adaptive": {
+      "after": 1153,
+      "method": "none"
+    }
+  },
+  {
+    "name": "biome-pass-repo",
+    "chars": 61,
+    "before": 20,
+    "balanced": {
+      "after": 20,
+      "method": "none"
+    },
+    "aggressive": {
+      "after": 20,
+      "method": "none"
+    },
+    "adaptive": {
+      "after": 20,
+      "method": "none"
+    }
+  },
+  {
+    "name": "cargo-check-fail",
+    "chars": 1608,
+    "before": 503,
+    "balanced": {
+      "after": 503,
+      "method": "none"
+    },
+    "aggressive": {
+      "after": 503,
+      "method": "none"
+    },
+    "adaptive": {
+      "after": 503,
+      "method": "none"
+    }
+  },
+  {
+    "name": "cargo-check-pass-repo",
+    "chars": 72,
+    "before": 23,
+    "balanced": {
+      "after": 23,
+      "method": "none"
+    },
+    "aggressive": {
+      "after": 23,
+      "method": "none"
+    },
+    "adaptive": {
+      "after": 23,
+      "method": "none"
+    }
+  },
+  {
+    "name": "cargo-test-fail",
+    "chars": 1223,
+    "before": 383,
+    "balanced": {
+      "after": 383,
+      "method": "none"
+    },
+    "aggressive": {
+      "after": 152,
+      "method": "digest"
+    },
+    "adaptive": {
+      "after": 383,
+      "method": "none"
+    }
+  },
+  {
+    "name": "cargo-test-pass-repo",
+    "chars": 3601,
+    "before": 1126,
+    "balanced": {
+      "after": 681,
+      "method": "noise"
+    },
+    "aggressive": {
+      "after": 681,
+      "method": "noise"
+    },
+    "adaptive": {
+      "after": 681,
+      "method": "noise"
+    }
+  },
+  {
+    "name": "clippy-pass-repo",
+    "chars": 72,
+    "before": 23,
+    "balanced": {
+      "after": 23,
+      "method": "none"
+    },
+    "aggressive": {
+      "after": 23,
+      "method": "none"
+    },
+    "adaptive": {
+      "after": 23,
+      "method": "none"
+    }
+  },
+  {
+    "name": "clippy-repetitive",
+    "chars": 25624,
+    "before": 8008,
+    "balanced": {
+      "after": 8008,
+      "method": "none"
+    },
+    "aggressive": {
+      "after": 456,
+      "method": "digest"
+    },
+    "adaptive": {
+      "after": 8008,
+      "method": "none"
+    }
+  },
+  {
+    "name": "dependency-security-repo",
+    "chars": 300,
+    "before": 95,
+    "balanced": {
+      "after": 95,
+      "method": "none"
+    },
+    "aggressive": {
+      "after": 95,
+      "method": "none"
+    },
+    "adaptive": {
+      "after": 95,
+      "method": "none"
+    }
+  },
+  {
+    "name": "killed-loop",
+    "chars": 1852,
+    "before": 579,
+    "balanced": {
+      "after": 579,
+      "method": "none"
+    },
+    "aggressive": {
+      "after": 579,
+      "method": "none"
+    },
+    "adaptive": {
+      "after": 579,
+      "method": "none"
+    }
+  },
+  {
+    "name": "secret-scan-fail",
+    "chars": 192,
+    "before": 60,
+    "balanced": {
+      "after": 60,
+      "method": "none"
+    },
+    "aggressive": {
+      "after": 60,
+      "method": "none"
+    },
+    "adaptive": {
+      "after": 60,
+      "method": "none"
+    }
+  },
+  {
+    "name": "static-security-fail",
+    "chars": 578,
+    "before": 182,
+    "balanced": {
+      "after": 182,
+      "method": "none"
+    },
+    "aggressive": {
+      "after": 182,
+      "method": "none"
+    },
+    "adaptive": {
+      "after": 182,
+      "method": "none"
+    }
+  },
+  {
+    "name": "static-security-repo",
+    "chars": 1064,
+    "before": 333,
+    "balanced": {
+      "after": 333,
+      "method": "none"
+    },
+    "aggressive": {
+      "after": 333,
+      "method": "none"
+    },
+    "adaptive": {
+      "after": 333,
+      "method": "none"
+    }
+  },
+  {
+    "name": "tsc-fail",
+    "chars": 539,
+    "before": 169,
+    "balanced": {
+      "after": 169,
+      "method": "none"
+    },
+    "aggressive": {
+      "after": 169,
+      "method": "none"
+    },
+    "adaptive": {
+      "after": 169,
+      "method": "none"
+    }
+  },
+  {
+    "name": "tsc-pass-repo",
+    "chars": 219,
+    "before": 70,
+    "balanced": {
+      "after": 70,
+      "method": "none"
+    },
+    "aggressive": {
+      "after": 70,
+      "method": "none"
+    },
+    "adaptive": {
+      "after": 70,
+      "method": "none"
+    }
+  },
+  {
+    "name": "tsc-repetitive",
+    "chars": 31892,
+    "before": 9967,
+    "balanced": {
+      "after": 9967,
+      "method": "none"
+    },
+    "aggressive": {
+      "after": 1530,
+      "method": "digest"
+    },
+    "adaptive": {
+      "after": 1530,
+      "method": "digest"
+    }
+  },
+  {
+    "name": "vitest-fail",
+    "chars": 2301,
+    "before": 796,
+    "balanced": {
+      "after": 796,
+      "method": "none"
+    },
+    "aggressive": {
+      "after": 796,
+      "method": "none"
+    },
+    "adaptive": {
+      "after": 796,
+      "method": "none"
+    }
+  },
+  {
+    "name": "vitest-interrupted",
+    "chars": 29,
+    "before": 10,
+    "balanced": {
+      "after": 10,
+      "method": "none"
+    },
+    "aggressive": {
+      "after": 10,
+      "method": "none"
+    },
+    "adaptive": {
+      "after": 10,
+      "method": "none"
+    }
+  },
+  {
+    "name": "vitest-pass-repo-verbose",
+    "chars": 16672,
+    "before": 5324,
+    "balanced": {
+      "after": 2349,
+      "method": "noise"
+    },
+    "aggressive": {
+      "after": 2349,
+      "method": "noise"
+    },
+    "adaptive": {
+      "after": 2349,
+      "method": "noise"
+    }
+  },
+  {
+    "name": "npm-install-conflict",
+    "chars": 9051,
+    "before": 2829,
+    "balanced": {
+      "after": 78,
+      "method": "noise"
+    },
+    "aggressive": {
+      "after": 78,
+      "method": "noise"
+    },
+    "adaptive": {
+      "after": 78,
+      "method": "noise"
+    }
+  },
+  {
+    "name": "actions-late-failure",
+    "chars": 25151,
+    "before": 8048,
+    "balanced": {
+      "after": 75,
+      "method": "noise"
+    },
+    "aggressive": {
+      "after": 75,
+      "method": "noise"
+    },
+    "adaptive": {
+      "after": 75,
+      "method": "noise"
+    }
+  },
+  {
+    "name": "spanish-and-neutral-words",
+    "chars": 8307,
+    "before": 2747,
+    "balanced": {
+      "after": 72,
+      "method": "noise"
+    },
+    "aggressive": {
+      "after": 72,
+      "method": "noise"
+    },
+    "adaptive": {
+      "after": 72,
+      "method": "noise"
+    }
+  },
+  {
+    "name": "errors-that-differ-in-a-number",
+    "chars": 5172,
+    "before": 1673,
+    "balanced": {
+      "after": 705,
+      "method": "noise"
+    },
+    "aggressive": {
+      "after": 671,
+      "method": "digest"
+    },
+    "adaptive": {
+      "after": 705,
+      "method": "noise"
+    }
+  },
+  {
+    "name": "git-status",
+    "chars": 64,
+    "before": 20,
+    "balanced": {
+      "after": 20,
+      "method": "none"
+    },
+    "aggressive": {
+      "after": 20,
+      "method": "none"
+    },
+    "adaptive": {
+      "after": 20,
+      "method": "none"
+    }
+  },
+  {
+    "name": "git-diff",
+    "chars": 7017,
+    "before": 2318,
+    "balanced": {
+      "after": 2318,
+      "method": "none"
+    },
+    "aggressive": {
+      "after": 2318,
+      "method": "none"
+    },
+    "adaptive": {
+      "after": 2318,
+      "method": "none"
+    }
+  },
+  {
+    "name": "git-log",
+    "chars": 2649,
+    "before": 828,
+    "balanced": {
+      "after": 828,
+      "method": "none"
+    },
+    "aggressive": {
+      "after": 828,
+      "method": "none"
+    },
+    "adaptive": {
+      "after": 828,
+      "method": "none"
+    }
+  },
+  {
+    "name": "source-file",
+    "chars": 30850,
+    "before": 9671,
+    "balanced": {
+      "after": 9671,
+      "method": "none"
+    },
+    "aggressive": {
+      "after": 9671,
+      "method": "none"
+    },
+    "adaptive": {
+      "after": 9671,
+      "method": "none"
+    }
+  },
+  {
+    "name": "document",
+    "chars": 57781,
+    "before": 18217,
+    "balanced": {
+      "after": 18217,
+      "method": "none"
+    },
+    "aggressive": {
+      "after": 18217,
+      "method": "none"
+    },
+    "adaptive": {
+      "after": 18217,
+      "method": "none"
+    }
+  }
+]
