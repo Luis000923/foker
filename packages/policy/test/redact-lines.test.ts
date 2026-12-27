@@ -293,3 +293,105 @@ test('a line of only spaces after a name takes no quadratic time', () => {
     assert.ok(performance.now() - started < 3000);
   }
 });
+
+test('a secret that spans lines is hidden, with the prefix of CI or of a diff too', () => {
+  const cases: Record<string, string[]> = {
+    'env next line': ['DB_PASS=', V],
+    'env next line digits': ['DB_PASSWORD=', D],
+    'env quote open': ['DB_PASSWORD="', V, '"'],
+    'env backslash': ['DB_PASSWORD=\\', V],
+    'env multiline quoted': [`DB_PASSWORD="${V}`, `${D}`, 'tail"'],
+    'export next': ['export API_KEY=', D],
+    'spaces =': ['client_secret =', V],
+    'json next line': ['"password":', `"${V}"`],
+    'json array': ['"tokens": [', `"${V}",`, `"${D}"`, ']'],
+    'json escaped nl': [`{"password":"${V}\\n${D}"}`],
+    'yaml |': ['password: |', `  ${V}`],
+    'yaml > two': ['password: >-', `  ${V}`, `  ${D}`],
+    'yaml quoted multi': [`password: "${V}`, `  ${D}"`],
+    'yaml list': ['passwords:', `  - ${V}`, `  - ${D}`],
+    'flag newline': ['cli --password \\', V],
+    prompt: ['Password:', V],
+    'header wrapped': ['Authorization: Bearer', D],
+    xml: ['<password>', V, '</password>'],
+    'xml one': [`<password>${V}</password>`],
+    heredoc: ['cat > .env <<EOF', `DB_PASS=${V}`, 'EOF'],
+    'toml triple': ['secret = """', V, '"""'],
+    'env dump diff': ['+DB_PASS=', `+${V}`],
+    'ci prefix': ['job\tstep\t2026-12-27T10:00:00.1Z DB_PASS=', `job\tstep\t2026-12-27T10:00:00.1Z ${V}`],
+    'ci yaml': ['job\tstep\t2026-12-27T10:00:00.1Z password: |', `job\tstep\t2026-12-27T10:00:00.1Z   ${V}`],
+  };
+  for (const [name, lines] of Object.entries(cases)) {
+    const out = run([...lines, 'done']).join('\n');
+    assert.ok(!out.includes(V) && !out.includes(D), name);
+    assert.ok(out.endsWith('done'), name);
+  }
+});
+
+test('the lines after an empty name or a stray quote stay when they are no value', () => {
+  const cases = [
+    ['DB_PASS=', 'API_HOST=example.test', 'error: a1'],
+    ['DB_PASS=', 'NODE_ENV=production1'],
+    ['Password:', 'Listening on 3000'],
+    ['password:', '  required: true', '  type: string'],
+    ['secrets:', '  - db_password', '  - api_key'],
+    ['tokens:', '- name: x1', '  id: 12345678'],
+    ['- password: |', '  user: admin1'],
+    ['secret:', 'src/a.ts(3,4): error TS1005'],
+    ['token:', 'at foo.test.ts:12:3'],
+    ['Missing token', 'step12345678'],
+    ['API_KEY=', 'API_SECRET=', 'done'],
+    ['key: "x', 'FAIL src/a1.test.ts'],
+    ['error: token:', 'src/index1.ts:3:4'],
+    ["password: '", '✖ 3 errors'],
+    ['secret:', '2 failed'],
+    ['password:', 'ERR_PNPM_1234'],
+    ['token:', 'test-login-form-3'],
+  ];
+  for (const lines of cases) assert.deepEqual(run(lines), lines);
+  assert.deepEqual(run(['token="abc', 'error: build failed 3 times']).slice(1), ['error: build failed 3 times']);
+});
+
+test('long lines after or around a name take no quadratic time', () => {
+  const long = 400_000;
+  const cases = [
+    [`password="${'a '.repeat(long / 2)}`],
+    ['<password>'.repeat(long / 10)],
+    [`${'a'.repeat(long)} | `],
+    ['\t'.repeat(long)],
+    ['password:', `${' '.repeat(long)}x`],
+    ['password:', `abcdef${' '.repeat(long)}x`],
+    [`--token${' '.repeat(long)}x`],
+  ];
+  for (const lines of cases) {
+    const started = performance.now();
+    run(lines);
+    assert.ok(performance.now() - started < 3000);
+  }
+});
+
+test('indentation with tabs is no column of CI', () => {
+  for (const lines of [
+    ['\tpassword: |', `\t\t${V}`],
+    ['\t"password":', '\t\t"abcd-efgh-ijkl"'],
+  ])
+    assert.match(run(lines)[1] as string, /REDACTED/);
+});
+
+test('an error after an open quote, a list or an empty name is shown', () => {
+  const errors = ['ECONNREFUSED', 'TS2322', 'error', 'Killed', 'exit=137', 'src/a.ts:4:2', 'v22.23.2', 'HTTP500Error'];
+  for (const open of ['password: "', 'token: "unexpected', 'password:'])
+    for (const error of errors) assert.equal(run([open, error])[1], error, `${open} ${error}`);
+  assert.equal(run(['tokens:', '- NullPointerException'])[1], '- NullPointerException');
+  const many = run(['password: "', ...Array.from({ length: 200 }, () => V)]);
+  assert.ok(many.filter((line) => line !== V).length <= 21);
+});
+
+test('spaces at the end of a line do not matter', () => {
+  for (const lines of [
+    [`DB_PASS=${' '.repeat(60)}`, D],
+    ['password:  ', `  ${V}   `],
+    ['tokens:', `  - ${D}  `],
+  ])
+    assert.match(run(lines)[1] as string, /REDACTED/);
+});

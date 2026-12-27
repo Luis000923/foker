@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -351,4 +352,20 @@ test('a very long word takes no quadratic time', async () => {
   const started = performance.now();
   await compactText(await project(), [...lines, 'a'.repeat(400_000)].join('\n'), { mode: 'aggressive', env });
   assert.ok(performance.now() - started < 5000);
+});
+
+// Mode bits mean nothing there. This says what the guide says: a log is as private as the folder of the project.
+test('on Windows a log takes the permissions of its folder', { skip: process.platform !== 'win32' }, async () => {
+  const root = await project();
+  const icacls = (...args: string[]) => execFileSync('icacls', args, { encoding: 'utf8' });
+  const inherited = (path: string) => (icacls(path).match(/\(I\)/g) ?? []).length;
+  const saved = async () => {
+    await compactText(root, [...passed(400), 'error: a'].join('\n'), { mode: 'balanced', env });
+    const dir = join(root, '.foker', 'logs');
+    const logs = (await readdir(dir)).filter((name) => name.endsWith('.log')).sort();
+    return join(dir, logs.at(-1) as string);
+  };
+  const before = inherited(await saved());
+  icacls(root, '/grant', '*S-1-5-32-545:(OI)(CI)R');
+  assert.equal(inherited(await saved()), before + 1);
 });

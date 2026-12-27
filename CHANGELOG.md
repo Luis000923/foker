@@ -39,6 +39,8 @@ El detalle de cada versión, con evidencias y límites, está en [docs/versions/
     que una persona lo reanude, y `--plan` dice cuáles son. Lo mismo si se pide otra vez con `--tasks`;
   - un estado que esta versión no puede leer se rechaza antes de cambiar ningún documento.
 - `foker exec` dejaba en su log el cuerpo de una clave privada que ocupa varias líneas.
+- La redacción de salidas oculta también un secreto cuyo valor va en las líneas siguientes a su nombre (`DB_PASS=`, comillas
+  sin cerrar, listas YAML o JSON), incluso con el prefijo de un log de CI.
 - El resumen de salidas perdía avisos como `process killed` o un CVE, y cambiaba los números largos y las claves repetidas
   de un JSON.
 - `foker exec` resume los fallos de `node --test` con archivo, línea, valor esperado y obtenido.
