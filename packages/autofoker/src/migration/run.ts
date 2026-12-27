@@ -1053,6 +1053,7 @@ export async function repairTasks(m: Migration): Promise<string[]> {
   const place = m.workspace?.path;
   if (!v || !place) return [];
   const items = (await new StateStore(place).load()).items;
+  const corrects = new Map<string, string>();
   const inputs = v.components
     .filter((c) => c.verdict === 'FAILED')
     .flatMap((c) => {
@@ -1068,9 +1069,11 @@ export async function repairTasks(m: Migration): Promise<string[]> {
         .flatMap((s) =>
           s.differences.filter((d) => !d.accepted).map((d) => `${s.id} #${d.step} ${d.request} ${d.field}`),
         );
+      const title = `${m.id} fix ${c.component} (${before.length + 1}): ${name}`;
+      if (holder) corrects.set(title, holder.id);
       return [
         {
-          title: `${m.id} fix ${c.component} (${before.length + 1}): ${name}`,
+          title,
           description: `Differences with the original: ${[...new Set(differences)].slice(0, 10).join('; ')}. Correct the new code, not the scenario.`,
           agent: unit?.agent ?? 'foker-backend',
           skills: ['technology-migration'],
@@ -1083,7 +1086,7 @@ export async function repairTasks(m: Migration): Promise<string[]> {
     })
     .slice(0, 50);
   if (!inputs.length) return [];
-  return (await addTasks(place, inputs, { defaultScope: ['**'] })).added.map((t) => t.id);
+  return (await addTasks(place, inputs, { defaultScope: ['**'], corrects })).added.map((t) => t.id);
 }
 
 /**

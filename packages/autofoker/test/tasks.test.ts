@@ -2,6 +2,8 @@
  * Issue #19 (ADR-054) · user task lists: parsing, validation, dependencies, parallelism and lifecycle.
  * Real git repos in temp dirs; synthetic data only.
  */
+
+import type { AutofokerItem } from '@foker/schemas';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { stringify } from 'yaml';
 import {
@@ -16,6 +18,7 @@ import {
   parseTaskFile,
   parseTaskText,
   pauseItem,
+  requestOf,
   StateStore,
   taskKey,
 } from '../src/index.js';
@@ -368,6 +371,34 @@ describe('item lifecycle', () => {
     },
     60_000,
   );
+
+  it.each(['pending', 'done'] as const)(
+    'a later fix that is %s does not hide the cancelled one',
+    async (status) => {
+      const { root } = await project();
+      const report = (...ids: string[]) =>
+        ({
+          areas: ['frontend'],
+          findings: ids.map((id) => ({ id, area: 'frontend', severity: 'warning', path: 'public/a.png' })),
+          thresholds: { pass: true, failures: [] },
+        }) as never;
+      await addPerformanceTasks(root, report('PERF-FE-001'));
+      await addPerformanceTasks(root, report('PERF-FE-001', 'PERF-FE-002'));
+      await cancelItem(root, 'U01', { actor: 'cli:ana', origin: { kind: 'terminal' } });
+      await new StateStore(root).update(async (state) => {
+        Object.assign(state.items[1] as AutofokerItem, { status });
+      });
+      expect(await addPerformanceTasks(root, report('PERF-FE-001'))).toMatchObject({ to_confirm: ['U03'] });
+    },
+    60_000,
+  );
+
+  it.each([
+    ['MIG-0001 fix the login page', 'MIG-0001 fix the logout page'],
+    ['Performance (frontend) of charts', 'Performance (frontend): PERF-FE-001'],
+  ])('%s and %s are two requests', (one, other) => {
+    expect(requestOf(one)).not.toBe(requestOf(other));
+  });
 
   it('the step of a person that is separated from cancelled work has no trace of the cancellation', async () => {
     const { root } = await project();

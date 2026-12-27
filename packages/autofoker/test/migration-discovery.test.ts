@@ -311,6 +311,17 @@ describe('trace and corrections', () => {
     expect(next?.title).toMatch(/ \(2\)/);
     expect(next).toMatchObject({ status: 'paused', stop: { cause: 'person_request', actor: 'cli:ana' } });
     expect(await repairTasks(failed)).toEqual([]);
+
+    // The same when the person cancelled the unit of the plan and not its correction.
+    await store.update(async (state) => {
+      state.items = state.items.filter((i) => !i.title.includes(' fix '));
+      for (const i of state.items) Object.assign(i, { status: 'cancelled', stop: next?.stop });
+    });
+    const [instead] = await repairTasks(failed);
+    expect((await store.load()).items.find((i) => i.id === instead)).toMatchObject({
+      status: 'paused',
+      stop: { cause: 'person_request' },
+    });
   });
 });
 
