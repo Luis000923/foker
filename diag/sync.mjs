@@ -20,7 +20,7 @@ if (mode === 'make') { // one process creates a file in a directory that another
   const end = Date.now() + seconds * 1000;
   while (Date.now() < end) for (const d of await readdir(arg).catch(() => [])) await rm(join(arg, d), { recursive: true, force: true }).catch(() => {});
 } else if (mode === 'sync') {
-  const { applySyncTransaction } = await import(pathToFileURL(join(process.cwd(), 'packages/cli/dist/sync-transaction.js')).href);
+  const { applySyncTransaction } = await import(pathToFileURL(process.env.SYNC_DIST ?? join(process.cwd(), 'packages/cli/dist/sync-transaction.js')).href);
   const end = Date.now() + seconds * 1000; const id = `${process.pid}`;
   while (Date.now() < end) {
     // Two processes inside the lock at the same time collide on this marker.
@@ -40,6 +40,6 @@ if (mode === 'make') { // one process creates a file in a directory that another
   const s = join(base, 's'); mkdirSync(s);
   show('foker sync transactions, 4 processes, one project', await Promise.all([1, 2, 3, 4].map(() => run('sync', s))));
   const left = readdirSync(s, { recursive: true }); console.log('left:', left.join(' '));
-  const a = await readFile(join(s, 'a.txt'), 'utf8'), c = await readFile(join(s, 'b/c.txt'), 'utf8'); console.log('files agree:', a.slice(2) === c.slice(2));
+  const a = await readFile(join(s, 'a.txt'), 'utf8'), c = await readFile(join(s, 'b/c.txt'), 'utf8'); console.log('files agree:', a.split(' ')[1] === c.split(' ')[1]);
   rmSync(base, { recursive: true, force: true });
 }
