@@ -345,3 +345,10 @@ test('aggressive keeps a failure told in words that no list has, far from any kn
   assert.ok(r.estimated_tokens.after < r.estimated_tokens.before / 10);
   for (const line of odd) assert.ok(r.text.includes(line), line);
 });
+
+test('a very long word takes no quadratic time', async () => {
+  const lines = Array.from({ length: 400 }, (_, i) => `job\tstep\t2026-12-27T10:00:00.1234567Z copied item ${i}`);
+  const started = performance.now();
+  await compactText(await project(), [...lines, 'a'.repeat(400_000)].join('\n'), { mode: 'aggressive', env });
+  assert.ok(performance.now() - started < 5000);
+});

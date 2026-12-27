@@ -152,15 +152,16 @@ function withoutNoise(raw: readonly string[]): Filtered {
   return { lines, omitted };
 }
 
-/** A line like this many others is routine. A rarer one may tell of a failure in words that no list has. */
+/** A line like this many others, or more, is routine. A rarer one may tell of a failure in words that no list has. */
 const COMMON = 5;
 /** What stays of a line without its numbers, paths, versions and names of packages. */
 const shapeOf = (line: string) =>
   cleanLine(line)
     .replace(STAMP, '$3')
-    .replace(/[^\s]*[\d/@._-][^\s]*/g, '#')
-    .replace(/(?:# ?)+/g, '# ')
-    .trim();
+    .split(/\s+/)
+    .map((word) => (/[\d/@_]|[.-]\w/.test(word) ? '#' : word))
+    .filter((word, k, all) => word && !(word === '#' && all[k - 1] === '#'))
+    .join(' ');
 
 /** Where something is, and what was expected of it: without them an error cannot be fixed. */
 const DETAIL = /[\w)\]]\.\w{1,8}[:(]\d+|^\s*(?:[-+]\s|(?:expected|actual|received)\b)/i;
@@ -169,7 +170,8 @@ const CONTEXT = 3;
 function edges(lines: readonly string[]): Filtered | undefined {
   if (lines.length <= EDGE * 3) return undefined;
   const shapes = new Map<string, number>();
-  for (const line of lines) shapes.set(shapeOf(line), (shapes.get(shapeOf(line)) ?? 0) + 1);
+  const shape = lines.map(shapeOf);
+  for (const x of shape) shapes.set(x, (shapes.get(x) ?? 0) + 1);
   const kept: string[] = [];
   let hidden = 0;
   let gap = false;
@@ -183,7 +185,7 @@ function edges(lines: readonly string[]): Filtered | undefined {
       signal ||
       context > 0 ||
       DETAIL.test(line) ||
-      (shapes.get(shapeOf(line)) ?? 0) < COMMON
+      (shapes.get(shape[i] as string) ?? 0) <= COMMON
     ) {
       kept.push(line);
       gap = false;

@@ -6,7 +6,7 @@
  */
 const MARK = '[REDACTED:named-secret]';
 const KEY =
-  '(?:pass(?:word|wd|phrase)|pwd|secret(?:[_-]?key(?:[_-]?base)?)?|token|(?:api|access|private|encryption|signing|app|account)[_-]?key|credentials?|connection[_-]?string|_auth)';
+  '(?:pass(?:word|wd|phrase)|(?:db|database|smtp|mail|ftp|redis|mysql|pg|postgres|mongo|user|admin|root)_?pass|pwd|secret(?:[_-]?key(?:[_-]?base)?)?|token|(?:api|access|private|encryption|signing|app|account)[_-]?key|credentials?|connection[_-]?string|_auth)';
 const NAME = `(?<![\\w-])[\\w.-]{0,40}?${KEY}`;
 /** `"a"`, `'a'` or the `\"a\"` of a JSON inside a string. */
 const QUOTED = `(?:"((?:[^"\\\\]|\\\\.){4,400})"|'((?:[^'\\\\]|\\\\.){4,400})'|\\\\{1,3}"([^"\\\\]{4,400})\\\\{1,3}")`;
@@ -23,7 +23,7 @@ const ALONE = new RegExp(
 const COLON = new RegExp(`(${NAME}\\s{0,3}:\\s{0,3})([^\\s"',;{}()[\\]]{8,})`, 'gi');
 const FLAG =
   /((?<![\w-])--?[\w-]{0,30}(?:password|passwd|pwd|passphrase|secret|token|api-?key|access-?key)(=|\s{1,4}))(?:"([^"]{3,400})"|'([^']{3,400})'|([^\s"']{4,}))/gi;
-const URL_PASSWORD = /(\b[a-z][a-z0-9+.-]{1,20}:\/\/[^\s/@:"'<>]{0,100}:)([^\s/@"'<>]{1,200})(?=@)/gi;
+const URL_PASSWORD = /(\b[a-z][a-z0-9+.-]{1,20}:\/\/[^\s/@:"'<>[]{0,100}:)([^\s/@"'<>]{1,200})(?=@)/gi;
 const URL_TOKEN = /(\bhttps?:\/\/)([^\s/@:."'<>]{16,200})(?=@)/gi;
 const SIGNATURE = /([?&,\s](?:sig|signature|x-amz-signature|key|auth|response)=["']?)([^\s&"'<>#,]{8,})/gi;
 const HEADER =
@@ -80,13 +80,19 @@ export function redactNamed(line: string): string {
     .replace(NETRC, (all, before, v) => (isValue(v) ? before + MARK : all))
     .replace(SQL, (all, before, v) => (isValue(v) ? before + MARK : all))
     .replace(COLON, (all, before, v) => (hasDigit(v) && isValue(v) && !WORDS.test(v) ? before + MARK : all))
-    .replace(ALONE, (all, before, v) => (isValue(v) && !/[;,]$/.test(v) ? before + MARK : all));
+    .replace(ALONE, (all, before, v) =>
+      isValue(v) && (!/[;,]$/.test(v) || (v.endsWith(',') && hasDigit(v))) ? before + MARK : all,
+    );
   if (/\bcurl\b/.test(out)) out = out.replace(CURL_USER, (all, before, v) => (isValue(v) ? before + MARK : all));
   return out;
 }
 
-const OPENS = new RegExp(`^(\\s*)(?:-\\s+)?["']?[\\w.-]{0,40}?${KEY}["']?\\s{0,3}:\\s*([|>][-+\\d]{0,2})?\\s*$`, 'i');
-const FLAG_OPENS = /(?<![\w-])--?[\w-]{0,30}(?:password|passwd|pwd|passphrase|secret|token|api-?key)\s+\\$/i;
+const OPENS = new RegExp(
+  `^(\\s*)(?:-\\s+)?["']?[\\w.-]{0,40}?${KEY}["']?\\s{0,3}:(?:\\s*([|>][-+\\d]{0,2}))?\\s*$`,
+  'i',
+);
+const FLAG_OPENS =
+  /(?<![\w-])--?[\w-]{0,30}(?:password|passwd|pwd|passphrase|secret|token|api-?key)\s+\\$|(?:password|passwd|passphrase|secret|token)\s{0,3}:\s*\\$|authorization["']?\s{0,3}:\s*(?:(?:bearer|basic)\s*)?$/i;
 /** No key has a value of more lines. */
 const BLOCK_LINES = 200;
 

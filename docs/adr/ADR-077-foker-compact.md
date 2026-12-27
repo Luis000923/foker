@@ -54,7 +54,7 @@ JSON answers, handoffs by reference, output rules in the roles and a tool catalo
   the person says so with `foker compact keep DAYS`.
 - **In the recorded benchmark sessions it would have saved almost nothing**: 0.2 % and 0.0 % of the estimated tokens of tool
   results, replayed without a model, because small projects print few long logs. Four long CI logs of this repository, 1,527,762
-  estimated tokens, went down 37 % with `balanced` and 52 % with `aggressive`, in less than a second each. A script with
+  estimated tokens, went down 37 % with `balanced` and 51 % with `aggressive`, in less than a second each. A script with
   other expressions than the filter looked for their errors, warnings, places and exit codes: all were still there. So the use is long logs, and not every session.
 - [The benchmark](../benchmarks/compact.md) gives estimates. No run with a model has shown a saving in money. The past
   runs suggest that it is small in short tasks: one more turn to read a log back costs what some 1500 tokens cost.

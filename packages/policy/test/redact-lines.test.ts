@@ -273,3 +273,23 @@ test('text that only speaks of secrets stays', () => {
   for (const line of plain) assert.equal(run([line])[0], line);
   assert.deepEqual(run(['token:', '  enabled: true']), ['token:', '  enabled: true']);
 });
+
+test('names cut by a line, short names and a second pass', () => {
+  for (const lines of [[`DB_PASS=${V}`], ['password: \\', V], ['Authorization: Bearer', V], [`password: ${V}1,`]])
+    assert.ok(
+      !run([...lines, 'x'])
+        .join('\n')
+        .includes(V),
+      lines[0],
+    );
+  const once = run([`https://${D}ZZ@github.com/a`]);
+  assert.deepEqual(run(once), once);
+});
+
+test('a line of only spaces after a name takes no quadratic time', () => {
+  for (const end of ['x y', '| z z']) {
+    const started = performance.now();
+    run([`password:${' '.repeat(300_000)}${end}`]);
+    assert.ok(performance.now() - started < 3000);
+  }
+});
