@@ -15,6 +15,15 @@ export const ANSWERS = {
   acceptance: ['Un usuario crea una tarea en menos de 30 segundos'],
 };
 
+/** A project whose plan has every kind of item, agent and dependency of `ANSWERS`, without its repeated cases. */
+export const SMALL_ANSWERS = {
+  ...ANSWERS,
+  requirements: {
+    ...ANSWERS.requirements,
+    architecture: { routes: [{ path: '/' }, { path: '/tasks', auth: true }], entities: [{ name: 'Task' }] },
+  },
+};
+
 export const TARGET = { appDir: '.', cssPath: 'foker/tokens.css' };
 
 const git = (root: string, ...args: string[]) =>
@@ -51,8 +60,8 @@ export function commitAll(root: string, message = 'trabajo'): void {
   git(root, 'commit', '-qm', message, '--allow-empty');
 }
 
-export async function planned(root: string, mode: Mode = 'guided', clock?: () => number) {
-  const plan = await planProject(root, ANSWERS, { mode, target: TARGET });
+export async function planned(root: string, mode: Mode = 'guided', clock?: () => number, answers: unknown = ANSWERS) {
+  const plan = await planProject(root, answers, { mode, target: TARGET });
   const applied = await applyPlan(root, plan, { mode, ...(clock ? { clock } : {}) });
   commitAll(root, 'plan');
   return applied;

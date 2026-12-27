@@ -1,0 +1,80 @@
+name: Nightly
+
+# Every Rust and Vitest test on the six platforms that Foker builds for, each on its own processor, and what the
+# shortcuts of `ci.yml` could hide: no compilation cache, no shards, and the default temporary directory of the system (on Windows
+# x64 another volume than the checkout, with a short 8.3 name in its path).
+on:
+  schedule:
+    - cron: '17 7 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-${{ github.ref }}
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  RUSTFLAGS: -D warnings
+
+jobs:
+  test:
+    name: nightly (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # Two workers where processes start slowly: with three, a test ran out of time on Windows ARM64.
+        include:
+          - { os: ubuntu-24.04, target: x86_64-unknown-linux-gnu, workers: 3 }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu, workers: 3 }
+          - { os: macos-15-intel, target: x86_64-apple-darwin, workers: 2 }
+          - { os: macos-15, target: aarch64-apple-darwin, workers: 2 }
+          - { os: windows-2025, target: x86_64-pc-windows-msvc, workers: 2 }
+          - { os: windows-11-arm, target: aarch64-pc-windows-msvc, workers: 2 }
+    runs-on: ${{ matrix.os }}
+    container: ${{ startsWith(matrix.os, 'ubuntu') && 'rust:1.98.0-bookworm' || '' }}
+    timeout-minutes: 90
+    steps:
+      - name: LF line endings on Windows
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+      # Files are created about four times faster there than on C:. Windows x64 keeps the default directory.
+      - name: Temporary files on the volume of the workspace (Windows ARM64)
+        if: matrix.os == 'windows-11-arm'
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/tmp"
+          printf 'TEMP=%s\\tmp\nTMP=%s\\tmp\n' "$RUNNER_TEMP" "$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Node before pnpm: see ci.yml.
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22.14.0
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - name: Rust toolchain (rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      # An emulated Node or compiler would prove nothing about the processor.
+      - name: Node and Rust run on the processor of the target
+        run: node scripts/check-host-target.mjs ${{ matrix.target }}
+      - run: pnpm install --frozen-lockfile
+      - name: Native addon
+        if: runner.os != 'Windows'
+        run: pnpm build:native
+      - name: Native addon (Windows, cargo)
+        if: runner.os == 'Windows'
+        run: node scripts/build-addon-cargo.mjs ${{ matrix.target }} packages/core
+      - run: pnpm build
+      - run: node packages/cli/dist/bin.js check-deps --offline
+      - run: pnpm test:rust
+      - run: pnpm test:ts --maxWorkers=${{ matrix.workers }}
+        env:
+          # The complete default plan on every platform; `ci.yml` walks it on Linux only (whole-plan.test.ts).
+          FOKER_TEST_WHOLE_PLAN: '1'
+      # Windows ARM64 is not a published platform yet (ADR-014): there is no package to install.
+      - name: Packed zero-config installer
+        if: matrix.os != 'windows-11-arm'
+        run: node scripts/smoke-zero-config.mjs

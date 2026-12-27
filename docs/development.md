@@ -117,6 +117,48 @@ herramientas MCP autocontenidos (sin `$ref`), como exigen los clientes.
 paquete; `tsc` los comprueba contra `src/` con la condición `@foker/source`) y después `cargo test`.
 Los tests no dependen de red ni de la hora; los fixtures se crean en directorios temporales.
 
+### CI performance
+
+Measured in December 2026 on the runners of GitHub, before and while changing `ci.yml`:
+
+- **Windows decided the duration of every run** (38.7 of 40.4 minutes, median of 12 runs).
+- **The temporary directory was on `C:`**, a much slower disk than `D:`, where the checkout is. The zero-config smoke
+  installs the packages about a dozen times: 518 s on `C:`, 63 to 114 s on `D:`. `ci.yml` moves `TEMP` and `TMP`;
+  `nightly.yml` keeps the default directory on x64.
+- The default plan of 17 items is walked to `done` by `whole-plan.test.ts`, with its dependencies, agents, ledger and
+  three interruptions: on Linux in every CI run, on the six platforms in `nightly.yml` (`FOKER_TEST_WHOLE_PLAN=1`). The
+  other systems walk a plan of 14 items in CI, with the same kinds of item (`workflow.test.ts`).
+- **The slow suites of Windows wait for Git.** One suite of 7 tests starts 4688 `git` processes, at about 40 ms each on
+  Windows. Neither a faster disk nor a RAM disk changes that much. Fewer processes per snapshot
+  (`repoInfo` and `git config` in `packages/engine/src/integrity/snapshot.ts`) would.
+- **The launcher of Git on Windows is not avoided**, although it costs time. `git.exe` in the `PATH` starts the real
+  program: 26 ms a call instead of 18 in a loop. Without it, one nightly run of Windows x64 took 1412 s of Vitest,
+  against 1952 and 2204 s with it; the shards of `ci.yml` did not get faster (+9 %), and Windows ARM64 varies more
+  between equal runs (1665 to 2434 s) than the difference. The tests keep the `git` that a person has.
+- **The speed test of 5000 files needs memory.** Its map has 200,000 symbols. On macOS Intel, building
+  its whole document in memory took about 40 % of the time (27 s, 16 without it, the test alone). Its limit is 30 s: 19 to 25 s in three full runs with the streamed map writer.
+- **More Vitest workers are not used**: with 4 and 6 workers on Windows, a different test ran out of time in each run.
+
+What follows from it:
+
+- `vitest --shard` splits the files by measured duration (`scripts/test-shard.ts`). The weights only balance: a file
+  without one still runs, in exactly one shard (`packages/engine/test/ci-shard.test.ts`). Renew them when the shards of
+  Windows drift apart, or when the run says that more than a tenth of the files have no weight: download the logs of
+  its jobs and run `node scripts/test-weights.mjs <log>...`.
+- A pull request reuses the native addon when nothing it is built from changed: an exact cache key over the crates,
+  the lockfiles, the toolchain, the build scripts and `ci.yml`. Only a push to `main` saves it, and it always
+  compiles it. A pull request that changes the addon, or finds no copy, compiles it as before.
+- A restored addon is not trusted for its key alone. `scripts/ci-addon.mjs` checks its digest, platform and version and
+  loads it in another process. A copy that is damaged, incomplete or from another processor is deleted and the addon is
+  compiled; no later step is skipped (`packages/engine/test/ci-addon.test.ts`).
+- Only the entry with `extra: true` saves the Rust cache: the others compile less and would leave it incomplete.
+- The repository has 10 GB for caches, and GitHub deletes first what was used longest ago. Only `main` saves the Rust
+  cache of `release.yml` and `release-beta.yml`; the other branches read it. Each branch used to save its own copy, about
+  950 MB, that almost no run read again: 4.9 of the 10.7 GB in use. No workflow deletes caches: GitHub removes those
+  without use in 7 days.
+- Tests are not selected by the files a change touches. Replayed on the last 60 merged pull requests, a selection by the
+  package graph kept 93 % of the test files on average, and it missed the failing file in 2 of 35 real failures.
+
 ### Temporales de los tests
 
 Cada ejecución de vitest tiene un directorio temporal propio. Durante la ejecución `TMPDIR`, `TMP` y `TEMP`
