@@ -82,6 +82,7 @@ Pregunta solo por lo que nadie más puede decidir, como el destino cuando no lo 
    escenarios generados a partir de los formularios: revísalos, no sustituyen a leer el original.
 5. **Desarrollo.** Los incrementos son tareas de Foker: `foker autofoker next`, dentro de la carpeta de trabajo.
    `foker autofoker finish U01 --message "…" --next` valida, hace el commit, cierra la tarea y da la siguiente.
+   Si no puede hacer el commit, dice por qué; corrige eso y repite la misma orden: lo que cambió se valida otra vez.
 6. **Verificación.** `foker migrate --verify --target-url http://127.0.0.1:8000`. Si algo que ya estaba cerrado deja de
    coincidir, se crea una tarea de corrección; se cierra sola si nadie la empezó y la siguiente comparación lo demuestra.
    Para probar que un fallo se detecta, añade `--rehearsal`: compara y no guarda nada. `foker migrate --trace` comprueba

@@ -10,6 +10,16 @@ El detalle de cada versión, con evidencias y límites, está en [docs/versions/
 
 ### Corregido
 
+- Trabajo administrativo que una ejecución real mostró que sobraba
+  ([ADR-075](docs/adr/ADR-075-answers-that-do-not-create-work.md)):
+  - `migrate --verify --compact` cuenta cada fallo una vez, con su primer paso y sus componentes; todas las diferencias
+    siguen en el archivo de `ref`;
+  - `autofoker finish` hace el commit de una plantilla de entorno (`.env.example`) si ningún valor parece real, y si el
+    trabajo aceptado se editó antes del commit lo valida otra vez en lugar de quedarse parado;
+  - **cambio de comportamiento:** `foker language es` es una preferencia de la persona y no toca archivos versionados. Para
+    cambiar el idioma de todo el proyecto, añade `--project`;
+  - el procedimiento de una migración pequeña llega una sola vez, con la versión de la skill de la que sale;
+  - `--host claude` vale como `claude-code`.
 - `--compact` ya no imprime más que la salida normal en `doctor`, `context` y `prompt`. Ahí puede ser texto y no JSON.
 - El enrutador contaba el alcance por defecto como una tarea amplia y elegía el modelo más caro.
 - Una caché de herramienta que Git ignora ya no invalida una equivalencia demostrada.

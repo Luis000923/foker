@@ -22,6 +22,9 @@ import {
   gitIgnoredPaths,
   gitOptional,
   gitText,
+  loadConfig,
+  personalLanguage,
+  savePersonalLanguage,
   TaskStore,
   withLock,
 } from '@foker/engine';
@@ -31,6 +34,7 @@ import { scanTree } from '../recognize.js';
 import { readInside, StateStore } from '../store.js';
 import { addTasks } from '../tasks.js';
 import { technologyProfile } from '../technology/index.js';
+import { isTemplate, templateProblem } from '../templates.js';
 import { characterize } from './characterize.js';
 import {
   type Baseline,
@@ -541,7 +545,12 @@ export async function startMigration(
         const force = cut ? ['--force', '--force'] : lost ? ['--force'] : [];
         await gitText(root, [...NO_HOOKS, 'worktree', 'add', '--quiet', ...force, ...from]);
       }
-      migration.workspace.not_copied = [...new Set([...secrets, ...(await leaveOutSecrets(target))])].sort();
+      const left = await leaveOutSecrets(target);
+      // A template without values is in the workspace, so it is not said to be missing.
+      const { policy } = await loadConfig(target);
+      const kept = (p: string) =>
+        !left.includes(p) && isTemplate(p, policy.secret_globs) && existsSync(join(target, p));
+      migration.workspace.not_copied = [...new Set([...secrets.filter((p) => !kept(p)), ...left])].sort();
       await save(root, migration, options.clock);
     } else {
       for (const path of Object.keys(migration.source.files)) await copyMissing(root, target, path);
@@ -551,6 +560,9 @@ export async function startMigration(
     await mkdir(join(target, '.foker'), { recursive: true, mode: 0o700 });
     // Foker's state never becomes part of the migrated project, whatever its .gitignore says.
     await writeFile(join(target, '.foker', '.gitignore'), '*\n');
+    // The same person goes on there: their language is not asked again.
+    const language = await personalLanguage(root);
+    if (language) await savePersonalLanguage(target, language);
     if (!versioned && !(await hasOwnHistory(target))) await firstCommit(target);
 
     // From the backlog of the workspace and not from the record: an interruption may leave the tasks without their
@@ -622,15 +634,18 @@ async function checkedOut(target: string): Promise<boolean> {
 /**
  * Git checks out a sensitive file that somebody committed. It leaves the workspace, and the mark of Git keeps that from
  * looking like a deletion, so no commit of the migration removes it. A file that differs from the commit is somebody's.
+ * A template of environment variables that holds no value stays: there is nothing in it to protect.
  */
 async function leaveOutSecrets(target: string): Promise<string[]> {
   const { secrets } = await scanTree(target);
+  const { policy } = await loadConfig(target);
   const removed: string[] = [];
   for (const secret of secrets) {
     const listed = await gitText(target, ['--literal-pathspecs', 'ls-files', '-z', '--', secret]);
     for (const path of listed.split('\0').filter(Boolean)) {
       if ((await gitOptional(target, ['--literal-pathspecs', 'diff', '--quiet', 'HEAD', '--', path])) === null)
         continue;
+      if (isTemplate(path, policy.secret_globs) && !(await templateProblem(target, path))) continue;
       await gitText(target, ['update-index', '--skip-worktree', '--', path]);
       await rm(join(target, path), { force: true });
       removed.push(path);

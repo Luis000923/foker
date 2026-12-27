@@ -7,6 +7,7 @@ import {
   type Capability,
   discoverCapabilities,
   type HumanOptions,
+  interactionLanguage,
   loadConfig,
   openEngine,
   originReason,
@@ -222,7 +223,7 @@ export const taskCommands: Command[] = [
       // FKR-POL-010 preflight: read-only, never blocks and never grants. The text is shown while a person must act.
       const preflight = await trustPreflightNotice(ctx.cwd, {
         ...options(ctx),
-        language: loaded.config.integrations.language === 'en' ? 'en' : 'es',
+        language: (await interactionLanguage(ctx.cwd, loaded.config)) ?? 'es',
       });
       if (preflight.notice) warnings.push({ code: 'FKR-POL-010', message: preflight.notice });
       data = {

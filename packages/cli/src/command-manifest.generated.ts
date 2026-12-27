@@ -2021,9 +2021,15 @@ export const MANIFEST: ManifestEntry[] = [
   {
     name: 'language',
     description:
-      'Muestra o cambia el idioma (es/en) en que los agentes se comunican con el usuario del proyecto y ejecuta sync',
+      'Muestra o cambia el idioma (es/en) en que los agentes te hablan: una preferencia tuya, que Git no ve. Con --project, el de todo el proyecto, y ejecuta sync',
     flags: [
       { name: 'select', type: 'boolean', description: 'Abre el selector interactivo (requiere TTY)', default: false },
+      {
+        name: 'project',
+        type: 'boolean',
+        description: 'Cambia el idioma de todo el proyecto en sus archivos versionados y ejecuta sync',
+        default: false,
+      },
     ],
     maxArgs: 1,
     exportName: 'languageCommand',

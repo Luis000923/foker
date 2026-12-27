@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { stat } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import {
@@ -13,7 +13,9 @@ import {
   diagnoseTask,
   FokerError,
   hashCanonicalJson,
+  interactionLanguage,
   loadConfig,
+  loadSkill,
   matchGlobs,
   type PreflightNotice,
   pathInScope,
@@ -36,6 +38,7 @@ import type {
   AutofokerPhase,
   AutofokerProject,
   AutofokerState,
+  TaskRecord,
 } from '@foker/schemas';
 import { stringify } from 'yaml';
 import { activityHook } from './budget/activity-hook.js';
@@ -408,6 +411,8 @@ export interface Brief {
   description?: string;
   /** The whole procedure of a small unit, so that nothing else has to be read before starting (ADR-074). */
   how?: string[];
+  /** Skill and version that `how` comes from: with it, that skill needs no reading. */
+  how_from?: string;
   /** Work that is already in the folder from before an interruption: it is continued, not repeated. */
   already?: { changed: string[]; stopped_by: string[] };
   /** What the agent may do with each part of the project. */
@@ -552,34 +557,38 @@ export async function executionOf(
 }
 
 /**
- * The procedure of a whole small migration, for the agent that does it alone. It is what `technology-migration` says for
- * this case, without the files it would open. One with several units or that moves data keeps the skill: it needs its
- * references.
+ * The procedure of a whole small migration, for the agent that does it alone: the numbered list of
+ * `references/small.md` in the skill, with the names of this one. That file is its only source. One with several units or
+ * that moves data keeps the skill: it needs its references. Without the file, the brief names the skill as before.
  */
-async function migrationSteps(root: string, item: AutofokerItem): Promise<string[]> {
+async function migrationSteps(root: string, item: AutofokerItem): Promise<{ how: string[]; source: string } | null> {
   const id = /^(MIG-\d{4}) M\d+: /.exec(item.title)?.[1];
-  if (!id || item.execution !== 'direct') return [];
+  if (!id || item.execution !== 'direct') return null;
   const { findMigration } = await import('./migration/run.js');
   const plan = await findMigration(root, id).then(
     (found) => found.migration.plan,
     () => null,
   );
-  if (plan?.increments.length !== 1 || plan.layers.includes('database')) return [];
-  const dir = `foker/migrations/${id}`;
-  const steps = [
-    `Read ${dir}/PLAN.md and the original code. The original is the specification: keep its rules, messages, addresses and formats, and never change it.`,
-    `Correct ${dir}/scenarios.yaml against that code: the normal case, invalid input, an empty result, something missing, no permission. Synthetic data only.`,
-    'With a database, read this first: `npx foker skill show technology-migration references/database.md`. Never connect to production, change its tables or use real credentials.',
-    'Start the original on this computer and run `npx foker migrate --baseline --source-url http://127.0.0.1:PORT --compact` before writing code.',
-    'Write the new application here with its tests. Start it with the same data and run `npx foker migrate --verify --target-url http://127.0.0.1:PORT --compact`.',
-    `Correct the code and never a scenario to make it pass. If the answer has trace_missing, name the new files in ${dir}/trace.yaml.`,
-    `Close it with \`npx foker autofoker finish ${item.id} --message "<what changes>" --next --compact\`. It submits, commits and says what is left.`,
-    'If a check does not exist, the task waits for a person: never report it as passed, cancel the task for it or edit `foker.config.yaml`.',
-    'Say that it is complete only with `complete: true`. Deploying, changing a domain and touching real data belong to a person.',
-    'More help only if this is not enough: `npx foker skill show technology-migration`.',
-  ];
-  // Foker may be outside the project: there `npx foker` is not this program (ADR-066).
-  return steps.map((step) => textFor(root, step));
+  if (plan?.increments.length !== 1 || plan.layers.includes('database')) return null;
+  try {
+    const skill = await loadSkill(root, MIGRATION_SKILL);
+    const file = await readFile(join(skill.dir, 'references', 'small.md'), 'utf8');
+    const text = file.replaceAll('\r\n', '\n');
+    const how = [...text.matchAll(/^\d+\. ((?:.+\n?)(?: {3}.+\n?)*)/gm)].map((m) =>
+      // Foker may be outside the project: there `npx foker` is not this program (ADR-066).
+      textFor(
+        root,
+        (m[1] as string)
+          .replace(/\s*\n\s*/g, ' ')
+          .trim()
+          .replaceAll('<migration>', id)
+          .replaceAll('<unit>', item.id),
+      ),
+    );
+    return how.length ? { how, source: `${MIGRATION_SKILL}@${skill.manifest.version}` } : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Brief mínimo para el subagente: referencias, no conversaciones. */
@@ -591,7 +600,8 @@ export async function buildBrief(
   models?: AutofokerModels | null,
 ): Promise<Brief> {
   const execution = await executionOf(root, item, decision, models === undefined ? await loadModels(root) : models);
-  const how = execution.run === 'self' ? await migrationSteps(root, item) : [];
+  const procedure = execution.run === 'self' ? await migrationSteps(root, item) : null;
+  const how = procedure?.how ?? [];
   const project = await readInside(root, PATHS.project);
   const context = project?.startsWith(PROJECT_MARKER) ? projectSections(project, item.spec) : '';
   return {
@@ -609,7 +619,7 @@ export async function buildBrief(
     execution,
     acceptance: item.acceptance ?? [],
     ...(item.description ? { description: item.description } : {}),
-    ...(how.length ? { how } : {}),
+    ...(procedure ? { how, how_from: procedure.source } : {}),
     context,
     // Only what exists: a reference to a missing file costs a call that fails.
     references: [
@@ -620,7 +630,12 @@ export async function buildBrief(
     steps: [
       ...(execution.run === 'delegate' ? delegationSteps(delegation, decision.host_model) : []),
       ...how,
-      `Carga solo las skills ${item.skills.join(', ') || '(ninguna)'} (en Claude Code /<skill>; si no, \`foker skill show <skill>\`).`,
+      // With the procedure at hand, asking for the skill would be reading it twice.
+      ...(procedure
+        ? []
+        : [
+            `Carga solo las skills ${item.skills.join(', ') || '(ninguna)'} (en Claude Code /<skill>; si no, \`foker skill show <skill>\`).`,
+          ]),
       ...(execution.run === 'delegate'
         ? [
             `Pide contexto con foker_context y task_id ${item.task_id ?? '(sin tarea)'}; lee archivos fuera del pack solo si hace falta.`,
@@ -1003,7 +1018,7 @@ export async function claimItem(root: string, id: string, options: ClaimOptions 
       agent: item.agent,
     });
     state.phase = computePhase(state.items);
-    const language = loaded.config.integrations.language === 'en' ? 'en' : 'es';
+    const language = (await interactionLanguage(root, loaded.config)) ?? 'es';
     const brief = await withTrustPreflight(
       root,
       await buildBrief(root, item, decision, delegation),
@@ -1100,7 +1115,7 @@ export async function readBrief(
       .map((g) => `${g.gate}: ${g.status}`);
     if (changed.length || stopped_by.length) brief.already = { changed, stopped_by };
   }
-  const language = loaded.config.integrations.language === 'en' ? 'en' : 'es';
+  const language = (await interactionLanguage(root, loaded.config)) ?? 'es';
   return withDependencyRequirements(
     root,
     await withTrustPreflight(root, brief, language, options.trustBaseDir),
@@ -1782,6 +1797,62 @@ async function adviseHolds(root: string, plan: AdaptiveDecision, state: BudgetSt
     },
   ];
   return true;
+}
+
+/**
+ * Opens again a unit whose accepted work was edited before anybody committed it, with a new task over the same scope and
+ * the same starting commit. Null when that is not the case: the work is committed already (`HEAD` moved), or another
+ * unit has begun and the edit could be its own. It grants nothing: the new task starts from zero, approvals included.
+ */
+export async function revalidateItem(
+  root: string,
+  id: string,
+  accepted: TaskRecord,
+  options: Pick<ClaimOptions, 'actor' | 'clock'> = {},
+): Promise<{ item: AutofokerItem; task: TaskRecord } | null> {
+  const store = new StateStore(root, options.clock);
+  const { policy } = await loadConfig(root);
+  return store.update(async (state) => {
+    const item = state.items.find((i) => i.id === id);
+    if (item?.status !== 'done' || item.task_id !== accepted.task_id) return null;
+    // The uncommitted work is of this unit only if it left some and nothing was claimed or committed after it.
+    const last = (await store.readLog<{ type: string; task_id?: string; accepted?: string }>(PATHS.events)).findLast(
+      (e) => ['item.claimed', 'item.committed', 'item.uncommitted', 'item.reopened'].includes(e.type),
+    );
+    const pending = last?.type === 'item.uncommitted' && last.task_id === accepted.task_id;
+    // Cut between the event and the state: the same token finds the same task.
+    if (!pending && !(last?.type === 'item.reopened' && last.accepted === accepted.task_id)) return null;
+    const head = (await run('git', ['rev-parse', 'HEAD'], { cwd: root })).stdout.trim();
+    const changed = await uncommittedPaths(root);
+    if (!changed.length || head !== accepted.baseline.git_head) return null;
+    if (changed.some((p) => !pathInScope(p, item.scope))) return null;
+    if (state.items.some((i) => i.id !== id && (i.status === 'claimed' || (i.status === 'blocked' && i.task_id))))
+      return null;
+    const tasks = new TaskStore(root, {
+      actor: options.actor ?? 'foker',
+      maxActive: policy.tasks.max_active ?? 5,
+      ...(options.clock ? { clock: options.clock } : {}),
+    });
+    const task = await tasks.begin(
+      {
+        description: taskDescription(item),
+        scope: { paths: item.scope as [string, ...string[]] },
+        profile: 'default',
+        ...(item.skills.includes(MIGRATION_SKILL) ? { skill: MIGRATION_SKILL } : {}),
+        max_attempts: policy.tasks.max_attempts_default ?? 3,
+        // One for each accepted task: a finish that is cut here finds the same one.
+        client_token: `autofoker-${id}-after-${accepted.task_id}`,
+      },
+      undefined,
+      { item_id: id },
+    );
+    item.task_id = task.task_id;
+    item.status = 'claimed';
+    item.evidence_hash = null;
+    await store.event('item.reopened', { id, reason: 'edited', task_id: task.task_id, accepted: accepted.task_id });
+    state.phase = computePhase(state.items);
+    return { item, task };
+  });
 }
 
 /** Closes the claim reservation: reconciled when usage was reported, pending otherwise (never freed blindly). */

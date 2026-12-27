@@ -2,6 +2,7 @@
 import { execFileSync } from 'node:child_process';
 import {
   chmodSync,
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -193,8 +194,12 @@ describe('a small migration', () => {
       (await j.run(j.place, ['migrate', '--verify', '--target-url', url, '--compact'])).json();
     const failed = await verify(bad);
     expect(failed.repairs.length).toBeGreaterThan(0);
-    expect(failed.problems[0]).toContain('list #1');
-    expect(failed.completion.complete).toBe(false);
+    expect(failed.problems).toEqual([expect.stringContaining('list #1')]);
+    expect(JSON.stringify(failed).length).toBeLessThan(500);
+    // Every difference is one line of the whole answer, and `--status` does not write over it.
+    await j.run(j.place, ['migrate', '--status', '--compact']);
+    expect(JSON.parse(readFileSync(join(j.place, failed.ref), 'utf8')).data.problems[0]).toContain('list #1');
+    expect(failed.complete).toBe(false);
     write(j.place, { 'src/main.ts': 'export const list = () => [1];\n' });
     const fixed = await verify(good);
     expect(fixed.settled).toEqual(failed.repairs);
@@ -202,6 +207,56 @@ describe('a small migration', () => {
     expect(items.filter((i) => failed.repairs.includes(i.id)).map((i) => i.status)).toEqual(
       failed.repairs.map(() => 'cancelled'),
     );
+  }, 60_000);
+});
+
+describe('the procedure of a small migration', () => {
+  it('comes once, from the skill, and nothing asks to read the skill again', async () => {
+    const j = await started();
+    const unit = j.items[0] as string;
+    const status = (await j.run(j.place, ['migrate', '--status', '--compact'])).json();
+    expect(status.next).toContain(`npx foker autofoker claim ${unit}`);
+    expect(status.next).toContain('no abras antes la skill');
+    // An agent knows the name of its program, not the one of Foker for it.
+    const claim = await j.run(j.place, ['autofoker', 'claim', unit, '--host', 'claude', '--compact']);
+    expect(claim.code, claim.out).toBe(0);
+    const brief = claim.json();
+    const dir = join(import.meta.dirname, '../../../skills/technology-migration');
+    const version = /^version: (.+)$/m.exec(readFileSync(join(dir, 'foker.skill.yaml'), 'utf8'))?.[1];
+    expect(brief.how_from).toBe(`technology-migration@${version}`);
+    expect(brief.skills).toBeUndefined();
+    const listed = readFileSync(join(dir, 'references/small.md'), 'utf8').match(/^\d+\. /gm);
+    expect(brief.how).toHaveLength(listed?.length ?? 0);
+    const said = brief.how.join(' ');
+    expect(said).not.toMatch(/<migration>|<unit>|references\/(?!database)/);
+    expect(said).toContain('foker/migrations/MIG-0001/PLAN.md');
+    const human = await j.run(j.place, ['autofoker', 'brief', unit]);
+    expect(human.out).not.toContain('Carga solo las skills');
+    // Whoever cannot go on with it still finds the references.
+    expect((await j.run(j.place, ['skill', 'show', 'technology-migration', 'references/units.md'])).code).toBe(0);
+  }, 60_000);
+
+  it('is the one of a project that changed its copy, with its version', async () => {
+    const j = await started();
+    const from = join(import.meta.dirname, '../../../skills/technology-migration');
+    const to = join(j.place, 'foker/skills/technology-migration');
+    cpSync(from, to, { recursive: true });
+    write(to, {
+      'foker.skill.yaml': readFileSync(join(from, 'foker.skill.yaml'), 'utf8').replace(
+        /^version: .+$/m,
+        'version: 9.0.0',
+      ),
+      'SKILL.md': readFileSync(join(from, 'SKILL.md'), 'utf8').replace(
+        /foker-skill-version: ".+"/,
+        'foker-skill-version: "9.0.0"',
+      ),
+      'references/small.md': '1. Do <unit>\r\n   of <migration>.\r\n2. End.\r\n',
+    });
+    git(j.place, 'add', '-A');
+    git(j.place, 'commit', '-qm', 'own skill');
+    const brief = (await j.run(j.place, ['autofoker', 'claim', j.items[0] as string, '--compact'])).json();
+    expect(brief.how).toEqual([`Do ${j.items[0]} of MIG-0001.`, 'End.']);
+    expect(brief.how_from).toBe('technology-migration@9.0.0');
   }, 60_000);
 });
 
@@ -230,25 +285,129 @@ describe('finish', () => {
     expect(stopped.json().next).toBeUndefined();
     expect(git(j.place, 'rev-parse', 'HEAD')).toBe(head);
   }, 60_000);
-  it('does not commit what was edited after the gates', async () => {
+  it('does not commit what was edited after the gates until they accept it', async () => {
     const j = await open();
     write(j.place, { 'src/a.ts': 'export const a = 1;\n' });
     const held = await j.run(j.place, ['autofoker', 'finish', j.first, '--no-commit', '--compact']);
-    expect(held.json(), held.out).toMatchObject({ state: 'COMPLETED' });
+    expect(held.json(), held.out).toMatchObject({ state: 'COMPLETED', validation: 'passed' });
+    const task = held.json().task_id;
     const head = git(j.place, 'rev-parse', 'HEAD');
-    write(j.place, { 'src/b.ts': 'export const b = 1;\n' });
+    // What the gates accepted before says nothing of this edit: they refuse it, and nothing is committed.
+    write(j.place, { 'src/b.ts': 'export const b = ;\n' });
     const later = await j.run(j.place, ['autofoker', 'finish', j.first, '--next', '--compact']);
     expect(later.code).toBe(1);
-    expect(later.json().not_committed).toContain('edited later');
-    expect(later.json().not_claimed).toContain('not committed');
+    expect(later.json()).toMatchObject({ state: 'RUNNING', validation: 'not_passed' });
+    expect(later.json().problems[0].file).toBe('src/b.ts');
+    expect(later.json().task_id).not.toBe(task);
+    expect(later.json().next).toBeUndefined();
     expect(git(j.place, 'rev-parse', 'HEAD')).toBe(head);
     expect(git(j.place, 'diff', '--cached', '--name-only')).toBe('');
-    // Without that edit, a finish that was cut goes on.
-    rmSync(join(j.place, 'src/b.ts'));
+    // Corrected, the same command goes on to the end.
+    write(j.place, { 'src/b.ts': 'export const b = 1;\n' });
     const again = await j.run(j.place, ['autofoker', 'finish', j.first, '--compact']);
     expect(again.code, again.out).toBe(0);
-    expect(git(j.place, 'show', '--name-only', '--format=', 'HEAD').trim()).toBe('src/a.ts');
+    expect(git(j.place, 'show', '--name-only', '--format=', 'HEAD').trim()).toBe('src/a.ts\nsrc/b.ts');
+    const events = readFileSync(join(j.place, '.foker/autofoker/events.jsonl'), 'utf8');
+    expect(events).toContain('"reason":"edited"');
+    expect(events).toContain(git(j.place, 'rev-parse', 'HEAD').trim());
+    // Committed work is closed: a later edit is another unit, and this command does not take it.
+    write(j.place, { 'src/c.ts': 'export const c = 1;\n' });
+    const closed = await j.run(j.place, ['autofoker', 'finish', j.first, '--compact']);
+    expect(closed.code).toBe(1);
+    expect(closed.json().commit).toBeUndefined();
+    expect(git(j.place, 'status', '--porcelain').trim()).toBe('?? src/c.ts');
   }, 60_000);
+  it('does not take the work of another unit for a unit that left nothing to commit', async () => {
+    const j = await open();
+    expect((await j.run(j.place, ['autofoker', 'finish', j.first, '--compact'])).code).toBe(0);
+    const second = j.items[1] as string;
+    const claimed = await j.run(j.place, ['autofoker', 'claim', second, '--compact']);
+    expect(claimed.code, claimed.out).toBe(0);
+    write(j.place, { 'src/b.ts': 'export const b = 1;\n' });
+    const held = await j.run(j.place, ['autofoker', 'finish', second, '--no-commit', '--compact']);
+    expect(held.json(), held.out).toMatchObject({ state: 'COMPLETED' });
+    const head = git(j.place, 'rev-parse', 'HEAD');
+    // Twice: the answer of the first one leaves nothing that the second could take as its own.
+    for (let n = 0; n < 2; n++) {
+      const wrong = await j.run(j.place, ['autofoker', 'finish', j.first, '--message', 'AAA', '--compact']);
+      expect(wrong.code).toBe(1);
+      expect(wrong.json().not_committed).toContain('not the ones that were accepted');
+      expect(git(j.place, 'rev-parse', 'HEAD')).toBe(head);
+      // Without a commit it does not become its work either.
+      const kept = await j.run(j.place, ['autofoker', 'finish', j.first, '--no-commit', '--compact']);
+      expect(kept.json()).toMatchObject({ validation: 'not_passed' });
+    }
+    const right = await j.run(j.place, ['autofoker', 'finish', second, '--message', 'BBB', '--compact']);
+    expect(right.code, right.out).toBe(0);
+    expect(git(j.place, 'log', '-1', '--format=%s').trim()).toBe('BBB');
+  }, 60_000);
+  it('commits a template of the environment that holds no value, and says that it looked', async () => {
+    const j = await open();
+    const values = 'APP_NAME=Laravel\nAPP_KEY=\nAPP_URL=http://localhost\nDB_PASSWORD=<password>\n';
+    write(j.place, { 'src/a.ts': 'export const a = 1;\n', '.env.example': values });
+    const done = await j.run(j.place, ['autofoker', 'finish', j.first, '--compact']);
+    expect(done.code, done.out).toBe(0);
+    expect(done.json()).toMatchObject({ state: 'COMPLETED', validation: 'passed', templates: ['.env.example'] });
+    expect(git(j.place, 'show', 'HEAD:.env.example')).toBe(values);
+    expect(git(j.place, 'status', '--porcelain')).toBe('');
+    const blob = git(j.place, 'rev-parse', 'HEAD:.env.example').trim();
+    expect(readFileSync(join(j.place, '.foker/autofoker/events.jsonl'), 'utf8')).toContain(blob);
+  }, 60_000);
+  it('refuses a template with a value that may be real, and recovers when it is corrected or deleted', async () => {
+    for (const correct of [
+      (place: string) => write(place, { '.env.example': 'DB_PASSWORD=\n' }),
+      (place: string) => rmSync(join(place, '.env.example')),
+    ]) {
+      const j = await open();
+      const head = git(j.place, 'rev-parse', 'HEAD');
+      write(j.place, { 'src/a.ts': 'export const a = 1;\n', '.env.example': 'DB_PASSWORD=Tr0ub4dor\n' });
+      const no = await j.run(j.place, ['autofoker', 'finish', j.first, '--compact']);
+      expect(no.code).toBe(1);
+      expect(no.json()).toMatchObject({ state: 'COMPLETED', validation: 'passed' });
+      expect(no.json().not_committed).toContain('DB_PASSWORD (line 1)');
+      expect(no.out).not.toContain('Tr0ub4dor');
+      expect(git(j.place, 'rev-parse', 'HEAD')).toBe(head);
+      expect(git(j.place, 'diff', '--cached', '--name-only')).toBe('');
+      correct(j.place);
+      const yes = await j.run(j.place, ['autofoker', 'finish', j.first, '--compact']);
+      expect(yes.code, yes.out).toBe(0);
+      expect(yes.json().commit).toMatch(/^[0-9a-f]{40}/);
+      expect(git(j.place, 'status', '--porcelain')).toBe('');
+    }
+  }, 120_000);
+  it('commits a template that was moved, and says when Git was told not to look at one', async () => {
+    const j = await started('advanced', { '.env.sample': 'APP_KEY=\n' });
+    const first = j.items[0] as string;
+    expect((await j.run(j.place, ['autofoker', 'claim', first, '--compact'])).code).toBe(0);
+    expect(existsSync(join(j.place, '.env.sample'))).toBe(true);
+    git(j.place, 'mv', '.env.sample', '.env.example');
+    const done = await j.run(j.place, ['autofoker', 'finish', first, '--compact']);
+    expect(done.code, done.out).toBe(0);
+    expect(git(j.place, 'ls-files', '.env*').trim()).toBe('.env.example');
+
+    const k = await started('advanced', { '.env.example': 'DB_PASSWORD=Tr0ub4dor\n' });
+    const unit = k.items[0] as string;
+    expect(existsSync(join(k.place, '.env.example'))).toBe(false);
+    expect((await k.run(k.place, ['autofoker', 'claim', unit, '--compact'])).code).toBe(0);
+    write(k.place, { 'src/a.ts': 'export const a = 1;\n', '.env.example': 'DB_PASSWORD=\n' });
+    const no = await k.run(k.place, ['autofoker', 'finish', unit, '--compact']);
+    expect(no.code).toBe(1);
+    expect(no.json().not_committed).toContain('Git was told not to look at .env.example');
+  }, 120_000);
+  it('leaves a real environment file, and a template that the project protects, to a person', async () => {
+    const j = await open();
+    write(j.place, { 'src/a.ts': 'export const a = 1;\n', '.env.production': 'APP_NAME=x\n' });
+    const real = await j.run(j.place, ['autofoker', 'finish', j.first, '--compact']);
+    expect(real.json().not_committed).toContain('a person commits secret files: .env.production');
+    const k = await started('advanced', {
+      'foker.config.yaml': `${CONFIG}policy:\n  secret_globs: ['**/.env.example']\n`,
+    });
+    const first = k.items[0] as string;
+    expect((await k.run(k.place, ['autofoker', 'claim', first, '--compact'])).code).toBe(0);
+    write(k.place, { 'src/a.ts': 'export const a = 1;\n', '.env.example': 'APP_KEY=\n' });
+    const own = await k.run(k.place, ['autofoker', 'finish', first, '--compact']);
+    expect(own.json().not_committed).toContain('a person commits secret files: .env.example');
+  }, 120_000);
   it('commits a rename, and lets the hooks that Foker installed run', async () => {
     const j = await open();
     await installHooks(j.place);

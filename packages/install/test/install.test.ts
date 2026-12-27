@@ -3,7 +3,7 @@ import Module, { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { approveLegacyTrust, loadConfig, processStartTime } from '@foker/engine';
+import { approveLegacyTrust, loadConfig, processStartTime, savePersonalLanguage } from '@foker/engine';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   acquireLock,
@@ -177,6 +177,29 @@ describe('setup / session / uninstall', () => {
     expect(s.ran).toBe(false);
     expect(s.context.length).toBeLessThan(2000);
     expect((await readState(root))?.stage).toBe('complete');
+  });
+  it('speaks the language of the person, and names the open migration instead of its skill', async () => {
+    const root = project({ 'src/index.ts': 'export const app = 1;\n' });
+    await setup({ root, env: env(root), hosts: ['claude-code'] });
+    const context = async () => (await session({ root, env: env(root) })).context;
+    expect(await context()).toContain('answer in the language that the user writes');
+    await savePersonalLanguage(root, 'es');
+    expect(await context()).toContain('Talk to the developer in Spanish');
+    // Changed again after the block was cached: a session that resumes sees the new one.
+    await savePersonalLanguage(root, 'en');
+    expect(await context()).toContain('Talk to the developer in English');
+    expect(await context()).not.toContain('migration');
+    const backlog = (status: string) => {
+      mkdirSync(join(root, '.foker/autofoker'), { recursive: true });
+      writeFileSync(
+        join(root, '.foker/autofoker/state.json'),
+        JSON.stringify({ items: [{ title: 'MIG-0001 M01: Move it', status }] }),
+      );
+    };
+    backlog('pending');
+    expect(await context()).toContain('migrate --status --compact');
+    backlog('done');
+    expect(await context()).not.toContain('migration');
   });
   it('keeps hand-edited managed files and reports them', async () => {
     const root = project();
