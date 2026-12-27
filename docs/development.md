@@ -128,9 +128,12 @@ Measured in December 2026 on the runners of GitHub, before and while changing `c
 - **The slow suites of Windows wait for Git.** One suite of 7 tests starts 4688 `git` processes, at about 40 ms each on
   Windows. Neither a faster disk nor a RAM disk changes that much. Fewer processes per snapshot
   (`repoInfo` and `git config` in `packages/engine/src/integrity/snapshot.ts`) would.
-- **The launcher of Git on Windows is not avoided.** `git.exe` in the `PATH` starts the real program. Calling that one
-  directly takes 18 ms instead of 26 in a loop, but the whole suite of Windows x64 did not get faster (+9 %, within the
-  noise between runs).
+- **The launcher of Git on Windows is not avoided**, although it costs time. `git.exe` in the `PATH` starts the real
+  program: 26 ms a call instead of 18 in a loop. Without it, one nightly run of Windows x64 took 1412 s of Vitest,
+  against 1952 and 2204 s with it; the shards of `ci.yml` did not get faster (+9 %), and Windows ARM64 varies more
+  between equal runs (1665 to 2434 s) than the difference. The tests keep the `git` that a person has.
+- **The speed test of 5000 files needs memory.** Its map has 200,000 symbols. On macOS Intel, writing that map took most
+  of the time, not reading the files. Its limit is 30 s: 19 to 25 s in three full runs with the streamed map writer.
 - **More Vitest workers are not used**: with 4 and 6 workers on Windows, a different test ran out of time in each run.
 
 What follows from it:
