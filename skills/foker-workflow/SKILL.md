@@ -25,7 +25,7 @@ If the request is vague, run `npx foker prompt "<request>"` first and work from 
 
 After an interruption, check `foker_status` for an open task and continue it with its `task_id`; do not begin a new one.
 `foker_check` is optional for intermediate feedback; `foker_search`, if the pack is not enough. For an allowed check, use
-`foker_exec` or `npx foker exec CHECK --mode adaptive`. Without the MCP tools, `npx foker context|search|impact|check|task`
+`foker_exec` or `npx foker exec CHECK --mode adaptive`. Without the MCP tools, `npx foker context|check|task`
 do the same.
 
 New identifiers, comments and tests follow the English-First Code Policy: English by default; do not mass-translate legacy code. Exceptions: localized UI text, user-requested content, proper nouns, external APIs, legacy contracts, legal texts.

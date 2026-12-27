@@ -209,6 +209,7 @@ versión o su configuración:
 ```sh
 node scripts/host-sandbox.mjs opencode debug config
 node scripts/host-sandbox.mjs --project /ruta/al/proyecto claude mcp list
+node scripts/measure-start.mjs /ruta/al/proyecto   # lo que Claude Code envía al empezar, sin red ni modelo
 ```
 
 Sin ella, `opencode debug config` deja un servicio vivo y `agy models` abre tu llavero, aunque cambies `HOME`. Las dos

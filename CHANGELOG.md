@@ -10,6 +10,7 @@ El detalle de cada versión, con evidencias y límites, está en [docs/versions/
 
 ### Corregido
 
+- `--compact` ya no imprime más que la salida normal en `doctor`, `context` y `prompt`. Ahí puede ser texto y no JSON.
 - El enrutador contaba el alcance por defecto como una tarea amplia y elegía el modelo más caro.
 - Una caché de herramienta que Git ignora ya no invalida una equivalencia demostrada.
 - Una migración ya no puede parecer terminada con correcciones abiertas, y una corrección que sobra se cierra sola.
@@ -42,6 +43,13 @@ El detalle de cada versión, con evidencias y límites, está en [docs/versions/
 
 ### Añadido
 
+- Menos contexto al empezar ([ADR-074](docs/adr/ADR-074-progressive-start-context.md)): un 55 % menos de texto de Foker en
+  Claude Code, medido en el cliente real. Las skills secundarias se listan por su nombre, y `foker skill list <palabra>`
+  las busca. Si cambias ese listado, `foker sync` respeta tu valor.
+- Una migración pequeña lleva el procedimiento en su encargo y `--verify` dice qué falta en la traza. Un fallo parcial
+  guarda un punto recuperable con lo ya demostrado, y `--status` dice qué queda.
+- El plan indica si otro modelo haría la sesión principal por menos. Solo informa.
+- `foker autofoker --cost --transcript` agrupa el gasto y separa tokens de coste.
 - Ejecución proporcionada ([ADR-073](docs/adr/ADR-073-proportionate-execution.md)): los modos `direct`, `light`,
   `standard`, `advanced` y `auto` deciden en cuántas tareas se parte el trabajo y si conviene otro agente. Los controles de
   seguridad son los mismos. `foker migrate --mode` y `execution.policy` lo fijan.

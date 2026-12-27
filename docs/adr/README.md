@@ -77,3 +77,4 @@ Copia de `spec/adr/`. Una decisión nueva o modificada exige un ADR nuevo con n�
 | [ADR-071](ADR-071-sync-never-replaces-a-name.md) | `foker sync` nunca reemplaza un nombre | Propuesta |
 | [ADR-072](ADR-072-closing-a-migration.md) | Cómo se cierra una migración | Propuesta |
 | [ADR-073](ADR-073-proportionate-execution.md) | Ejecución proporcionada a la tarea | Propuesta |
+| [ADR-074](ADR-074-progressive-start-context.md) | Un inicio pequeño y el resto cuando hace falta | Propuesta |
