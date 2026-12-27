@@ -436,6 +436,16 @@ describe('an interrupted small migration', () => {
   }, 60_000);
 });
 
+it('names the command that exists when Foker is outside the project', async () => {
+  const j = await started('direct');
+  const brief = async () => (await j.run(j.place, ['autofoker', 'brief', j.items[0] as string, '--compact'])).json();
+  expect((await brief()).how.join(' ')).toContain('npx foker migrate');
+  write(j.place, { 'foker/run.mjs': '' });
+  const how = (await brief()).how.join(' ');
+  expect(how).toContain('node foker/run.mjs migrate --baseline');
+  expect(how).not.toContain('npx foker');
+}, 60_000);
+
 describe('what a session starts with', () => {
   const synced = async () => {
     const j = await started('auto', {
