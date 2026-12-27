@@ -426,21 +426,54 @@ export interface BriefExecution extends RunAdvice {
 }
 
 /** A unit whose title says that only words change. Behaviour, styles and data are not words. */
-const WORDING =
-  /\b(typos?|wording|spelling|rephrase|copy (?:edit|change|text)|erratas?|ortograf[ií]a|redacci[oó]n|(?:change|fix|update|correct|translate|cambia\w*|corrig\w*|correg\w*|actualiza\w*|traduc\w*) (?:the |a |el |la |los |las |un |una )?(?:texts?|labels?|headings?|captions?|placeholders?|textos?|etiquetas?|t[ií]tulos?|r[oó]tulos?|encabezados?))\b/i;
-export const changesOnlyWords = (item: Pick<AutofokerItem, 'title' | 'kind'>): boolean =>
-  item.kind === 'docs' || WORDING.test(item.title);
+const WORDS =
+  /\b(?:typos?|wording|spelling|erratas?|ortograf[ií]a|redacci[oó]n|(?:change|fix|update|correct|translate|cambia\w*|corrig\w*|correg\w*|actualiza\w*|traduc\w*) (?:the |a |el |la |los |las |un |una )?(?:texts?|labels?|headings?|captions?|placeholders?|textos?|etiquetas?|t[ií]tulos?|r[oó]tulos?|encabezados?))(?=\s|[.!]?$)/i;
+/** After the noun, only where it is. Another noun ("label printer") or another action makes it a different work. */
+const PLACE = /^(?:\s+(?:of|in|on|at|del?|en|al)\s[^,;:]*)?[.!]?$/i;
+const MORE_WORK = /\b(?:and|with|when|while|so|then|index|y|e|con|cuando|que|para)\b/i;
+export const changesOnlyWords = (item: Pick<AutofokerItem, 'title' | 'kind'>): boolean => {
+  if (item.kind === 'docs') return true;
+  const title = item.title.slice(0, 300);
+  const found = WORDS.exec(title);
+  if (!found) return false;
+  const rest = title.slice(found.index + found[0].length);
+  return PLACE.test(rest) && !MORE_WORK.test(rest);
+};
 
-/** Tokens of the files that a started unit has changed and nobody committed. Zero when that cannot be known. */
+/** A lockfile or an image is large and is not written by anybody. */
+const NOT_WRITTEN = /(^|\/)[^/]*lock[^/]*$|\.(png|jpe?g|gif|webp|svg|ico|woff2?|pdf|zip|map|min\.\w+)$/i;
+/** A line of code in tokens, about 40 characters. */
+const LINE_TOKENS = 10;
+
+/**
+ * About how many tokens a started unit has written and nobody committed: the lines it added, not the size of the files
+ * it touched, and only in files that changed after the claim. Zero when that cannot be known.
+ */
 async function observedTokens(root: string, item: AutofokerItem): Promise<number> {
-  if (item.status !== 'claimed') return 0;
-  const paths = (await uncommittedPaths(root).catch(() => [])).filter((p) => pathInScope(p, item.scope));
-  let bytes = 0;
-  // A lockfile or an image is large and is not written by anybody.
-  for (const path of paths)
-    if (!/(^|\/)[^/]*lock[^/]*$|\.(png|jpe?g|gif|webp|svg|ico|woff2?|pdf|zip|map|min\.\w+)$/i.test(path))
-      bytes += (await stat(join(root, path)).catch(() => null))?.size ?? 0;
-  return Math.ceil(bytes / 4);
+  if (item.status !== 'claimed' || !item.task_id) return 0;
+  const task = await new TaskStore(root).get(item.task_id).catch(() => undefined);
+  const since = Date.parse(task?.created_at ?? '');
+  if (!Number.isFinite(since)) return 0;
+  const git = (...args: string[]) =>
+    run('git', args, { cwd: root, maxBuffer: 64 * 1024 * 1024 }).then(
+      (r) => r.stdout.split('\0').filter(Boolean),
+      () => [] as string[],
+    );
+  const [tracked, added] = await Promise.all([
+    git('diff', '--numstat', '--no-renames', '-z', 'HEAD'),
+    git('ls-files', '--others', '--exclude-standard', '-z'),
+  ]);
+  const changed = tracked.map((row) => {
+    const [lines = '', , ...path] = row.split('\t');
+    return { path: path.join('\t'), tokens: (Number(lines) || 0) * LINE_TOKENS };
+  });
+  let tokens = 0;
+  for (const { path, tokens: known } of [...changed, ...added.map((path) => ({ path, tokens: null }))]) {
+    if (NOT_WRITTEN.test(path) || !pathInScope(path, item.scope)) continue;
+    const info = await stat(join(root, path)).catch(() => null);
+    if (info && info.mtimeMs >= since) tokens += known ?? Math.ceil(info.size / 4);
+  }
+  return tokens;
 }
 
 /** Tokens of the files that a unit names. A default scope says nothing about its size, so it stays unknown. */
@@ -520,19 +553,29 @@ export async function executionOf(
 
 /**
  * The procedure of a whole small migration, for the agent that does it alone. It is what `technology-migration` says for
- * this case, without the files it would open. Larger ones keep the skill: they need its references.
+ * this case, without the files it would open. One with several units or that moves data keeps the skill: it needs its
+ * references.
  */
-function migrationSteps(item: AutofokerItem): string[] {
+async function migrationSteps(root: string, item: AutofokerItem): Promise<string[]> {
   const id = /^(MIG-\d{4}) M\d+: /.exec(item.title)?.[1];
-  if (!id || (item.execution !== 'direct' && item.execution !== 'light')) return [];
+  if (!id || item.execution !== 'direct') return [];
+  const { findMigration } = await import('./migration/run.js');
+  const plan = await findMigration(root, id).then(
+    (found) => found.migration.plan,
+    () => null,
+  );
+  if (plan?.increments.length !== 1 || plan.layers.includes('database')) return [];
   const dir = `foker/migrations/${id}`;
   return [
     `Read ${dir}/PLAN.md and the original code. The original is the specification: keep its rules, messages, addresses and formats, and never change it.`,
     `Correct ${dir}/scenarios.yaml against that code: the normal case, invalid input, an empty result, something missing, no permission. Synthetic data only.`,
+    'With a database, read this first: `npx foker skill show technology-migration references/database.md`. Never connect to production, change its tables or use real credentials.',
     'Start the original on this computer and run `npx foker migrate --baseline --source-url http://127.0.0.1:PORT --compact` before writing code.',
     'Write the new application here with its tests. Start it with the same data and run `npx foker migrate --verify --target-url http://127.0.0.1:PORT --compact`.',
     `Correct the code and never a scenario to make it pass. If the answer has trace_missing, name the new files in ${dir}/trace.yaml.`,
     `Close it with \`npx foker autofoker finish ${item.id} --message "<what changes>" --next --compact\`. It submits, commits and says what is left.`,
+    'If a check does not exist, the task waits for a person: never report it as passed, cancel the task for it or edit `foker.config.yaml`.',
+    'Say that it is complete only with `complete: true`. Deploying, changing a domain and touching real data belong to a person.',
     'More help only if this is not enough: `npx foker skill show technology-migration`.',
   ];
 }
@@ -546,7 +589,7 @@ export async function buildBrief(
   models?: AutofokerModels | null,
 ): Promise<Brief> {
   const execution = await executionOf(root, item, decision, models === undefined ? await loadModels(root) : models);
-  const how = execution.run === 'self' ? migrationSteps(item) : [];
+  const how = execution.run === 'self' ? await migrationSteps(root, item) : [];
   const project = await readInside(root, PATHS.project);
   const context = project?.startsWith(PROJECT_MARKER) ? projectSections(project, item.spec) : '';
   return {

@@ -25,19 +25,20 @@ of the product.
 3. **The short form never widens a permission.** Only roles that already have a shell use `mcp__foker__*`, because the
    commands gave them the same tools behind the same gates. A role that cannot write keeps its exact list.
 4. **A default gives way to the person.** A setting can be `soft`: if the person wrote another value, it is not a
-   conflict and Foker stops owning it. Settings that protect something are never soft.
+   conflict and Foker stops owning it. Deleting the key is not another value: `foker sync` writes it again. To see the
+   description of a skill, set it to `on`. Settings that protect something are never soft.
 5. **The published input of a tool keeps its shape and leaves out lengths and patterns.** The server validates against
    the whole schema, as before.
 6. **`--compact` never prints more than the text for people.** A command whose text says everything can declare it, and
    the shorter of the two is printed. Errors and warnings go in both. So the answer can be text and not JSON for
    `doctor`, `context` and `prompt`.
-7. **A small migration has its whole procedure in its brief** (`how`), and `--verify` says what the trace lacks. Five
+7. **A migration of one unit that does not move data has its whole procedure in its brief** (`how`), and `--verify` says what the trace lacks. Five
    commands take the place of seven. Units that go to another agent keep the skill, because they need its references.
 8. **Proven work survives an interruption.** When a comparison fails but more components are proven than in any saved
    state, Foker saves a `progress` checkpoint. It saves nothing if the files changed since they were compared. `--status`
    says which components are proven, which fail and which are left, and calls them proven only while the files are the
    same. The brief of a started unit names the files that already changed and the gates that stopped it.
-9. **The mode can go up with what is seen.** `auto` also looks at how much a started unit has already written, and work
+9. **The mode can go up with what is seen.** `auto` also looks at the lines that a started unit has added since its claim, and work
    that only changes words is `direct` in a file of any size, unless it touches a risk.
 10. **A cheaper model for the main session is a suggestion.** The plan names it with the share of the list price. Foker
     never changes the model of a session, and says nothing if the project prefers quality.

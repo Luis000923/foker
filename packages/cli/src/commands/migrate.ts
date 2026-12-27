@@ -35,7 +35,7 @@ import {
   verifyMigration,
 } from '@foker/autofoker';
 import { FokerError } from '@foker/core';
-import { type Command, type Context, flag, type Result } from '../types.js';
+import { type Command, type Context, flag, type Message, type Result } from '../types.js';
 import { decisionOrigin } from './decision-origin.js';
 import { applyUiLanguage } from './ui-language.js';
 
@@ -378,8 +378,27 @@ function progressOf(s: MigrationStatus) {
     [s.verification_stale ? 'verified_before_later_changes' : 'verified']: of('VERIFIED'),
     failing: of('FAILED'),
     left: of('NOT_TESTED', 'PARTIALLY_VERIFIED', 'REQUIRES_HUMAN_REVIEW'),
-    recoverable: s.checkpoints.filter((c) => !c.problem).at(-1)?.id,
+    // Only a state whose components were compared: any other says nothing about them.
+    recoverable: s.checkpoints.filter((c) => !c.problem && ['verified', 'progress'].includes(c.reason)).at(-1)?.id,
   };
+}
+
+function renderProgress(s: MigrationStatus, es: boolean): string {
+  const v = s.migration.verification;
+  if (!v || s.completion.complete) return '';
+  const of = (...verdicts: Verdict[]) =>
+    v.components
+      .filter((c) => verdicts.includes(c.verdict))
+      .map((c) => c.component)
+      .join(', ') || '—';
+  const proven = s.verification_stale
+    ? es
+      ? 'demostrados antes de los últimos cambios'
+      : 'proven before the last changes'
+    : es
+      ? 'demostrados'
+      : 'proven';
+  return `${clean(`${es ? 'Componentes' : 'Components'}: ${proven} ${of('VERIFIED')} · ${es ? 'fallan' : 'failing'} ${of('FAILED')} · ${es ? 'por demostrar' : 'left'} ${of('NOT_TESTED', 'PARTIALLY_VERIFIED', 'REQUIRES_HUMAN_REVIEW')}`)}\n`;
 }
 
 const planView = (m: Migration, dry: boolean) => ({
@@ -614,9 +633,22 @@ export const migrateCommand: Command = {
       const settled = await settleRepairs(migration);
       const repairs = overall === 'FAILED' ? await repairTasks(migration) : [];
       // A state worth coming back to: nothing that was compared is wrong in it.
-      const point = await checkpointVerification(ctx.cwd, migration.id);
+      // The comparison is saved already: what follows may fail and its answer is still given.
+      const warnings: Message[] = [];
+      const point = await checkpointVerification(ctx.cwd, migration.id).catch((error: unknown) => {
+        warnings.push({
+          code: 'FKR-INT-001',
+          message: `checkpoint: ${error instanceof Error ? error.message : error}`,
+        });
+        return null;
+      });
       // Said here once, so that nobody has to ask for the trace in another command.
-      const missing = overall === 'FAILED' ? [] : missingInTrace(await traceMigration(ctx.cwd, migration.id));
+      const missing =
+        overall === 'FAILED'
+          ? []
+          : await traceMigration(ctx.cwd, migration.id).then(missingInTrace, (error: unknown) => [
+              `${tracePath(migration.id)}: ${error instanceof Error ? error.message : error}`,
+            ]);
       const { completion } = await migrationStatus(ctx.cwd, migration.id);
       const result = ok(
         {
@@ -636,6 +668,7 @@ export const migrateCommand: Command = {
       );
       return {
         ...result,
+        warnings,
         compact: { ...view, repairs, settled, checkpoint: point?.id ?? null, trace_missing: missing, completion },
       };
     }
@@ -668,8 +701,8 @@ export const migrateCommand: Command = {
     const { files: _files, ...source } = status.migration.source;
     return {
       ...ok(
-        { ...status, migration: { ...status.migration, source } },
-        `${renderStatus(status, lang)}${status.migration.stage === 'started' ? renderCompletion(status.completion, es) : ''}`,
+        { ...status, progress: progressOf(status), migration: { ...status.migration, source } },
+        `${renderStatus(status, lang)}${renderProgress(status, es)}${status.migration.stage === 'started' ? renderCompletion(status.completion, es) : ''}`,
       ),
       compact: {
         id: status.migration.id,

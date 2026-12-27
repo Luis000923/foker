@@ -280,6 +280,11 @@ export async function checkpointVerification(
     }
     const label = failed ? `progress: ${provenIn(v)}/${v.components.length} verified` : `verify: ${v.overall}`;
     const checkpoint = await write(home, found.migration, label, failed ? 'progress' : 'verified', clock);
+    // An edit while it was being copied: the list may hold files that nobody compared.
+    if ((await workspaceHash(home)).hash !== v.workspace_hash) {
+      await rm(join(home, store(id), `${checkpoint.id}.json`), { force: true });
+      return null;
+    }
     await prune(home, id);
     return info(checkpoint);
   });

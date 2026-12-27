@@ -99,7 +99,10 @@ async function inside(source, client, search) {
   server.close();
   // The main request is the one that carries the tools; the client may send small ones for its own use.
   const main = requests.find((r) => r.tools?.length) ?? null;
-  writeFileSync(join(OUT, 'start.json'), JSON.stringify({ main, log: log.slice(-2000) }));
+  writeFileSync(join(OUT, 'start.json'), JSON.stringify({ main, log: log.slice(-2000) }), {
+    flag: 'wx',
+    mode: 0o600,
+  });
   process.exit(0);
 }
 

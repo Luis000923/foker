@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { expect, it } from 'vitest';
-import { chooseMode, executionOf } from '../src/index.js';
+import { changesOnlyWords, chooseMode, executionOf } from '../src/index.js';
 
 type AutofokerItem = Parameters<typeof executionOf>[1];
 
@@ -42,4 +42,18 @@ it('goes up when the change grows more than its plan, and words never hide a ris
   expect(chooseMode({ ...base, observed_tokens: 60_000 }).mode).toBe('standard');
   expect(chooseMode({ ...base, source_tokens: 20_000, wording: true }).mode).toBe('direct');
   expect(chooseMode({ ...base, source_tokens: 20_000, wording: true, risk: ['auth'] }).mode).toBe('standard');
+});
+
+it('does not take a noun that looks like words for a change of words', () => {
+  const words = (title: string) => changesOnlyWords({ title, kind: 'fix' });
+  for (const title of [
+    'Fix the label printer crash',
+    'Update the text search index',
+    'Change the placeholder substitution in the template engine',
+    'Actualiza las etiquetas de envío con el peso calculado',
+    'Fix the typo in the parser and rewrite its loop',
+  ])
+    expect(words(title), title).toBe(false);
+  for (const title of ['Fix the heading of the contact page', 'Corrige la errata en el pie', 'Update the text'])
+    expect(words(title), title).toBe(true);
 });

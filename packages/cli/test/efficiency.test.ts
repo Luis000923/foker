@@ -9,6 +9,7 @@ import {
   readFileSync,
   rmSync,
   statSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { createServer, type Server } from 'node:http';
@@ -395,6 +396,7 @@ describe('an interrupted small migration', () => {
     // The next agent finds the work and not only the task.
     const again = (await j.run(j.place, ['autofoker', 'brief', unit, '--compact'])).json();
     expect(again.already.changed).toContain('src/a.ts');
+    expect(again.mode).toBe('direct');
 
     // With other files the proof is of the past, and it is not called verified.
     write(j.place, { 'src/a.ts': 'broken\n' });
@@ -410,6 +412,27 @@ describe('an interrupted small migration', () => {
     expect(done.overall).toBe('VERIFIED');
     // What the trace lacks comes with the comparison, without another command.
     expect(done.trace_missing.join(' ')).toContain('src/a.ts');
+    expect(done.checkpoint).toMatch(/^CP-/);
+    // A record that cannot be read does not hide the result of the comparison.
+    write(j.place, { 'foker/migrations/MIG-0001/trace.yaml': 'components: [' });
+    const kept = await verify({ '/a': '[1]', '/b': '[2]' });
+    expect(kept.overall).toBe('VERIFIED');
+    expect(kept.trace_missing.join(' ')).toContain('trace.yaml');
+  }, 60_000);
+
+  it('goes up by what the unit wrote, not by the size of a file it touched', async () => {
+    const big = `${'// a line of the original that nobody changes\\n'.repeat(5_000)}`;
+    const j = await started('direct', { 'src/big.js': big });
+    const unit = j.items[0] as string;
+    write(j.place, { 'src/before.txt': 'x'.repeat(300_000) });
+    const old = new Date(Date.now() - 3_600_000);
+    utimesSync(join(j.place, 'src/before.txt'), old, old);
+    expect((await j.run(j.place, ['autofoker', 'claim', unit, '--compact'])).json().mode).toBe('direct');
+    const mode = async () => (await j.run(j.place, ['autofoker', 'brief', unit, '--compact'])).json().mode;
+    write(j.place, { 'src/big.js': `${big}// one more\n` });
+    expect(await mode()).toBe('direct');
+    write(j.place, { 'src/new.js': 'const value = 1;\n'.repeat(12_000) });
+    expect(await mode()).toBe('standard');
   }, 60_000);
 });
 

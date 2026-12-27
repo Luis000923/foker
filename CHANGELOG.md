@@ -45,7 +45,8 @@ El detalle de cada versión, con evidencias y límites, está en [docs/versions/
 
 - Menos contexto al empezar ([ADR-074](docs/adr/ADR-074-progressive-start-context.md)): un 55 % menos de texto de Foker en
   Claude Code, medido en el cliente real. Las skills secundarias se listan por su nombre, y `foker skill list <palabra>`
-  las busca. Si cambias ese listado, `foker sync` respeta tu valor.
+  las busca. Para ver la
+  descripción de una, ponla en `on` dentro de `skillOverrides`: `foker sync` respeta tu valor.
 - Una migración pequeña lleva el procedimiento en su encargo y `--verify` dice qué falta en la traza. Un fallo parcial
   guarda un punto recuperable con lo ya demostrado, y `--status` dice qué queda.
 - El plan indica si otro modelo haría la sesión principal por menos. Solo informa.
