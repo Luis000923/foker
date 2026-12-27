@@ -129,8 +129,9 @@ Measured in December 2026 on the runners of GitHub, before and while changing `c
   three interruptions: on Linux in every CI run, on the six platforms in `nightly.yml` (`FOKER_TEST_WHOLE_PLAN=1`). The
   other systems walk a plan of 14 items in CI, with the same kinds of item (`workflow.test.ts`).
 - **The slow suites of Windows wait for Git.** One suite of 7 tests starts 4688 `git` processes, at about 40 ms each on
-  Windows. Neither a faster disk nor a RAM disk changes that much. Fewer processes per snapshot
-  (`repoInfo` and `git config` in `packages/engine/src/integrity/snapshot.ts`) would.
+  Windows. Neither a faster disk nor a RAM disk changes that much. Fewer processes do: a capture of a
+  plain repository starts 20 instead of 31 since the snapshot asks for the layout of the repository and for its
+  configuration once, and lists the files once per pass. The walk of the default plan went from 1733 to 1253.
 - **The launcher of Git on Windows is not avoided**, although it costs time. `git.exe` in the `PATH` starts the real
   program: 26 ms a call instead of 18 in a loop. Without it, one nightly run of Windows x64 took 1412 s of Vitest,
   against 1952 and 2204 s with it; the shards of `ci.yml` did not get faster (+9 %), and Windows ARM64 varies more
