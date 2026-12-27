@@ -68,7 +68,7 @@ const CARGO_TEST_FAILED = /^test (\S+) \.\.\. FAILED$/;
 const RUST_PANIC = /^thread '([^']*)'(?: \(\d+\))? panicked at (\S+?):(\d+):(\d+):?$/;
 const BIOME = /^(\S+?)(?::(\d+):(\d+))? ((?:lint|assist)\/\S+|format|parse)(?: |$)/;
 const VITEST_FAIL = /^(?:FAIL|×) +(\S+) > (.+)$/;
-const VITEST_FRAME = /^❯ (\S+?):(\d+):(\d+)/;
+const VITEST_FRAME = /^❯ (\S+?):(\d+):(\d+)$/;
 /** `node --test`: TAP (`not ok 2 - name`) and the list of failures of the spec reporter. */
 const TAP_FAIL = /^not ok \d+ - (?!.*# (?:TODO|SKIP)\b)(.+)$/;
 const TAP_FIELD = /^(location|error|expected|actual): (.+)$/;
@@ -78,7 +78,10 @@ const NODE_AT = /^test at (.+?):(\d+):(\d+)$/;
  * code, kind of failure or frame of the project is not among them.
  */
 const NODE_ROUTINE =
-  /^(?:---|[{}]|duration_ms: [\d.]+|type: '(?:test|suite)'|failureType: '(?:testCodeFailure|subtestsFailed)'|(?:error|stack): \|-|generatedMessage: (?:true|false),?|code: '(?:ERR_ASSERTION|ERR_TEST_FAILURE)',?|name: 'AssertionError'|operator: '\w+',?|diff: '(?:simple|full)',?|(?:at )?[^()]{0,200}\((?:node:|[^()]{0,400}\/node_modules\/)[^()]{1,400}:\d+:\d+\)(?: \{)?|at node:\S{1,400}:\d+:\d+(?: \{)?)$/;
+  /^(?:---|[{}]|duration_ms: [\d.]+|type: '(?:test|suite)'|failureType: '(?:testCodeFailure|subtestsFailed)'|(?:error|stack): \|-|generatedMessage: (?:true|false),?|code: '(?:ERR_ASSERTION|ERR_TEST_FAILURE)',?|name: 'AssertionError'|operator: '\w+',?|diff: '(?:simple|full)',?|at [^()]{0,200}\((?:node:|[^()]{0,400}\/node_modules\/)[^()]{1,400}:\d+:\d+\)(?: \{)?|at node:\S{1,400}:\d+:\d+(?: \{)?)$/;
+/** TAP prints the frames of its `stack` without `at`. Out of there, the same shape may end a message. */
+const TAP_FRAME =
+  /^(?:async |new )?[\w$.<>#]{1,200}(?: \[as \w+\])? \((?:node:|[^()]{0,400}\/node_modules\/)[^()]{1,400}:\d+:\d+\)$/;
 const NODE_FAIL = /^✖ (.+) \(\d[\d.]*ms\)$/;
 /** Hallazgo de un check integrado de Foker: `error regla archivo:línea mensaje`. */
 const FOKER_FINDING = /^(error|warning) ([a-z][\w./-]*) (\S+?):(\d+) (.+)$/;
@@ -133,6 +136,8 @@ interface Pending {
   block?: boolean;
   /** Its block of details has begun. */
   open?: boolean;
+  /** Inside the `stack` of that block. */
+  stack?: boolean;
   told?: boolean;
   awaiting: 'rust' | 'biome' | 'vitest' | 'panic' | 'tap' | 'node';
 }
@@ -336,7 +341,8 @@ export class OutputDigest {
         this.routine = line === '...';
         return this.routine;
       }
-      if (NODE_ROUTINE.test(line)) {
+      if (NODE_ROUTINE.test(line) || (pending.stack && TAP_FRAME.test(line))) {
+        pending.stack ||= line === 'stack: |-';
         pending.block = false;
         this.routine = true;
         return true;

@@ -443,18 +443,18 @@
   },
   {
     "name": "source-file",
-    "chars": 33864,
-    "before": 10614,
+    "chars": 34256,
+    "before": 10737,
     "balanced": {
-      "after": 10614,
+      "after": 10737,
       "method": "none"
     },
     "aggressive": {
-      "after": 10614,
+      "after": 10737,
       "method": "none"
     },
     "adaptive": {
-      "after": 10614,
+      "after": 10737,
       "method": "none"
     }
   },

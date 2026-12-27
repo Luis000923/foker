@@ -19,8 +19,7 @@ const TOKEN = /[A-Za-z0-9+/]{2,}(?:={1,2}(?![\w=]))?/g;
 /** The end of a key with more text after it: with padding, or long and mixed as no word is. */
 const keyEnd = (line: string) =>
   (line.match(TOKEN) ?? []).some(
-    (t) =>
-      t.endsWith('=') || (t.length >= 12 && !t.includes('/') && /\d/.test(t) && /[a-z]/.test(t) && /[A-Z]/.test(t)),
+    (t) => t.endsWith('=') || (t.length >= 12 && /\d/.test(t) && /[a-z]/.test(t) && /[A-Z]/.test(t)),
   );
 
 /** The base64 that ends the line, after whatever a log, `grep -n` or a quote put before or after it. */

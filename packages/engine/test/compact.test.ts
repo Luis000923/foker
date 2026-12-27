@@ -314,3 +314,18 @@ test('what follows a failed test is printed, unless it is an exact routine line 
       for (const line of after) assert.ok(r.text.includes(line), `${mode} ${head[0]}: ${line}`);
     }
 });
+
+test('a message that ends in a place of a dependency is not a stack frame', async () => {
+  const ts = Array.from({ length: 30 }, (_, i) => `src/a.ts(${i + 1},1): error TS2322: Type 'x' is not assignable.`);
+  const message = 'Error: pool exhausted for tenant acme (/srv/app/node_modules/pg/pool.js:45:11)';
+  const heads = [['✖ t (1ms)'], ['not ok 1 - t', '  ---', '  error: |-']];
+  for (const head of heads)
+    for (const mode of ON) {
+      const text = [...ts, ...head, `  ${message}`, '  down (node:net:1:2)', '❯ src/a.test.ts:3:4 while seeding'].join(
+        '\n',
+      );
+      const r = await compactText(await project(), text, { mode, env, adaptiveLimit: 1 });
+      for (const l of [message, 'down (node:net:1:2)', 'while seeding'])
+        assert.ok(r.text.includes(l), `${mode} ${head[0]}: ${l}`);
+    }
+});

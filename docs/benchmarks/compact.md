@@ -33,8 +33,8 @@ The cases were chosen by hand, so the total does not say what a session saves.
 | git-status | 20 | as it came | as it came | as it came |
 | git-diff | 2318 | as it came | as it came | as it came |
 | git-log | 828 | as it came | as it came | as it came |
-| source-file | 10614 | as it came | as it came | as it came |
+| source-file | 10737 | as it came | as it came | as it came |
 | document | 18217 | as it came | as it came | as it came |
-| **Total** | 76118 | 58461 (-23 %) | 44199 (-42 %) | 50050 (-34 %) |
+| **Total** | 76241 | 58584 (-23 %) | 44322 (-42 %) | 50173 (-34 %) |
 
 Diagnostics lost: 0. Texts that must stay as they are and changed: 0.
