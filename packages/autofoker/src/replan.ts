@@ -20,11 +20,11 @@ export interface Reconciled {
   busy: string[];
 }
 
-/** Quality, security, performance and delivery speak about all the work, not about one part of it. */
 /** What a title names, without what can change in it: the purpose of a page or the way to sign in. */
 const nameOf = (item: AutofokerItem) =>
   (item.joined ? null : /^(?:Ruta \S+:|Autenticación)/.exec(item.title)?.[0]) ?? item.title;
 
+/** Quality, security, performance and delivery speak about all the work, not about one part of it. */
 const speaksOfAll = (item: AutofokerItem) => /^[QSOL]\d+$/.test(item.id);
 
 /** `liveTasks`: tasks that did not end, because a paused unit can still have one. */
