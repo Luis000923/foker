@@ -95,6 +95,7 @@ import { lifecycleAttribution } from './attribution.js';
 import { decisionOrigin, signedAuthorization } from './decision-origin.js';
 import { renderPerformance } from './optimize.js';
 import { interview, readAnswersFile, specTarget, writeSpec } from './spec.js';
+import { toConfirm } from './to-confirm.js';
 import { applyUiLanguage } from './ui-language.js';
 
 const MODES = ['full', 'plan', 'design', 'resume', 'audit', 'fix', 'status', 'cost'] as const;
@@ -1183,9 +1184,7 @@ async function runAutofoker(ctx: Context): Promise<Result> {
                 ? msg('cli.tasks.duplicate', { title: s.title, of: s.duplicate_of ?? '' })
                 : msg('cli.tasks.empty'),
           })),
-          ...(result.to_confirm.length
-            ? [{ code: 'FKR-INP-001', message: msg('cli.tasks.toConfirm', { ids: result.to_confirm.join(', ') }) }]
-            : []),
+          ...toConfirm(result.to_confirm),
           ...(vetted.dropped.length
             ? [{ code: 'FKR-INP-001', message: msg('tasks.skillsDropped', { names: vetted.dropped.join(', ') }) }]
             : []),
@@ -1414,7 +1413,10 @@ async function optimizeProject(ctx: Context, root: string): Promise<Result> {
   }
   if (!previous) await saveBaseline(root, report);
   const tasks = await addPerformanceTasks(root, report);
-  const warnings = tasks?.added.length ? await checkpointAfter(ctx, root, 'tasks.added') : [];
+  const warnings = [
+    ...toConfirm(tasks?.to_confirm),
+    ...(tasks?.added.length ? await checkpointAfter(ctx, root, 'tasks.added') : []),
+  ];
   return {
     data: { report, tasks, baseline: previous ? 'kept' : 'saved' },
     warnings,

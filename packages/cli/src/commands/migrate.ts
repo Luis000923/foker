@@ -25,6 +25,7 @@ import {
   repairTasks,
   restoreCheckpoint,
   rollbackMigration,
+  StateStore,
   scenariosPath,
   settleRepairs,
   startMigration,
@@ -38,6 +39,7 @@ import { FokerError } from '@foker/core';
 import { textFor } from '@foker/integrations';
 import { type Command, type Context, flag, type Message, type Result } from '../types.js';
 import { decisionOrigin } from './decision-origin.js';
+import { toConfirm } from './to-confirm.js';
 import { applyUiLanguage } from './ui-language.js';
 import { concurrencyLine, everyDifference, summarizeFailures } from './verify-summary.js';
 
@@ -470,7 +472,10 @@ export async function legacyCommand(ctx: Context, request: string, scope?: strin
     es ? 'No se propone migrar ni actualizar nada' : 'No migration or update is proposed',
   ];
   const { profile: _profile, ...rest } = brief;
-  return ok({ ...rest, added: added?.added ?? [] }, `${lines.map(clean).join('\n')}\n`);
+  return {
+    ...ok({ ...rest, added: added?.added ?? [] }, `${lines.map(clean).join('\n')}\n`),
+    warnings: toConfirm(added?.to_confirm),
+  };
 }
 
 const MODES = [
@@ -685,6 +690,12 @@ export const migrateCommand: Command = {
       // A state worth coming back to: nothing that was compared is wrong in it.
       // The comparison is saved already: what follows may fail and its answer is still given.
       const warnings: Message[] = [];
+      if (repairs.length && migration.workspace) {
+        const { items } = await new StateStore(migration.workspace.path).load();
+        warnings.push(
+          ...toConfirm(items.filter((i) => repairs.includes(i.id) && i.status === 'paused').map((i) => i.id)),
+        );
+      }
       const point = await checkpointVerification(ctx.cwd, migration.id).catch((error: unknown) => {
         warnings.push({
           code: 'FKR-INT-001',

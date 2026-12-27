@@ -126,7 +126,9 @@ nobody recorded for each part.
 ## Consequences
 
 - Changing or removing one part of a finished joined unit opens all of it again. Apart, only that part would open.
-- If a paused joined unit loses a part, and a later plan brings that part back, the part is not paused.
+- If a paused or cancelled joined unit loses a part, that part stays as a record with the scope of the whole unit. It is
+  wider than the part needs, and never wider than what the unit had.
+- Work that joins a paused or cancelled unit waits with it for the person.
 - A joined unit that fails is repeated whole, and its parts cannot go in parallel.
 - The host has fewer hand-overs, and each code brief is up to 492 characters longer.
 - Text from Ponytail is under MIT; the notice is in `NOTICE`. It is not updated automatically.

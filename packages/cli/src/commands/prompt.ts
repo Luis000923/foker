@@ -21,6 +21,7 @@ import { assertOpenedPathIsRegular, readHandleBounded } from '../fs-bounded.js';
 import { type Command, type Context, flag, type Message } from '../types.js';
 import { userFile } from '../user-file.js';
 import { defaultScope } from './autofoker.js';
+import { toConfirm } from './to-confirm.js';
 import { applyUiLanguage } from './ui-language.js';
 
 /** `foker prompt`: a plain request in, a compact brief out (issue #21, ADR-058). Read-only without --tasks. */
@@ -159,6 +160,7 @@ export const promptCommand: Command = {
           warnings.push({ code: 'FKR-INP-001', message: msg('cli.checkpointFailed', { error: checkpoint.error }) });
         return result;
       });
+      warnings.push(...toConfirm(added.to_confirm));
       const ids = added.added.map((a) => a.id).join(', ') || '—';
       return protectDeep({
         data: { ...brief, backlog: added },
