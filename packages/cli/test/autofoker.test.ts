@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -61,5 +61,22 @@ describe('foker autofoker', () => {
     const next = io();
     expect(await main(['autofoker', 'next', '--json', '--cwd', root], {}, next.io)).toBe(0);
     expect(JSON.stringify(json(next.out).data)).toContain('P01');
+  });
+
+  it('a state of a newer version is refused before any document changes', async () => {
+    await writeFile(join(root, 'answers.json'), JSON.stringify(ANSWERS));
+    const run = () =>
+      main(['autofoker', '--plan', '--force', '--json', '--cwd', root, '--answers', 'answers.json'], {}, io().io);
+    expect(await run()).toBe(0);
+    const path = join(root, '.foker/autofoker/state.json');
+    const state = JSON.parse(await readFile(path, 'utf8'));
+    state.items[0].from_the_future = true;
+    const text = JSON.stringify(state);
+    await writeFile(path, text);
+    const document = join(root, 'foker/project/PLAN.md');
+    await writeFile(document, 'mine');
+    expect(await run()).toBe(3);
+    expect(await readFile(document, 'utf8')).toBe('mine');
+    expect(await readFile(path, 'utf8')).toBe(text);
   });
 });
