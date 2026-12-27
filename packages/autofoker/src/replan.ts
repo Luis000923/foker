@@ -60,9 +60,10 @@ export function reconcilePlan(
    * comes first. The files only find a unit with a new name, and then more than one can be the answer.
    */
   const names = new Set(state.items.filter((i) => i.origin === 'plan').map(nameOf));
+  const isNamed = (a: AutofokerItem, b: AutofokerItem) => nameOf(a) === nameOf(b) && a.agent === b.agent;
   const heirsOf = (old: AutofokerItem): AutofokerItem[] => {
-    const named = plan.find((i) => nameOf(i) === nameOf(old) && i.agent === old.agent);
-    if (named) return [named];
+    const named = plan.filter((i) => isNamed(i, old));
+    if (named.length) return [named.find((i) => i.id === old.id) ?? (named[0] as AutofokerItem)];
     const renamed = plan.filter((i) => !names.has(nameOf(i)) && covers(i, old));
     const sameId = renamed.find((i) => i.id === old.id);
     return sameId ? [sameId] : renamed;
@@ -106,10 +107,10 @@ export function reconcilePlan(
     if (onChanged || all) again.add(item.id);
   }
   const starts = (id: string) => fresh.has(id) || again.has(id);
-  // A paused or cancelled unit that the new plan has nowhere stays: a later plan could bring it back as pending. If
-  // other work has its id now, it takes a free one.
+  // A paused or cancelled unit that the new plan does not name stays, even if other work has its files: a later plan
+  // could bring it back as pending. If other work has its id now, it takes a free one.
   const isStopped = (i: AutofokerItem) => i.status === 'paused' || i.status === 'cancelled';
-  const gone = state.items.filter((i) => i.origin === 'plan' && isStopped(i) && !heirsOf(i).length);
+  const gone = state.items.filter((i) => i.origin === 'plan' && isStopped(i) && !plan.some((p) => isNamed(p, i)));
   const moved = new Map<string, string>();
   let last = Math.max(
     0,
@@ -118,7 +119,13 @@ export function reconcilePlan(
   for (const i of gone) if (planIds.has(i.id)) moved.set(i.id, `T${String(++last).padStart(2, '0')}`);
   const goneIds = new Set(gone.map((i) => i.id));
   const busy = state.items
-    .filter((i) => i.origin === 'plan' && isBusy(i) && !goneIds.has(i.id) && (!planIds.has(i.id) || starts(i.id)))
+    .filter(
+      (i) =>
+        i.origin === 'plan' &&
+        isBusy(i) &&
+        (!goneIds.has(i.id) || heirsOf(i).length > 0) &&
+        (!planIds.has(i.id) || starts(i.id)),
+    )
     .map((i) => i.id);
 
   const toConfirm: string[] = [];

@@ -270,8 +270,13 @@ export function queueGateFixes(state: AutofokerState, gate: GateResult, protecte
     findings: gate.findings,
     thresholds: { pass: gate.pass, failures: gate.failures },
   });
-  if (!item || !tasks.length) return false;
-  const { added } = applyTasks(state, tasks, { defaultScope: ['**'], protectedPaths });
+  // An area whose fix somebody cancelled is not queued again, also with one finding more: the gate stays blocked, and a
+  // person decides.
+  const areaOf = (title: string) => title.split(':')[0];
+  const cancelled = new Set(state.items.filter((i) => i.status === 'cancelled').map((i) => areaOf(i.title)));
+  const wanted = tasks.filter((t) => !cancelled.has(areaOf(t.title)));
+  if (!item || !wanted.length) return false;
+  const { added } = applyTasks(state, wanted, { defaultScope: ['**'], protectedPaths });
   if (!added.length) return false;
   item.deps = [...new Set([...item.deps, ...added.map((a) => a.id)])];
   return true;

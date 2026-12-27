@@ -199,6 +199,14 @@ export const MESSAGES = {
     es: 'El plan nuevo cambia o quita trabajo en curso: {ids}. Termínalo, o cancélalo con `foker autofoker cancel {id}`, y repite el plan; lo cancelado espera después a que una persona lo reanude. No se ha escrito nada',
     en: 'The new plan changes or drops work in progress: {ids}. Finish it, or cancel it with `foker autofoker cancel {id}`, and plan again; cancelled work then waits for a person to resume it. Nothing was written',
   },
+  'cli.tasks.toConfirm': {
+    es: 'Una persona canceló antes: {ids}. Quedan en pausa hasta que una persona use `foker autofoker unpause <id>`',
+    en: 'A person cancelled these before: {ids}. They stay paused until a person runs `foker autofoker unpause <id>`',
+  },
+  'tasks.cancelledBefore': {
+    es: 'Una persona canceló antes esta misma tarea ({id}). Reanúdala si la quieres',
+    en: 'A person cancelled this same task before ({id}). Resume it if you want it',
+  },
   'replan.cancelledWork': {
     es: 'Se canceló, y el plan nuevo lo cambia o lo vuelve a pedir. Reanúdalo si lo quieres; si no, cancélalo otra vez',
     en: 'It was cancelled, and the new plan changes it or asks for it again. Resume it if you want it; if not, cancel it again',

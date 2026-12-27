@@ -10,6 +10,7 @@ import {
   nextItems,
   planItems,
   planProject,
+  queueGateFixes,
   reconcile,
   reconcilePlan,
   resolveProject,
@@ -276,6 +277,42 @@ describe('a unit that somebody cancelled', () => {
     expect(new Set(away.items.map((i) => i.id)).size).toBe(away.items.length);
     const back = replan(away.items, start);
     expect(x(back.items)).toMatchObject({ status: 'paused', stop: { cause: 'person_request' } });
+  });
+
+  it.each(['cancelled', 'paused'] as const)('is not forgotten (%s) when another page takes its files', (status) => {
+    const needs = { ...start, routes: [page('/'), page('/p')] };
+    const items = planOf(needs);
+    Object.assign(named(items, 'Ruta /p:'), by('person_request'), { status });
+    const detail = replan(items, { ...needs, routes: [page('/'), page('/p/[id]')] });
+    expect(named(detail.items, 'Ruta /p/[id]').status).toBe('paused');
+    const both = replan(detail.items, { ...needs, routes: [page('/'), page('/p'), page('/p/[id]')] });
+    expect(named(both.items, 'Ruta /p:').status).toBe('paused');
+    expect(both.items.filter((i) => i.title.startsWith('Ruta /p:'))).toHaveLength(1);
+  });
+
+  it('is told apart from finished work with the same name', () => {
+    const twice = { ...start, entities: ['A', 'A'] };
+    const items = finished(twice);
+    const [, second] = items.filter((i) => i.title === 'Modelo A');
+    Object.assign(second as AutofokerItem, by('person_request'));
+    expect(replan(items, twice)).toMatchObject({ items, added: [], to_confirm: [] });
+  });
+
+  it('is not queued again by the performance gate', () => {
+    const items = planOf(start);
+    const state = stateOf(items);
+    const gate = (...ids: string[]) => {
+      const findings = ids.map((id) => ({ id, area: 'frontend', severity: 'warning', path: 'public/a.png' }));
+      return { areas: ['frontend'], findings, pass: false, failures: [], not_analysed: [] } as never;
+    };
+    expect(queueGateFixes(state, gate('PERF-FE-001'), [])).toBe(true);
+    const fix = state.items.at(-1) as AutofokerItem;
+    expect(fix.title).toMatch(/^Performance/);
+    Object.assign(fix, by('person_request'));
+    const count = state.items.length;
+    expect(queueGateFixes(state, gate('PERF-FE-001'), [])).toBe(false);
+    expect(queueGateFixes(state, gate('PERF-FE-001', 'PERF-FE-002'), [])).toBe(false);
+    expect(state.items).toHaveLength(count);
   });
 
   it('does not stop the run once the plan is without it', () => {

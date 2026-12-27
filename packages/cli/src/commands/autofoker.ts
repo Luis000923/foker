@@ -1169,6 +1169,9 @@ async function runAutofoker(ctx: Context): Promise<Result> {
                 ? msg('cli.tasks.duplicate', { title: s.title, of: s.duplicate_of ?? '' })
                 : msg('cli.tasks.empty'),
           })),
+          ...(result.to_confirm.length
+            ? [{ code: 'FKR-INP-001', message: msg('cli.tasks.toConfirm', { ids: result.to_confirm.join(', ') }) }]
+            : []),
           ...(vetted.dropped.length
             ? [{ code: 'FKR-INP-001', message: msg('tasks.skillsDropped', { names: vetted.dropped.join(', ') }) }]
             : []),

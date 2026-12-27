@@ -41,7 +41,9 @@ to be proven. The stored state only gives what was done, stopped or asked for ap
    somebody's decision. The same work stays cancelled, whatever its id. If the plan changes that work, what a quality,
    security or delivery unit covers, or brings the work back after a plan without it, Foker cannot know if it is wanted
    again: the unit waits in a pause that only a person lifts (ADR-070), with the cause and author of the cancellation.
-   The plan lists those units in `to_confirm`. A cancelled unit that leaves the plan stays as a record. The performance
+   The plan lists those units in `to_confirm`. A cancelled or paused unit that the plan does not name stays, also when
+   other work takes its files. The same holds outside the plan: a task that a person cancelled and somebody asks for
+   again (`--tasks`) waits for a person, and the performance gate does not queue a cancelled area again. The performance
    gate stays cancelled always.
 6. A pause goes with the work when its id changes. A paused unit that the new plan does not have stays paused, under a
    free id if other work has its own.
