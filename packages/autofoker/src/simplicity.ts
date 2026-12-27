@@ -50,14 +50,17 @@ export function isBareTests(title: string): boolean {
   return list.some((w) => w === 'tests' || w === 'pruebas') && list.every((w) => TEST_WORDS.has(w));
 }
 
+const isStoppedTests = (i: AutofokerItem): boolean =>
+  isBareTests(i.title) && i.stop?.cause === 'person_request' && ['cancelled', 'paused'].includes(i.status);
+
 /** `taskKey` of each unit of the backlog, and whether it already has the tests of its work as a criterion. */
-export type Backlog = ReadonlyMap<string, boolean>;
+export type Backlog = ReadonlyMap<string, boolean | 'stopped'>;
 
 export const backlogOf = (items: readonly AutofokerItem[]): Backlog =>
   new Map(
     items
-      .filter((i) => i.status !== 'cancelled')
-      .map((i) => [taskKey(i.title), (i.acceptance ?? []).some(isBareTests)]),
+      .filter((i) => i.status !== 'cancelled' || isStoppedTests(i))
+      .map((i) => [taskKey(i.title), isStoppedTests(i) ? 'stopped' : (i.acceptance ?? []).some(isBareTests)]),
   );
 
 /**
@@ -73,6 +76,8 @@ export function foldTests<T extends { title: string }>(
   const tests = units.filter((u) => isBareTests(u.title));
   const [bare] = tests;
   if (!bare || tests.length > 1) return [...units];
+  // A person stopped the tests that stood alone: asking again waits for them (ADR-079), it is not folded in.
+  if ([...existing.values()].includes('stopped')) return [...units];
   const out: T[] = [];
   let hosts = 0;
   for (const unit of units) {

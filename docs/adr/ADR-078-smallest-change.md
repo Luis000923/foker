@@ -87,7 +87,8 @@ nothing. Before these rules the units went down by 25 %: most of that saving was
 the author of the change, so the percentages describe them and not real projects.
 
 The rule adds 19,800 characters to all the briefs of code of the thirteen scenarios, about 4,950 tokens at four
-characters each. Net characters of all the briefs of a run, as `buildBrief` returns them:
+characters each. Net characters of all the briefs of a run, measured once apart from the script: a plan in an empty
+project and the length of what `buildBrief` returns, as JSON, for each unit that is not an approval:
 
 | Project | Briefs | Characters, off | Characters, balanced | Rule |
 | --- | --- | --- | --- | --- |

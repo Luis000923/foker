@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   addTasks,
   applyPlan,
+  backlogOf,
   foldTestInputs as foldInputs,
   isBareTests,
   mergeSiblings as mergePlain,
@@ -105,6 +106,14 @@ describe('tests asked for with the work', () => {
   it('are never dropped: a unit without room for one more criterion keeps them apart', () => {
     const full = { title: 'Create auth', acceptance: Array.from({ length: 20 }, (_, i) => `c${i}`) };
     expect(foldTestInputs([full, { title: 'Write tests' }])).toHaveLength(2);
+  });
+
+  it.each(['cancelled', 'paused'] as const)('does not fold tests that a person left %s', (status) => {
+    const inputs = [{ title: 'Create profile page' }, { title: 'Write tests' }];
+    const stopped = (cause: string) =>
+      backlogOf([{ title: 'Write tests', status, stop: { cause } } as unknown as AutofokerItem]);
+    expect(foldInputs(inputs, stopped('person_request'))).toEqual(inputs);
+    expect(foldInputs(inputs, stopped('agent_cancel'))).toHaveLength(1);
   });
 });
 
