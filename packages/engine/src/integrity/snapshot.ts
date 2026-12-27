@@ -73,6 +73,12 @@ interface GitState {
   listing: string;
 }
 
+/** Raw output of the two listings that `GitState.listing` summarises. */
+interface Listing {
+  tracked: Buffer;
+  others: Buffer;
+}
+
 interface Item {
   path: string;
   type: 'file' | 'symlink' | 'gitlink';
@@ -91,7 +97,41 @@ const TEMP_PREFIX = 'foker-candidate-';
 /** El estado interno de Foker (tareas, evidencia, mapa) nunca forma parte del candidato, aunque no esté ignorado. */
 const INTERNAL_EXCLUDE = '--exclude=/.foker/';
 
+/**
+ * The four `rev-parse` answers of `repoInfo` from one process, or `null` when they must be asked one by one.
+ *
+ * Accepted only when `root` is the top level itself: the separate queries run there, so the directory is the same and
+ * so are the answers. Any other shape (a newline or outer spaces in a path, an option that this Git does not know, a
+ * failure) goes back to the separate queries, which decide the result and the error.
+ */
+async function repoLayout(root: string): Promise<Omit<RepoInfo, 'fileMode'> | null> {
+  const run = await gitRaw(
+    root,
+    ['rev-parse', '--show-toplevel', '--absolute-git-dir', '--git-common-dir', '--show-object-format'],
+    { allow: [1, 128, 129] },
+  );
+  if (run.code !== 0) return null;
+  const answers = run.stdout.toString('utf8').split('\n');
+  if (answers.pop() !== '' || answers.length !== 4 || answers.some((a) => !a || a !== a.trim())) return null;
+  const [top, gitDir, common, objectFormat] = answers as [string, string, string, string];
+  if (objectFormat !== 'sha1' && objectFormat !== 'sha256') return null;
+  const toplevel = await realpath(top);
+  if (toplevel !== (await realpath(root))) return null;
+  return {
+    toplevel,
+    gitDir: await realpath(gitDir),
+    commonDir: await realpath(isAbsolute(common) ? common : join(toplevel, common)),
+    objectFormat,
+  };
+}
+
 export async function repoInfo(root: string): Promise<RepoInfo> {
+  const layout = (await repoLayout(root)) ?? (await repoLayoutSeparately(root));
+  const fileMode = (await gitOptional(layout.toplevel, ['config', '--bool', 'core.filemode'])) !== 'false';
+  return { ...layout, fileMode };
+}
+
+async function repoLayoutSeparately(root: string): Promise<Omit<RepoInfo, 'fileMode'>> {
   const toplevel = await realpath(await gitText(root, ['rev-parse', '--show-toplevel']));
   // One Git process for both answers. Separate calls when a path contains a newline or Git refuses the pair.
   const both = await gitText(toplevel, ['rev-parse', '--absolute-git-dir', '--git-common-dir']).catch(() => '');
@@ -105,8 +145,7 @@ export async function repoInfo(root: string): Promise<RepoInfo> {
   const format = (await gitOptional(toplevel, ['rev-parse', '--show-object-format'])) ?? 'sha1';
   if (format !== 'sha1' && format !== 'sha256')
     throw new FokerError('FKR-INP-001', `Formato de objetos no soportado: ${format}`);
-  const fileMode = (await gitOptional(toplevel, ['config', '--bool', 'core.filemode'])) !== 'false';
-  return { toplevel, gitDir, commonDir, objectFormat: format, fileMode };
+  return { toplevel, gitDir, commonDir, objectFormat: format };
 }
 
 /**
@@ -170,7 +209,7 @@ async function fileDigest(path: string): Promise<string | null> {
   }
 }
 
-async function gitState(info: RepoInfo): Promise<GitState> {
+async function gitState(info: RepoInfo): Promise<{ state: GitState; listing: Listing }> {
   const head = await gitOptional(info.toplevel, ['rev-parse', '--verify', '-q', 'HEAD']);
   const ref = await gitOptional(info.toplevel, ['symbolic-ref', '-q', 'HEAD']);
   const index = await fileDigest(join(info.gitDir, 'index'));
@@ -178,7 +217,8 @@ async function gitState(info: RepoInfo): Promise<GitState> {
   const others = (
     await gitRaw(info.toplevel, ['ls-files', '-z', '--others', '--exclude-standard', INTERNAL_EXCLUDE, '--full-name'])
   ).stdout;
-  return { head, ref, index, listing: sha256(Buffer.concat([tracked, Buffer.from([1]), others])) };
+  const listing = sha256(Buffer.concat([tracked, Buffer.from([1]), others]));
+  return { state: { head, ref, index, listing }, listing: { tracked, others } };
 }
 
 /** Tabla `ruta → {mode, oid}` de un árbol (no entra en submódulos). */
@@ -268,18 +308,18 @@ async function captureOnce(
   const store: NodeJS.ProcessEnv = overlay
     ? { GIT_OBJECT_DIRECTORY: overlay, GIT_ALTERNATE_OBJECT_DIRECTORIES: join(info.commonDir, 'objects') }
     : {};
-  const before = await gitState(info);
+  // The candidates are the files of this very listing, the one that the second pass compares with a new one. It is
+  // read again in every attempt and never outlives it.
+  const { state: before, listing } = await gitState(info);
   const root = info.toplevel;
   const staged = new Map<string, { mode: string; oid: string }>();
-  for (const line of splitZ((await gitRaw(root, ['ls-files', '-z', '-s', '--full-name'])).stdout)) {
+  for (const line of splitZ(listing.tracked)) {
     const tab = line.indexOf('\t');
     const [mode, oid, stage] = line.slice(0, tab).split(' ');
     const path = line.slice(tab + 1);
     if (stage === '0' || !staged.has(path)) staged.set(path, { mode: mode as string, oid: oid as string });
   }
-  const others = splitZ(
-    (await gitRaw(root, ['ls-files', '-z', '--others', '--exclude-standard', INTERNAL_EXCLUDE, '--full-name'])).stdout,
-  );
+  const others = splitZ(listing.others);
   const issues: ManifestIssue[] = [];
   const secretGlobs = options.secretGlobs ?? [];
   const candidates: { path: string; tracked: boolean }[] = [...staged.keys()].map((path) => ({ path, tracked: true }));
@@ -495,7 +535,7 @@ async function captureOnce(
       const st = (await parentsFresh(root, path)) ? await lstat(join(root, path)).catch(() => null) : null;
       if (st && (st.isFile() || st.isSymbolicLink())) throw new ConcurrentChange(path);
     });
-    const after = await gitState(info);
+    const { state: after } = await gitState(info);
     if (canonicalJson(after) !== canonicalJson(before)) throw new ConcurrentChange('estado de Git');
   }
   stats.ms.verify += performance.now() - t3;
@@ -620,6 +660,25 @@ export async function captureCandidate(root: string, options: CaptureOptions = {
 }
 
 /**
+ * The configuration that applies in `root`, from one process: name and value (`null`: written without `=`), in the order
+ * in which Git reads it. As with `git config <name>`, the last value of a name wins. Empty when Git cannot read it,
+ * which is how each separate query answered.
+ */
+async function gitConfig(root: string): Promise<[name: string, value: string | null][]> {
+  const run = await gitRaw(root, ['config', '--null', '--list'], { allow: [1, 128] });
+  if (run.code !== 0) return [];
+  const records = run.stdout.toString('utf8').split('\0');
+  records.pop();
+  return records.map((record) => {
+    const end = record.indexOf('\n');
+    return end < 0 ? [record, null] : [record.slice(0, end), record.slice(end + 1)];
+  });
+}
+
+/** A path that `git config --path` returns as it is written. Git expands the others (`~`, `%(prefix)`, `:(optional)`). */
+const PLAIN_PATH = process.platform === 'win32' ? /^[A-Za-z]:[\\/]/ : /^\//;
+
+/**
  * Entradas fuera del árbol candidato que pueden influir en los checks. Solo versiones y digests: ni
  * valores de entorno ni contenido. No ejecuta herramientas externas salvo `git` (ya en uso).
  */
@@ -634,13 +693,26 @@ async function captureInputs(info: RepoInfo, options: CaptureOptions): Promise<C
     'core.precomposeunicode',
   ];
   const git_config: Record<string, string> = {};
+  const config = await gitConfig(root);
+  const last = new Map(config);
   for (const key of keys) {
-    const value = await gitOptional(root, ['config', key]);
-    if (value !== null) git_config[key] = value;
+    const value = last.get(key);
+    if (value !== undefined) git_config[key] = (value ?? '').trim();
   }
-  const filters = await gitOptional(root, ['config', '--get-regexp', '^filter\\.']);
+  // The text of `git config --get-regexp`, so that the digest stays the same.
+  const filters = config
+    .filter(([name]) => name.startsWith('filter.'))
+    .map(([name, value]) => `${name}${value === null ? '' : ` ${value}`}\n`)
+    .join('')
+    .trim();
   if (filters) git_config['filter.*'] = sha256(filters);
-  const excludesFile = await gitOptional(root, ['config', '--path', 'core.excludesfile']);
+  const excludesRaw = last.get('core.excludesfile');
+  const excludesFile =
+    excludesRaw === undefined
+      ? null
+      : excludesRaw !== null && PLAIN_PATH.test(excludesRaw)
+        ? excludesRaw.trim()
+        : await gitOptional(root, ['config', '--path', 'core.excludesfile']);
   const ignore_sources = [
     { source: 'info/exclude', sha256: await fileDigest(join(info.commonDir, 'info', 'exclude')) },
     { source: 'core.excludesfile', sha256: excludesFile ? await fileDigest(excludesFile) : null },
