@@ -73,11 +73,12 @@ are theirs, on Claude Code without Foker, and were not repeated here.
 The setting is read by the planner, the task lists and the text of the brief. No gate, scope check, approval, trust
 binding, dependency check or ledger reads it. A dependency that Foker blocks stays blocked.
 
-## Relation with Caveman
+## Relation with Foker Compact
 
-None in the code. This decision changes what is done; Caveman changes how text is represented. If its integration
-compresses briefs, it must keep this rule and the acceptance criteria whole, as any other instruction. The setting works
-without it.
+None in the code, and each setting works without the other. This decision changes which units there are and what a brief
+says. [Foker Compact](ADR-077-foker-compact.md) shortens the output of programs that a person or an agent sends through
+it: it does not change plans or briefs. A brief sent through it with both settings on keeps the rule, the steps and the
+criteria whole.
 
 ## Evidence
 

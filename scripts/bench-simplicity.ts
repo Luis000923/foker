@@ -5,8 +5,7 @@
  *
  * MEASURED: units, dependencies and criteria that the real planner and prompt engine return, and characters of the
  * rule. What an agent writes, spends or gets wrong needs paid sessions and is not here.
- * Variants: A off, B balanced. C and D are A and B with the Caveman integration, whose branch is separate: they are
- * `pending`, not estimated.
+ * Variants: A off, B balanced. Foker Compact (ADR-077) changes no unit and no brief, so it has no variant here.
  */
 import { loadBuilt } from './lib/built.mjs';
 
@@ -122,7 +121,7 @@ const result = {
     rule_tokens_estimated: Math.ceil(sum('rule') / 4),
     start_characters: 0,
   },
-  pending: { C: 'needs the Caveman integration', D: 'needs the Caveman integration', model_runs: 'not authorized' },
+  pending: { model_runs: 'not authorized' },
 };
 if (process.argv.includes('--json')) console.log(JSON.stringify(result, null, 2));
 else {
