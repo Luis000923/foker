@@ -2,7 +2,7 @@
  * The complete default plan, item by item, until the run is `done`, with three interruptions on the way.
  *
  * `workflow.test.ts` walks a smaller plan with the same kinds of item in every CI job. This one costs about 17 real
- * submits: it runs on Linux in every CI run, and on the six platforms in `nightly.yml` (FOKER_WHOLE_PLAN=1).
+ * submits: it runs on Linux in every CI run, and on the six platforms in `nightly.yml` (FOKER_TEST_WHOLE_PLAN=1).
  * The limit is the one that this walk has always had.
  */
 import { spawn } from 'node:child_process';
@@ -12,10 +12,11 @@ import { join } from 'node:path';
 import { TaskStore } from '@foker/engine';
 import type { AutofokerItem } from '@foker/schemas';
 import { expect, it } from 'vitest';
+import { isolatedEnv } from '../../../scripts/lib/isolation.mjs';
 import { approveDesign, claimItem, nextItems, reconcile, runStatus, StateStore } from '../src/index.js';
 import { planned, project, TARGET, work } from './helpers.js';
 
-const WHOLE = process.platform === 'linux' || process.env['FOKER_WHOLE_PLAN'] === '1';
+const WHOLE = process.platform === 'linux' || process.env['FOKER_TEST_WHOLE_PLAN'] === '1';
 const ENGINE = new URL('../../engine/dist/index.js', import.meta.url).href;
 
 /** Submits in another process that dies right after its first ledger event is on disk, before the task record. */
@@ -149,3 +150,11 @@ it.skipIf(!WHOLE)(
   },
   120_000,
 );
+
+it('the nightly run asks for this walk with a variable that reaches the tests', () => {
+  const nightly = readFileSync(new URL('../../../.github/workflows/nightly.yml', import.meta.url), 'utf8');
+  const [, name] = /^ +(\w+WHOLE_PLAN): '1'$/m.exec(nightly) ?? [];
+  expect(name).toBe('FOKER_TEST_WHOLE_PLAN');
+  const root = mkdtempSync(join(tmpdir(), 'whole-plan-env-'));
+  expect(isolatedEnv({ root, base: { [name as string]: '1' } }).env[name as string]).toBe('1');
+});
