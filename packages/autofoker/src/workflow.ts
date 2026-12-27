@@ -28,7 +28,7 @@ import {
   trustPreflightNotice,
   writeFileAtomic,
 } from '@foker/engine';
-import { ANTHROPIC_MODELS, type Delegation, loadRoles, type ModelTier } from '@foker/integrations';
+import { ANTHROPIC_MODELS, type Delegation, loadRoles, type ModelTier, textFor } from '@foker/integrations';
 import type {
   AutofokerItem,
   AutofokerModel,
@@ -566,7 +566,7 @@ async function migrationSteps(root: string, item: AutofokerItem): Promise<string
   );
   if (plan?.increments.length !== 1 || plan.layers.includes('database')) return [];
   const dir = `foker/migrations/${id}`;
-  return [
+  const steps = [
     `Read ${dir}/PLAN.md and the original code. The original is the specification: keep its rules, messages, addresses and formats, and never change it.`,
     `Correct ${dir}/scenarios.yaml against that code: the normal case, invalid input, an empty result, something missing, no permission. Synthetic data only.`,
     'With a database, read this first: `npx foker skill show technology-migration references/database.md`. Never connect to production, change its tables or use real credentials.',
@@ -578,6 +578,8 @@ async function migrationSteps(root: string, item: AutofokerItem): Promise<string
     'Say that it is complete only with `complete: true`. Deploying, changing a domain and touching real data belong to a person.',
     'More help only if this is not enough: `npx foker skill show technology-migration`.',
   ];
+  // Foker may be outside the project: there `npx foker` is not this program (ADR-066).
+  return steps.map((step) => textFor(root, step));
 }
 
 /** Brief mínimo para el subagente: referencias, no conversaciones. */
