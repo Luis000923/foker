@@ -25,14 +25,15 @@ const WRITES_CODE = new Set<AutofokerItem['kind']>(['component', 'data', 'featur
 
 export const simplicitySteps = (
   models: AutofokerModels | null | undefined,
-  item: Parameters<typeof classifyTask>[0] & Pick<AutofokerItem, 'origin'>,
+  item: Parameters<typeof classifyTask>[0] & Pick<AutofokerItem, 'origin'> & Partial<Pick<AutofokerItem, 'tests'>>,
 ): string[] => {
   if (!isBalanced(models) || !WRITES_CODE.has(item.kind)) return [];
   const simple =
     item.origin === 'plan' &&
     (item.kind === 'data' || item.kind === 'component') &&
     classifyTask(item).risk.length === 0 &&
-    !DELICATE.test(fold(item.title));
+    // The checks of an entity name its fields.
+    !DELICATE.test(fold([item.title, ...(item.tests ?? [])].join(' ')));
   return [simple ? SMALLEST_CHANGE : `${SMALLEST_CHANGE} ${NO_OWN_CRYPTO}`];
 };
 
@@ -116,47 +117,82 @@ const PLAIN_FIELDS = new Set(
   ).split(' '),
 );
 
+/** Words of a page that only shows content, for its path and its purpose. Closed for the same reason. */
+const READING = new Set(
+  (
+    'a an the of and for our us to de del la el los las y un una en sobre home inicio landing index page pages pagina ' +
+    'paginas about acerca nosotros blog post posts article articles articulo articulos news noticias faq help ayuda ' +
+    'topic topics tema temas tag tags category categories categoria categorias series gallery galeria portfolio ' +
+    'portafolio history historia reading lectura read leer list lista listing listado detail detalle view ver product ' +
+    'products producto productos catalog catalogo service services servicio servicios principal'
+  ).split(' '),
+);
+const onlyReads = (text: string) =>
+  (
+    fold(text)
+      .replace(/\[[^\]]*\]/g, ' ')
+      .match(/[\p{L}\p{N}]+/gu) ?? []
+  ).every((word) => READING.has(word));
+
 /**
- * Titles of the planned units that the requirements themselves show to be plain. What is not declared counts as
- * delicate, so with doubt a unit stays apart:
- * - an integration, notification, permission or security rule of the product may speak about any unit: none is plain;
+ * Titles of the planned units that the requirements themselves show to be plain. What the person did not declare
+ * counts as delicate, also when Foker has a default for it, so with doubt a unit stays apart:
+ * - a rule of the product (integration, notification, role, permission, security, or any requirement in free text) may
+ *   speak about any unit: none is plain;
  * - an entity is plain when it declares its fields and all of them are;
- * - a page is plain when the product has only plain entities, it says what it is for, and it says that it is public if
- *   the product has sessions.
+ * - a page is plain when the product has only plain entities, it is declared public, and its path and purpose only have
+ *   words of reading.
  */
 export function plainUnits(project: AutofokerProject, resolved: ResolvedProject): ReadonlySet<string> {
   const { architecture, constraints } = resolved.req;
   const asked = project.requirements.architecture;
-  if (
-    architecture.integrations.length ||
-    resolved.notifications.length ||
-    constraints.security.length ||
-    project.permissions?.length ||
-    project.admin_panel
-  )
-    return new Set();
-  const undeclared = new Set((asked?.entities ?? []).filter((e) => !e.fields?.length).map((e) => e.name));
-  const isPlain = (e: { name: string; fields: readonly string[] }) =>
-    !undeclared.has(e.name) && e.fields.every((f) => PLAIN_FIELDS.has(f));
+  const rules = [
+    architecture.integrations,
+    constraints.security,
+    resolved.notifications,
+    resolved.nonFunctional,
+    resolved.constraints,
+    resolved.acceptance,
+    resolved.secondary,
+    asked?.auth?.roles,
+    project.permissions,
+    project.requirements.product?.features,
+  ];
+  if (resolved.adminPanel || rules.some((list) => list?.length)) return new Set();
+  const entities = new Map((asked?.entities ?? []).map((e) => [e.name, e.fields ?? []]));
+  const isPlain = ({ name }: { name: string }) => {
+    const fields = entities.get(name);
+    return !!fields?.length && fields.every((f) => PLAIN_FIELDS.has(f));
+  };
   const plain = new Set(architecture.entities.filter(isPlain).map((e) => `Modelo ${e.name}`));
   if (!architecture.entities.every(isPlain)) return plain;
-  const vague = new Set(
+  const open = new Set(
     (asked?.routes ?? [])
-      .filter((r) => !r.purpose || (r.auth === undefined && architecture.auth.method !== 'none'))
+      .filter((r) => r.purpose && (r.auth === false || (r.auth === undefined && architecture.auth.method === 'none')))
+      .filter((r) => onlyReads(`${r.path} ${r.purpose}`))
       .map((r) => r.path),
   );
-  for (const r of architecture.routes) if (!r.auth && !vague.has(r.path)) plain.add(`Ruta ${r.path}: ${r.purpose}`);
+  for (const r of architecture.routes) if (!r.auth && open.has(r.path)) plain.add(`Ruta ${r.path}: ${r.purpose}`);
   return plain;
 }
 
-/** The unit that holds each planned id: itself, or the one that took it in. */
+/**
+ * The unit that holds each planned id: itself, or the one that took it in, which is always before it. A unit that lost
+ * its place has a later id than its parts (`reconcilePlan`), and their ids are of other work now.
+ */
 export const joinedOwners = (items: readonly AutofokerItem[]): Map<string, string> =>
-  new Map(items.flatMap((i) => [i.id, ...(i.joined ?? [])].map((id): [string, string] => [id, i.id])));
+  new Map(
+    items.flatMap((i) =>
+      [i.id, ...(i.joined ?? []).filter((id) => Number(id.slice(1)) > Number(i.id.slice(1)))].map(
+        (id): [string, string] => [id, i.id],
+      ),
+    ),
+  );
 
 /**
  * Joins planned entities and public pages that differ only in what they name: same role, kind, dependencies, context
- * and skills, and that `plain` holds. Nothing is lost: scope and tests are the union. `stored` holds the units of a run that already has some:
- * then only what that run had joined is joined.
+ * and skills, and that `plain` holds. Nothing is lost: scope and tests are the union. `stored` holds the units of a run
+ * that already has some: then only what that run had joined is joined.
  */
 export function mergeSiblings(
   items: readonly AutofokerItem[],

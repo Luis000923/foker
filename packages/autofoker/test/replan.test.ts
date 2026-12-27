@@ -27,11 +27,14 @@ interface Needs {
   integrations?: string[];
   fields?: string[];
 }
-const page = (path: string, auth = false): Route => ({ path, purpose: 'x', auth });
+const page = (path: string, auth = false): Route => ({ path, purpose: 'Reading', auth });
 const answers = (n: Needs) => ({
   ...ANSWERS,
+  // No administrator and no rule in free text: they would keep every unit apart (ADR-078).
+  acceptance: undefined,
   requirements: {
     ...ANSWERS.requirements,
+    product: { type: 'blog' },
     architecture: {
       auth: { method: n.auth ?? 'email-password' },
       entities: n.entities.map((name) => ({ name, ...(n.fields ? { fields: n.fields } : {}) })),
@@ -166,7 +169,7 @@ it('a pause goes with the work when its id changes, and does not stop other work
   const before = planOf({ entities: ['A', 'B'], routes: [page('/'), page('/x')] });
   Object.assign(named(before, 'Ruta /:'), { status: 'paused', paused_from: 'pending' });
   const { items } = replan(before, { entities: ['A'], routes: [page('/'), page('/x')] });
-  expect(items.filter((i) => i.status === 'paused').map((i) => i.title)).toEqual(['Ruta /: x']);
+  expect(items.filter((i) => i.status === 'paused').map((i) => i.title)).toEqual(['Ruta /: Reading']);
 });
 
 describe('units that share files', () => {
@@ -178,7 +181,7 @@ describe('units that share files', () => {
     const detail = named(before, 'Ruta /p/[id]');
     Object.assign(detail, { status: 'paused', paused_from: 'pending' });
     const { items } = replan([...before, asked({ deps: [detail.id] })], less);
-    expect(items.filter((i) => i.status === 'paused').map((i) => i.title)).toEqual(['Ruta /p/[id]: x']);
+    expect(items.filter((i) => i.status === 'paused').map((i) => i.title)).toEqual(['Ruta /p/[id]: Reading']);
     expect(items.find((i) => i.id === 'U01')?.deps).toEqual([named(items, 'Ruta /p/[id]').id]);
   });
 
@@ -197,7 +200,7 @@ describe('units that share files', () => {
     const before = planOf(needs);
     Object.assign(named(before, 'Ruta /login'), { status: 'paused', paused_from: 'pending' });
     const { items } = replan(before, { ...needs, entities: ['A'] });
-    expect(items.filter((i) => i.status === 'paused').map((i) => i.title)).toEqual(['Ruta /login: x']);
+    expect(items.filter((i) => i.status === 'paused').map((i) => i.title)).toEqual(['Ruta /login: Reading']);
   });
 });
 
@@ -438,12 +441,20 @@ describe('sequences of changes', () => {
     };
   };
 
+  let joined = 0;
   const CASES = SEEDS.flatMap((seed) => [[seed, 'off'] as const, [seed, 'balanced'] as const]);
 
   it.each(CASES)('keep the graph whole: seed %i, simplicity %s', (seed, simplicity) => {
     const pick = random(seed);
     const log: string[] = [];
-    const needs: Needs = { entities: ['A'], routes: [page('/')], integrations: [], fields: ['id', 'name'] };
+    const many = simplicity === 'balanced';
+    // A run joins only when it begins, so it has to begin with something to join.
+    const needs: Needs = {
+      entities: many ? ['A', 'B', 'C'] : ['A'],
+      routes: many ? [page('/'), page('/a'), page('/a/[id]')] : [page('/')],
+      integrations: [],
+      fields: ['id', 'name'],
+    };
     const cut = (items?: AutofokerItem[]) => {
       if (simplicity === 'off') return planOf(needs);
       const said = answers(needs) as never;
@@ -489,6 +500,7 @@ describe('sequences of changes', () => {
       }
       expect([...left.keys()], `cycles, ${where}`).toEqual([]);
       const wanted = cut(items);
+      joined += items.filter((i) => i.joined).length;
       // Nothing of the plan is lost by joining.
       const all = (list: AutofokerItem[]) => new Set(list.flatMap((i) => [...i.tests, ...i.scope]));
       expect(all(wanted), where).toEqual(all(planOf(needs)));
@@ -573,5 +585,9 @@ describe('sequences of changes', () => {
       }
       check();
     }
+  });
+
+  it('and some of them had joined units', () => {
+    expect(joined).toBeGreaterThan(100);
   });
 });

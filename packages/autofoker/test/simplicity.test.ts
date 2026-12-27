@@ -108,6 +108,13 @@ describe('tests asked for with the work', () => {
   });
 });
 
+/** A content site: no administrator and no rule in free text, which would keep every unit apart. */
+const SITE = {
+  ...ANSWERS,
+  acceptance: undefined,
+  requirements: { ...ANSWERS.requirements, product: { type: 'blog' } },
+};
+
 /** Every unit is plain: what the names, roles and scopes decide on their own. */
 const mergeSiblings = (items: AutofokerItem[]) => mergePlain(items, new Set(items.map((i) => i.title)));
 
@@ -127,10 +134,10 @@ describe('plainUnits', () => {
   };
   const plain = ({ architecture, constraints, project }: Over = {}) => {
     const answers = {
-      ...ANSWERS,
+      ...SITE,
       ...project,
       requirements: {
-        ...ANSWERS.requirements,
+        ...SITE.requirements,
         architecture: { ...base, ...architecture },
         ...(constraints ? { constraints } : {}),
       },
@@ -148,6 +155,13 @@ describe('plainUnits', () => {
     ['permissions', { project: { permissions: ['editor: posts'] } }],
     ['notifications', { project: { notifications: ['weekly email'] } }],
     ['an administration panel', { project: { admin_panel: true } }],
+    ['an administrator', { architecture: { auth: { method: 'email-password', roles: ['admin'] } } }],
+    ['roles', { architecture: { auth: { method: 'email-password', roles: ['editor'] } } }],
+    ['a restriction', { project: { constraints: ['RGPD: datos personales'] } }],
+    ['a quality requirement', { project: { non_functional: ['cifrar los datos'] } }],
+    ['a secondary feature', { project: { secondary_features: ['pago con tarjeta'] } }],
+    ['an acceptance rule', { project: { acceptance: ['solo el autor edita'] } }],
+    ['a default that nobody declared', { architecture: { entities: undefined, routes: undefined } }],
   ] as [string, Over][])('are none with %s, which may speak about any of them', (_case, over) => {
     expect(plain(over)).toEqual([]);
   });
@@ -161,12 +175,14 @@ describe('plainUnits', () => {
     expect(plain({ architecture: { entities } })).toEqual(['Modelo Post']);
   });
 
-  it('leave out a page that is private, has no purpose or does not say that it is public', () => {
+  it('leave out a page that is private, has no purpose, does not say that it is public or does more than show content', () => {
     const routes = [
       { path: '/', purpose: 'Home', auth: false },
       { path: '/a', purpose: 'x', auth: true },
       { path: '/b', auth: false },
-      { path: '/c', purpose: 'x' },
+      { path: '/blog', purpose: 'Blog' },
+      { path: '/reset', purpose: 'Reading', auth: false },
+      { path: '/news', purpose: 'Formulario de contacto', auth: false },
     ];
     expect(plain({ architecture: { routes } }).filter((t) => t.startsWith('Ruta'))).toEqual(['Ruta /: Home']);
   });
@@ -205,6 +221,13 @@ describe('mergeSiblings', () => {
     expect(merged.filter((i) => !/^T/.test(i.id)).map((i) => i.id)).toEqual(
       items.filter((i) => !/^T/.test(i.id)).map((i) => i.id),
     );
+  });
+
+  it('does not join by the old ids of a unit that lost its place', () => {
+    const held = unit('T09', 'Modelo Old; Modelo Older', { joined: ['T02'] });
+    const now = [unit('T01', 'Modelo Post'), unit('T02', 'Modelo Topic')];
+    const first = { ...now[0], joined: ['T02'] } as AutofokerItem;
+    expect(mergePlain(now, new Set(now.map((i) => i.title)), [first, held])).toHaveLength(1);
   });
 
   it('redirects dependencies to the joined unit', () => {
@@ -286,12 +309,12 @@ describe('a run keeps the cut it began with', () => {
   const set = (value: string) =>
     writeFile(join(root, 'foker/config/models.yaml'), `schema_version: 1\nexecution: { simplicity: ${value} }\n`);
   type Route = { path: string; purpose?: string; auth?: boolean };
-  const declared = (r: Route): Route => ({ purpose: 'x', auth: false, ...r });
+  const declared = (r: Route): Route => ({ purpose: 'Reading', auth: false, ...r });
   const FIELDS = ['id', 'name'];
   const answers = (routes: Route[]) => ({
-    ...ANSWERS,
+    ...SITE,
     requirements: {
-      ...ANSWERS.requirements,
+      ...SITE.requirements,
       architecture: {
         routes: routes.map(declared),
         entities: [
@@ -301,7 +324,7 @@ describe('a run keeps the cut it began with', () => {
       },
     },
   });
-  const pages: Route[] = [{ path: '/', purpose: 'Inicio; Ruta de compra' }, { path: '/about' }];
+  const pages: Route[] = [{ path: '/', purpose: 'Inicio; lista de productos' }, { path: '/about' }];
   const plan = (routes = pages) => planProject(root, answers(routes), { mode: 'guided', target: TARGET });
   const begin = async () => {
     const begun = await plan();
@@ -335,7 +358,7 @@ describe('a run keeps the cut it began with', () => {
   });
 
   it.each([
-    ['a purpose changes', [pages[0], { path: '/about', purpose: 'Otro' }, { path: '/faq' }]],
+    ['a purpose changes', [pages[0], { path: '/about', purpose: 'Historia' }, { path: '/faq' }]],
     ['the pages change order', [{ path: '/faq' }, pages[0], { path: '/about' }]],
     ['a page goes away', [pages[0], { path: '/faq' }]],
   ] as [string, Route[]][])('and paused work stays paused when %s', async (_case, routes) => {
@@ -377,6 +400,26 @@ describe('a run keeps the cut it began with', () => {
     const parts = items.filter((i) => i.title.startsWith('Ruta /')).map((i) => i.id);
     expect(parts).toHaveLength(2);
     expect(items.find((i) => i.title === 'Export to CSV')).toMatchObject({ status: 'pending', deps: parts });
+  });
+
+  it('and two pages that share files keep the pause and what waits for them when they are cut', async () => {
+    await set('balanced');
+    const list = [{ path: '/products' }, { path: '/products/[id]' }];
+    const { items: first } = await applyPlan(root, await plan(list), { mode: 'guided' });
+    const both = first.find((i) => i.title.includes('/products/[id]'));
+    expect(both?.joined).toHaveLength(1);
+    await addTasks(root, [{ title: 'Export to CSV', deps: [both?.id as string] }], { defaultScope: ['src/**'] });
+    await new StateStore(root).update(async (state) => {
+      const item = state.items.find((i) => i.id === both?.id);
+      if (item) Object.assign(item, { status: 'paused', paused_from: 'pending' });
+    });
+    const cut = answers(list) as { requirements: { architecture: object } };
+    Object.assign(cut.requirements.architecture, { integrations: ['CRM'] });
+    const next = await planProject(root, cut, { mode: 'guided', target: TARGET });
+    const { items } = await applyPlan(root, next, { mode: 'guided' });
+    const parts = items.filter((i) => i.title.startsWith('Ruta /products'));
+    expect(parts.map((i) => i.status)).toEqual(['paused', 'paused']);
+    expect(items.find((i) => i.title === 'Export to CSV')?.deps).toEqual(parts.map((i) => i.id));
   });
 
   it('but an entity that becomes delicate leaves the joined unit', async () => {

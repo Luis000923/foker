@@ -42,23 +42,25 @@ are theirs, on Claude Code without Foker, and were not repeated here.
    same role, kind, tier, dependencies, context, skills and priority are joined, up to six scopes. The scope and the
    checks are the union. A name cannot show that a unit is safe, so `plainUnits` reads what the person declared, and what
    is not declared counts as delicate:
-   - with an integration, a notification, a permission, a security rule or an administration panel in the product, no
-     unit is joined, because Foker cannot tell which ones they speak about;
+   - when the product has an integration, a notification, a permission, a role that the person declared, a security rule,
+     an administration panel, or any requirement in free text (features, restrictions, quality, acceptance), no unit is
+     joined, because Foker cannot tell which ones they speak about. This is most products;
    - an entity is plain when it declares its fields and all are in a closed list of content fields. An owner, a
      reference to other data, money, or a field that Foker does not know keeps it apart;
-   - a page is plain when every entity of the product is, it says what it is for, and, if the product has sessions, it
-     says that it is public.
+   - a page is plain when every entity of the product is, it is declared public, and every word of its path and purpose
+     is in a closed list of words of reading.
 
-   A missing word in that list costs a unit, never a check. The risks of the router and the list of names of people,
-   access and money are still read, but they can only keep a unit apart. Preparation, approval, quality, security and
-   delivery stay as they are.
+   What Foker adds by default is not a declaration. A word missing from those lists costs a unit. The name of an entity
+   is the one thing read with an open list, together with the risks of the router: a delicate name with only content
+   fields and no rule in the product can be joined. Even then its scope and its checks stay whole. Preparation, approval,
+   quality, security and delivery stay as they are.
 4. **A run keeps its cut.** Each joined unit stores the ids it took in (`joined`), and a new plan joins those and no
    others. Changing the setting, or adding a page at the end, does not open finished units again. If a requirement makes
    a part delicate, the unit is cut and its parts start from zero (ADR-079). They keep its pause, and the tasks of the
    person that waited for it wait for all of them.
 5. **One rule in the brief of code**, adapted from Ponytail: 415 characters, once for each unit, and none at the start.
    It says what may never be cut. The line about cryptography (76 more) is left out only for planned entities and public
-   pages without a known risk.
+   pages without a known risk in their title, scope or checks.
 6. **Review of complexity on request.** The skill `code-review` names a reference that is read only when a person asks.
    This part is always available, because it does nothing until then.
 
@@ -75,16 +77,17 @@ without it.
 
 ## Evidence
 
-`node scripts/bench-simplicity.ts` runs no model. In thirteen scenarios the units go from 78 to 68 (−13 %), and every
-title, scope and check is still there. The two applications that declare no fields join nothing. Before the rule of
-declared data they went from 42 to 32 units: that saving was given up. A content site that declares its data goes from 19
-to 14. The scenarios were written by the author of the change, so the percentages describe them and not real projects.
+`node scripts/bench-simplicity.ts` runs no model. In thirteen scenarios the units go from 77 to 67 (−13 %), and every
+title, scope and check is still there. The two applications, with an administrator by default and no declared fields, join
+nothing. Before these rules they went from 42 to 32 units: that saving was given up. A content site that declares its
+data goes from 18 to 13. The scenarios were written by the author of the change, so the percentages describe them and not
+real projects.
 
-The rule adds 19,047 characters to all the briefs of code of the thirteen scenarios, about 4,760 tokens at four
-characters each; with the whole rule in each brief it would be 20,664. A brief is read again in the calls that follow it,
-so the real cost is higher and depends on the host.
+The rule adds 18,555 characters to all the briefs of code of the thirteen scenarios, about 4,640 tokens at four
+characters each. A brief is read again in the calls that follow it, so the real cost is higher and depends on the host.
 
-`packages/autofoker/test/replan.test.ts` runs its seeded sequences with the setting off and on.
+`packages/autofoker/test/replan.test.ts` runs its seeded sequences with the setting off and on, and
+checks that those with the setting on do have joined units.
 
 Not known until a paid run is authorized: cost, tokens, quality, and whether agents follow the rule.
 

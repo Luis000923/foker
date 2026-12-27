@@ -63,16 +63,17 @@ export function reconcilePlan(
   const heirsOf = (old: AutofokerItem): AutofokerItem[] => {
     const named = plan.find((i) => nameOf(i) === nameOf(old) && i.agent === old.agent);
     if (named) return [named];
+    // A joined unit (ADR-078) that the new plan cuts again goes on in all its parts.
+    const parts = plan.filter(
+      (i) => old.joined && !names.has(nameOf(i)) && shares(i, old) && (i.joined || old.title.includes(nameOf(i))),
+    );
+    if (parts.length) return parts;
     const renamed = plan.filter((i) => !names.has(nameOf(i)) && covers(i, old));
     const sameId = renamed.find((i) => i.id === old.id);
-    if (sameId) return [sameId];
-    // A joined unit (ADR-078) that the new plan cuts again goes on in its parts.
-    return renamed.length || !old.joined ? renamed : plan.filter((i) => !names.has(nameOf(i)) && shares(i, old));
+    return sameId ? [sameId] : renamed;
   };
-  const inside = (old: AutofokerItem, parts: AutofokerItem[]) => {
-    const files = new Set(parts.flatMap((i) => split(i).writable));
-    return split(old).writable.every((p) => files.has(p));
-  };
+  /** Planned works in some units. Pages can share files, so the files do not tell that one is missing. */
+  const works = (units: AutofokerItem[]) => units.reduce((n, i) => n + 1 + (i.joined?.length ?? 0), 0);
   const comesFrom = (item: AutofokerItem) =>
     state.items.filter((i) => i.origin === 'plan' && heirsOf(i).some((h) => h.id === item.id));
 
@@ -177,7 +178,7 @@ export function reconcilePlan(
       const heirs = (target ? heirsOf(target) : []).filter((i) => known.has(i.id));
       const name = target ? `${d} (${target.title.slice(0, 60)})` : d;
       if (target && heirs.length) {
-        if (target.joined && target.status !== 'done' && !inside(target, heirs)) lost.push(name);
+        if (target.joined && target.status !== 'done' && works(heirs) < works([target])) lost.push(name);
         return heirs.map((i) => i.id).filter((id) => id !== item.id);
       }
       const now = moved.get(d) ?? d;

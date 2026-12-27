@@ -57,6 +57,7 @@ const APPS = [
 const declared = structuredClone(
   app('content site', ['Post', 'Topic', 'Series', 'Quote'], [['/'], ['/posts'], ['/about'], ['/topics']]),
 );
+declared[1].requirements.product = { type: 'blog' };
 const site = declared[1].requirements.architecture as { entities: { fields?: string[] }[]; routes: object[] };
 for (const e of site.entities) e.fields = ['id', 'slug', 'title', 'body', 'published_at'];
 for (const r of site.routes) Object.assign(r, { purpose: 'Reading', auth: false });
