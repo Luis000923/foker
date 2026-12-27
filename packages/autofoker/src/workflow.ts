@@ -246,7 +246,9 @@ export async function applyPlan(
         const old = previous.get(item.id) ?? previous.get(owner.get(item.id) ?? '');
         if (old && same(old, item)) {
           kept.push(item.id);
-          return old;
+          // What waited for a joined unit also waits for the parts that left it.
+          const left = item.deps.filter((d) => !old.deps.includes(d) && old.deps.includes(owner.get(d) ?? ''));
+          return left.length ? { ...old, deps: [...old.deps, ...left] } : old;
         }
         added.push(item.id);
         // A new plan changes the work, not the decision to stop it.

@@ -72,6 +72,8 @@ Not known until a paid run is authorized: cost, tokens, quality, and whether age
 ## Consequences
 
 - Changing or removing one part of a finished joined unit opens all of it again. Apart, only that part would open.
+- A version of Foker before this one refuses a state with joined units, because it does not know `joined`. A run with
+  the setting off does not have it.
 - A joined unit that fails is repeated whole, and its parts cannot go in parallel.
 - The host has fewer hand-overs, and each code brief is 492 characters longer.
 - Text from Ponytail is under MIT; the notice is in `NOTICE`. It is not updated automatically.

@@ -214,7 +214,7 @@ describe('a run keeps the cut it began with', () => {
   afterEach(() => rm(root, { recursive: true, force: true }));
   const set = (value: string) =>
     writeFile(join(root, 'foker/config/models.yaml'), `schema_version: 1\nexecution: { simplicity: ${value} }\n`);
-  type Route = { path: string; purpose?: string };
+  type Route = { path: string; purpose?: string; auth?: boolean };
   const answers = (routes: Route[]) => ({
     ...ANSWERS,
     requirements: {
@@ -275,6 +275,16 @@ describe('a run keeps the cut it began with', () => {
     await begin();
     await writeFile(join(root, '.foker/autofoker/state.json'), '{broken');
     expect((await plan()).items.length).toBeGreaterThan(0);
+  });
+
+  it('and what waited for a joined unit waits for the part that leaves it', async () => {
+    await set('balanced');
+    await applyPlan(root, await plan([...pages, { path: '/faq' }]), { mode: 'guided' });
+    const next = [pages[0] as Route, { path: '/about', auth: true }, { path: '/faq' }];
+    const { items } = await applyPlan(root, await plan(next), { mode: 'guided' });
+    const about = items.find((i) => i.title.startsWith('Ruta /about'))?.id;
+    expect(about).toBeDefined();
+    for (const id of ['Q01', 'S01']) expect(items.find((i) => i.id === id)?.deps, id).toContain(about);
   });
 
   it('but tasks of the person before the first plan do not decide it', async () => {
