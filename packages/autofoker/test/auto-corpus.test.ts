@@ -51,6 +51,8 @@ it('does not take a noun that looks like words for a change of words', () => {
     'Update the text search index',
     'Change the placeholder substitution in the template engine',
     'Actualiza las etiquetas de envío con el peso calculado',
+    'Fix the label in the printer driver to stop crashes',
+    'Implementar redacción de datos personales en los logs',
     'Fix the typo in the parser and rewrite its loop',
   ])
     expect(words(title), title).toBe(false);

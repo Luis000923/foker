@@ -427,10 +427,10 @@ export interface BriefExecution extends RunAdvice {
 
 /** A unit whose title says that only words change. Behaviour, styles and data are not words. */
 const WORDS =
-  /\b(?:typos?|wording|spelling|erratas?|ortograf[ií]a|redacci[oó]n|(?:change|fix|update|correct|translate|cambia\w*|corrig\w*|correg\w*|actualiza\w*|traduc\w*) (?:the |a |el |la |los |las |un |una )?(?:texts?|labels?|headings?|captions?|placeholders?|textos?|etiquetas?|t[ií]tulos?|r[oó]tulos?|encabezados?))(?=\s|[.!]?$)/i;
+  /\b(?:typos?|wording|spelling|erratas?|ortograf[ií]a|(?:change|fix|update|correct|translate|cambia\w*|corrig\w*|correg\w*|actualiza\w*|traduc\w*) (?:the |a |el |la |los |las |un |una )?(?:texts?|labels?|headings?|captions?|placeholders?|textos?|etiquetas?|t[ií]tulos?|r[oó]tulos?|encabezados?|redacci[oó]n))(?=\s|[.!]?$)/i;
 /** After the noun, only where it is. Another noun ("label printer") or another action makes it a different work. */
 const PLACE = /^(?:\s+(?:of|in|on|at|del?|en|al)\s[^,;:]*)?[.!]?$/i;
-const MORE_WORK = /\b(?:and|with|when|while|so|then|index|y|e|con|cuando|que|para)\b/i;
+const MORE_WORK = /\b(?:and|with|when|while|so|to|then|index|y|e|con|cuando|que|para)\b/i;
 export const changesOnlyWords = (item: Pick<AutofokerItem, 'title' | 'kind'>): boolean => {
   if (item.kind === 'docs') return true;
   const title = item.title.slice(0, 300);
@@ -460,7 +460,7 @@ async function observedTokens(root: string, item: AutofokerItem): Promise<number
       () => [] as string[],
     );
   const [tracked, added] = await Promise.all([
-    git('diff', '--numstat', '--no-renames', '-z', 'HEAD'),
+    git('diff', '--numstat', '--no-renames', '--relative', '-z', 'HEAD'),
     git('ls-files', '--others', '--exclude-standard', '-z'),
   ]);
   const changed = tracked.map((row) => {
