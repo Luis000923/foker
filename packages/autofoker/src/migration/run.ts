@@ -36,7 +36,14 @@ import { addTasks } from '../tasks.js';
 import { technologyProfile } from '../technology/index.js';
 import { isTemplate, templateProblem } from '../templates.js';
 import { characterize } from './characterize.js';
-import { type Bursts, type ConcurrencyResult, compareBursts, concurrencyOf, sendBursts } from './concurrency.js';
+import {
+  type Bursts,
+  type ConcurrencyResult,
+  compareBursts,
+  concurrencyOf,
+  rememberRaces,
+  sendBursts,
+} from './concurrency.js';
 import {
   type Baseline,
   compareWith,
@@ -347,6 +354,7 @@ export function scenarioTemplate(m: Migration): string {
           '#     covers: [C01]',
           '#     concurrent: { times: 10, send: { path: /orders, form: { name: "Ana {id}" } }, read: { path: /orders }, each: "Ana {id}" }',
           '#   `{id}` is different in each request. Limited stock: `statuses: { 201: 1, 409: 9 }`, `rounds: 1`, `shows: [text]`.',
+          '#   Start both with several workers (PHP: PHP_CLI_SERVER_WORKERS=8), or nothing happens at once.',
         ]
       : []),
     ...(rest.length ? ['# Still without a scenario:'] : []),
@@ -858,7 +866,10 @@ export async function baselineMigration(cwd: string, id: string | undefined, sou
     if (error instanceof FokerError) throw error;
     throw bad(`La aplicación original no responde en ${url.origin} (${(error as Error).name})`);
   });
-  const bursts = await sendBursts(file, url, 'original');
+  const sent = await sendBursts(file, url, 'original');
+  const same = found.migration.baseline?.scenarios_hash === scenariosHash(file);
+  const known = same ? await readJson<Bursts>(found.home, `${dirOf(found.migration.id)}/concurrency.json`) : undefined;
+  const bursts = known ? rememberRaces(sent, known) : sent;
   const { failed, total } = crashes(baseline);
   if (total && failed.length === total)
     throw bad(

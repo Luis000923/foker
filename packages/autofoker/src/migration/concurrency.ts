@@ -18,7 +18,8 @@ import {
  * goes to the original and to the new application, and two questions are answered apart: whether both behave the same,
  * and whether the data is right. An application that loses data as the original did is equivalent and is not correct.
  *
- * Races are a matter of luck: a burst that finds nothing has not proven that there is nothing.
+ * Races are a matter of luck: a burst that finds nothing has not proven that there is nothing. What the original lost or
+ * repeated once is remembered while its scenarios are the same, so that luck does not make it a fault of the new one.
  */
 
 /** What went wrong in a burst. The last four are about the data; the others, about the answer. */
@@ -183,6 +184,25 @@ export async function sendBursts(file: ScenarioFile, base: URL, side: 'original'
         return { requests: 0, statuses: {}, faults: {}, inconclusive };
       });
   return all;
+}
+
+/** Adds what an earlier burst of the same scenarios saw the original lose or repeat. Nothing else is kept: a refusal or an
+ * error may come from a server that was not ready. */
+export function rememberRaces(now: Bursts, before: Bursts): Bursts {
+  return Object.fromEntries(
+    Object.entries(now).map(([id, burst]) => {
+      const { lost, duplicated } = before[id]?.inconclusive === null ? before[id].faults : {};
+      return [
+        id,
+        burst.inconclusive
+          ? burst
+          : {
+              ...burst,
+              faults: { ...(lost ? { lost } : {}), ...(duplicated ? { duplicated } : {}), ...burst.faults },
+            },
+      ];
+    }),
+  );
 }
 
 const integrityOf = (b: Burst | undefined): Integrity =>

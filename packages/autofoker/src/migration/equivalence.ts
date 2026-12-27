@@ -142,7 +142,7 @@ function parseStep(x: unknown, at: string): Step {
   };
 }
 
-const BURST = { times: 50, rounds: 5 };
+const BURST = { times: 50, rounds: 20 };
 
 function parseConcurrent(x: unknown, at: string): NonNullable<Scenario['concurrent']> {
   if (!isRecord(x)) throw bad(`${at}: se esperaba un objeto`);
@@ -166,7 +166,7 @@ function parseConcurrent(x: unknown, at: string): NonNullable<Scenario['concurre
   if (each && !JSON.stringify(send).includes('{id}')) throw bad(`${at}: send tiene que contener {id}, que each busca`);
   return {
     times: whole('times', 10, 2),
-    rounds: whole('rounds', 3, 1),
+    rounds: whole('rounds', 10, 1),
     send,
     ...(read ? { read } : {}),
     ...(each ? { each } : {}),

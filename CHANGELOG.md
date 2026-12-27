@@ -8,8 +8,22 @@ El detalle de cada versión, con evidencias y límites, está en [docs/versions/
 
 ## [Unreleased]
 
+### Añadido
+
+- `foker migrate` compara qué pasa cuando llegan varias peticiones a la vez
+  ([ADR-076](docs/adr/ADR-076-requests-at-once.md)). Un escenario con `concurrent` se envía igual a las dos
+  aplicaciones; el resultado separa si se comportan igual de si los datos quedan bien, así que una pérdida heredada del
+  original ya no da `VERIFIED`. En una migración nueva cuyo original acepta escrituras, hace falta ese escenario o
+  `no_concurrency` con el motivo. Las migraciones ya empezadas siguen con la regla anterior.
+- El escáner de secretos lee los comentarios de los archivos de configuración (`secret/config-comment`).
+
 ### Corregido
 
+- `foker sync` a la vez en el mismo proyecto: dos procesos podían escribir al mismo tiempo, el que esperaba podía recibir
+  un error del sistema en vez de `FKR-SYN-002`, y a veces quedaba un cerrojo abandonado. Ahora usa el mismo cerrojo que
+  las tareas.
+- `autofoker finish`: una plantilla marcada `skip-worktree` y sin cambios ya no impide el commit, y una plantilla que
+  aparece después de cerrar la unidad no entra en él.
 - Trabajo administrativo que una ejecución real mostró que sobraba
   ([ADR-075](docs/adr/ADR-075-answers-that-do-not-create-work.md)):
   - `migrate --verify --compact` cuenta cada fallo una vez, con su primer paso y sus componentes; todas las diferencias

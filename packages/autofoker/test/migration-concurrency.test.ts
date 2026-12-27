@@ -1,16 +1,25 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterAll, describe, expect, it } from 'vitest';
 import {
   type Baseline,
   type Burst,
+  buildRequest,
   classify,
   compareBursts,
   concurrencyOf,
+  createPlan,
   parseScenarios,
   recordBaseline,
+  rememberRaces,
+  scenariosPath,
   sendBursts,
+  startMigration,
+  verifyMigration,
 } from '../src/migration/index.js';
 
 const servers: Server[] = [];
@@ -140,6 +149,13 @@ describe('requests at once in a migration', () => {
     );
   });
 
+  it('remembers what the original lost, and never a refusal or an error', () => {
+    const good: Burst = { requests: 1, statuses: {}, faults: {}, inconclusive: null };
+    const before = { a: { ...good, faults: { lost: 2, refused: 5, server_error: 1 } } };
+    expect(rememberRaces({ a: good }, before)['a']?.faults).toEqual({ lost: 2 });
+    expect(rememberRaces({ a: good }, { a: { ...before.a, inconclusive: 'x' } })['a']?.faults).toEqual({});
+  });
+
   it('asks for a burst only when a request that writes was accepted', async () => {
     const scenario = (method: string, extra = '') =>
       parseScenarios(
@@ -166,9 +182,64 @@ describe('requests at once in a migration', () => {
       [`{ send: { path: /names }, read: { path: / }, each: "{id}" }`, /send tiene que contener/],
       [`{ ${send}, read: { path: /, method: POST }, each: "{id}" }`, /solo consulta/],
       [`{ ${send}, statuses: { 201: 1 }, times: 51 }`, /times va de 2 a 50/],
-      [`{ ${send}, statuses: { 201: 1 }, rounds: 9 }`, /rounds va de 1 a 5/],
+      [`{ ${send}, statuses: { 201: 1 }, rounds: 21 }`, /rounds va de 1 a 20/],
       [`{ send: { path: "//example.com/x" }, statuses: { 201: 1 } }`, /una sola \//],
     ] as const)
       expect(() => file(text), text).toThrow(why);
   });
+});
+
+describe('requests at once, from the plan to the verdict', () => {
+  const roots: string[] = [];
+  afterAll(() => {
+    for (const root of roots) rmSync(root, { recursive: true, force: true });
+  });
+
+  it('a loss that the original had too never gives a perfect result, and older migrations keep their rule', async () => {
+    const base = mkdtempSync(join(tmpdir(), 'foker-at-once-'));
+    roots.push(base);
+    const root = join(base, 'app');
+    mkdirSync(root);
+    writeFileSync(join(root, 'index.php'), '<?php echo "hello";\n');
+    const m = await createPlan(root, buildRequest('PHP a Laravel', {}));
+    const work = (await startMigration(root, undefined)).migration.workspace?.path ?? '';
+    const covers = m.inventory.components.map((c) => c.id).join(', ');
+    const write = (rest: string, extra = '') =>
+      writeFileSync(
+        join(work, scenariosPath(m.id)),
+        `schema_version: 1\nmigration: ${m.id}\n${extra}\nscenarios:\n  - id: one\n    covers: [${covers}]\n    steps: [{ path: /names }, { path: /names, json: { name: a } }]\n${rest}`,
+      );
+    const verify = async (before: Kind, after: Kind) =>
+      (
+        await verifyMigration(work, undefined, {
+          sourceUrl: (await app(before)).origin,
+          targetUrl: (await app(after)).origin,
+        })
+      ).verification;
+
+    write('');
+    expect(await verify('safe', 'safe')).toMatchObject({
+      overall: 'PARTIALLY_VERIFIED',
+      concurrency: { classification: 'INCONCLUSIVE' },
+    });
+    write('', 'no_concurrency: each visitor has a list');
+    expect(await verify('safe', 'safe')).toMatchObject({
+      overall: 'VERIFIED',
+      concurrency: { classification: 'NOT_APPLICABLE' },
+    });
+    write(`  - id: at-once\n    concurrent: ${NAMES}\n`);
+    expect((await verify('safe', 'safe'))?.overall).toBe('VERIFIED');
+    expect(await verify('loses', 'loses')).toMatchObject({
+      overall: 'REQUIRES_HUMAN_REVIEW',
+      concurrency: { classification: 'EXISTING_DEFECT', integrity: { migrated: 'VIOLATED' } },
+    });
+    expect((await verify('safe', 'fails'))?.overall).toBe('FAILED');
+
+    // As a version before this one left it.
+    write('');
+    const file = join(work, '.foker/autofoker/migrations', m.id, 'state.json');
+    const { asks_concurrency: _, ...old } = JSON.parse(readFileSync(file, 'utf8'));
+    writeFileSync(file, JSON.stringify(old));
+    expect((await verify('safe', 'safe'))?.overall).toBe('VERIFIED');
+  }, 60_000);
 });

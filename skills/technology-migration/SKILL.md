@@ -3,7 +3,7 @@ name: technology-migration
 description: Moves a project or a layer to another language, framework, version or database and proves it behaves the same. Use to plan one; to go on with one, run `foker migrate --status`, which gives the next command.
 license: MIT
 metadata:
-  foker-skill-version: "1.5.0"
+  foker-skill-version: "1.6.0"
   foker-contract: "foker.skill.yaml"
   foker-category: "development"
 ---
