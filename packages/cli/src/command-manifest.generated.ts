@@ -1904,9 +1904,9 @@ export const MANIFEST: ManifestEntry[] = [
   },
   {
     name: 'skill list',
-    description: 'Lista las skills disponibles',
+    description: 'Lista las skills disponibles y para qué sirve cada una: skill list [palabra]',
     flags: [{ name: 'strict', type: 'boolean', description: 'Validación estricta', default: false }],
-    maxArgs: 0,
+    maxArgs: 1,
     exportName: 'skillCommands',
     load: () => import('./commands/skills.js'),
   },

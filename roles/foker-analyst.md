@@ -1,6 +1,6 @@
 ---
 name: foker-analyst
-description: "Developer Commands Analyst Agent: explains code, traces flows, measures impact and summarizes the architecture from the Project Map. Read-only."
+description: "Explains code, traces flows and measures impact. Read-only."
 foker_tools: [foker_context, foker_search, foker_impact, foker_status]
 native: read
 tier: economy

@@ -1,12 +1,15 @@
 import {
   addTasks,
+  adviseMain,
   baselineMigration,
   buildRequest,
   type Completion,
+  checkpointVerification,
   createCheckpoint,
   createPlan,
   decide,
   EXECUTION_MODES,
+  type ExecutionMode,
   findMigration,
   isRequestedMode,
   type LegacyBrief,
@@ -32,7 +35,7 @@ import {
   verifyMigration,
 } from '@foker/autofoker';
 import { FokerError } from '@foker/core';
-import { type Command, type Context, flag, type Result } from '../types.js';
+import { type Command, type Context, flag, type Message, type Result } from '../types.js';
 import { decisionOrigin } from './decision-origin.js';
 import { applyUiLanguage } from './ui-language.js';
 
@@ -318,16 +321,84 @@ export async function planCommand(ctx: Context, request: string | undefined): Pr
   const names = ['from', 'to', ...REQUEST_FLAGS];
   const wanted = buildRequest(request, Object.fromEntries(names.map((n) => [n, text(ctx, n)])));
   const dryRun = Boolean(ctx.flags['dry-run']);
-  const wantedMode = text(ctx, 'mode') ?? (await loadModels(ctx.cwd).catch(() => null))?.execution?.policy ?? 'auto';
+  const models = await loadModels(ctx.cwd).catch(() => null);
+  const wantedMode = text(ctx, 'mode') ?? models?.execution?.policy ?? 'auto';
   if (!isRequestedMode(wantedMode))
     throw new FokerError('FKR-INP-001', `--mode: usa auto, ${EXECUTION_MODES.join(', ')}`);
   const migration = await createPlan(ctx.cwd, wanted, { dryRun, env: ctx.env, mode: wantedMode });
   const blocked = migration.plan.issues.some((i) => i.severity === 'blocker');
   const { files: _files, ...source } = migration.source;
+  const main_model = migration.plan.execution && mainAdvice(models, migration.plan.execution.mode);
   return {
-    ...ok({ ...migration, source }, renderPlan(migration, lang === 'es', dryRun), blocked ? 6 : 0),
-    compact: planView(migration, dryRun),
+    ...ok(
+      { ...migration, source, ...(main_model ? { main_model } : {}) },
+      `${renderPlan(migration, lang === 'es', dryRun)}${main_model ? `${main_model.text}\n` : ''}`,
+      blocked ? 6 : 0,
+    ),
+    compact: { ...planView(migration, dryRun), ...(main_model ? { main_model: main_model.text } : {}) },
   };
+}
+
+/** A cheaper model of the same provider for the main session, unless the person asked for quality. */
+function mainAdvice(models: Awaited<ReturnType<typeof loadModels>>, mode: ExecutionMode) {
+  const priced = (models?.models ?? []).flatMap((m) =>
+    m.authorized && m.cost?.input_per_mtok !== undefined && m.cost.output_per_mtok !== undefined
+      ? [
+          {
+            id: m.id,
+            tier: m.tier,
+            provider: m.provider,
+            price: { input_per_mtok: m.cost.input_per_mtok, output_per_mtok: m.cost.output_per_mtok },
+          },
+        ]
+      : [],
+  );
+  const current = priced.find((m) => m.id === models?.orchestrator) ?? null;
+  if (models?.preference === 'quality' || !current) return null;
+  return adviseMain({ mode, current, candidates: priced.filter((m) => m.provider === current.provider) });
+}
+
+/** What a trace lacks, one line for each thing. */
+const missingInTrace = (t: Trace): string[] => [
+  ...t.rows
+    .filter((r) => ['no_target', 'target_missing'].includes(r.state))
+    .map((r) => `${r.component} ${r.name}: ${r.state}`),
+  ...t.unclaimed.map((f) => `${f}: no component claims it`),
+  ...t.unassigned.map((f) => `${f}: file of the original without a component`),
+];
+
+/** What is proven, what fails and what nobody compared, so that an interrupted migration goes on from there. */
+function progressOf(s: MigrationStatus) {
+  const v = s.migration.verification;
+  if (!v) return null;
+  const of = (...verdicts: Verdict[]) =>
+    v.components.filter((c) => verdicts.includes(c.verdict)).map((c) => c.component);
+  return {
+    // With other files the proof is old: the end needs one more `--verify`, not the same work again.
+    [s.verification_stale ? 'verified_before_later_changes' : 'verified']: of('VERIFIED'),
+    failing: of('FAILED'),
+    left: of('NOT_TESTED', 'PARTIALLY_VERIFIED', 'REQUIRES_HUMAN_REVIEW'),
+    // Only a state whose components were compared: any other says nothing about them.
+    recoverable: s.checkpoints.filter((c) => !c.problem && ['verified', 'progress'].includes(c.reason)).at(-1)?.id,
+  };
+}
+
+function renderProgress(s: MigrationStatus, es: boolean): string {
+  const v = s.migration.verification;
+  if (!v || s.completion.complete) return '';
+  const of = (...verdicts: Verdict[]) =>
+    v.components
+      .filter((c) => verdicts.includes(c.verdict))
+      .map((c) => c.component)
+      .join(', ') || '—';
+  const proven = s.verification_stale
+    ? es
+      ? 'demostrados antes de los últimos cambios'
+      : 'proven before the last changes'
+    : es
+      ? 'demostrados'
+      : 'proven';
+  return `${clean(`${es ? 'Componentes' : 'Components'}: ${proven} ${of('VERIFIED')} · ${es ? 'fallan' : 'failing'} ${of('FAILED')} · ${es ? 'por demostrar' : 'left'} ${of('NOT_TESTED', 'PARTIALLY_VERIFIED', 'REQUIRES_HUMAN_REVIEW')}`)}\n`;
 }
 
 const planView = (m: Migration, dry: boolean) => ({
@@ -480,11 +551,7 @@ export const migrateCommand: Command = {
         compact: {
           id: trace.id,
           complete: trace.complete,
-          missing: trace.rows
-            .filter((r) => ['no_target', 'target_missing'].includes(r.state))
-            .map((r) => `${r.component} ${r.name}: ${r.state}`),
-          unclaimed_missing: trace.unclaimed,
-          unassigned_missing: trace.unassigned,
+          missing: missingInTrace(trace),
           support: trace.support,
           rules_untested: trace.rules.filter((r) => !r.scenarios.length).map((r) => r.id),
           ...(trace.complete ? {} : { file: tracePath(trace.id) }),
@@ -566,10 +633,22 @@ export const migrateCommand: Command = {
       const settled = await settleRepairs(migration);
       const repairs = overall === 'FAILED' ? await repairTasks(migration) : [];
       // A state worth coming back to: nothing that was compared is wrong in it.
-      const point =
-        overall === 'FAILED' || overall === 'NOT_TESTED'
-          ? null
-          : await createCheckpoint(ctx.cwd, migration.id, `verify: ${overall}`, 'verified');
+      // The comparison is saved already: what follows may fail and its answer is still given.
+      const warnings: Message[] = [];
+      const point = await checkpointVerification(ctx.cwd, migration.id).catch((error: unknown) => {
+        warnings.push({
+          code: 'FKR-INT-001',
+          message: `checkpoint: ${error instanceof Error ? error.message : error}`,
+        });
+        return null;
+      });
+      // Said here once, so that nobody has to ask for the trace in another command.
+      const missing =
+        overall === 'FAILED'
+          ? []
+          : await traceMigration(ctx.cwd, migration.id).then(missingInTrace, (error: unknown) => [
+              `${tracePath(migration.id)}: ${error instanceof Error ? error.message : error}`,
+            ]);
       const { completion } = await migrationStatus(ctx.cwd, migration.id);
       const result = ok(
         {
@@ -582,11 +661,16 @@ export const migrateCommand: Command = {
           repairs,
           settled,
           checkpoint: point?.id ?? null,
+          trace_missing: missing,
         },
-        `${renderVerification(migration, lang)}${renderCompletion(completion, es)}${repairs.length ? `${es ? 'Correcciones añadidas' : 'Corrections added'}: ${repairs.join(', ')}\n` : ''}${point ? `${es ? 'Estado recuperable' : 'Recoverable state'}: ${point.id}\n` : ''}`,
+        `${renderVerification(migration, lang)}${renderCompletion(completion, es)}${repairs.length ? `${es ? 'Correcciones añadidas' : 'Corrections added'}: ${repairs.join(', ')}\n` : ''}${missing.length ? `! ${es ? 'Falta en' : 'Missing in'} ${tracePath(migration.id)}: ${clean(missing.slice(0, 12).join('; '))}\n` : ''}${point ? `${es ? 'Estado recuperable' : 'Recoverable state'}: ${point.id}\n` : ''}`,
         overall === 'VERIFIED' ? 0 : overall === 'FAILED' ? 1 : 6,
       );
-      return { ...result, compact: { ...view, repairs, settled, checkpoint: point?.id ?? null, completion } };
+      return {
+        ...result,
+        warnings,
+        compact: { ...view, repairs, settled, checkpoint: point?.id ?? null, trace_missing: missing, completion },
+      };
     }
     if (mode === 'rollback') {
       const result = await rollbackMigration(ctx.cwd, id);
@@ -617,8 +701,8 @@ export const migrateCommand: Command = {
     const { files: _files, ...source } = status.migration.source;
     return {
       ...ok(
-        { ...status, migration: { ...status.migration, source } },
-        `${renderStatus(status, lang)}${status.migration.stage === 'started' ? renderCompletion(status.completion, es) : ''}`,
+        { ...status, progress: progressOf(status), migration: { ...status.migration, source } },
+        `${renderStatus(status, lang)}${renderProgress(status, es)}${status.migration.stage === 'started' ? renderCompletion(status.completion, es) : ''}`,
       ),
       compact: {
         id: status.migration.id,
@@ -628,6 +712,7 @@ export const migrateCommand: Command = {
         workspace_missing: status.workspace_missing || null,
         source_changed: status.source_changed,
         completion: status.completion,
+        progress: progressOf(status),
         pending: status.pending,
         rules_untested: status.rules_untested,
         next: NEXT[lang][status.next],

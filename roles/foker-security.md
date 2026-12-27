@@ -1,6 +1,6 @@
 ---
 name: foker-security
-description: "Reviews authentication, authorization, input validation, secrets and dependencies per OWASP ASVS, Top 10 and CWE, and corrects them."
+description: "Reviews and fixes auth, input validation, secrets and dependencies (OWASP)."
 foker_tools: [foker_task_begin, foker_context, foker_search, foker_impact, foker_check, foker_check_deps, foker_task_submit, foker_task_get]
 native: edit
 tier: advanced

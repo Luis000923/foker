@@ -201,14 +201,15 @@ export function wireSchema(schema: JsonSchema, depth: number): JsonSchema {
   return walk(schema, 0) as JsonSchema;
 }
 
-/** Quita `title`, `$schema`, `$comment` y `examples` sin tocar ninguna restricción. */
-function withoutMetadata(schema: JsonSchema): JsonSchema {
+/** Quita `title`, `$schema`, `$comment` y `examples`, y las restricciones de `more`; nada más. */
+const INPUT_LIMITS = ['minLength', 'maxLength', 'pattern', 'uniqueItems'];
+function withoutMetadata(schema: JsonSchema, more: readonly string[] = []): JsonSchema {
   const walk = (node: unknown, inMap: boolean): unknown => {
     if (Array.isArray(node)) return node.map((n) => walk(n, false));
     if (node === null || typeof node !== 'object') return node;
     return Object.fromEntries(
       Object.entries(node as JsonSchema)
-        .filter(([key]) => inMap || !['title', '$schema', '$comment', 'examples'].includes(key))
+        .filter(([key]) => inMap || !['title', '$schema', '$comment', 'examples', ...more].includes(key))
         .map(([key, value]) => [key, walk(value, !inMap && SCHEMA_MAPS.has(key))]),
     );
   };
@@ -222,8 +223,9 @@ export const WIRE_OUTPUT_DEPTH = 2;
 export function mcpWireTools(profile: 'default' | 'execution' = 'default'): Omit<McpToolDefinition, 'timeoutS'>[] {
   return mcpTools(profile).map(({ timeoutS: _, ...tool }) => ({
     ...tool,
-    // La entrada guía cómo construir la llamada: solo se quitan metadatos sin efecto.
-    inputSchema: withoutMetadata(tool.inputSchema),
+    // The input guides how to build the call, so its shape stays. Lengths and patterns guide nothing and a host without
+    // tool search carries them in every session; the server still validates against the whole schema (ADR-074).
+    inputSchema: withoutMetadata(tool.inputSchema, INPUT_LIMITS),
     outputSchema: wireSchema(tool.outputSchema, WIRE_OUTPUT_DEPTH),
   }));
 }

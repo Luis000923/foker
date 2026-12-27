@@ -1,6 +1,6 @@
 ---
 name: foker-database
-description: "Autofoker Database Agent: designs schemas, relations, reversible migrations, indexes and queries with integrity."
+description: "Designs schemas, reversible migrations, indexes and queries."
 foker_tools: [foker_task_begin, foker_context, foker_search, foker_impact, foker_check, foker_task_submit, foker_task_get]
 native: edit
 tier: standard

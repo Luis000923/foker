@@ -140,6 +140,18 @@ export async function listSkills(
     .filter((e) => !config.skills.disabled.includes(e.name))
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
+/** What a skill says that it is for, or nothing when it cannot be read. */
+export function skillDescription(markdown: string): string {
+  const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(markdown);
+  try {
+    const value = (parse(match?.[1] ?? '', { maxAliasCount: 0 }) as { description?: unknown } | null)?.description;
+    // One line and no control characters: it is text of the project that a terminal prints.
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: that is what is removed.
+    return typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f-\u009f\s]+/g, ' ').slice(0, 1024) : '';
+  } catch {
+    return '';
+  }
+}
 /** Technologies a skill is written for (`metadata.foker-applies-to`). None: it serves any project. */
 export function skillTechnologies(markdown: string): string[] {
   const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(markdown);

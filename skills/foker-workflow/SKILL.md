@@ -3,7 +3,7 @@ name: foker-workflow
 description: "Runs a code change as a Foker task: scope, context, checks and gates. Use for every edit in a project that uses Foker."
 license: MIT
 metadata:
-  foker-skill-version: "1.2.0"
+  foker-skill-version: "1.3.0"
   foker-contract: "foker.skill.yaml"
 ---
 
@@ -24,6 +24,8 @@ If the request is vague, run `npx foker prompt "<request>"` first and work from 
    `foker_task_get` and ask for help. Do not bypass gates.
 
 After an interruption, check `foker_status` for an open task and continue it with its `task_id`; do not begin a new one.
-`foker_check` is optional for intermediate feedback; `foker_search`, if the pack is not enough.
+`foker_check` is optional for intermediate feedback; `foker_search`, if the pack is not enough. For an allowed check, use
+`foker_exec` or `npx foker exec CHECK --mode adaptive`. Without the MCP tools, `npx foker context|check|task`
+do the same.
 
 New identifiers, comments and tests follow the English-First Code Policy: English by default; do not mass-translate legacy code. Exceptions: localized UI text, user-requested content, proper nouns, external APIs, legacy contracts, legal texts.

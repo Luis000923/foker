@@ -5,6 +5,7 @@ import { detectTechnology, loadModels, roleEfforts, roleModels, technologyIds } 
 import { versionInfo } from '@foker/core';
 import {
   FokerError,
+  includedSkillsDir,
   listSkills,
   loadConfig,
   normalizePath,
@@ -22,6 +23,12 @@ import {
   type TxHooks,
 } from '../sync-transaction.js';
 import { type Command, flag } from '../types.js';
+
+/**
+ * Included skills that a person asks for in their own words, before any brief names one: the model needs to know what
+ * they are for. The others are named by a brief, a command or `foker skill list` (ADR-074).
+ */
+const DESCRIBED = new Set(['foker-workflow', 'autofoker', 'technology-migration']);
 
 /** Archivos de una skill (sin ocultos), con rutas POSIX relativas a su directorio. */
 async function skillFiles(dir: string, prefix = ''): Promise<SkillInput['files']> {
@@ -82,6 +89,7 @@ export async function runSync(
   // Agents only receive the skills that serve the technologies of the project (ADR-065).
   const technologies = await detectTechnology(root).then(technologyIds, () => undefined);
   const notApplicable: string[] = [];
+  const included = new Set(await readdir(await includedSkillsDir()));
   for (const entry of await listSkills(root, { config })) {
     const files = await skillFiles(entry.dir);
     const main = files.find((f) => f.path === 'SKILL.md')?.content;
@@ -93,7 +101,12 @@ export async function runSync(
       notApplicable.push(entry.name);
       continue;
     }
-    skills.push({ name: entry.name, files });
+    skills.push({
+      name: entry.name,
+      files,
+      // A skill of the project keeps its description: only its author knows when it applies.
+      ...(included.has(entry.name) && !DESCRIBED.has(entry.name) ? { listing: 'name' as const } : {}),
+    });
   }
   const roles = await loadRoles();
   // Modelo por rol desde foker/config/models.yaml (Autofoker, ADR-043); sin catálogo no se escribe `model`.

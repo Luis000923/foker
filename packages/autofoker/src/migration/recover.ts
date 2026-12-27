@@ -5,7 +5,16 @@ import { dirname, join } from 'node:path';
 import { atomicJson, FokerError } from '@foker/engine';
 import { StateStore } from '../store.js';
 import { addTasks } from '../tasks.js';
-import { dirOf, hashTree, type Migration, readJson, save, type Verification, withCurrent } from './run.js';
+import {
+  dirOf,
+  hashTree,
+  type Migration,
+  readJson,
+  save,
+  type Verification,
+  withCurrent,
+  workspaceHash,
+} from './run.js';
 
 /**
  * States of the workspace that can be brought back, with or without Git. A checkpoint is a list of files with their
@@ -22,7 +31,7 @@ export interface Checkpoint {
   id: string;
   at: string;
   label: string;
-  reason: 'start' | 'manual' | 'verified' | 'before_restore';
+  reason: 'start' | 'manual' | 'verified' | 'progress' | 'before_restore';
   files: Record<string, string>;
   /** Files that could be run. Missing in Windows and in older checkpoints: then a file keeps the permission it has. */
   executable?: string[];
@@ -211,8 +220,10 @@ async function prune(home: string, id: string): Promise<void> {
   for (const name of list) loaded.set(name, await load(home, id, name));
   // One that cannot be read may still be recovered by a person, and its contents cannot be known.
   if ([...loaded.values()].some((c) => typeof c === 'string')) return;
-  const verified = list.findLast((n) => (loaded.get(n) as Checkpoint).reason === 'verified');
-  if (verified) keep.add(verified);
+  for (const reason of ['verified', 'progress']) {
+    const last = list.findLast((n) => (loaded.get(n) as Checkpoint).reason === reason);
+    if (last) keep.add(last);
+  }
   for (const name of list) if (!keep.has(name)) await rm(join(home, store(id), `${name}.json`), { force: true });
   const used = new Set(
     list.filter((n) => keep.has(n)).flatMap((n) => Object.values((loaded.get(n) as Checkpoint).files)),
@@ -237,6 +248,44 @@ export async function createCheckpoint(
       throw bad('Hay una restauración sin terminar: repite --restore antes de guardar otro punto');
     const checkpoint = await write(home, found.migration, label, reason, clock);
     await prune(home, found.migration.id);
+    return info(checkpoint);
+  });
+}
+
+const provenIn = (v: Verification | null | undefined): number =>
+  v?.components.filter((c) => c.verdict === 'VERIFIED').length ?? 0;
+
+/**
+ * After a comparison: `verified` when nothing that was compared is wrong, and `progress` when some components fail but
+ * more of them are proven than in any state saved before, so an interruption never costs work that was proven. Nothing is
+ * saved when the files are no longer the ones that were compared: the proof would belong to other code.
+ */
+export async function checkpointVerification(
+  cwd: string,
+  id: string,
+  clock?: () => number,
+): Promise<CheckpointInfo | null> {
+  return withCurrent(cwd, id, async (found) => {
+    const home = workspaceOf(found);
+    const v = found.migration.verification;
+    if (!v || v.overall === 'NOT_TESTED') return null;
+    if (await readJson<Journal>(home, journalPath(id))) return null;
+    if ((await workspaceHash(home)).hash !== v.workspace_hash) return null;
+    const failed = v.overall === 'FAILED';
+    if (failed) {
+      const proven = provenIn(v);
+      const saved = await Promise.all((await names(home, id)).map((name) => load(home, id, name)));
+      const best = Math.max(0, ...saved.map((c) => (typeof c === 'string' ? 0 : provenIn(c.verification))));
+      if (proven <= best) return null;
+    }
+    const label = failed ? `progress: ${provenIn(v)}/${v.components.length} verified` : `verify: ${v.overall}`;
+    const checkpoint = await write(home, found.migration, label, failed ? 'progress' : 'verified', clock);
+    // An edit while it was being copied: the list may hold files that nobody compared.
+    if ((await workspaceHash(home)).hash !== v.workspace_hash) {
+      await rm(join(home, store(id), `${checkpoint.id}.json`), { force: true });
+      return null;
+    }
+    await prune(home, id);
     return info(checkpoint);
   });
 }

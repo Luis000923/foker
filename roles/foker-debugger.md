@@ -1,6 +1,6 @@
 ---
 name: foker-debugger
-description: "Developer Commands Debugging Agent: reproduces failures, traces the flow, proves the root cause and fixes it with a regression test."
+description: "Reproduces a failure, proves its cause and fixes it with a regression test."
 foker_tools: [foker_task_begin, foker_context, foker_search, foker_impact, foker_check, foker_task_submit, foker_task_get]
 native: edit
 tier: standard

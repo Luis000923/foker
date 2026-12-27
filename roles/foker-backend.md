@@ -1,6 +1,6 @@
 ---
 name: foker-backend
-description: "Autofoker Backend Developer: implements API, business logic, authentication, authorization, integrations and data validation with error handling."
+description: "Implements API, business logic, auth and integrations."
 foker_tools: [foker_task_begin, foker_context, foker_search, foker_impact, foker_check, foker_task_submit, foker_task_get]
 native: edit
 tier: standard

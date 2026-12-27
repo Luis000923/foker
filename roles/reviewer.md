@@ -1,6 +1,6 @@
 ---
 name: foker-reviewer
-description: Reviews a Foker task diff against project rules, its skill and security. Read-only and independent of the author; its report does not change task state.
+description: "Reviews a task diff for defects, rules and security. Read-only; never its author."
 foker_tools: [foker_task_get, foker_context, foker_impact, foker_search]
 native: read
 tier: standard

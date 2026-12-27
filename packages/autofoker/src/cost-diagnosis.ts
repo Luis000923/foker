@@ -42,6 +42,18 @@ const ADMINISTRATIVE: readonly CostCategory[] = [
   'agent_reports',
 ];
 
+/** What each category was for. A category belongs to one group, so the groups add up to the whole. */
+export const COST_GROUPS = {
+  start_context: ['initial_context'],
+  product: ['product_code', 'tests', 'documentation'],
+  reasoning: ['thinking', 'messages'],
+  validation: ['verification'],
+  tools: ['shell_and_git', 'other_output'],
+  administration: ['foker_commands', 'foker_records', 'foker_output', 'skills_and_agents'],
+  coordination: ['delegation', 'agent_reports'],
+} as const satisfies Record<string, readonly CostCategory[]>;
+export type CostGroup = keyof typeof COST_GROUPS;
+
 interface Usage {
   input_tokens?: number;
   output_tokens?: number;
@@ -96,6 +108,9 @@ export interface CostDiagnosis {
   by_model: Record<string, SessionTokens & { calls: number; usd: number | null }>;
   /** Tokens written once and read again in each later call, shared by who put them there. Estimated. */
   by_category: Partial<Record<CostCategory, { tokens: number; usd: number; percent: number | null }>>;
+  by_group: Record<CostGroup, { tokens: number; usd: number; percent: number | null }>;
+  /** Tokens are not money: a token read from the cache costs a small part of one that is written. */
+  tokens: { total: number; cache_read: number; cache_read_percent: number };
   /** Exact usage at list price. Null when a model has no known price. */
   usd: number | null;
   administrative_percent: number | null;
@@ -324,6 +339,12 @@ export async function findTranscript(root: string, wanted: string, home = homedi
   return newest.file;
 }
 
+function tokensOf(sessions: readonly SessionTokens[]): CostDiagnosis['tokens'] {
+  const read = sessions.reduce((s, x) => s + x.cache_read, 0);
+  const total = sessions.reduce((s, x) => s + x.input + x.cache_write + x.cache_read + x.output, 0);
+  return { total, cache_read: read, cache_read_percent: total ? Math.round((read / total) * 1000) / 10 : 0 };
+}
+
 export async function diagnoseCost(file: string): Promise<CostDiagnosis> {
   const sessions: SessionCost[] = [];
   const by_model: CostDiagnosis['by_model'] = {};
@@ -442,6 +463,21 @@ export async function diagnoseCost(file: string): Promise<CostDiagnosis> {
           { tokens: Math.round(c.tokens), usd: c.usd, percent: priced ? share(c.usd) : null },
         ]),
     ),
+    by_group: Object.fromEntries(
+      Object.entries(COST_GROUPS).map(([group, kinds]) => {
+        const all = kinds.map((k) => spent.get(k) ?? { tokens: 0, usd: 0 });
+        const money = all.reduce((s, c) => s + c.usd, 0);
+        return [
+          group,
+          {
+            tokens: Math.round(all.reduce((s, c) => s + c.tokens, 0)),
+            usd: money,
+            percent: priced ? share(money) : null,
+          },
+        ];
+      }),
+    ) as CostDiagnosis['by_group'],
+    tokens: tokensOf(sessions),
     usd: priced ? total : null,
     administrative_percent: priced ? share(ADMINISTRATIVE.reduce((s, k) => s + (spent.get(k)?.usd ?? 0), 0)) : null,
     delegations,
@@ -450,6 +486,6 @@ export async function diagnoseCost(file: string): Promise<CostDiagnosis> {
     failed_calls,
     compactions,
     exact: ['tokens', 'calls', 'models', 'delegations', 'repeated_reads', 'repeated_checks', 'failed_calls'],
-    estimated: ['by_category', 'administrative_percent', 'usd (list price, not an invoice)'],
+    estimated: ['by_category', 'by_group', 'administrative_percent', 'usd (list price, not an invoice)'],
   };
 }

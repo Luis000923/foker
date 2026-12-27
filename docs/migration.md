@@ -148,7 +148,8 @@ repite `--verify`.
 - **Código:** `foker migrate --checkpoint "nota"` guarda un punto y `--restore CP-002` vuelve a él. Antes guarda lo que
   hay, así que también se deshace; comprueba el contenido de cada archivo y no dice «completo» sin haberlo leído. No
   toca lo que otra persona cambió entretanto. El trabajo terminado que se pierde vuelve a la cola como tarea. Si se
-  interrumpe, repítelo. Foker crea un punto al iniciar y tras cada verificación correcta, y conserva los 12 últimos.
+  interrumpe, repítelo. Foker crea un punto al iniciar, tras cada verificación correcta y
+  cuando una que falla demuestra más componentes que antes. Conserva los 12 últimos y los mejores.
 - **Datos:** Foker no se conecta a bases de datos ni las restaura. Necesitas una copia de seguridad cuya restauración
   hayas probado.
 

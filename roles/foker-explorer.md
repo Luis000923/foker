@@ -1,6 +1,6 @@
 ---
 name: foker-explorer
-description: "Maps an existing project and the impact of a task before planning. Read-only. For one precise fact, use foker-reader."
+description: "Maps a project and the impact of a task before planning. Read-only. For one fact, use foker-reader."
 foker_tools: [foker_context, foker_search, foker_impact, foker_status]
 native: read
 tier: economy
