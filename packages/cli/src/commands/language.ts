@@ -1,7 +1,15 @@
 import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { join } from 'node:path';
-import { FokerError, loadConfig, normalizePath, writeFileAtomic } from '@foker/engine';
+import {
+  FokerError,
+  loadConfig,
+  normalizePath,
+  PERSONAL_PATH,
+  personalLanguage,
+  savePersonalLanguage,
+  writeFileAtomic,
+} from '@foker/engine';
 import { LANGUAGES, type Language } from '@foker/integrations';
 import { type FokerConfig, formatIssues, validate } from '@foker/schemas';
 import { parseDocument } from 'yaml';
@@ -165,17 +173,32 @@ export function conflictFailure(
   };
 }
 
-const MESSAGES: Record<Language, { set: string; same: string }> = {
-  es: { set: 'Idioma del proyecto: español (es)', same: 'El idioma ya era español (es)' },
-  en: { set: 'Project language: English (en)', same: 'Language was already English (en)' },
+const MESSAGES: Record<Language, { set: string; same: string; mine: string; other: string }> = {
+  es: {
+    set: 'Idioma del proyecto: español (es)',
+    same: 'El idioma ya era español (es)',
+    mine: 'Tu idioma: español (es). Es una preferencia tuya: no cambia ningún archivo del proyecto',
+    other:
+      'Los archivos del proyecto piden inglés a los agentes. Para cambiarlo para todos: foker language es --project',
+  },
+  en: {
+    set: 'Project language: English (en)',
+    same: 'Language was already English (en)',
+    mine: 'Your language: English (en). It is your own preference: no file of the project changes',
+    other:
+      'The files of the project ask the agents for Spanish. To change it for everybody: foker language en --project',
+  },
 };
 
 export const languageCommand: Command = {
   name: 'language',
   description:
-    'Muestra o cambia el idioma (es/en) en que los agentes se comunican con el usuario del proyecto y ejecuta sync',
+    'Muestra o cambia el idioma (es/en) en que los agentes te hablan: una preferencia tuya, que Git no ve. Con --project, el de todo el proyecto, y ejecuta sync',
   maxArgs: 1,
-  flags: [flag('select', 'boolean', 'Abre el selector interactivo (requiere TTY)')],
+  flags: [
+    flag('select', 'boolean', 'Abre el selector interactivo (requiere TTY)'),
+    flag('project', 'boolean', 'Cambia el idioma de todo el proyecto en sus archivos versionados y ejecuta sync'),
+  ],
   async run(ctx) {
     const root = ctx.cwd;
     const configFile = String(ctx.flags['config'] || 'foker.config.yaml');
@@ -197,13 +220,36 @@ export const languageCommand: Command = {
             })()
           : await selectLanguage(ctx)
         : undefined;
+    const own = await personalLanguage(root);
     if (!requested) {
+      const shown = own ?? current;
       return {
-        data: { language: current ?? null, source: current ? 'saved' : 'default' },
+        data: {
+          language: shown ?? null,
+          source: own ? 'personal' : current ? 'saved' : 'default',
+          ...(own && current ? { project: current } : {}),
+        },
         warnings: [],
-        human: current
-          ? `${current}\n`
+        human: shown
+          ? `${shown}\n`
           : 'Sin idioma configurado: los anfitriones usan su idioma por defecto. Fíjalo con «foker language es|en».\n',
+        exitCode: 0,
+      };
+    }
+    if (!ctx.flags['project']) {
+      const dry = Boolean(ctx.flags['dry-run']);
+      if (own !== requested && !dry) await savePersonalLanguage(root, requested);
+      const text = MESSAGES[requested];
+      return {
+        data: {
+          language: requested,
+          previous: own ?? current ?? null,
+          changed: (own ?? current) !== requested,
+          scope: 'personal',
+          path: PERSONAL_PATH,
+        },
+        warnings: current && current !== requested ? [{ code: 'FKR-CFG-001', message: text.other }] : [],
+        human: `${text.mine}\n`,
         exitCode: 0,
       };
     }

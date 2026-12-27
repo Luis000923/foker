@@ -25,6 +25,7 @@
 (*   "commitsall"   the work is committed although the gates refused it     *)
 (*   "commitslater" what was edited after the gates is committed too (before   *)
 (*                  the fix)                                                *)
+(*   "reopensheld"  edited work is opened again under a unit in progress    *)
 (*   "claimsdirty"  the next unit starts with work that is not committed    *)
 (*   "stuck"        a finish that the gates refused never answers           *)
 (* Bounded model checking of a design, not a proof of the TypeScript code. *)
@@ -44,6 +45,7 @@ VARIABLES
   fixes,     \* corrections that were added
   after,     \* a unit that waits for the first one: pending | claimed
   ledger,    \* the task of the held unit: running | rejected | completed
+  last,      \* the unit that was closed last: none | unit | fix | after
   pc,        \* finish: idle | submitted | recorded | committed
   crashes,
   \* ground truth
@@ -54,12 +56,12 @@ VARIABLES
   badCommit, \* `finish` committed files that the gates did not accept
   dirtyClaim \* a unit was claimed with uncommitted work
 truth == <<rehearsed, doubled, lostWork, unproven, badCommit, dirtyClaim>>
-saved == <<proof, unit, fix, fixes, after, ledger>>
+saved == <<proof, unit, fix, fixes, after, ledger, last>>
 vars == <<content, good, committed, accepted, saved, pc, crashes, truth>>
 
 Init ==
   /\ content = 1 /\ good = FALSE /\ committed = 1 /\ accepted = 0 /\ proof = [at |-> 0, ok |-> FALSE]
-  /\ unit = "claimed" /\ fix = "none" /\ fixes = 0 /\ after = "pending" /\ ledger = "running"
+  /\ unit = "claimed" /\ fix = "none" /\ fixes = 0 /\ after = "pending" /\ ledger = "running" /\ last = "none"
   /\ pc = "idle" /\ crashes = 0
   /\ rehearsed = FALSE /\ doubled = FALSE /\ lostWork = FALSE /\ unproven = FALSE /\ badCommit = FALSE /\ dirtyClaim = FALSE
 
@@ -83,11 +85,11 @@ Verify ==
        /\ doubled' = (doubled \/ (adds /\ unit # "done"))
        /\ lostWork' = (lostWork \/ (closes /\ ~adds /\ fix = "claimed"))
        /\ unproven' = (unproven \/ (closes /\ ~adds /\ ~good))
-  /\ UNCHANGED <<content, good, committed, accepted, unit, after, ledger, pc, crashes, rehearsed, badCommit, dirtyClaim>>
+  /\ UNCHANGED <<content, good, committed, accepted, unit, after, ledger, last, pc, crashes, rehearsed, badCommit, dirtyClaim>>
 \* `migrate --verify --rehearsal`: a copy with a fault, so it always differs. Nothing is saved.
 Rehearse ==
   /\ pc = "idle" /\ Variant = "keepsrehearsal" /\ proof' = [at |-> content, ok |-> FALSE] /\ rehearsed' = TRUE
-  /\ UNCHANGED <<content, good, committed, accepted, unit, fix, fixes, after, ledger, pc, crashes, doubled, lostWork, unproven, badCommit, dirtyClaim>>
+  /\ UNCHANGED <<content, good, committed, accepted, unit, fix, fixes, after, ledger, last, pc, crashes, doubled, lostWork, unproven, badCommit, dirtyClaim>>
 
 \* `autofoker finish`: each step is saved before the next one, so a finish that was cut is repeated from the ledger.
 Submit(ok) ==
@@ -95,11 +97,14 @@ Submit(ok) ==
   /\ ledger' = IF ledger = "completed" THEN "completed" ELSE IF ok THEN "completed" ELSE "rejected"
   /\ accepted' = IF ledger # "completed" /\ ok THEN content ELSE accepted
   /\ pc' = "submitted"
-  /\ UNCHANGED <<content, good, committed, proof, unit, fix, fixes, after, crashes, truth>>
+  /\ UNCHANGED <<content, good, committed, proof, unit, fix, fixes, after, last, crashes, truth>>
 Record ==
   /\ pc = "submitted" /\ pc' = "recorded"
   /\ LET close(s) == IF s = "claimed" /\ ledger = "completed" THEN "done" ELSE s IN
        unit' = close(unit) /\ fix' = close(fix) /\ after' = close(after)
+       /\ last' = IF ledger # "completed" THEN last
+                  ELSE IF unit = "claimed" THEN "unit" ELSE IF fix = "claimed" THEN "fix"
+                  ELSE IF after = "claimed" THEN "after" ELSE last
   /\ UNCHANGED <<content, good, committed, accepted, proof, fixes, ledger, crashes, truth>>
 Commit ==
   /\ pc = "recorded"
@@ -113,6 +118,16 @@ Commit ==
 Again ==
   /\ pc = "idle" /\ ~Held /\ ledger = "completed" /\ committed # content /\ pc' = "recorded"
   /\ UNCHANGED <<content, good, committed, accepted, saved, crashes, truth>>
+\* revalidateItem(): accepted, edited and never committed. The unit is held again by a new task, and the gates decide
+\* about the files as they are now. Work that is committed is closed for good.
+Reopen ==
+  /\ pc = "idle" /\ (Variant = "reopensheld" \/ (~Held /\ ledger = "completed")) /\ last # "none"
+  /\ accepted # content /\ committed < accepted
+  /\ ledger' = "running"
+  /\ unit' = IF last = "unit" THEN "claimed" ELSE unit
+  /\ fix' = IF last = "fix" THEN "claimed" ELSE fix
+  /\ after' = IF last = "after" THEN "claimed" ELSE after
+  /\ UNCHANGED <<content, good, committed, accepted, proof, fixes, last, pc, crashes, truth>>
 \* The next unit, or the end. Also a plain claim: it refuses uncommitted work too.
 Ready == ~Held /\ (fix = "pending" \/ (unit = "done" /\ after = "pending"))
 Take ==
@@ -123,10 +138,10 @@ Take ==
 Next1 ==
   /\ pc = "committed" /\ pc' = "idle" /\ (Variant # "stuck" \/ ledger = "completed")
   /\ (Take \/ UNCHANGED <<fix, after, ledger, dirtyClaim>>)
-  /\ UNCHANGED <<content, good, committed, accepted, proof, unit, fixes, crashes, rehearsed, doubled, lostWork, unproven, badCommit>>
+  /\ UNCHANGED <<content, good, committed, accepted, proof, unit, fixes, last, crashes, rehearsed, doubled, lostWork, unproven, badCommit>>
 Claim ==
   /\ pc = "idle" /\ Take
-  /\ UNCHANGED <<content, good, committed, accepted, proof, unit, fixes, pc, crashes, rehearsed, doubled, lostWork, unproven, badCommit>>
+  /\ UNCHANGED <<content, good, committed, accepted, proof, unit, fixes, last, pc, crashes, rehearsed, doubled, lostWork, unproven, badCommit>>
 \* What no finish may commit is committed by a person.
 CommitLate ==
   /\ pc = "idle" /\ ~Held /\ committed # content /\ committed' = content
@@ -136,7 +151,7 @@ Crash ==
   /\ UNCHANGED <<content, good, committed, accepted, saved, truth>>
 
 Idle == UNCHANGED vars
-Next == Edit \/ Verify \/ Rehearse \/ Submit(TRUE) \/ Submit(FALSE) \/ Record \/ Commit \/ Next1 \/ Claim \/ Again \/ CommitLate \/ Crash \/ Idle
+Next == Edit \/ Verify \/ Rehearse \/ Submit(TRUE) \/ Submit(FALSE) \/ Record \/ Commit \/ Next1 \/ Claim \/ Again \/ Reopen \/ CommitLate \/ Crash \/ Idle
 Spec == Init /\ [][Next]_vars
 LiveSpec == Spec /\ WF_vars(Record) /\ WF_vars(Commit) /\ WF_vars(Next1) /\ WF_vars(CommitLate)
 
@@ -151,7 +166,7 @@ TypeOK ==
   /\ accepted <= content /\ committed <= content
   /\ unit \in {"claimed", "done"} /\ after \in {"pending", "claimed", "done"}
   /\ fix \in {"none", "pending", "claimed", "done", "cancelled"} /\ fixes <= MaxFix
-  /\ ledger \in {"running", "rejected", "completed"} /\ pc \in {"idle", "submitted", "recorded", "committed"}
+  /\ ledger \in {"running", "rejected", "completed"} /\ last \in {"none", "unit", "fix", "after"} /\ pc \in {"idle", "submitted", "recorded", "committed"}
 \* Looking for a fault on purpose is not a result and is not work.
 RehearsalLeavesNothing == ~rehearsed
 \* The same work is never two tasks.
@@ -165,6 +180,8 @@ ProofLeavesNoFix == (proof.ok /\ proof.at = content) => fix # "pending"
 CompleteIsTrue == Complete => good /\ fix \notin {"pending", "claimed"} /\ proof.at = content
 CommitIsAccepted == ~badCommit
 ClaimIsClean == ~dirtyClaim
+\* What was reopened is one unit, never two at the same time.
+OneHeld == ~(unit = "claimed" /\ (fix = "claimed" \/ after = "claimed")) /\ ~(fix = "claimed" /\ after = "claimed")
 \* A finish always ends, cut or not, and accepted work ends in a commit.
 FinishEnds == (pc # "idle") ~> (pc = "idle")
 

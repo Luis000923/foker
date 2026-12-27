@@ -991,7 +991,7 @@ disabled?: Name[]
 integrations?: {
 targets?: ("claude-code" | "opencode" | "antigravity" | "codex")[]
 /**
- * Idioma en que los agentes se comunican con el usuario de este proyecto (es o en). Sin valor, sync no fija idioma y cada anfitrión conserva su comportamiento. Se cambia con foker language.
+ * Idioma en que los agentes se comunican con el usuario de este proyecto (es o en). Sin valor, sync no fija idioma y cada anfitrión conserva su comportamiento. Se cambia con foker language --project; sin esa opción, foker language guarda una preferencia de la persona, que prevalece.
  */
 language?: ("es" | "en")
 /**

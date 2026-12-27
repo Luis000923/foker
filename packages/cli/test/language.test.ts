@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, readFile, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -12,6 +13,7 @@ import {
   readSavedLanguage,
   syncOrRestore,
 } from '../src/commands/language.js';
+import { applyUiLanguage } from '../src/commands/ui-language.js';
 import { type IO, main } from '../src/main.js';
 
 /** IO simulado: `answers` alimenta prompt() en orden; `null` simula Ctrl+C. */
@@ -118,23 +120,23 @@ describe('idioma del proyecto (init, language, sync)', () => {
     expect(JSON.parse(shown.out.join('')).data).toEqual({ language: null, source: 'default' });
     await writeFile(join(repo, 'foker.config.yaml'), `${await read(repo, 'foker.config.yaml')}# nota del usuario\n`);
 
-    expect(await main(['language', 'EN', '--cwd', repo], {}, io().io)).toBe(0);
+    expect(await main(['language', 'EN', '--project', '--cwd', repo], {}, io().io)).toBe(0);
     expect(await read(repo, 'foker.config.yaml')).toContain('# nota del usuario');
     expect((await settings(repo)).language).toBe('english');
     expect(await read(repo, 'AGENTS.md')).toContain('Communicate with the user in English');
 
-    expect(await main(['language', 'es', '--cwd', repo], {}, io().io)).toBe(0);
+    expect(await main(['language', 'es', '--project', '--cwd', repo], {}, io().io)).toBe(0);
     expect((await settings(repo)).language).toBe('spanish');
     expect(await read(repo, 'AGENTS.md')).toContain('Comunícate con el usuario en español');
     expect(await read(repo, 'AGENTS.md')).not.toContain('Communicate');
 
     const same = io();
-    expect(await main(['language', 'es', '--json', '--cwd', repo], {}, same.io)).toBe(0);
+    expect(await main(['language', 'es', '--project', '--json', '--cwd', repo], {}, same.io)).toBe(0);
     expect(JSON.parse(same.out.join('')).data).toMatchObject({ changed: false, synced: [] });
     expect(await main(['sync', '--check', '--cwd', repo], {}, io().io)).toBe(0);
 
     const before = await read(repo, 'foker.config.yaml');
-    expect(await main(['language', 'de', '--cwd', repo], {}, io().io)).toBe(2);
+    expect(await main(['language', 'de', '--project', '--cwd', repo], {}, io().io)).toBe(2);
     expect(await read(repo, 'foker.config.yaml')).toBe(before);
     expect(await main(['language', '--select', '--cwd', repo], {}, io().io)).toBe(2); // sin TTY
   });
@@ -144,7 +146,7 @@ describe('idioma del proyecto (init, language, sync)', () => {
     const edited = { ...(await settings(repo)), language: 'french' };
     await writeFile(join(repo, '.claude/settings.json'), JSON.stringify(edited, null, 2));
     const before = await read(repo, 'foker.config.yaml');
-    expect(await main(['language', 'en', '--cwd', repo], {}, io().io)).toBe(1);
+    expect(await main(['language', 'en', '--project', '--cwd', repo], {}, io().io)).toBe(1);
     expect(await read(repo, 'foker.config.yaml')).toBe(before);
     expect((await settings(repo)).language).toBe('french');
   });
@@ -155,10 +157,10 @@ describe('idioma del proyecto (init, language, sync)', () => {
     expect(tty.asked).toEqual([]);
     const config = await read(repo, 'foker.config.yaml');
     const settingsText = await read(repo, '.claude/settings.json');
-    expect(await main(['language', 'en', '--dry-run', '--cwd', repo], {}, io().io)).toBe(0);
+    expect(await main(['language', 'en', '--project', '--dry-run', '--cwd', repo], {}, io().io)).toBe(0);
     expect(await read(repo, 'foker.config.yaml')).toBe(config);
     expect(await read(repo, '.claude/settings.json')).toBe(settingsText);
-    expect(await main(['language', 'en', '--select', '--cwd', repo], {}, io({ tty: true }).io)).toBe(2);
+    expect(await main(['language', 'en', '--project', '--select', '--cwd', repo], {}, io({ tty: true }).io)).toBe(2);
     expect(await read(repo, 'foker.config.yaml')).toBe(config);
   });
 
@@ -167,7 +169,9 @@ describe('idioma del proyecto (init, language, sync)', () => {
     await mkdir(join(repo, 'conf'));
     await writeFile(join(repo, 'conf/foker.yaml'), await read(repo, 'foker.config.yaml'));
     const before = (await loadConfig(repo, { configPath: 'conf/foker.yaml' })).commandsHash;
-    expect(await main(['language', 'en', '--config', 'conf/foker.yaml', '--cwd', repo], {}, io().io)).toBe(0);
+    expect(await main(['language', 'en', '--project', '--config', 'conf/foker.yaml', '--cwd', repo], {}, io().io)).toBe(
+      0,
+    );
     expect(await read(repo, 'conf/foker.yaml')).toContain('language: en');
     expect(await read(repo, 'foker.config.yaml')).not.toContain('language');
     expect((await loadConfig(repo, { configPath: 'conf/foker.yaml' })).commandsHash).toBe(before);
@@ -199,6 +203,61 @@ describe('idioma del proyecto (init, language, sync)', () => {
     const out = io();
     expect(await main(['language', 'es', '--cwd', repo], {}, out.io)).not.toBe(0);
     expect(existsSync(join(repo, 'foker.config.yaml'))).toBe(false);
+  });
+});
+
+describe('foker language without --project', () => {
+  const setup = async (...more: string[]) => {
+    const repo = join(await mkdtemp(join(tmpdir(), 'foker-mine-')), 'repo');
+    await mkdir(repo);
+    await writeFile(join(repo, 'package.json'), '{"name":"repo"}');
+    expect(await main(['init', '--cwd', repo, ...QUIET, ...more], {}, io().io)).toBe(0);
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, encoding: 'utf8', stdio: 'pipe' });
+    git('init', '-q');
+    git('-c', 'user.name=T', '-c', 'user.email=t@example.test', 'add', '-A');
+    git('-c', 'user.name=T', '-c', 'user.email=t@example.test', 'commit', '-qm', 'start');
+    const language = async (...args: string[]) => {
+      const seen = io();
+      const code = await main(['language', ...args, '--json', '--cwd', repo], {}, seen.io);
+      return { code, ...JSON.parse(seen.out.join('')) };
+    };
+    return { repo, git, language };
+  };
+
+  it('is a preference of the person: es, en, es again and repeated leave nothing to commit', async () => {
+    const { repo, git, language } = await setup();
+    // Work of the person that is not committed stays as it is.
+    await writeFile(join(repo, 'package.json'), '{"name":"mine"}');
+    await writeFile(join(repo, 'foker.config.yaml'), `${await read(repo, 'foker.config.yaml')}# mine\n`);
+    const before = git('status', '--porcelain');
+    const config = await read(repo, 'foker.config.yaml');
+    for (const [value, changed] of [
+      ['es', true],
+      ['en', true],
+      ['es', true],
+      ['es', false],
+    ] as const) {
+      const set = await language(value);
+      expect(set).toMatchObject({ code: 0, data: { language: value, changed, scope: 'personal' }, warnings: [] });
+      expect((await language()).data).toEqual({ language: value, source: 'personal' });
+      expect(git('status', '--porcelain')).toBe(before);
+    }
+    expect(await read(repo, 'foker.config.yaml')).toBe(config);
+    expect(await main(['sync', '--check', '--cwd', repo], {}, io().io)).toBe(0);
+  });
+
+  it('is above the language of the project, says so, and a dry run writes nothing', async () => {
+    const { repo, git, language } = await setup('--language', 'es');
+    await language('en', '--dry-run');
+    expect((await language()).data).toEqual({ language: 'es', source: 'saved' });
+    const set = await language('en');
+    expect(set.warnings[0].message).toContain('--project');
+    expect((await language()).data).toEqual({ language: 'en', source: 'personal', project: 'es' });
+    expect(await applyUiLanguage(repo)).toBe('en');
+    expect(git('status', '--porcelain')).toBe('');
+    // A file that somebody broke is no choice, never an error.
+    await writeFile(join(repo, '.foker/personal.json'), '{"language":"fr"');
+    expect(await applyUiLanguage(repo)).toBe('es');
   });
 });
 

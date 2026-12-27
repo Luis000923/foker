@@ -7,6 +7,7 @@ import {
   trustStatus as classifyTrust,
   hasRunChecks,
   loadConfig,
+  personalLanguage,
   refreshSkills,
   resolveAuthz,
   type TrustStatus as TrustClass,
@@ -17,7 +18,7 @@ import {
 } from '@foker/engine';
 import { externalText, type HostId, type Launcher, OPENCODE_PLUGIN_PATH } from '@foker/integrations';
 import { parseDocument } from 'yaml';
-import { cachedSession, managedFilesPresent, sessionKey } from './fast.js';
+import { cachedSession, managedFilesPresent, openMigration, sessionKey } from './fast.js';
 import { type HostReport, reportHosts, selectTargets } from './hosts.js';
 import { nestedStart } from './nested.js';
 import {
@@ -65,7 +66,8 @@ export interface TrustStatus {
   action?: string;
 }
 
-const LANGUAGE_UNSET = 'framework language not set: run "npx foker language es" or "npx foker language en"';
+const LANGUAGE_UNSET =
+  'framework language not set: run "npx foker language es" or "npx foker language en" (yours; with --project, for everybody)';
 
 export interface Report {
   root: string;
@@ -349,7 +351,7 @@ export async function setup(options: Options & { keepTargets?: boolean }): Promi
         }
     } else {
       if (language && language !== saved.language) {
-        await cli(['language', language, '--cwd', root, ...(dryRun ? ['--dry-run'] : [])], env);
+        await cli(['language', language, '--project', '--cwd', root, ...(dryRun ? ['--dry-run'] : [])], env);
         actions.push(`language ${language}`);
         writes.add('foker.config.yaml');
       }
@@ -487,15 +489,23 @@ export async function session(options: Options): Promise<{ context: string; ran:
   // Key taken before reading config and trust: if either changes while the context is built, the keys differ and
   // nothing is cached.
   const keyBefore = sessionKey(options.root, options.env, VERSION);
-  const { language, launcher } = await configTargets(options.root);
+  const { language: shared, launcher } = await configTargets(options.root);
+  const own = await personalLanguage(options.root);
+  const language = own ?? shared;
   const trust = await trustStatus(options.root, options.trustBaseDir);
   // AGENTS.md already says how to work with Foker: here goes only what changes from one session to another.
   const lines = [`Foker ${VERSION} is set up in this project.`];
   if (language)
-    lines.push(`Talk to the developer in ${language === 'es' ? 'Spanish' : 'English'} (framework language).`);
+    lines.push(
+      `Talk to the developer in ${language === 'es' ? 'Spanish' : 'English'} (${own && shared && own !== shared ? 'their own choice, above the language of the project' : 'framework language'}).`,
+    );
   else
     lines.push(
-      'Framework language is not set. Ask the user once, Español or English, and run `npx foker language es|en` (not the language of the app).',
+      'Framework language is not set: answer in the language that the user writes, without asking. `npx foker language es|en` keeps their choice, and changes no file of the project.',
+    );
+  if (openMigration(options.root))
+    lines.push(
+      'A migration is open here. `npx foker migrate --status --compact` gives the next command, and the answers of those commands the procedure: load no skill and no MCP tool of Foker for it.',
     );
   if (trust.state === 'pending') {
     // Read-only preflight: names the renewal cause and the exact command. Never grants; silent when trusted.

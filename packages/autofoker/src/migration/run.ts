@@ -22,6 +22,8 @@ import {
   gitIgnoredPaths,
   gitOptional,
   gitText,
+  personalLanguage,
+  savePersonalLanguage,
   TaskStore,
   withLock,
 } from '@foker/engine';
@@ -551,6 +553,9 @@ export async function startMigration(
     await mkdir(join(target, '.foker'), { recursive: true, mode: 0o700 });
     // Foker's state never becomes part of the migrated project, whatever its .gitignore says.
     await writeFile(join(target, '.foker', '.gitignore'), '*\n');
+    // The same person goes on there: their language is not asked again.
+    const language = await personalLanguage(root);
+    if (language) await savePersonalLanguage(target, language);
     if (!versioned && !(await hasOwnHistory(target))) await firstCommit(target);
 
     // From the backlog of the workspace and not from the record: an interruption may leave the tasks without their

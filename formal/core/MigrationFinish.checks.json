@@ -1,6 +1,10 @@
 {
   "module": "MigrationFinish.tla",
-  "source": ["packages/autofoker/src/finish.ts", "packages/autofoker/src/migration/run.ts"],
+  "source": [
+    "packages/autofoker/src/finish.ts",
+    "packages/autofoker/src/workflow.ts",
+    "packages/autofoker/src/migration/run.ts"
+  ],
   "configs": [
     {
       "cfg": "MigrationFinishFast.cfg",
@@ -104,6 +108,15 @@
       "defect": "A repeated finish commits what was edited after the gates (fixed)."
     },
     {
+      "name": "reopensheld",
+      "base": "MigrationFinishFast.cfg",
+      "set": {
+        "Variant": "\"reopensheld\""
+      },
+      "violates": "OneHeld",
+      "defect": "Edited work is opened again while another unit is in progress."
+    },
+    {
       "name": "claimsdirty",
       "base": "MigrationFinishFast.cfg",
       "set": {
@@ -194,7 +207,17 @@
       "property": "CommitIsAccepted",
       "requirement": "Only the files that the gates accepted are committed, whatever was edited later.",
       "code": ["packages/autofoker/src/finish.ts#async function commitWork"],
-      "tests": ["packages/cli/test/efficiency.test.ts#does not commit what was edited after the gates"]
+      "tests": [
+        "packages/cli/test/efficiency.test.ts#does not commit what was edited after the gates until they accept it"
+      ]
+    },
+    {
+      "property": "OneHeld",
+      "requirement": "Work that is opened again to be checked is one unit, with nothing else in progress.",
+      "code": ["packages/autofoker/src/workflow.ts#export async function revalidateItem"],
+      "tests": [
+        "packages/cli/test/efficiency.test.ts#does not commit what was edited after the gates until they accept it"
+      ]
     },
     {
       "property": "ClaimIsClean",

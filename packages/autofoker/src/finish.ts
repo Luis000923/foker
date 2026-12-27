@@ -1,20 +1,30 @@
 import { execFile } from 'node:child_process';
-import { readdir } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { lstat, readdir, readFile } from 'node:fs/promises';
+import { basename, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import {
   completedCandidateIntact,
+  ENV_TEMPLATE_NAME_RE,
   FokerError,
   loadConfig,
   matchGlobs,
   onlyFokerHooks,
   pathInScope,
+  realValues,
   submitTask,
   TaskStore,
 } from '@foker/engine';
 import type { TaskRecord } from '@foker/schemas';
 import { StateStore } from './store.js';
-import { type Brief, type ClaimOptions, claimItem, nextItems, reconcile, uncommittedPaths } from './workflow.js';
+import {
+  type Brief,
+  type ClaimOptions,
+  claimItem,
+  nextItems,
+  reconcile,
+  revalidateItem,
+  uncommittedPaths,
+} from './workflow.js';
 
 /**
  * Closes a unit of work in one command: submit, commit, bring the backlog up to date and, when asked, take the next
@@ -50,6 +60,13 @@ export interface FinishResult {
   commit: string | null;
   /** Why there is no commit, when there is work that was not committed. */
   not_committed: string | null;
+  /**
+   * What the gates said of the files, apart from the state of the task and from the commit. `passed_again`: they were
+   * edited after a first acceptance and accepted in a new task.
+   */
+  validation: 'passed' | 'passed_again' | 'not_passed';
+  /** Templates of environment variables in the commit, whose content was checked. */
+  templates?: string[];
   problems: Problem[];
   /** Items that can start now. */
   ready: string[];
@@ -72,6 +89,40 @@ async function commitHooks(root: string): Promise<string[]> {
   return found.filter((n) => !own.includes(n));
 }
 
+const TEMPLATE_BYTES = 64 * 1024;
+
+/**
+ * Whether a path that `secret_globs` protects can only be a template of environment variables. A glob that the project
+ * added, or any other of the defaults, keeps the decision with a person: only the name that the default `.env.*` catches
+ * on the way is read.
+ */
+const isTemplate = (path: string, globs: string[]) =>
+  ENV_TEMPLATE_NAME_RE.test(basename(path)) &&
+  !matchGlobs(
+    path,
+    globs.filter((g) => g !== '.env.*'),
+  );
+
+/** Why a template in the working tree cannot be committed without a person, or null. A deleted one has nothing to show. */
+async function templateProblem(root: string, path: string): Promise<string | null> {
+  try {
+    const file = join(root, path);
+    const info = await lstat(file);
+    if (!info.isFile() || info.size > TEMPLATE_BYTES) return `${path}: not a small regular file`;
+    const found = realValues(await readFile(file, 'utf8'));
+    return found.length ? `${path}: ${found.slice(0, 5).join(', ')}` : null;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'ENOENT' ? null : `${path}: cannot be read`;
+  }
+}
+
+interface Committed {
+  commit: string | null;
+  reason: string | null;
+  /** Templates of environment variables in the commit: the gates exclude them, so their content was checked here. */
+  templates?: { path: string; blob: string }[];
+}
+
 /** Commits what the task validated and nothing else: `intact` says that the files are still the ones that the gates saw. */
 async function commitWork(
   root: string,
@@ -79,31 +130,56 @@ async function commitWork(
   scope: string[],
   message: string,
   configPath?: string,
-): Promise<{ commit: string | null; reason: string | null }> {
+): Promise<Committed> {
   const all = await uncommittedPaths(root);
   if (!all.length) return { commit: null, reason: null };
   const { policy } = await loadConfig(root, configPath ? { configPath } : {});
   const outside = all.filter((p) => !pathInScope(p, scope));
   if (outside.length) return { commit: null, reason: `outside the scope: ${outside.slice(0, 5).join(', ')}` };
   const secret = all.filter((p) => matchGlobs(p, policy.secret_globs));
-  if (secret.length) return { commit: null, reason: `a person commits secret files: ${secret.slice(0, 5).join(', ')}` };
+  const templates = secret.filter((p) => isTemplate(p, policy.secret_globs));
+  const person = secret.filter((p) => !templates.includes(p));
+  if (person.length) return { commit: null, reason: `a person commits secret files: ${person.slice(0, 5).join(', ')}` };
+  const real = (await Promise.all(templates.map((p) => templateProblem(root, p)))).filter((p) => p !== null);
+  if (real.length)
+    return {
+      commit: null,
+      reason: `a template may hold real values (${real.slice(0, 5).join('; ')}): leave them empty or write a placeholder such as <value>, and repeat finish`,
+    };
   const changed =
-    'the files are not the ones that the gates accepted: something was edited later, so commit it yourself';
+    'the files changed while they were being committed: repeat finish and the gates will check them again';
   if (!(await intact())) return { commit: null, reason: changed };
   const hooks = await commitHooks(root);
   if (hooks.length)
     return { commit: null, reason: `the project has Git hooks (${hooks.join(', ')}): commit it yourself` };
+  const git = (...args: string[]) => run('git', args, { cwd: root, maxBuffer: 64 * 1024 * 1024 });
   try {
-    await run('git', ['add', '-A'], { cwd: root });
+    // The manifest of the task leaves an untracked template out, so it is staged once the rest is known to be the same.
+    await git('add', '-A', '--', ':(top)', ...templates.map((p) => `:(top,exclude,literal)${p}`));
+    if (!(await intact())) return { commit: null, reason: changed };
+    if (templates.length) await git('add', '-A', '--', ...templates.map((p) => `:(top,literal)${p}`));
     // What another program wrote in the meantime is staged too, and is not committed.
-    const staged = await run('git', ['diff', '--cached', '--name-only', '--no-renames', '-z'], {
-      cwd: root,
-      maxBuffer: 64 * 1024 * 1024,
-    });
-    if (staged.stdout.split('\0').some((p) => p && !all.includes(p)) || !(await intact()))
-      return { commit: null, reason: changed };
-    await run('git', ['commit', '--quiet', '-m', message], { cwd: root });
-    return { commit: (await run('git', ['rev-parse', 'HEAD'], { cwd: root })).stdout.trim(), reason: null };
+    const staged = (await git('diff', '--cached', '--name-only', '--no-renames', '-z')).stdout
+      .split('\0')
+      .filter(Boolean);
+    if (staged.some((p) => !all.includes(p))) return { commit: null, reason: changed };
+    // What is committed is the staged content, so that is what is checked, whatever happened to the file since.
+    const blobs: { path: string; blob: string }[] = [];
+    for (const path of templates.filter((p) => staged.includes(p))) {
+      const blob = (await git('ls-files', '-s', '--', `:(top,literal)${path}`)).stdout.split(/\s/)[1];
+      if (!blob) continue;
+      if (realValues((await git('cat-file', 'blob', blob)).stdout).length) {
+        await git('reset', '--quiet', '--', `:(top,literal)${path}`);
+        return { commit: null, reason: changed };
+      }
+      blobs.push({ path, blob });
+    }
+    await git('commit', '--quiet', '-m', message);
+    return {
+      commit: (await git('rev-parse', 'HEAD')).stdout.trim(),
+      reason: null,
+      ...(blobs.length ? { templates: blobs } : {}),
+    };
   } catch (error) {
     const text = String((error as { stderr?: string }).stderr || (error as Error).message);
     return { commit: null, reason: `git: ${text.trim().split('\n').slice(0, 2).join(' ').slice(0, 300)}` };
@@ -128,41 +204,55 @@ export function problemsOf(task: Pick<TaskRecord, 'last_gates'>): Problem[] {
 
 export async function finishItem(root: string, id: string, options: FinishOptions = {}): Promise<FinishResult> {
   const store = new StateStore(root, options.clock);
-  const item = (await store.load()).items.find((i) => i.id === id);
+  let item = (await store.load()).items.find((i) => i.id === id);
   if (!item) throw new FokerError('FKR-INP-001', `Elemento inexistente: ${id}`);
   if (!item.task_id)
     throw new FokerError('FKR-TSK-002', `${id} no está en curso: empieza con foker autofoker claim ${id}`);
   const tasks = new TaskStore(root, options.clock ? { clock: options.clock } : {});
   let task = await tasks.get(item.task_id);
+  const intact = async () =>
+    completedCandidateIntact(root, task, await tasks.ledger(task.task_id), {
+      ...(options.configPath ? { configPath: options.configPath } : {}),
+    });
+  // Accepted, never committed and edited since: the edit may be the correction that the commit asked for. The gates
+  // decide about it in a new task; what they accepted before says nothing about these files.
+  let checkedAgain = false;
+  if (task.state === 'COMPLETED' && item.status === 'done' && !options.noCommit && !(await intact())) {
+    const again = await revalidateItem(root, id, task, options);
+    if (again) {
+      item = again.item;
+      task = again.task;
+      checkedAgain = true;
+    }
+  }
+  const taskId = item.task_id as string;
   // Repeating a finish that was cut goes on from what the ledger already says.
   if (['RUNNING', 'REJECTED', 'VALIDATING'].includes(task.state)) {
-    await submitTask(root, item.task_id, {
+    await submitTask(root, taskId, {
       ...(options.trustBaseDir ? { trustBaseDir: options.trustBaseDir } : {}),
       ...(options.configPath ? { configPath: options.configPath } : {}),
       ...(options.summary ? { summary: options.summary } : {}),
     });
-    task = await tasks.get(item.task_id);
+    task = await tasks.get(taskId);
   }
   await reconcile(root, {
     ...(options.clock ? { clock: options.clock } : {}),
     ...(options.trustBaseDir ? { trustBaseDir: options.trustBaseDir } : {}),
   });
   // A grant of a person may have approved it while the backlog was brought up to date.
-  task = await tasks.get(item.task_id);
+  task = await tasks.get(taskId);
   const done = task.state === 'COMPLETED';
-  const saved =
+  const saved: Committed =
     done && !options.noCommit
-      ? await commitWork(
-          root,
-          async () =>
-            completedCandidateIntact(root, task, await tasks.ledger(task.task_id), {
-              ...(options.configPath ? { configPath: options.configPath } : {}),
-            }),
-          item.scope,
-          (options.message || item.title).slice(0, 2000),
-          options.configPath,
-        )
+      ? await commitWork(root, intact, item.scope, (options.message || item.title).slice(0, 2000), options.configPath)
       : { commit: null, reason: null };
+  if (saved.commit)
+    await store.event('item.committed', {
+      id,
+      task_id: taskId,
+      commit: saved.commit,
+      ...(saved.templates ? { templates: saved.templates } : {}),
+    });
   const state = await store.load();
   const ready = nextItems(state, Number.POSITIVE_INFINITY).ready.map((i) => i.id);
   const following = ready[0];
@@ -179,10 +269,12 @@ export async function finishItem(root: string, id: string, options: FinishOption
   }
   return {
     id,
-    task_id: item.task_id,
+    task_id: taskId,
     state: task.state,
     commit: saved.commit,
     not_committed: saved.reason,
+    validation: !done ? 'not_passed' : checkedAgain ? 'passed_again' : 'passed',
+    ...(saved.templates ? { templates: saved.templates.map((t) => t.path) } : {}),
     problems: done ? [] : problemsOf(task),
     ready: next ? ready.slice(1) : ready,
     open: state.items.filter((i) => !['done', 'cancelled'].includes(i.status)).map((i) => i.id),

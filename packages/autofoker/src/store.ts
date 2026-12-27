@@ -134,6 +134,7 @@ export type EventType =
   | 'item.confirmed'
   | 'item.scope_narrowed'
   | 'item.done'
+  | 'item.committed'
   | 'item.failed'
   | 'item.blocked'
   | 'item.reopened'

@@ -216,7 +216,7 @@ describe('runSync transaction', () => {
     const settings = join(cli, '.claude/settings.json');
     await writeFile(settings, JSON.stringify({ ...JSON.parse(await readFile(settings, 'utf8')), language: 'mine' }));
     const cliBefore = await snapshot(cli);
-    expect(await main(['language', 'en', '--cwd', cli], {}, io)).toBe(1);
+    expect(await main(['language', 'en', '--project', '--cwd', cli], {}, io)).toBe(1);
     expect(await snapshot(cli)).toEqual(cliBefore);
   });
 
@@ -263,7 +263,7 @@ describe('runSync transaction', () => {
       await (await import('node:fs/promises')).rm(join(root, 'CLAUDE.md'));
       await symlink(outside, join(root, 'CLAUDE.md'));
       const state = await snapshot(root);
-      expect(await main(['language', 'en', '--cwd', root], {}, io)).not.toBe(0);
+      expect(await main(['language', 'en', '--project', '--cwd', root], {}, io)).not.toBe(0);
       expect(await snapshot(root)).toEqual(state);
       expect(await readFile(outside, 'utf8')).toBe('outside');
     }
@@ -1200,7 +1200,7 @@ describe('runSync transaction', () => {
       expect(await main(['init', '--language', 'es', '--cwd', cli, ...quiet], {}, io)).toBe(0);
       await chmod(join(cli, 'AGENTS.md'), 0o444);
       const cliBefore = await snapshot(cli);
-      expect(await main(['language', 'en', '--cwd', cli], {}, io)).not.toBe(0);
+      expect(await main(['language', 'en', '--project', '--cwd', cli], {}, io)).not.toBe(0);
       expect(await snapshot(cli)).toEqual(cliBefore);
 
       // Deleting a read-only managed file still works, as it did with `rm(force)`.
@@ -1232,7 +1232,7 @@ describe('runSync transaction', () => {
     const config = await readFile(join(root, 'foker.config.yaml'));
     const before = await snapshot(root);
     err.length = 0;
-    const code = await main(['language', 'en', '--cwd', root], {}, io);
+    const code = await main(['language', 'en', '--project', '--cwd', root], {}, io);
     expect(code).not.toBe(0);
     expect(err.join('')).toContain('config.toml');
     expect((await readFile(join(root, 'foker.config.yaml'))).equals(config)).toBe(true);
