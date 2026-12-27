@@ -136,8 +136,8 @@ What follows from it:
   without one still runs, in exactly one shard (`packages/engine/test/ci-shard.test.ts`). Renew them when the shards of
   Windows drift apart: download the logs of its jobs and run `node scripts/test-weights.mjs <log>...`.
 - A pull request reuses the native addon when nothing it is built from changed: an exact cache key over the crates,
-  the lockfiles, the toolchain, the build scripts and `ci.yml`. A push to `main` always compiles it. Without the cache
-  everything is compiled as before.
+  the lockfiles, the toolchain, the build scripts and `ci.yml`. Only a push to `main` saves it, and it always
+  compiles it. A pull request that changes the addon, or finds no copy, compiles it as before.
 - Only the entry with `extra: true` saves the Rust cache: the others compile less and would leave it incomplete.
 - Tests are not selected by the files a change touches. Replayed on the last 60 merged pull requests, a selection by the
   package graph kept 93 % of the test files on average, and it missed the failing file in 2 of 35 real failures.

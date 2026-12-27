@@ -133,12 +133,12 @@ jobs:
         with:
           persist-credentials: false
       # A pull request that does not touch what the addon is made of reuses the one already built from the same inputs
-      # (exact key, no prefix). A push to main never restores it: it compiles and leaves the copy pull requests read.
-      # Pull requests cannot write the cache of main.
+      # (exact key, no prefix). Only a push to main saves it, always compiled there, never restored: no commit of a pull
+      # request leaves a binary for a later run.
       - name: Key of the addon
         id: key
         shell: bash
-        run: echo "addon=addon-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('crates/**', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'pnpm-lock.yaml', 'packages/core/package.json', 'scripts/build-native.mjs', 'scripts/build-addon-cargo.mjs', 'scripts/native-pack.mjs', '.github/workflows/ci.yml') }}" >> "$GITHUB_OUTPUT"
+        run: echo "addon=addon-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('crates/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'rust-toolchain.toml', 'package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml', 'packages/core/package.json', 'scripts/build-native.mjs', 'scripts/build-addon-cargo.mjs', 'scripts/native-pack.mjs', '.github/workflows/ci.yml') }}" >> "$GITHUB_OUTPUT"
       - name: Addon built from the same sources
         id: addon
         if: github.event_name == 'pull_request'
@@ -173,7 +173,7 @@ jobs:
         if: runner.os == 'Windows' && steps.addon.outputs.cache-hit != 'true'
         run: node scripts/build-addon-cargo.mjs x86_64-pc-windows-msvc packages/core
       - name: Keep the addon
-        if: steps.addon.outputs.cache-hit != 'true' && matrix.extra
+        if: github.event_name == 'push' && matrix.extra
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: packages/core/*.node
