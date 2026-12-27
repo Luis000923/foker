@@ -1,6 +1,7 @@
 // Local simulated model for real host clients: it speaks the provider protocols well enough for one turn and
 // records every request body. It never forwards anything; used only by scripts/verify-host-sessions.mjs.
 import { createServer } from 'node:http';
+import { listenFetchable } from './listen.mjs';
 
 const REPLY = 'OK (simulated model).';
 const MAX_BODY = 8 * 1024 * 1024;
@@ -168,44 +169,44 @@ export async function startMockModel(options = {}) {
   /** @type {{ path: string, body: string }[]} */
   const requests = [];
   let called = false;
-  const server = createServer((req, res) => {
-    /** @type {Buffer[]} */
-    const chunks = [];
-    let size = 0;
-    req.on('data', (c) => {
-      size += c.length;
-      if (size > MAX_BODY) req.destroy();
-      else chunks.push(c);
+  const create = () =>
+    createServer((req, res) => {
+      /** @type {Buffer[]} */
+      const chunks = [];
+      let size = 0;
+      req.on('data', (c) => {
+        size += c.length;
+        if (size > MAX_BODY) req.destroy();
+        else chunks.push(c);
+      });
+      req.on('end', () => {
+        const body = Buffer.concat(chunks).toString('utf8');
+        const path = req.url ?? '';
+        requests.push({ path, body });
+        /** @type {{ model?: string, tools?: unknown[], stream?: boolean }} */
+        let input = {};
+        try {
+          input = JSON.parse(body);
+        } catch {
+          // GET requests and binary uploads carry no JSON.
+        }
+        const model = input.model ?? 'mock';
+        const call =
+          !called && options.toolCall && JSON.stringify(input.tools ?? []).includes(`"${options.toolCall.name}"`)
+            ? options.toolCall
+            : undefined;
+        if (call) called = true;
+        if (path.includes('count_tokens')) return send(res, { input_tokens: 1 });
+        if (path.includes(':countTokens')) return send(res, { totalTokens: 1 });
+        if (path.includes(':streamGenerateContent')) return sse(res, [[null, gemini(call)]]);
+        if (path.includes(':generateContent')) return send(res, gemini(call));
+        if (path.includes('/chat/completions')) return sse(res, chat(model, call));
+        if (path.includes('/responses')) return sse(res, responses(model, call));
+        if (path.includes('/messages')) return sse(res, anthropic(model, call));
+        send(res, { data: [], models: [] });
+      });
     });
-    req.on('end', () => {
-      const body = Buffer.concat(chunks).toString('utf8');
-      const path = req.url ?? '';
-      requests.push({ path, body });
-      /** @type {{ model?: string, tools?: unknown[], stream?: boolean }} */
-      let input = {};
-      try {
-        input = JSON.parse(body);
-      } catch {
-        // GET requests and binary uploads carry no JSON.
-      }
-      const model = input.model ?? 'mock';
-      const call =
-        !called && options.toolCall && JSON.stringify(input.tools ?? []).includes(`"${options.toolCall.name}"`)
-          ? options.toolCall
-          : undefined;
-      if (call) called = true;
-      if (path.includes('count_tokens')) return send(res, { input_tokens: 1 });
-      if (path.includes(':countTokens')) return send(res, { totalTokens: 1 });
-      if (path.includes(':streamGenerateContent')) return sse(res, [[null, gemini(call)]]);
-      if (path.includes(':generateContent')) return send(res, gemini(call));
-      if (path.includes('/chat/completions')) return sse(res, chat(model, call));
-      if (path.includes('/responses')) return sse(res, responses(model, call));
-      if (path.includes('/messages')) return sse(res, anthropic(model, call));
-      send(res, { data: [], models: [] });
-    });
-  });
-  await new Promise((done) => server.listen(0, '127.0.0.1', () => done(undefined)));
-  const { port } = /** @type {import('node:net').AddressInfo} */ (server.address());
+  const { server, port } = await listenFetchable(create);
   return {
     url: `http://127.0.0.1:${port}`,
     requests,
