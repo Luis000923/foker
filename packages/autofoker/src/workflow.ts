@@ -86,6 +86,7 @@ import { type AgentFloors, DEFAULT_FLOORS, planItems, renderBacklog, renderPlan,
 import { PROJECT_MARKER, projectSections, renderArchitecture, renderProject, resolveProject } from './project.js';
 import { sanitizeText } from './protect.js';
 import { type Reconciled, reconcilePlan } from './replan.js';
+import { reviewOvertaken, unitDone } from './reviews.js';
 import {
   cheaperModel,
   classifyTask,
@@ -100,6 +101,7 @@ import {
 import { isBalanced, mergeSiblings, plainUnits, simplicitySteps } from './simplicity.js';
 import { cancellationStop } from './stop.js';
 import { loadModels, PATHS, readInside, StateStore, validateProject } from './store.js';
+import { resumedCancellations } from './tasks.js';
 import { spentSoFar } from './usage.js';
 
 export type Mode = AutofokerState['mode'];
@@ -1305,7 +1307,12 @@ export async function reconcile(
           const reason = performanceReport ? describeFailures(performanceReport) : 'not evaluated yet';
           if (
             performanceReport &&
-            queueGateFixes(state, performanceReport, (await loadConfig(root)).policy.protected_paths)
+            queueGateFixes(
+              state,
+              performanceReport,
+              (await loadConfig(root)).policy.protected_paths,
+              await resumedCancellations(store),
+            )
           ) {
             item.status = 'pending';
             item.task_id = null;
@@ -1316,11 +1323,15 @@ export async function reconcile(
           }
           await store.event('item.blocked', { id: item.id, performance: reason });
         } else {
-          item.status = 'done';
-          await settleClaim(root, item.task_id, options.clock);
-          item.evidence_hash = hash;
-          item.blocked_reason = null;
-          await store.event('item.done', { id: item.id, task_id: item.task_id, evidence_hash: hash });
+          const taskId = item.task_id;
+          await settleClaim(root, taskId, options.clock);
+          if (!(await reviewOvertaken(store, item))) {
+            item.status = 'done';
+            item.evidence_hash = hash;
+            item.blocked_reason = null;
+            await store.event('item.done', { id: item.id, task_id: taskId, evidence_hash: hash });
+            await unitDone(store, state, item);
+          }
         }
       } else if (task.state === 'FAILED') {
         await settleClaim(root, item.task_id, options.clock);

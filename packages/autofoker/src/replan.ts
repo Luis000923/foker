@@ -34,6 +34,36 @@ const namesOf = (item: AutofokerItem): string[] => titlesOf(item).map(nameOf);
 /** Quality, security, performance and delivery speak about all the work, not about one part of it. */
 const speaksOfAll = (item: AutofokerItem) => /^[QSOL]\d+$/.test(item.id);
 
+/** Any unit that can change files of the project: a unit of the plan, a task of a person or a fix of the audit. */
+const changesProject = (item: AutofokerItem): boolean =>
+  item.kind !== 'approval' && (/^T\d+$/.test(item.id) || item.origin === 'user' || item.origin === 'audit');
+
+/**
+ * A review says nothing about work that finishes after it (ADR-079, rule 9). Once `unit` is done, each finished review
+ * starts from zero; its ended task stays in the ledger. A paused or cancelled review is not touched. `overtaken` are
+ * the reviews that have a task now: the caller must not take that task as their end.
+ */
+export function reopenReviews(
+  items: AutofokerItem[],
+  unit: AutofokerItem,
+): { reopened: AutofokerItem[]; overtaken: AutofokerItem[] } {
+  const reviews = changesProject(unit) ? items.filter((i) => i.origin === 'plan' && speaksOfAll(i)) : [];
+  const reopened = reviews.filter((i) => i.status === 'done');
+  for (const review of reopened) startAgain(review);
+  return { reopened, overtaken: reviews.filter((i) => i.status !== 'done' && !!i.task_id) };
+}
+
+/** A new claim of `review` makes a new task: the count is part of the token of the claim. */
+export function startAgain(review: AutofokerItem): void {
+  review.status = 'pending';
+  review.task_id = null;
+  review.evidence_hash = null;
+  delete review.evidence_stale;
+  review.blocked_reason = null;
+  review.next_action = null;
+  review.budget_requeues = (review.budget_requeues ?? 0) + 1;
+}
+
 /** `liveTasks`: tasks that did not end, because a paused unit can still have one. */
 export function reconcilePlan(
   state: AutofokerState,

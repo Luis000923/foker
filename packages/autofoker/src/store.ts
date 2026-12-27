@@ -140,6 +140,8 @@ export type EventType =
   | 'item.failed'
   | 'item.blocked'
   | 'item.reopened'
+  | 'item.review_overtaken'
+  | 'item.review_reopened'
   | 'item.released'
   | 'item.requeued'
   | 'item.verified'

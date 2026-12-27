@@ -29,6 +29,13 @@ El detalle de cada versión, con evidencias y límites, está en [docs/versions/
 
 ### Corregido
 
+- Un trabajo que termina después de las revisiones de calidad, seguridad, optimización o entrega las abre de nuevo:
+  una ejecución ya no acaba en `done` con trabajo que no revisaron (una unidad reanudada, una tarea de `--tasks` o un
+  trabajo aceptado y corregido). Una revisión pausada o cancelada no se toca.
+- Reanudar el trabajo que reemplazó a uno cancelado vale para esa petición: pedirla otra vez ya no la pausa, salvo que
+  una persona la cancele de nuevo ([ADR-079](docs/adr/ADR-079-a-new-plan-over-a-run.md), reglas 9 y 10).
+- Una autorización firmada para reanudar una tarea deja de valer si un plan nuevo cambia su alcance, sus criterios o
+  sus pruebas.
 - Repetir `foker autofoker --plan` sobre una ejecución empezada ([ADR-079](docs/adr/ADR-079-a-new-plan-over-a-run.md)):
   - una página que pasa a privada espera a la autenticación, y deja de estar terminada si lo estaba;
   - calidad y seguridad ya no dependen de tareas que no existen, y se abren otra vez cuando cambia lo que revisaron;
