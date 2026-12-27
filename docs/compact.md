@@ -52,7 +52,9 @@ still answers you in your language and normal style. A host without that hook ch
 ## What is stored
 
 Only when something is left out, the whole text goes to `.foker/logs`, on your computer. It is redacted before it is written,
-readable only by your user, and ignored by Git. On Windows the files have the permissions of the folder of the project.
+readable only by your user, and ignored by Git. On Windows those permissions do
+not exist: whoever can read the folder of the project can read its logs. In a shared computer, keep the project in your user
+folder.
 
 Foker keeps the last 200 logs, up to 200 MB. They do not expire by age unless you say so:
 
@@ -64,7 +66,16 @@ foker compact keep always    # no limit of time, as at first
 It applies to the logs of `foker exec` too. To delete them all: `rm -r .foker/logs`.
 
 Redaction knows keys and tokens by their shape, and other secrets by their name or place: `client_secret:`, `--password x`,
-`https://user:x@host`, headers. It cannot know a value with nothing that tells what it is. Do not take it as a guarantee.
+`https://user:x@host`, headers, also with the value in the next lines. It cannot know a value with nothing that tells what it is. Do not take it as a guarantee.
+
+## Limits
+
+- `aggressive` leaves out a line that looks like five or more others, without its numbers and paths. A failure that repeats so
+  often, in words that Foker does not know, is counted but not shown. Use `balanced` when the cause does not appear.
+- What was left out comes back with `foker log LOG-NNNN`, complete or with `--grep` and `--lines`, while the log is kept. The
+  text there is redacted: Foker does not keep the original.
+- Without `pipefail` a pipe ends well even if your command failed. Read the diagnostics, not only the exit code.
+- Fish, Ksh, `sh`, PowerShell and `cmd` have not been tested.
 
 ## What the numbers mean
 
@@ -72,7 +83,15 @@ Expect little in small projects: over recorded sessions it would have saved 0.2 
 those of CI or a repeated compiler warning.
 
 `status` counts **estimated** tokens, from bytes, less what was read back with `foker log`. They are not the tokens that your
-provider counted, and they are not money. [The benchmark](benchmarks/compact.md) uses the same estimate:
+provider counted, and they are not money. **No saving of money has been proven**: no run with a model has measured it.
+
+| Data | `balanced` | `aggressive` |
+| --- | --- | --- |
+| Recorded sessions (observed) | 0 to 0.2 % less | the same |
+| Four long CI logs (observed) | 37 % less | 51 % less |
+| 37 cases chosen by hand (synthetic) | 52 % less | 58 % less |
+
+[The benchmark](benchmarks/compact.md) uses the same estimate:
 `pnpm bench:compact`.
 
 ## Origin
