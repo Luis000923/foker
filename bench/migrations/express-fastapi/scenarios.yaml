@@ -22,3 +22,10 @@ scenarios:
       - { path: "/notes", json: { title: " Ñandú <b> " }, headers: { x-api-key: demo-only }, compare: [status, json] }
       - { path: "/notes/3", compare: [status, json] }
       - { path: "/notes", compare: [status, json] }
+  - id: at-once
+    title: Notes that arrive at the same moment are all stored, once
+    covers: ALL
+    concurrent:
+      send: { path: "/notes", json: { title: "Note {id}" }, headers: { x-api-key: demo-only } }
+      read: { path: "/notes" }
+      each: "Note {id}"

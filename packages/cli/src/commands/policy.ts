@@ -1,6 +1,14 @@
 import { existsSync, realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
-import { FokerError, loadConfig, matchGlobs, normalizePath, resolveConfig, TaskStore } from '@foker/engine';
+import {
+  FokerError,
+  interactionLanguage,
+  loadConfig,
+  matchGlobs,
+  normalizePath,
+  resolveConfig,
+  TaskStore,
+} from '@foker/engine';
 import { findProjectRoot, PROJECT_MARKER } from '../root.js';
 import { type Command, flag } from '../types.js';
 import { judgeSearch, SAFE_FORMS } from './search-guard.js';
@@ -429,7 +437,7 @@ async function judgeDelegation(root: string, input: HookInput, env: NodeJS.Proce
   if (!agent?.startsWith('foker-')) return null;
   try {
     const { agentCall, refuseAgentCall } = await import('@foker/autofoker');
-    const language = (await loadConfig(root)).config.integrations.language === 'en' ? 'en' : 'es';
+    const language = (await interactionLanguage(root, (await loadConfig(root)).config)) ?? 'es';
     return refuseAgentCall(await agentCall(root, { agent, ...(model ? { model } : {}) }, env), language);
   } catch {
     return null;

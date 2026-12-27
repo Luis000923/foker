@@ -12,16 +12,17 @@ failed. It does not prove the TypeScript code. The code is joined to the models 
 
 | Model | Mechanism | Faults that it explores |
 | --- | --- | --- |
-| [`FileLock`](../../formal/core/FileLock.tla) | engine locks: tasks, state, budget, session, registry | kill at any step, reused pid, restart, another host, a contender with an old view, a crash while recovering, a delete that Windows refuses |
+| [`FileLock`](../../formal/core/FileLock.tla) | engine locks: tasks, state, budget, session, registry, and `foker sync` | kill at any step, reused pid, restart, another host, a contender with an old view, a crash while recovering, a delete that Windows refuses |
 | [`InstallLock`](../../formal/core/InstallLock.tla) | lock generations of `@foker/install` | kill, reused pid, simultaneous takeover |
 | [`LockOrder`](../../formal/core/LockOrder.tla) | the order in which commands nest their locks | every interleaving of eight command paths |
 | [`TaskBegin`](../../formal/core/TaskBegin.tla) | creation of a task with a client token | kill at any step, torn intent, a reader that recovers meanwhile, retries |
 | [`TaskTxn`](../../formal/core/TaskTxn.tla) | transaction journal and signed approvals | kill, failed write, torn last line, edit, expiry, revocation, withdrawal, replay |
 | [`SyncTx`](../../formal/core/SyncTx.tla) | journaled `foker sync` and `foker init` | kill, failed write, an edit at any moment, also through an old handle, simultaneous runs |
+| [`SyncLock`](../../formal/core/SyncLock.tla) | the folder that holds the lock of `foker sync`, made and removed by each run | a kill at any step, a holder that sweeps beside a live contender, a folder that goes away under a file |
 | [`MigrationRun`](../../formal/core/MigrationRun.tla) | `foker migrate`: start, decide, rollback | kill at any step, deleted workspace, simultaneous commands |
 | [`MigrationRestore`](../../formal/core/MigrationRestore.tla) | checkpoints and `foker migrate --restore` | kill or full disk at any write, a content that is lost, an edit by somebody else, repeated restores |
 | [`MigrationClose`](../../formal/core/MigrationClose.tla) | from an increment to a closed task: scope, absent checks, status | a cut claim, a cancelled task, an edit after a verification, an agent that acts for the person |
-| [`MigrationFinish`](../../formal/core/MigrationFinish.tla) | after the code exists: comparison, correction, rehearsal, `autofoker finish` | kill between two steps, refused work, a proof of other files, a correction that an agent holds |
+| [`MigrationFinish`](../../formal/core/MigrationFinish.tla) | after the code exists: comparison, correction, rehearsal, `autofoker finish` | kill between two steps, refused work, a proof of other files, a correction that an agent holds, accepted work that was edited before its commit |
 | [`Trust`](../../formal/core/Trust.tla) | trust in the commands of a workspace | a change while the person answers, a change after the copy, an unreadable definition, withdrawal |
 | [`Checkpoint`](../../formal/core/Checkpoint.tla) | Autofoker checkpoints: chain, retention, recovery point | a damaged, lost or planted file, a removal that fails, a kill in the retention |
 | [`Resume`](../../formal/core/Resume.tla) | who takes an item out of a pause | kill, a pause or a registry that appears while the person answers, expiry, replay, another caller |
@@ -196,6 +197,8 @@ Each one was reproduced by a test that failed, then fixed, and stays as a mutant
 | A sync older than one hour lost its lock while it was alive | `SyncTx:agelock` | `sync-transaction.test.ts` |
 | A sync overwrote an edit saved between its last comparison and the `rename` | `SyncTx:overwrite` | `sync-transaction.test.ts` |
 | The rollback of a sync did the same | `SyncTx:undoover` | `sync-transaction.test.ts` |
+| A sync that ended deleted the files of a contender that was alive | `SyncLock:sweeplive` | `sync-transaction.test.ts` |
+| A sync failed with an error of the system when another one removed the folder | `SyncLock:noretry` | `sync-transaction.test.ts` |
 | One damaged checkpoint hid every later one | `Checkpoint:prevonly` | `checkpoint.test.ts` |
 | Anything but the command line could lift the pause of a person | `Resume:cliOnly` | `resume.test.ts` |
 | An agent could cancel what a person had paused and add it again | `Resume:cancel` | `resume.test.ts` |
@@ -214,6 +217,7 @@ A new model is written only when no other one is responsible for the mechanism.
 | Retention of checkpoints, recovery while one is deleted | New model `Checkpoint`: no other one covers the chain |
 | Who resumes an item | New model `Resume`; `RunControl` keeps the queue and only uses its result |
 | Conflicts of `foker sync` | Extended `SyncTx`: the edit can come at any step, and through an old handle |
+| Two syncs at the same moment | New model `SyncLock` for the folder; the lock itself is the one of `FileLock` |
 | Deletes that Windows refuses | Extended `FileLock` (`FileLockSharing.cfg`, `FileLockLiveSharing.cfg`). Elsewhere a refused write is the failed write of `TaskTxn`, `SyncTx` and `MigrationRestore` |
 | Interrupted file operations | Already in every model: a kill between any two steps |
 | Recovery of migration workspaces | Already in `MigrationRun` (start, rollback) and `MigrationRestore` (states, pruning of old contents) |

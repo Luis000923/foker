@@ -63,3 +63,14 @@ scenarios:
     covers: ["page:/admin.php"]
     steps:
       - { path: "/robots.txt", compare: [status] }
+  - id: last-copies
+    title: Three copies and ten readers at the same moment
+    covers: ["form:POST /libro.php?id=…", "table:loans"]
+    steps: [{ path: "/libro.php?id=1" }]
+    concurrent:
+      times: 10
+      rounds: 1
+      send: { path: "/libro.php?id=1", form: { reader: "Persona {n}", email: "persona@example.test" } }
+      read: { path: "/libro.php?id=1" }
+      statuses: { 302: 3, 200: 7 }
+      shows: ["Ejemplares: 0"]

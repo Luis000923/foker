@@ -1,10 +1,18 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { acquireLock, type LockOwner, pidReused, readLockOwner, reclaim } from '../src/tasks/storage.js';
+import {
+  acquireLock,
+  type LockOwner,
+  pidReused,
+  publishLock,
+  readLockOwner,
+  reclaim,
+  removeAbandonedLockFiles,
+} from '../src/tasks/storage.js';
 
 /** Issue #65: a contender with an outdated view of the lock must never disturb the lock of a live process. */
 describe('reclaiming the lock of an ended process', () => {
@@ -39,6 +47,41 @@ describe('reclaiming the lock of an ended process', () => {
     expect(await readLockOwner(path)).toEqual(held.owner);
     await held.release();
     expect(readdirSync(dir)).toEqual([]);
+  });
+
+  it('without hard links the lock is still taken by one process only', async () => {
+    const temporary = join(dir, 'temporary');
+    writeFileSync(temporary, JSON.stringify(dead));
+    const link = () => Promise.reject(Object.assign(new Error('ENOTSUP'), { code: 'ENOTSUP' }));
+    await publishLock(temporary, path, link);
+    expect(await readLockOwner(path)).toEqual(dead);
+    await expect(publishLock(temporary, path, link)).rejects.toMatchObject({ code: 'EEXIST' });
+    const refused = () => Promise.reject(Object.assign(new Error('EINVAL'), { code: 'EINVAL' }));
+    await expect(publishLock(temporary, join(dir, 'other'), refused)).rejects.toMatchObject({ code: 'EINVAL' });
+  });
+
+  it('removes what ended processes left around the lock and nothing of a live one', async () => {
+    const live = { ...dead, pid: process.pid };
+    const id = '01234567-89ab-cdef-0123-456789abcde';
+    const hex = '0123456789abcdef0123456789abcde';
+    const files: [string, string, boolean][] = [
+      [`x.lock.${id}0.tmp`, JSON.stringify(dead), false],
+      [`x.lock.${id}1.tmp`, JSON.stringify(live), true],
+      [`x.lock.${id}2.tmp`, '', true], // still being written
+      [`x.lock.reclaim.${hex}0`, JSON.stringify(dead), false],
+      [`x.lock.reclaim.${hex}1`, JSON.stringify(live), true],
+      [`x.lock.reclaim.${hex}0.${id}3.tmp`, JSON.stringify(dead), false],
+      ['x.lock.notes', JSON.stringify(dead), true],
+      ['x.lock', JSON.stringify(dead), true], // the lock itself is taken with `acquireLock`
+    ];
+    for (const [name, text] of files) writeFileSync(join(dir, name), text);
+    await removeAbandonedLockFiles(path);
+    const kept = files.filter(([, , keep]) => keep).map(([name]) => name);
+    expect(readdirSync(dir).sort()).toEqual(kept.sort());
+    const old = new Date(Date.now() - 120_000);
+    utimesSync(join(dir, `x.lock.${id}2.tmp`), old, old);
+    await removeAbandonedLockFiles(path);
+    expect(existsSync(join(dir, `x.lock.${id}2.tmp`))).toBe(false);
   });
 
   it('lets exactly one contender remove it', async () => {

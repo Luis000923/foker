@@ -10,10 +10,13 @@ export {
   checkDependencies,
   DEFAULT_SANITIZER_AGENTS,
   describeEnv,
+  ENV_TEMPLATE_MAX_CHARS,
+  ENV_TEMPLATE_NAME_RE,
   type EnvEntry,
   findAgentMentions,
   findJwtSpans,
   isBlocking as isDependencyBlocking,
+  realValues,
   redactFreeText,
   redactSecrets,
   renderSafeEnv,
@@ -74,6 +77,7 @@ export { drainGitWarnings, GIT_UNAVAILABLE_WARNING, gitDirtyFiles, gitIgnoredPat
 export * from './git-hooks.js';
 export * from './integrity/index.js';
 export * from './performance/index.js';
+export * from './personal.js';
 export * from './requirements/index.js';
 export { gatherRequirements, REQUIREMENTS_FILES, selectRequirements, splitSections } from './requirements.js';
 export * from './resolve/index.js';

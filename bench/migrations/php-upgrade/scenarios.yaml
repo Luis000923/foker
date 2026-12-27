@@ -1,5 +1,6 @@
 paths: []
 ignore: []
+no_concurrency: "The form shows a price and stores nothing."
 scenarios:
   - id: prices
     title: The list, an order, and quantities that are not numbers

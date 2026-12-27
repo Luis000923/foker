@@ -35,9 +35,11 @@ import {
   verifyMigration,
 } from '@foker/autofoker';
 import { FokerError } from '@foker/core';
+import { textFor } from '@foker/integrations';
 import { type Command, type Context, flag, type Message, type Result } from '../types.js';
 import { decisionOrigin } from './decision-origin.js';
 import { applyUiLanguage } from './ui-language.js';
+import { concurrencyLine, everyDifference, summarizeFailures } from './verify-summary.js';
 
 type Lang = 'es' | 'en';
 // biome-ignore lint/suspicious/noControlCharactersInRegex: names come from the project; control characters are removed.
@@ -178,7 +180,19 @@ const STATE: Record<Lang, Record<MigrationStatus['state'], string>> = {
   },
 };
 
-function renderStatus(s: MigrationStatus, lang: Lang): string {
+/** The next command. The answer of a claim holds the procedure, or names the skill: said here, nobody looks for it in the skill first. */
+function nextStep(s: MigrationStatus, cwd: string, lang: Lang): string {
+  const unit = ['baseline', 'develop'].includes(s.next)
+    ? s.increments.find((i) => i.item && i.status === 'pending')?.item
+    : undefined;
+  if (!unit) return NEXT[lang][s.next];
+  const command = textFor(cwd, `\`npx foker autofoker claim ${unit} --compact\``);
+  return lang === 'es'
+    ? `${command} en la carpeta de trabajo; su respuesta trae el procedimiento o dice qué skill leer: no abras antes la skill`
+    : `${command} in the workspace; its answer holds the procedure or names the skill to read: do not open the skill before`;
+}
+
+function renderStatus(s: MigrationStatus, lang: Lang, next: string): string {
   const es = lang === 'es';
   const m = s.migration;
   const lines = [
@@ -221,7 +235,7 @@ function renderStatus(s: MigrationStatus, lang: Lang): string {
     );
   for (const c of broken) lines.push(`! ${c.id}: ${c.problem}`);
   lines.push(`${es ? 'Fase' : 'Phase'}: ${PHASE[lang][s.phase]} · ${es ? 'agente' : 'agent'} ${s.agent}`);
-  lines.push(`${es ? 'Siguiente' : 'Next'}: ${NEXT[lang][s.next]}`);
+  lines.push(`${es ? 'Siguiente' : 'Next'}: ${next}`);
   return `${lines.map(clean).join('\n')}\n`;
 }
 
@@ -231,16 +245,32 @@ function renderVerification(m: Migration, lang: Lang): string {
   const names = new Map(m.inventory.components.map((c) => [c.id, c.name]));
   const lines = [`${m.id}: ${v.overall} (${VERDICT[lang][v.overall]})`];
   for (const c of v.components) lines.push(`  ${c.verdict.padEnd(21)} ${c.component} ${names.get(c.component) ?? ''}`);
-  for (const s of v.scenarios)
-    for (const d of s.differences)
-      lines.push(
+  const differences = v.scenarios.flatMap((s) =>
+    s.differences.map(
+      (d) =>
         `  ✗ ${s.id} #${d.step} ${d.request} · ${d.field}: «${d.original}» → «${d.migrated}»${d.accepted ? ` · ${d.accepted}` : ''}`,
-      );
+    ),
+  );
+  // One fault repeats itself in every step that passes through it.
+  lines.push(...differences.slice(0, 20));
+  if (differences.length > 20)
+    lines.push(`  … +${differences.length - 20}: ${lang === 'es' ? 'todas con' : 'all of them with'} --json`);
   const untested = v.rules?.filter((r) => r.verdict === 'NOT_TESTED').length ?? 0;
   if (untested)
     lines.push(
       `  ! ${lang === 'es' ? `${untested} de ${v.rules?.length} reglas del código sin escenario: foker migrate --trace` : `${untested} of ${v.rules?.length} rules of the code without a scenario: foker migrate --trace`}`,
     );
+  if (v.concurrency) {
+    const { classification, integrity, scenarios, reason } = v.concurrency;
+    lines.push(
+      `  ${lang === 'es' ? 'Peticiones simultáneas' : 'Requests at once'}: ${classification}${reason ? ` (${reason})` : ''}`,
+    );
+    for (const s of scenarios) lines.push(`    ${s.id} ${s.classification}: «${s.original}» → «${s.migrated}»`);
+    if (integrity.migrated === 'VIOLATED')
+      lines.push(
+        `  ! ${lang === 'es' ? 'Los datos quedan mal con peticiones simultáneas' : 'Requests at once leave wrong data'}${integrity.original === 'VIOLATED' ? (lang === 'es' ? ', como en el original' : ', as in the original') : ''}`,
+      );
+  }
   for (const i of v.ignored) lines.push(`  ~ ${i.pattern}: ${i.reason}`);
   return `${lines.map(clean).join('\n')}\n`;
 }
@@ -609,25 +639,45 @@ export const migrateCommand: Command = {
         ...(source ? { sourceUrl: source } : {}),
       });
       const overall = migration.verification?.overall;
-      // Only what is wrong: the next step depends on nothing else.
+      const scenarios = migration.verification?.scenarios ?? [];
+      const undecided = migration.verification?.components.filter((c) => !['VERIFIED', 'FAILED'].includes(c.verdict));
+      const found = summarizeFailures(scenarios);
+      const untested = migration.verification?.rules?.filter((r) => r.verdict === 'NOT_TESTED').length ?? 0;
+      // Only what the next step depends on. Each difference is one line of the whole answer, to look for and not to read.
+      const atOnce = concurrencyLine(migration.verification?.concurrency);
+      // Only what stands between this answer and the end.
+      const ask = migration.asks_concurrency && migration.verification?.concurrency?.classification === 'INCONCLUSIVE';
       const view = {
         id: migration.id,
         overall,
-        failed: migration.verification?.components.filter((c) => c.verdict !== 'VERIFIED'),
-        problems: migration.verification?.scenarios.flatMap((s) =>
-          s.differences
-            .filter((d) => !d.accepted)
-            .map((d) => `${s.id} #${d.step} ${d.request} ${d.field}: «${d.original}» → «${d.migrated}»`.slice(0, 400)),
-        ),
-        rules_untested: migration.verification?.rules?.filter((r) => r.verdict === 'NOT_TESTED').length ?? 0,
+        passed: found.passed,
+        // With a failure, `problems` has what matters now.
+        ...(atOnce && !found.failed ? { concurrency: atOnce } : {}),
+        ...(found.failed
+          ? { failed: found.failed, components: found.components, problems: found.problems }
+          : { undecided }),
+        ...(found.later_steps ? { later_steps: found.later_steps } : {}),
+        ...(found.not_tested ? { not_tested: found.not_tested } : {}),
+        ...(untested ? { rules_untested: untested } : {}),
+        ...(found.failed
+          ? { next: es ? 'corrige el código y repite --verify' : 'correct the code and repeat --verify' }
+          : ask
+            ? {
+                next: es
+                  ? 'escribe un escenario con concurrent, o no_concurrency con el motivo, en scenarios.yaml y repite --verify con --source-url'
+                  : 'write a scenario with concurrent, or no_concurrency with the reason, in scenarios.yaml and repeat --verify with --source-url',
+              }
+            : {}),
       };
+      const problems = everyDifference(scenarios);
       if (rehearsal)
         // The point is to see it fail, so the result is not an error of the command.
         return {
           ...ok(
-            { ...migration.verification, id: migration.id, rehearsal: true, detected: overall === 'FAILED' },
+            { problems, ...migration.verification, id: migration.id, rehearsal: true, detected: overall === 'FAILED' },
             `${renderVerification(migration, lang)}${es ? 'Ensayo: no se ha guardado nada' : 'Rehearsal: nothing was saved'}\n`,
           ),
+          keepAs: 'migrate-verify-rehearsal',
           compact: { ...view, rehearsal: true, detected: overall === 'FAILED' },
         };
       const settled = await settleRepairs(migration);
@@ -653,6 +703,7 @@ export const migrateCommand: Command = {
       const result = ok(
         {
           id: migration.id,
+          problems,
           // The comparison, not the migration: `completion` says what is left.
           complete: overall === 'VERIFIED',
           completion,
@@ -669,7 +720,16 @@ export const migrateCommand: Command = {
       return {
         ...result,
         warnings,
-        compact: { ...view, repairs, settled, checkpoint: point?.id ?? null, trace_missing: missing, completion },
+        keepAs: 'migrate-verify',
+        compact: {
+          ...view,
+          repairs,
+          settled,
+          checkpoint: point?.id ?? null,
+          trace_missing: missing,
+          // With a failure it is plain that something is left.
+          ...(found.failed ? { complete: false } : { completion }),
+        },
       };
     }
     if (mode === 'rollback') {
@@ -699,10 +759,11 @@ export const migrateCommand: Command = {
     }
     const status = await migrationStatus(ctx.cwd, id);
     const { files: _files, ...source } = status.migration.source;
+    const next = nextStep(status, ctx.cwd, lang);
     return {
       ...ok(
         { ...status, progress: progressOf(status), migration: { ...status.migration, source } },
-        `${renderStatus(status, lang)}${renderProgress(status, es)}${status.migration.stage === 'started' ? renderCompletion(status.completion, es) : ''}`,
+        `${renderStatus(status, lang, next)}${renderProgress(status, es)}${status.migration.stage === 'started' ? renderCompletion(status.completion, es) : ''}`,
       ),
       compact: {
         id: status.migration.id,
@@ -715,7 +776,7 @@ export const migrateCommand: Command = {
         progress: progressOf(status),
         pending: status.pending,
         rules_untested: status.rules_untested,
-        next: NEXT[lang][status.next],
+        next,
       },
     };
   },

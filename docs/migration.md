@@ -82,6 +82,7 @@ Pregunta solo por lo que nadie más puede decidir, como el destino cuando no lo 
    escenarios generados a partir de los formularios: revísalos, no sustituyen a leer el original.
 5. **Desarrollo.** Los incrementos son tareas de Foker: `foker autofoker next`, dentro de la carpeta de trabajo.
    `foker autofoker finish U01 --message "…" --next` valida, hace el commit, cierra la tarea y da la siguiente.
+   Si no puede hacer el commit, dice por qué; corrige eso y repite la misma orden: lo que cambió se valida otra vez.
 6. **Verificación.** `foker migrate --verify --target-url http://127.0.0.1:8000`. Si algo que ya estaba cerrado deja de
    coincidir, se crea una tarea de corrección; se cierra sola si nadie la empezó y la siguiente comparación lo demuestra.
    Para probar que un fallo se detecta, añade `--rehearsal`: compara y no guarda nada. `foker migrate --trace` comprueba
@@ -120,6 +121,39 @@ alguno, que después necesita a una persona aunque la aplicación nueva responda
 
 Para lo que pasa después de un clic, escribe un guion de navegador, ejecútalo contra las dos aplicaciones y compara sus
 resultados con `snapshot: { original: a.json, migrated: b.json }`.
+
+### Peticiones simultáneas
+
+Si la aplicación escribe datos, un escenario con `concurrent` envía varias peticiones a la vez a las dos aplicaciones y
+lee después los datos:
+
+```yaml
+  - id: a-la-vez
+    covers: [C04]
+    concurrent:
+      times: 10    # visitantes a la vez (máximo 50)
+      rounds: 10   # repeticiones (máximo 20)
+      send: { path: /pedir.php, form: { nombre: "Ana {id}", dia: "2030-01-{n}" } }
+      read: { path: /lista.php }
+      each: "Ana {id}"   # cada petición aceptada aparece una vez
+```
+
+`{id}` es distinto en cada petición; `{n}` y `{round}` son números. Para un recurso limitado, `statuses: { 201: 1, 409: 9 }`
+con `rounds: 1`. Cada visitante hace antes los `steps` del escenario: ahí van el inicio de sesión o la página del
+formulario con token CSRF. Arranca las dos aplicaciones con varios procesos (`PHP_CLI_SERVER_WORKERS=8` en PHP): si no, nada
+coincide. Solo se admiten direcciones de este equipo.
+
+| Clasificación | Significa | Efecto |
+|---|---|---|
+| `EQUIVALENT` | Ninguna de las dos falla | Pasa |
+| `IMPROVED_BEHAVIOR` | Fallaba el original y la nueva no | Pasa |
+| `EXISTING_DEFECT` | Fallan las dos: equivalente, pero incorrecto | Lo decide una persona |
+| `INTRODUCED_REGRESSION` | La nueva tiene un fallo que no se vio en el original | `FAILED` |
+| `INCONCLUSIVE` | No se pudo comprobar, o falta el escenario | `PARTIALLY_VERIFIED` |
+| `NOT_APPLICABLE` | No escribe datos, o `no_concurrency: "motivo"` | Ninguno |
+
+`integrity` dice aparte si los datos de cada aplicación quedan bien. Una carrera depende de la suerte: no verla no
+demuestra que no exista.
 
 ### Resultado
 

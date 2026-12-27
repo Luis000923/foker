@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import {
@@ -17,7 +17,7 @@ import {
   utimes,
   writeFile,
 } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadConfig, processStartTime } from '@foker/engine';
@@ -216,7 +216,7 @@ describe('runSync transaction', () => {
     const settings = join(cli, '.claude/settings.json');
     await writeFile(settings, JSON.stringify({ ...JSON.parse(await readFile(settings, 'utf8')), language: 'mine' }));
     const cliBefore = await snapshot(cli);
-    expect(await main(['language', 'en', '--cwd', cli], {}, io)).toBe(1);
+    expect(await main(['language', 'en', '--project', '--cwd', cli], {}, io)).toBe(1);
     expect(await snapshot(cli)).toEqual(cliBefore);
   });
 
@@ -263,7 +263,7 @@ describe('runSync transaction', () => {
       await (await import('node:fs/promises')).rm(join(root, 'CLAUDE.md'));
       await symlink(outside, join(root, 'CLAUDE.md'));
       const state = await snapshot(root);
-      expect(await main(['language', 'en', '--cwd', root], {}, io)).not.toBe(0);
+      expect(await main(['language', 'en', '--project', '--cwd', root], {}, io)).not.toBe(0);
       expect(await snapshot(root)).toEqual(state);
       expect(await readFile(outside, 'utf8')).toBe('outside');
     }
@@ -623,45 +623,118 @@ describe('runSync transaction', () => {
     expect(existsSync(lock)).toBe(false);
   });
 
-  it('a lock directory is published with its owner inside', async () => {
+  it('the lock is a complete file that names its owner', async () => {
     const root = await project();
-    let observed = false;
+    let owner: Record<string, unknown> = {};
     await runSync(root, {
       targets: 'codex',
       txHooks: {
-        beforeLockPublish: async (staged, lock) => {
-          expect(existsSync(lock)).toBe(false);
-          const owner = JSON.parse(await readFile(join(staged, 'owner.json'), 'utf8'));
-          expect(owner.pid).toBe(process.pid);
-          expect(owner).toHaveProperty('start_time');
-          expect(owner).toHaveProperty('boot_id');
-          observed = true;
-        },
         afterLock: async () => {
-          expect(JSON.parse(await readFile(join(root, SYNC_TX_DIR, 'lock/owner.json'), 'utf8')).pid).toBe(process.pid);
+          owner = JSON.parse(await readFile(join(root, SYNC_TX_DIR, 'lock'), 'utf8'));
         },
       },
     });
-    expect(observed).toBe(true);
-  });
-
-  it('a staged lock emptied by the cleanup of another sync is not taken for a lock', async () => {
-    const root = await project();
-    let cleaned = 0;
-    await runSync(root, {
-      targets: 'codex',
-      txHooks: {
-        beforeLockPublish: async (staged) => {
-          if (cleaned++ === 0) await rm(join(staged, 'owner.json'));
-        },
-        afterLock: async () => {
-          expect(JSON.parse(await readFile(join(root, SYNC_TX_DIR, 'lock/owner.json'), 'utf8')).pid).toBe(process.pid);
-        },
-      },
-    });
-    expect(cleaned).toBe(2);
+    expect(owner).toMatchObject({ schema: 'foker.lock/1', pid: process.pid });
+    for (const key of ['host', 'start_time', 'boot_id']) expect(owner).toHaveProperty(key);
     await expectNoLeftovers(root);
   });
+
+  it('the cleanup of one sync leaves the files of a live contender alone', async () => {
+    const root = await project();
+    const txdir = join(root, SYNC_TX_DIR);
+    const temporary = join(txdir, 'lock.01234567-89ab-cdef-0123-456789abcdef.tmp');
+    const staged = join(txdir, 'lock.stale.0123456789ab'); // a contender of 0.1.6-beta.7 or older
+    const dead = spawnSync(process.execPath, ['-e', '']).pid as number;
+    const owner = (pid: number) => ({ schema: 'foker.lock/1', token: 't', pid, host: hostname(), boot_id: null });
+    await mkdir(staged, { recursive: true });
+    await writeFile(join(staged, 'owner.json'), JSON.stringify({ pid: process.pid, txid: 'a', startedAt: 1 }));
+    await writeFile(temporary, JSON.stringify(owner(process.pid)));
+    await runSync(root, { targets: 'codex' });
+    expect(JSON.parse(await readFile(temporary, 'utf8'))).toMatchObject({ pid: process.pid });
+    expect(JSON.parse(await readFile(join(staged, 'owner.json'), 'utf8'))).toMatchObject({ pid: process.pid });
+    // The same files of a process that ended are removed.
+    await writeFile(temporary, JSON.stringify(owner(dead)));
+    await writeFile(join(staged, 'owner.json'), JSON.stringify({ pid: dead, txid: 'a', startedAt: 1 }));
+    await runSync(root, { targets: 'codex', config: await withLanguage(root, 'en') });
+    await expectNoLeftovers(root);
+  });
+
+  it('a folder that another sync removes meanwhile is made again, whatever the system answers', async () => {
+    // macOS answers EINVAL, not ENOENT, for a file created in a folder that is being removed.
+    for (const code of ['ENOENT', 'EINVAL']) {
+      const root = await project();
+      let calls = 0;
+      const beforeLock = async (txdir: string) => {
+        if (calls++ > 0) return;
+        await rm(txdir, { recursive: true });
+        throw Object.assign(new Error(code), { code });
+      };
+      expect((await runSync(root, { targets: 'codex', txHooks: { beforeLock } })).applied).toBe(true);
+      expect(calls).toBe(2);
+      await expectNoLeftovers(root);
+    }
+  });
+
+  it('an error of the system in a folder that did not change is not taken for another sync', async () => {
+    const root = await project();
+    const failure = Object.assign(new Error('EINVAL: invalid argument'), { code: 'EINVAL' });
+    const beforeLock = () => Promise.reject(failure);
+    await expect(runSync(root, { targets: 'codex', txHooks: { beforeLock } })).rejects.toBe(failure);
+    await expectNoLeftovers(root);
+  });
+
+  it('processes that sync the same project at once never overlap, fail with an unknown error or leave a lock', async () => {
+    const dist = fileURLToPath(new URL('../dist/sync-transaction.js', import.meta.url));
+    expect(existsSync(dist), 'run `pnpm build` first').toBe(true);
+    const scratch = await mkdtemp(join(tmpdir(), 'foker-race-'));
+    const root = join(scratch, 'project');
+    await mkdir(root);
+    const script = join(scratch, 'child.mjs');
+    await writeFile(
+      script,
+      `import { rm, writeFile } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
+const [, , root, marker, dist] = process.argv;
+const { applySyncTransaction } = await import(pathToFileURL(dist).href);
+const counts = { applied: 0, busy: 0, overlap: 0, other: [] };
+for (const end = Date.now() + 3000; Date.now() < end; ) {
+  let mine = false;
+  const afterLock = async () => {
+    await writeFile(marker, '', { flag: 'wx' }).then(() => { mine = true; }, () => { counts.overlap++; });
+  };
+  const leave = async () => { if (mine) await rm(marker, { force: true }); mine = false; };
+  const writes = ['a.txt', 'dir/b.txt'].map((path) => ({ path, content: String(process.pid) }));
+  try {
+    await applySyncTransaction(root, writes, new Map(), { afterLock, afterCommitPoint: leave });
+    counts.applied++;
+  } catch (error) {
+    if (error.code === 'FKR-SYN-002') counts.busy++;
+    else counts.other.push(String(error.message));
+  }
+  await leave();
+}
+console.log(JSON.stringify(counts));
+`,
+    );
+    const results = await Promise.all(
+      Array.from(
+        { length: 4 },
+        () =>
+          new Promise<{ applied: number; busy: number; overlap: number; other: string[] }>((resolve, reject) => {
+            execFile(process.execPath, [script, root, join(scratch, 'inside'), dist], (error, stdout) =>
+              error ? reject(error) : resolve(JSON.parse(stdout)),
+            );
+          }),
+      ),
+    );
+    const total = (key: 'applied' | 'busy' | 'overlap') => results.reduce((sum, result) => sum + result[key], 0);
+    expect(results.flatMap((result) => result.other)).toEqual([]);
+    expect(total('overlap')).toBe(0);
+    expect(total('applied')).toBeGreaterThan(1);
+    expect(total('busy')).toBeGreaterThan(0);
+    expect(await readFile(join(root, 'a.txt'), 'utf8')).toBe(await readFile(join(root, 'dir/b.txt'), 'utf8'));
+    expect((await readdir(root)).sort()).toEqual(['a.txt', 'dir']);
+  }, 60_000);
 
   it('20: the lock is atomic: contenders never overlap, a half-created lock is not stolen, a dead one is', async () => {
     const root = await project();
@@ -746,7 +819,7 @@ describe('runSync transaction', () => {
     await expectNoLeftovers(root);
   });
 
-  it('22: a takeover never displaces a lock that became live after the staleness decision', async () => {
+  it('22: a takeover of an old lock directory never displaces a lock that became live after the staleness decision', async () => {
     const root = await project();
     await runSync(root, { targets: 'codex' });
     const config = await withLanguage(root, 'en');
@@ -757,7 +830,7 @@ describe('runSync transaction', () => {
     await writeFile(join(lock, 'owner.json'), owner('stale-tx', dead));
     const hooks: TxHooks = {
       // Interleaving: another process takes the stale lock over and a new owner acquires it.
-      beforeTakeoverRename: async () => {
+      beforeLegacyRemoval: async () => {
         await rm(lock, { recursive: true });
         await mkdir(lock);
         await writeFile(join(lock, 'owner.json'), owner('live-tx', process.pid));
@@ -767,8 +840,7 @@ describe('runSync transaction', () => {
       code: 'FKR-SYN-002',
     });
     expect(JSON.parse(await readFile(join(lock, 'owner.json'), 'utf8')).txid).toBe('live-tx');
-    expect(existsSync(join(root, SYNC_TX_DIR, 'lock.takeover'))).toBe(false);
-    expect((await readdir(join(root, SYNC_TX_DIR))).filter((n) => n.includes('.stale.'))).toEqual([]);
+    expect(await readdir(join(root, SYNC_TX_DIR))).toEqual(['lock']);
   });
 
   it('23: a present but unreadable journal is never discarded', async () => {
@@ -1034,7 +1106,11 @@ describe('runSync transaction', () => {
     await mkdir(join(txdir, 'mkq0abcd-22222222')); // genuine orphan
     await writeFile(join(txdir, 'mkq0abcd-22222222/0.bak'), 'old');
     await writeFile(join(txdir, 'mkq0abcd-22222222/1.del'), 'old');
-    await mkdir(join(txdir, 'lock.stale.0123456789ab'));
+    const old = new Date(Date.now() - 120_000);
+    for (const name of ['lock.stale.0123456789ab', 'lock.takeover']) {
+      await mkdir(join(txdir, name));
+      await utimes(join(txdir, name), old, old);
+    }
     const survivors = async () => (await readdir(txdir)).sort();
     const expected = ['link-to-outside', 'mkq0abcd-00000000', 'mkq0abcd-11111111', 'my-dir', 'notes.txt'];
     expect((await recoverSyncTransaction(root)).recovered).toBe(false);
@@ -1200,7 +1276,7 @@ describe('runSync transaction', () => {
       expect(await main(['init', '--language', 'es', '--cwd', cli, ...quiet], {}, io)).toBe(0);
       await chmod(join(cli, 'AGENTS.md'), 0o444);
       const cliBefore = await snapshot(cli);
-      expect(await main(['language', 'en', '--cwd', cli], {}, io)).not.toBe(0);
+      expect(await main(['language', 'en', '--project', '--cwd', cli], {}, io)).not.toBe(0);
       expect(await snapshot(cli)).toEqual(cliBefore);
 
       // Deleting a read-only managed file still works, as it did with `rm(force)`.
@@ -1232,7 +1308,7 @@ describe('runSync transaction', () => {
     const config = await readFile(join(root, 'foker.config.yaml'));
     const before = await snapshot(root);
     err.length = 0;
-    const code = await main(['language', 'en', '--cwd', root], {}, io);
+    const code = await main(['language', 'en', '--project', '--cwd', root], {}, io);
     expect(code).not.toBe(0);
     expect(err.join('')).toContain('config.toml');
     expect((await readFile(join(root, 'foker.config.yaml'))).equals(config)).toBe(true);
@@ -1378,7 +1454,7 @@ await runSync(root, { targets: 'claude-code', config: next, txHooks: hooks });
       const journal = JSON.parse(await readFile(join(root, SYNC_TX_DIR, 'journal.json'), 'utf8'));
       expect(journal.state).toBe(scenario === 'a' ? 'staging' : 'committing');
       if (scenario !== 'a') expect(await snapshot(root)).not.toEqual(settled); // half-applied tree
-      const owner = JSON.parse(await readFile(join(root, SYNC_TX_DIR, 'lock/owner.json'), 'utf8'));
+      const owner = JSON.parse(await readFile(join(root, SYNC_TX_DIR, 'lock'), 'utf8'));
       expect(owner.pid).toBe(child.pid);
       expect(() => process.kill(owner.pid, 0)).toThrow(); // the dead owner's lock is taken over
       const report = await recoverSyncTransaction(root);
