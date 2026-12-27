@@ -846,7 +846,7 @@ Recupera transacciones interrumpidas (journal de tareas, commits publicados, con
 
 ## foker skill list
 
-Lista las skills disponibles
+Lista las skills disponibles y para qué sirve cada una: skill list [palabra]
 
 | Flag | Tipo | Default | Descripción |
 |---|---|---|---|

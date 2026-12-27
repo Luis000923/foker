@@ -16,6 +16,8 @@ export interface SkillFile {
 
 export interface SkillInput {
   name: string;
+  /** `name`: a host that can list a skill without its description does so (ADR-074). Default: with it. */
+  listing?: 'name';
   files: SkillFile[];
 }
 
@@ -71,7 +73,12 @@ export type Desired =
       kind: 'json';
       path: string;
       /** Valores completos que pertenecen a Foker. */
-      set: { pointer: string[]; value: Json }[];
+      set: {
+        pointer: string[];
+        value: Json;
+        /** A default and not a rule: another value that a person chose stays, and is not a conflict. */
+        soft?: true;
+      }[];
       /** Elementos que Foker añade a listas del usuario. */
       arrays: { pointer: string[]; values: Json[] }[];
     };

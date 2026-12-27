@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import {
+  adviseMain,
   adviseRun,
   buildRequest,
   chooseMode,
@@ -31,6 +32,23 @@ function folder(files: Record<string, string>): string {
 const signals = (over = {}) => ({ source_tokens: 1000, layers: 1, risk: [], uncertain: 0, ...over });
 const OPUS = { input_per_mtok: 4, output_per_mtok: 20 };
 const SONNET = { input_per_mtok: 2, output_per_mtok: 10 };
+
+describe('a cheaper model for the main session', () => {
+  const current = { id: 'big', price: OPUS };
+  const candidates = [
+    { id: 'big', tier: 'frontier', price: OPUS },
+    { id: 'mid', tier: 'balanced', price: SONNET },
+    { id: 'tiny', tier: 'economy', price: { input_per_mtok: 0.1, output_per_mtok: 0.5 } },
+  ];
+  it('is told with its limits, never for the cheapest tier or for large work', () => {
+    const advice = adviseMain({ mode: 'direct', current, candidates });
+    expect(advice).toMatchObject({ model: 'mid', percent_of_price: 50 });
+    expect(advice?.text).toContain('quality not measured');
+    expect(adviseMain({ mode: 'advanced', current, candidates })).toBeNull();
+    expect(adviseMain({ mode: 'direct', current: null, candidates })).toBeNull();
+    expect(adviseMain({ mode: 'direct', current: { id: 'mid', price: SONNET }, candidates })).toBeNull();
+  });
+});
 
 describe('the mode of a task', () => {
   it('grows with the size, and never goes down for a risk, a doubt or a failure', () => {
@@ -213,6 +231,9 @@ describe('the cost of a session', () => {
     expect(report.usd).toBeCloseTo(expected, 9);
     const parts = Object.values(report.by_category).reduce((s, c) => s + (c?.usd ?? 0), 0);
     expect(parts).toBeCloseTo(expected, 9);
+    const groups = Object.values(report.by_group).reduce((n, g) => n + g.usd, 0);
+    expect(groups).toBeCloseTo(expected, 9);
+    expect(report.tokens.total).toBeGreaterThan(report.tokens.cache_read);
     expect(report.sessions).toHaveLength(2);
     expect(report.sessions[0]).toMatchObject({ agent: 'main', calls: 2, output: 150, requested: null });
     expect(report.sessions[1]).toMatchObject({ agent: 'foker-qa', requested: 'haiku', substituted: true });

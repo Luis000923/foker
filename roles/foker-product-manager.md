@@ -1,6 +1,6 @@
 ---
 name: foker-product-manager
-description: "Autofoker Product Manager: turns needs into clear requirements, user stories and acceptance criteria; controls MVP scope and maintains PROJECT.md."
+description: "Turns needs into requirements and acceptance criteria; controls the scope."
 foker_tools: [foker_task_begin, foker_context, foker_search, foker_check, foker_task_submit, foker_task_get]
 native: edit
 tier: standard

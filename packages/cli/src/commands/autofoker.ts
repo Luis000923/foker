@@ -28,6 +28,7 @@ import {
   designGate,
   diagnoseCost,
   enrichTaskInputs,
+  findMigration,
   findTranscript,
   finishItem,
   getMessageLanguage,
@@ -41,6 +42,7 @@ import {
   migrationStatus,
   msg,
   nextItems,
+  OVERHEAD_BUDGET_PERCENT,
   openBudget,
   PATHS,
   type ProjectRecognition,
@@ -418,11 +420,14 @@ export function briefView(brief: Brief): Record<string, unknown> {
     ...(e.run === 'delegate'
       ? { agent: brief.agent, model: { expected: d.model, pass: delegation?.model ?? null, via: delegation?.via } }
       : {}),
-    skills: brief.skills,
+    // With `how`, the brief already holds what the skill would say.
+    ...(brief.how ? {} : { skills: brief.skills }),
     // The usual scope is the whole project without what is protected: said once, in words.
     scope: brief.scope_default ? 'the project, except the protected paths' : brief.scope,
     approval_required: brief.access?.approval_required,
     description: brief.description,
+    ...(brief.how ? { how: brief.how } : {}),
+    ...(brief.already ? { already: brief.already } : {}),
     acceptance: brief.acceptance,
     tests: brief.tests,
     ...(brief.context ? { context: brief.context } : {}),
@@ -1222,11 +1227,22 @@ async function runAutofoker(ctx: Context): Promise<Result> {
       const report = await diagnoseCost(await findTranscript(root, text(ctx, 'transcript')));
       const usd = (n: number | null) => (n === null ? 'UNKNOWN' : `${n.toFixed(3)} USD`);
       const changed = report.sessions.filter((s) => s.substituted);
+      const mode = await findMigration(root).then(
+        (f) => f.migration.plan.execution?.mode ?? null,
+        () => null,
+      );
+      // Experimental and only for information: a session over it is not a failure (ADR-074).
+      const budget = mode
+        ? { mode, administrative_percent_limit: OVERHEAD_BUDGET_PERCENT[mode], experimental: true }
+        : null;
       return {
-        data: report,
+        data: { ...report, budget },
         compact: {
           usd: report.usd,
           administrative_percent: report.administrative_percent,
+          budget,
+          tokens: report.tokens,
+          by_group: Object.fromEntries(Object.entries(report.by_group).map(([k, c]) => [k, c.percent])),
           sessions: report.sessions.map((s) => `${s.agent} ${s.models.join('+')} ${s.calls} calls ${usd(s.usd)}`),
           by_category: Object.fromEntries(Object.entries(report.by_category).map(([k, c]) => [k, c?.percent])),
           delegations: report.delegations,
@@ -1249,6 +1265,15 @@ async function runAutofoker(ctx: Context): Promise<Result> {
           ...Object.entries(report.by_category).map(
             ([k, c]) => `  ${String(c?.percent).padStart(5)} % ${k} (${c?.tokens} tokens)`,
           ),
+          `Tokens: ${report.tokens.total}, de los que el ${report.tokens.cache_read_percent} % son lecturas de caché, mucho más baratas: los tokens no son el coste`,
+          `Por grupo: ${Object.entries(report.by_group)
+            .map(([k, c]) => `${k} ${c.percent ?? 'UNKNOWN'} %`)
+            .join(' · ')}`,
+          ...(budget
+            ? [
+                `Límite experimental de trabajo administrativo en modo ${mode}: ${budget.administrative_percent_limit} %`,
+              ]
+            : []),
           `Trabajo administrativo: ${report.administrative_percent ?? 'UNKNOWN'} % · delegaciones ${report.delegations} · lecturas repetidas ${report.repeated_reads} · comprobaciones repetidas ${report.repeated_checks} · llamadas fallidas ${report.failed_calls} · compactaciones ${report.compactions}`,
         ].join('\n')}\n`,
       };

@@ -1,6 +1,6 @@
 ---
 name: foker-implementer
-description: Implements a bounded code change with Foker and leaves it validated by its gates. Use for changes with a clear scope that fit no specialized role.
+description: "Implements a bounded change that fits no specialized role."
 foker_tools: [foker_task_begin, foker_context, foker_search, foker_impact, foker_check, foker_task_submit, foker_task_get]
 native: edit
 tier: standard

@@ -1,6 +1,6 @@
 ---
 name: foker-orchestrator
-description: "Autofoker Director: decides architecture conflicts, critical changes and repeated failures. Returns decisions, never code. Not for routine work."
+description: "Decides architecture conflicts, critical changes and repeated failures. Returns decisions, never code."
 foker_tools: [foker_task_get, foker_status, foker_search, foker_impact]
 native: read
 tier: frontier

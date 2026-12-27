@@ -47,6 +47,10 @@ export interface WorkSignals {
   uncertain: number;
   /** Times this work already failed. */
   failures?: number;
+  /** Only words change: a text, a label, a document. The size of the file then says nothing about the work. */
+  wording?: boolean;
+  /** Tokens of the files that the work has already changed. It shows what the plan could not know. */
+  observed_tokens?: number;
 }
 
 export interface ExecutionChoice {
@@ -63,8 +67,10 @@ export function chooseMode(signals: WorkSignals, requested: RequestedMode = 'aut
   if (requested !== 'auto') return { mode: requested, requested, reasons: ['asked for'] };
   const reasons: string[] = [];
   const size = signals.source_tokens;
-  let mode: ExecutionMode =
-    size === null
+  const wording = Boolean(signals.wording) && !signals.risk.length && !signals.uncertain;
+  let mode: ExecutionMode = wording
+    ? 'direct'
+    : size === null
       ? 'standard'
       : size <= DIRECT_SOURCE_TOKENS
         ? 'direct'
@@ -73,7 +79,7 @@ export function chooseMode(signals: WorkSignals, requested: RequestedMode = 'aut
           : size <= STANDARD_SOURCE_TOKENS
             ? 'standard'
             : 'advanced';
-  reasons.push(size === null ? 'size unknown' : `about ${size} tokens of source`);
+  reasons.push(wording ? 'only words change' : size === null ? 'size unknown' : `about ${size} tokens of source`);
   const up = (to: ExecutionMode, why: string) => {
     if (raise(mode, to) !== mode) reasons.push(why);
     mode = raise(mode, to);
@@ -81,6 +87,8 @@ export function chooseMode(signals: WorkSignals, requested: RequestedMode = 'aut
   if (signals.risk.length) up('light', `risk: ${signals.risk.join(', ')}`);
   if (signals.uncertain) up('standard', `${signals.uncertain} not decided or not readable`);
   if (signals.layers > 2 && mode !== 'direct') up('standard', `${signals.layers} layers change`);
+  const seen = signals.observed_tokens ?? 0;
+  if (seen) up(modeOfWritten(seen), `the change already has about ${seen} tokens`);
   const failures = signals.failures ?? 0;
   if (failures) {
     const at = Math.min(EXECUTION_MODES.indexOf(mode) + failures, EXECUTION_MODES.length - 1);
@@ -88,6 +96,16 @@ export function chooseMode(signals: WorkSignals, requested: RequestedMode = 'aut
   }
   return { mode, requested, reasons };
 }
+
+/** The smallest mode whose largest work would write this much. Written code is compared with expected output. */
+export const modeOfWritten = (tokens: number): ExecutionMode =>
+  tokens <= expectedOutput(DIRECT_SOURCE_TOKENS)
+    ? 'direct'
+    : tokens <= expectedOutput(LIGHT_SOURCE_TOKENS)
+      ? 'light'
+      : tokens <= expectedOutput(STANDARD_SOURCE_TOKENS)
+        ? 'standard'
+        : 'advanced';
 
 /** USD per million tokens, as the catalogue of the project declares them. */
 export interface Price {
@@ -140,3 +158,48 @@ export function adviseRun(input: {
     ? { run: 'delegate', why: 'a cheaper model wins back the start of an agent (estimate)' }
     : { run: 'self', why: 'too small to win back the start of an agent (estimate)' };
 }
+
+export interface MainAdvice {
+  model: string;
+  /** Share of the price of the current main model that the same tokens would cost, in percent. */
+  percent_of_price: number;
+  text: string;
+}
+
+/**
+ * Whether a cheaper model could hold the main session. It only informs: Foker cannot change the model of a session that
+ * is open, and the person chooses it. The figure compares list prices for the same tokens; it says nothing about quality
+ * and a weaker model may need more turns.
+ */
+export function adviseMain(input: {
+  mode: ExecutionMode;
+  current: { id: string; price: Price } | null;
+  candidates: readonly { id: string; tier: string; price: Price }[];
+}): MainAdvice | null {
+  const { current, mode } = input;
+  // Large or risky work needs the judgement that the person chose for it.
+  if (!current || EXECUTION_MODES.indexOf(mode) > EXECUTION_MODES.indexOf('standard')) return null;
+  const cost = (p: Price) => p.input_per_mtok + p.output_per_mtok;
+  // Writing code is never economy work (ADR-057).
+  const best = input.candidates
+    .filter((c) => c.tier !== 'economy' && cost(c.price) < cost(current.price))
+    .sort((a, b) => cost(a.price) - cost(b.price))[0];
+  if (!best) return null;
+  const percent = Math.round((cost(best.price) / cost(current.price)) * 100);
+  return {
+    model: best.id,
+    percent_of_price: percent,
+    text: `The main session does this work. With ${best.id} instead of ${current.id} the same tokens cost about ${percent} % (list price; quality not measured). The person decides.`,
+  };
+}
+
+/**
+ * Experimental limits: the largest share of the cost of a session that may go to the process itself. They come from one
+ * recorded run of each kind (14.6 % with one agent, 26.3 % with several), so they inform and never stop or shorten work.
+ */
+export const OVERHEAD_BUDGET_PERCENT: Readonly<Record<ExecutionMode, number>> = {
+  direct: 10,
+  light: 15,
+  standard: 20,
+  advanced: 25,
+};

@@ -124,7 +124,8 @@ export const promptCommand: Command = {
         answers: parseAnswers((ctx.flags['answer'] as string[] | undefined) ?? []),
       });
       const warnings: Message[] = brief.warnings.map((message) => ({ code: 'FKR-INP-001', message }));
-      if (!ctx.flags['tasks']) return protectDeep({ data: brief, warnings, exitCode: 0, human: brief.brief });
+      if (!ctx.flags['tasks'])
+        return protectDeep({ data: brief, warnings, exitCode: 0, human: brief.brief, whole: brief.ready });
       if (!brief.ready) {
         const ids = brief.questions.filter((q) => !q.default).map((q) => q.id);
         return protectDeep({

@@ -136,6 +136,7 @@ export const contextCommand: Command = {
     return {
       data,
       human,
+      whole: true,
       json: format === 'json',
       warnings: pack.diagnostics.map(({ code, message }) => ({ code, message })),
       exitCode: 0,

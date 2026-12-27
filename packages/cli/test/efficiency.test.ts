@@ -1,6 +1,17 @@
 /** The short way of a small migration, through the public commands. The agent is simulated: no model takes part. */
 import { execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -23,8 +34,13 @@ const write = (root: string, files: Record<string, string>) => {
     writeFileSync(join(root, path), text);
   }
 };
-const serve = async (body: string) => {
-  const server = createServer((_q, r) => r.setHeader('content-type', 'application/json').end(body));
+/** The same answer everywhere, or one for each path. */
+const serve = async (body: string | Record<string, string>) => {
+  const server = createServer((q, r) =>
+    r
+      .setHeader('content-type', 'application/json')
+      .end(typeof body === 'string' ? body : (body[q.url ?? ''] ?? 'null')),
+  );
   servers.push(server);
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -42,7 +58,7 @@ validation:
     syntax: { builtin: syntax }
     secrets: { builtin: secret-scan }
 `;
-async function started(mode = 'auto') {
+async function started(mode = 'auto', more: Record<string, string> = {}) {
   const home = mkdtempSync(join(tmpdir(), 'foker short ñ '));
   dirs.push(home);
   const root = join(home, 'app');
@@ -53,6 +69,7 @@ async function started(mode = 'auto') {
     'package.json': JSON.stringify({ name: 'app', scripts: { start: 'node server.js' } }),
     'server.js':
       "require('node:http').createServer((q, r) => { r.setHeader('content-type', 'application/json'); r.end('[1]'); }).listen(process.env.PORT);\n",
+    ...more,
   });
   git(root, 'init', '-q');
   for (const [k, v] of [
@@ -341,5 +358,147 @@ describe('--compact', () => {
     dirs.push(bare);
     await j.run(bare, ['doctor', '--compact']);
     expect(existsSync(join(bare, '.foker/out'))).toBe(false);
+  }, 60_000);
+});
+
+describe('an interrupted small migration', () => {
+  it('keeps the best proven state, says what is left and continues the files that exist', async () => {
+    const j = await started('auto', { 'public/index.html': '<h1>Hi</h1>\n', 'public/app.css': 'h1 { color: red }\n' });
+    const unit = j.items[0] as string;
+    const ids = readFileSync(join(j.place, 'foker/migrations/MIG-0001/scenarios.yaml'), 'utf8').match(/C\d+/g) ?? [];
+    expect(ids.length).toBeGreaterThan(1);
+    const [first, ...rest] = ids as [string, ...string[]];
+    write(j.place, {
+      'foker/migrations/MIG-0001/scenarios.yaml': `schema_version: 1\nscenarios:\n  - { id: a, covers: [${first}], steps: [{ path: "/a", compare: [status, json] }] }\n  - { id: b, covers: [${rest.join(', ')}], steps: [{ path: "/b", compare: [status, json] }] }\n`,
+    });
+    git(j.place, 'commit', '-qam', 'scenarios');
+    const claim = (await j.run(j.place, ['autofoker', 'claim', unit, '--compact'])).json();
+    // Everything that the unit needs is in its brief, so the skill is not asked for.
+    expect(claim.how.join(' ')).toContain('--baseline');
+    expect(claim.how.join(' ')).toContain(`finish ${unit}`);
+    expect(claim).not.toHaveProperty('skills');
+    expect(claim).not.toHaveProperty('already');
+
+    const source = await serve({ '/a': '[1]', '/b': '[2]' });
+    expect((await j.run(j.place, ['migrate', '--baseline', '--source-url', source, '--compact'])).code).toBe(0);
+    write(j.place, { 'src/a.ts': 'export const a = 1;\n' });
+    const verify = async (body: Record<string, string>) =>
+      (await j.run(j.place, ['migrate', '--verify', '--target-url', await serve(body), '--compact'])).json();
+    expect(await verify({ '/a': '[9]', '/b': '[9]' })).not.toHaveProperty('checkpoint');
+    const half = await verify({ '/a': '[1]', '/b': '[9]' });
+    expect(half.overall).toBe('FAILED');
+    expect(half.checkpoint).toMatch(/^CP-/);
+    // No better than before: nothing new to save.
+    expect(await verify({ '/a': '[1]', '/b': '[9]' })).not.toHaveProperty('checkpoint');
+
+    const status = async () => (await j.run(j.place, ['migrate', '--status', '--compact'])).json();
+    expect((await status()).progress).toEqual({ verified: [first], failing: rest, recoverable: half.checkpoint });
+    // The next agent finds the work and not only the task.
+    const again = (await j.run(j.place, ['autofoker', 'brief', unit, '--compact'])).json();
+    expect(again.already.changed).toContain('src/a.ts');
+    expect(again.mode).toBe('direct');
+
+    // With other files the proof is of the past, and it is not called verified.
+    write(j.place, { 'src/a.ts': 'broken\n' });
+    const later = (await status()).progress;
+    expect(later).not.toHaveProperty('verified');
+    expect(later.verified_before_later_changes).toEqual([first]);
+    // Going back brings the proven files, compared by their content.
+    expect((await j.run(j.place, ['migrate', '--restore', half.checkpoint])).code).toBe(0);
+    expect(readFileSync(join(j.place, 'src/a.ts'), 'utf8')).toBe('export const a = 1;\n');
+    expect((await status()).progress.verified).toEqual([first]);
+
+    const done = await verify({ '/a': '[1]', '/b': '[2]' });
+    expect(done.overall).toBe('VERIFIED');
+    // What the trace lacks comes with the comparison, without another command.
+    expect(done.trace_missing.join(' ')).toContain('src/a.ts');
+    expect(done.checkpoint).toMatch(/^CP-/);
+    // A record that cannot be read does not hide the result of the comparison.
+    write(j.place, { 'foker/migrations/MIG-0001/trace.yaml': 'components: [' });
+    const kept = await verify({ '/a': '[1]', '/b': '[2]' });
+    expect(kept.overall).toBe('VERIFIED');
+    expect(kept.trace_missing.join(' ')).toContain('trace.yaml');
+  }, 60_000);
+
+  it('goes up by what the unit wrote, not by the size of a file it touched', async () => {
+    const big = `${'// a line of the original that nobody changes\\n'.repeat(5_000)}`;
+    const j = await started('direct', { 'src/big.js': big });
+    const unit = j.items[0] as string;
+    write(j.place, { 'src/before.txt': 'x'.repeat(300_000) });
+    const old = new Date(Date.now() - 3_600_000);
+    utimesSync(join(j.place, 'src/before.txt'), old, old);
+    expect((await j.run(j.place, ['autofoker', 'claim', unit, '--compact'])).json().mode).toBe('direct');
+    const mode = async () => (await j.run(j.place, ['autofoker', 'brief', unit, '--compact'])).json().mode;
+    write(j.place, { 'src/big.js': `${big}// one more\n` });
+    expect(await mode()).toBe('direct');
+    write(j.place, { 'src/new.js': 'const value = 1;\n'.repeat(12_000) });
+    expect(await mode()).toBe('standard');
+  }, 60_000);
+});
+
+describe('what a session starts with', () => {
+  const synced = async () => {
+    const j = await started('auto', {
+      'foker.config.yaml': `${CONFIG}integrations: { targets: [claude-code] }\n`,
+    });
+    const run = (args: string[]) => j.run(j.root, args);
+    const done = await run(['sync']);
+    return { root: j.root, run, done };
+  };
+  const settings = (root: string) => JSON.parse(readFileSync(join(root, '.claude/settings.json'), 'utf8'));
+  const tools = (root: string, agent: string) =>
+    /^tools: (.*)$/m.exec(readFileSync(join(root, `.claude/agents/${agent}.md`), 'utf8'))?.[1] ?? '';
+
+  it('is small, and gives an agent that cannot write no more tools than before', async () => {
+    const { root, done } = await synced();
+    expect(done.code, done.out).toBe(0);
+    const always = ['AGENTS.md', 'CLAUDE.md'].reduce((n, f) => n + readFileSync(join(root, f), 'utf8').length, 0);
+    expect(always).toBeLessThan(1_200);
+    const agents = readdirSync(join(root, '.claude/agents'));
+    const listed = agents
+      .flatMap((f) =>
+        readFileSync(join(root, '.claude/agents', f), 'utf8')
+          .split('\n---')[0]
+          ?.match(/^(name|description|tools):.*$/gm),
+      )
+      .join('\n').length;
+    expect(listed).toBeLessThan(3_800);
+    for (const agent of agents.map((f) => f.replace('.md', '')))
+      if (tools(root, agent).includes('mcp__foker__*')) expect(tools(root, agent), agent).toContain('Bash');
+    expect(tools(root, 'foker-reader')).not.toContain('*');
+  }, 60_000);
+
+  it('lists most skills by name, and a person who wants another listing keeps it', async () => {
+    const { root, run } = await synced();
+    const listing = settings(root).skillOverrides as Record<string, string>;
+    expect(listing['debugging']).toBe('name-only');
+    for (const main of ['foker-workflow', 'autofoker', 'technology-migration'])
+      expect(listing).not.toHaveProperty(main);
+    const mine = settings(root);
+    mine.skillOverrides.debugging = 'on';
+    writeFileSync(join(root, '.claude/settings.json'), JSON.stringify(mine));
+    const again = await run(['sync']);
+    expect(again.code, again.out).toBe(0);
+    expect(settings(root).skillOverrides.debugging).toBe('on');
+    expect((await run(['sync', '--check'])).code).toBe(0);
+    // What is not listed can be found.
+    expect((await run(['skill', 'list', 'debug', '--compact'])).out).toContain('debugging');
+  }, 60_000);
+
+  it('never prints more with --compact than without it, and keeps what is wrong', async () => {
+    const { run } = await synced();
+    for (const args of [
+      ['doctor'],
+      ['context', 'change the server', '--anchor', 'server.js'],
+      ['prompt', 'fix the server'],
+    ]) {
+      const [plain, small] = [await run(args), await run([...args, '--compact'])];
+      expect(small.out.length, args[0]).toBeLessThanOrEqual(plain.out.length);
+      expect(small.code).toBe(plain.code);
+    }
+    const doctor = (await run(['doctor', '--json'])).json().data.checks as { status: string; id: string }[];
+    const small = (await run(['doctor', '--compact'])).out;
+    for (const c of doctor.filter((x) => x.status !== 'ok'))
+      expect(small).toContain(c.id === 'secret-protection' ? 'secret' : c.id);
   }, 60_000);
 });

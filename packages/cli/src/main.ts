@@ -234,20 +234,25 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv, io: IO): Prom
             workingRoot,
           )
         : undefined;
-    io.stdout(
-      `${JSON.stringify({
-        ok: result.exitCode === 0,
-        ...(result.exitCode ? { exit: result.exitCode } : {}),
-        ...(small.data === undefined
-          ? {}
-          : typeof small.data === 'object' && !Array.isArray(small.data)
-            ? (small.data as Record<string, unknown>)
-            : { data: small.data }),
-        ...(result.warnings.length ? { warnings: result.warnings.map(message) } : {}),
-        ...(errors.length ? { errors: errors.map(message) } : {}),
-        ...(ref ? { ref } : {}),
-      })}\n`,
-    );
+    const line = `${JSON.stringify({
+      ok: result.exitCode === 0,
+      ...(result.exitCode ? { exit: result.exitCode } : {}),
+      ...(small.data === undefined
+        ? {}
+        : typeof small.data === 'object' && !Array.isArray(small.data)
+          ? (small.data as Record<string, unknown>)
+          : { data: small.data }),
+      ...(result.warnings.length ? { warnings: result.warnings.map(message) } : {}),
+      ...(errors.length ? { errors: errors.map(message) } : {}),
+      ...(ref ? { ref } : {}),
+    })}\n`;
+    // The shorter of two texts that say the same, so that asking for less never gives more.
+    const said = [...errors, ...result.warnings]
+      .map((m) => `${m.code}: ${m.message}\n${m.hint ? `  ${m.hint}\n` : ''}`)
+      .join('');
+    const human = result.human === undefined || result.human.endsWith('\n') ? result.human : `${result.human}\n`;
+    const plain = result.whole && human !== undefined ? `${said}${human}` : undefined;
+    io.stdout(plain !== undefined && Buffer.byteLength(plain) < Buffer.byteLength(line) ? plain : line);
   } else if (json || result.json || (ci && errors.length > 0))
     io.stdout(
       `${JSON.stringify({ schema: 'foker.cli/v1', command: commandName, ok: result.exitCode === 0, exit_code: result.exitCode, data: result.data, warnings: result.warnings, errors, duration_ms: duration })}\n`,

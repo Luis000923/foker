@@ -193,11 +193,17 @@ function planJson(
     if (hashText(canonical(value)) === hash || force) deleteAt(doc, path);
     else conflicts.push(`${pointer} modificado a mano`);
   }
-  for (const { pointer, value } of item.set) {
+  /** Soft values that a person replaced: they are not Foker's any more. */
+  const theirs = new Set<string>();
+  for (const { pointer, value, soft } of item.set) {
     const key = pointerString(pointer);
     const existing = getAt(doc, pointer);
     if (existing !== undefined && canonical(existing) !== canonical(value)) {
       const ours = owned.get(key) === hashText(canonical(existing));
+      if (!ours && soft) {
+        theirs.add(key);
+        continue;
+      }
       if (!ours && !force) {
         conflicts.push(`${key} ya existe con otro valor`);
         continue;
@@ -250,6 +256,7 @@ function planJson(
     kind: 'json',
     owned: item.set
       .map((s) => ({ pointer: pointerString(s.pointer), hash: hashText(canonical(s.value)) }))
+      .filter((o) => !theirs.has(o.pointer))
       .sort((a, b) => (a.pointer < b.pointer ? -1 : a.pointer > b.pointer ? 1 : 0)),
     arrays: arrays.sort((a, b) => (a.pointer < b.pointer ? -1 : 1)),
   };

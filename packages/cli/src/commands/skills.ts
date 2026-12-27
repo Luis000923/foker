@@ -9,6 +9,7 @@ import {
   normalizePath,
   refreshSkills,
   resolveSkillNames,
+  skillDescription,
   validateSkill,
   validSkillName,
 } from '@foker/engine';
@@ -17,16 +18,17 @@ import { readSpec } from './init.js';
 export const skillCommands: Command[] = ['list', 'show', 'validate', 'new'].map((action) => ({
   name: `skill ${action}`,
   description: {
-    list: 'Lista las skills disponibles',
+    list: 'Lista las skills disponibles y para qué sirve cada una: skill list [palabra]',
     show: 'Muestra una skill o uno de sus archivos: skill show <nombre> [archivo]',
     validate: 'Valida el formato de una skill',
     new: 'Crea una skill nueva desde la plantilla',
   }[action] as string,
-  maxArgs: action === 'list' ? 0 : action === 'show' ? 2 : 1,
+  maxArgs: action === 'list' ? 1 : action === 'show' ? 2 : 1,
   flags: [flag('strict', 'boolean', 'Validación estricta')],
   async run(ctx) {
     const name = ctx.args[0];
-    if (name !== undefined && !validSkillName(name)) throw new FokerError('FKR-INP-001', 'Nombre de skill inválido');
+    if (action !== 'list' && name !== undefined && !validSkillName(name))
+      throw new FokerError('FKR-INP-001', 'Nombre de skill inválido');
     const options = ctx.flags['config'] ? { configPath: String(ctx.flags['config']) } : {};
     if (action === 'new' || action === 'show') {
       if (!name) throw new FokerError('FKR-INP-001', 'Indica el nombre de la skill');
@@ -52,13 +54,24 @@ export const skillCommands: Command[] = ['list', 'show', 'validate', 'new'].map(
       };
     }
     const entries = await listSkills(ctx.cwd, options);
-    if (action === 'list')
+    if (action === 'list') {
+      const word = name?.toLowerCase();
+      const listed = (
+        await Promise.all(
+          entries.map(async (e) => ({
+            ...e,
+            description: skillDescription(await readFile(join(e.dir, 'SKILL.md'), 'utf8').catch(() => '')),
+          })),
+        )
+      ).filter((e) => !word || `${e.name} ${e.description}`.toLowerCase().includes(word));
       return {
-        data: entries,
-        human: entries.map((e) => `${e.name} (${e.source})`).join('\n'),
+        data: listed,
+        compact: { text: listed.map((e) => `${e.name}: ${e.description}`) },
+        human: listed.map((e) => `${e.name} (${e.source}): ${e.description}`).join('\n'),
         warnings: [],
         exitCode: 0,
       };
+    }
     if (name && !entries.some((e) => e.name === name))
       throw new FokerError('FKR-SKL-001', `Skill inexistente: ${name}`);
     const results = await Promise.all(

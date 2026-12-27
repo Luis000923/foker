@@ -14,8 +14,14 @@ const HOOK = 'npx --no-install foker policy check --hook claude-code';
 
 function agent(role: Role, model: string | undefined, effort: string | undefined): string {
   // No role lists `Agent`: a subagent cannot spawn another one, so delegation has a single level.
-  const native = role.native === 'edit' ? ['Read', 'Glob', 'Grep', 'Edit', 'Write', 'Bash'] : ['Read', 'Glob', 'Grep'];
-  const tools = [...native, ...role.fokerTools.map((t) => `mcp__foker__${t}`)].join(', ');
+  // The host shows this list to the model in every session. A role with Bash already reaches every operation of Foker
+  // through its command line, under the same gates, so naming the tools one by one limited nothing (ADR-074). A role
+  // that only reads keeps the exact list: there it is a limit.
+  const tools = (
+    role.native === 'edit'
+      ? ['Read', 'Glob', 'Grep', 'Edit', 'Write', 'Bash', 'mcp__foker__*']
+      : ['Read', 'Glob', 'Grep', ...role.fokerTools.map((t) => `mcp__foker__${t}`)]
+  ).join(', ');
   return [
     '---',
     `name: ${role.name}`,
@@ -63,7 +69,13 @@ export const claudeCode: HostAdapter = {
         kind: 'json',
         path: '.claude/settings.json',
         // `language` de Claude Code: la configuración de proyecto prevalece sobre la de usuario.
-        set: input.language ? [{ pointer: ['language'], value: CLAUDE_LANGUAGE[input.language] }] : [],
+        set: [
+          ...(input.language ? [{ pointer: ['language'], value: CLAUDE_LANGUAGE[input.language] }] : []),
+          // Listed by name: the model can still load them, and `foker skill list` tells what each one is for.
+          ...input.skills
+            .filter((s) => s.listing === 'name')
+            .map((s) => ({ pointer: ['skillOverrides', s.name], value: 'name-only', soft: true as const })),
+        ],
         arrays: [
           { pointer: ['permissions', 'deny'], values: claudeDenyRules(input) },
           {

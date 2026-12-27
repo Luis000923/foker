@@ -570,7 +570,7 @@ export async function startMigration(
         target,
         migration.plan.increments.map((i) => ({
           title: `${migration.id} ${i.id}: ${i.title}`,
-          description: `Read ${planPath(migration.id)} and the skill technology-migration. Components: ${i.components.join(', ') || 'all'}.${i.steps ? ` Holds: ${i.steps.join('; ')}.` : ''}`,
+          description: `Plan: ${planPath(migration.id)}. Components: ${i.components.join(', ') || 'all'}.${i.steps ? ` Holds: ${i.steps.join('; ')}.` : ''}`,
           agent: i.agent,
           skills: i.skills,
           acceptance: i.acceptance,
@@ -855,7 +855,7 @@ const VOLATILE_FILE =
   /\.(log|pid|tmp|sqlite3?|db)(-(wal|shm|journal))?$|(^|\/)\.[^/]*cache$|\.(tsbuildinfo|py[co])$|(^|\/)(\.coverage|\.DS_Store)$/i;
 const volatile = (path: string) => VOLATILE_FOLDER.test(path) || VOLATILE_FILE.test(path);
 
-async function workspaceHash(path: string): Promise<{ hash: string; files: Record<string, string> }> {
+export async function workspaceHash(path: string): Promise<{ hash: string; files: Record<string, string> }> {
   const { files } = await hashTree(path);
   // Logs, caches and local databases change on their own: they do not make a result old. Any other ignored file does,
   // because it can change what the application does (settings, uploaded files), and so does a cache that Git keeps.

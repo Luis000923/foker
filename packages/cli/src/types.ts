@@ -32,6 +32,11 @@ export interface Result {
   json?: boolean;
   /** For `--compact`: what matters of `data`, chosen by the command. Without it, `data` is shortened. */
   compact?: unknown;
+  /**
+   * `human` says everything that a decision needs, errors and doubts included. `--compact` may then print it when it is
+   * the shorter of the two (ADR-074).
+   */
+  whole?: boolean;
   data: unknown;
   warnings: Message[];
   exitCode: number;
