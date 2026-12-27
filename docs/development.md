@@ -117,6 +117,31 @@ herramientas MCP autocontenidos (sin `$ref`), como exigen los clientes.
 paquete; `tsc` los comprueba contra `src/` con la condición `@foker/source`) y después `cargo test`.
 Los tests no dependen de red ni de la hora; los fixtures se crean en directorios temporales.
 
+### CI performance
+
+Measured in December 2026 on the runners of GitHub, before and while changing `ci.yml`:
+
+- **Windows decided the duration of every run** (38.7 of 40.4 minutes, median of 12 runs).
+- **The temporary directory was on `C:`**, a much slower disk than `D:`, where the checkout is. The zero-config smoke
+  installs the packages about a dozen times: 518 s on `C:`, 63 to 114 s on `D:`. `ci.yml` moves `TEMP` and `TMP`;
+  `nightly.yml` keeps the default directory.
+- **The slow suites of Windows wait for Git.** One suite of 7 tests starts 4688 `git` processes, at about 40 ms each on
+  Windows. Neither a faster disk nor a RAM disk changes that much. Fewer processes per snapshot
+  (`repoInfo` and `git config` in `packages/engine/src/integrity/snapshot.ts`) would.
+- **More Vitest workers are not used**: with 4 and 6 workers on Windows, a different test ran out of time in each run.
+
+What follows from it:
+
+- `vitest --shard` splits the files by measured duration (`scripts/test-shard.ts`). The weights only balance: a file
+  without one still runs, in exactly one shard (`packages/engine/test/ci-shard.test.ts`). Renew them when the shards of
+  Windows drift apart: download the logs of its jobs and run `node scripts/test-weights.mjs <log>...`.
+- A pull request reuses the native addon when nothing it is built from changed: an exact cache key over the crates,
+  the lockfiles, the toolchain, the build scripts and `ci.yml`. A push to `main` always compiles it. Without the cache
+  everything is compiled as before.
+- Only the entry with `extra: true` saves the Rust cache: the others compile less and would leave it incomplete.
+- Tests are not selected by the files a change touches. Replayed on the last 60 merged pull requests, a selection by the
+  package graph kept 93 % of the test files on average, and it missed the failing file in 2 of 35 real failures.
+
 ### Temporales de los tests
 
 Cada ejecución de vitest tiene un directorio temporal propio. Durante la ejecución `TMPDIR`, `TMP` y `TEMP`
