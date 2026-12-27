@@ -2242,6 +2242,10 @@ max_parallel?: number
  * ADR-073. How much process a task gets. `auto` decides from its size, its risk and what is not known.
  */
 policy?: ("auto" | "direct" | "light" | "standard" | "advanced")
+/**
+ * ADR-078, experimental. `balanced` joins similar planned units, makes the tests of a request part of its work and adds one rule about reuse to each brief of code. It never changes gates, scopes or approvals.
+ */
+simplicity?: ("off" | "balanced")
 }
 /**
  * ADR-054. Checkpoints kept per run. The latest valid one and pause checkpoints are never deleted.

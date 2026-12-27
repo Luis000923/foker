@@ -180,6 +180,39 @@ Texto de la licencia / License text: LICENSES/Apache-2.0.txt.
 Marca: «Caveman» es marca de Julius Brussee; Foker no usa su nombre ni su logotipo
 como marca propia (TRADEMARKS.md upstream).
 
+DietrichGebert/ponytail — DietrichGebert — MIT License
+https://github.com/DietrichGebert/ponytail.git
+Uso en Foker / Use in Foker: orden de decisión «el cambio más pequeño que resuelve la
+tarea» y revisión de complejidad (ADR-078).
+Texto adaptado / Adapted text: `SMALLEST_CHANGE` en `packages/autofoker/src/simplicity.ts`
+y `skills/code-review/references/complexity.md` adaptan y resumen, con cambios,
+`skills/ponytail`, `skills/ponytail-review` y `skills/ponytail-audit` (commit
+c01848810e995f356b91dfcf5d1d24fa8c5dda67). Se añadieron los límites de Foker y se quitaron
+los niveles, los hooks y los comandos. No se incluye su código. El resto de ADR-078 es
+propio de Foker. Ese material conserva este aviso / That material keeps this notice:
+
+MIT License
+
+Copyright (c) 2026 DietrichGebert
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
 mukul975/Anthropic-Cybersecurity-Skills — Mukul Jangra (@mukul975) &
 Contributors — Apache-2.0 License
 https://github.com/mukul975/Anthropic-Cybersecurity-Skills.git
