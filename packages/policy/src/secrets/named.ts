@@ -31,6 +31,7 @@ const HEADER =
 const SCHEME = /(\b(?:Bearer|Basic) {1,3})([^\s"'$<>*[\]{}()]{12,})/g;
 const COOKIE = /\b(?:set-)?cookie["']?\s{0,3}:.*/i;
 const CURL_USER = /(\s(?:-u|--user)[\s=]{0,3}["']?[^\s:"']{1,100}:)([^\s"']{3,})/g;
+const TAG = new RegExp(`(<[\\w.:-]{0,40}?${KEY}>)([^\\s<]{4,400})(?=</)`, 'gi');
 const NETRC = /(\blogin\s+\S{1,100}\s+password\s+)(\S{3,})/gi;
 const SQL = /(\bidentified\s+(?:with\s+\S{1,60}\s+)?by\s+')([^']{3,400})(?=')/gi;
 
@@ -77,6 +78,7 @@ export function redactNamed(line: string): string {
     )
     .replace(SIGNATURE, (all, before, v) => (hasDigit(v) && isValue(v) ? before + MARK : all))
     .replace(COOKIE, (all) => all.replace(/=([^;\s"',]{8,})/g, (_, v) => (isValue(v) ? `=${MARK}` : `=${v}`)))
+    .replace(TAG, (all, before, v) => (isValue(v) ? before + MARK : all))
     .replace(NETRC, (all, before, v) => (isValue(v) ? before + MARK : all))
     .replace(SQL, (all, before, v) => (isValue(v) ? before + MARK : all))
     .replace(COLON, (all, before, v) => (hasDigit(v) && isValue(v) && !WORDS.test(v) ? before + MARK : all))
@@ -87,45 +89,98 @@ export function redactNamed(line: string): string {
   return out;
 }
 
-const OPENS = new RegExp(
-  `^(\\s*)(?:-\\s+)?["']?[\\w.-]{0,40}?${KEY}["']?\\s{0,3}:(?:\\s*([|>][-+\\d]{0,2}))?\\s*$`,
-  'i',
-);
+/** What CI, `docker compose` and a diff put before the text of a line. */
+const PREFIX =
+  /^(?:(?:[^\t]{0,200}\t[^\t]{0,200}\t)?\uFEFF?\d{4}-\d\d-\d\dT[\d:.]{5,20}Z ?)?(?:[\w.-]{1,60} {0,20}\| )?(?:\+|-(?=\S| {2}))?/;
+const START = `^(\\s*(?:-\\s+)?)(?:export\\s+)?["']?[\\w.-]{0,40}?${KEY}s?["']?\\s{0,3}(?::|=>?)`;
+/** The name alone: its value is in the next line, or in a YAML block. */
+const OPENS = new RegExp(`${START}(?:\\s{0,40}([|>][-+\\d]{0,2}|\\\\|\\[))?$`, 'i');
+/** A quote that does not close in its line. */
+const QUOTE_OPENS = new RegExp(`${START}\\s{0,3}("""|'''|"|')(.*)$`, 'i');
 const FLAG_OPENS =
-  /(?<![\w-])--?[\w-]{0,30}(?:password|passwd|pwd|passphrase|secret|token|api-?key)\s+\\$|(?:password|passwd|passphrase|secret|token)\s{0,3}:\s*\\$|authorization["']?\s{0,3}:\s*(?:(?:bearer|basic)\s*)?$/i;
+  /(?<![\w-])--?[\w-]{0,30}(?:password|passwd|pwd|passphrase|secret|token|api-?key)\s{1,40}\\$|(?:password|passwd|passphrase|secret|token)\s{0,3}:\s{0,40}\\$|authorization["']?\s{0,3}:\s{0,40}(?:bearer|basic)?$/i;
+const TAG_OPENS = new RegExp(`<[\\w.:-]{0,40}?${KEY}>$`, 'i');
+const ITEM = /^(\s*(?:-\s+["']?|["']))([^\s"']{6,})(["']?\s{0,9},?)$/;
 /** No key has a value of more lines. */
 const BLOCK_LINES = 200;
+/** After an open quote or in a list: what comes may be the output of the program. */
+const LOOSE_LINES = 20;
+/** Error codes, names of exceptions, versions and places: all of them have to be seen. */
+const DIAGNOSTIC = /^[A-Z]+\d{0,5}$|^(?:[A-Z][a-z]+){2,}$|(?:Error|Exception|Failure)$|^v?\d+(?:\.\d+)+$|:\d+:?$/;
 
-/** A value that comes in the lines after its name: a YAML block, a folded JSON or a command in several lines. */
+/** A lone word may be the next message of the program, so it has to look like a value. */
+const isLoneValue = (v: string) =>
+  isValue(v) &&
+  !WORDS.test(v) &&
+  !DIAGNOSTIC.test(v) &&
+  !/^[A-Za-z_][\w.-]*(?:=(?!=*$)|:)/.test(v) &&
+  // The name of a variable without a value, or an error code.
+  !/^(?:[A-Z][A-Z0-9_]*=|[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)$/.test(v) &&
+  (hasDigit(v) || (v.length >= 12 && !/[-_./:]/.test(v)));
+
+/**
+ * A value that comes in the lines after its name: a YAML block or list, a folded JSON, a quoted text or a command in
+ * several lines. A line that does not look like a part of the value ends it, so that a stray quote hides no diagnostics.
+ */
 export function redactNextLines(): (line: string) => string {
   let indent = -1;
-  let block = 0;
-  let next = false;
-  return (line) => {
+  let left = 0;
+  let mode: 'none' | 'block' | 'next' | 'list' | 'quote' = 'none';
+  let quote = '';
+  const inside = (line: string): string | undefined => {
+    if (mode === 'none' || left-- <= 0) return undefined;
+    if (!line.trim()) return line;
     const width = line.length - line.trimStart().length;
-    if (block > 0 && line.trim()) {
-      if (width > indent) {
-        block--;
-        return line.slice(0, width) + MARK;
-      }
-      block = 0;
+    if (mode === 'block') return width > indent ? line.slice(0, width) + MARK : undefined;
+    if (mode === 'quote') {
+      const end = line.indexOf(quote);
+      const text = (end < 0 ? line : line.slice(0, end)).trim();
+      const closes = end >= 0 && /^[\s,;]*$/.test(line.slice(end + quote.length));
+      if (/\s/.test(text) || !(text === '' ? end >= 0 : closes ? isValue(text) : isLoneValue(text))) return undefined;
+      if (end >= 0) mode = 'none';
+      return (text ? line.slice(0, width) + MARK : '') + (end < 0 ? '' : line.slice(end));
     }
-    let out = line;
-    if (next && line.trim()) {
-      next = false;
-      const m = /^(\s*["']?)([^\s"']{6,})(["']?[,\\]?\s*\\?)$/.exec(line);
-      if (m && width > indent && isValue(m[2] as string) && !/[:{[(]$/.test(m[2] as string))
-        out = `${m[1]}${MARK}${m[3]}`;
+    const item = ITEM.exec(line.trimEnd());
+    if (item && (mode === 'list' || (width >= indent && /^\s*-/.test(line)))) {
+      if (mode !== 'list') left = LOOSE_LINES;
+      mode = 'list';
+      return isLoneValue(item[2] as string) ? `${item[1]}${MARK}${item[3]}` : line;
     }
-    const opens = OPENS.exec(line);
+    if (mode === 'list') return undefined;
+    const m = /^(\s*["']?)([^\s"']{6,})(["']?[,\\]?\s{0,40}\\?)$/.exec(line.trimEnd());
+    const v = m?.[2] ?? '';
+    if (!m || /[:{[(]$/.test(v) || !(width > indent ? isValue(v) : isLoneValue(v))) return undefined;
+    mode = 'none';
+    return `${m[1]}${MARK}${m[3]}`;
+  };
+  return (whole) => {
+    const before = PREFIX.exec(whole)?.[0] ?? '';
+    const line = whole.slice(before.length);
+    const hidden = inside(line);
+    if (hidden !== undefined) return before + hidden;
+    mode = 'none';
+    left = BLOCK_LINES;
+    const end = line.trimEnd();
+    const opens = OPENS.exec(end);
     if (opens) {
       indent = (opens[1] as string).length;
-      if (opens[2]) block = BLOCK_LINES;
-      else next = true;
-    } else if (FLAG_OPENS.test(line)) {
-      indent = -1;
-      next = true;
+      if (opens[2] === '[') left = LOOSE_LINES;
+      mode = opens[2] === '[' ? 'list' : /^[|>]/.test(opens[2] ?? '') ? 'block' : 'next';
+      return whole;
     }
-    return out;
+    const quoted = QUOTE_OPENS.exec(line);
+    if (quoted) {
+      quote = quoted[2] as string;
+      const text = quoted[3] as string;
+      if (text.includes(quote) || /\s/.test(text.trim())) return whole;
+      mode = 'quote';
+      left = LOOSE_LINES;
+      return text.trim() && isValue(text) ? whole.slice(0, whole.length - text.length) + MARK : whole;
+    }
+    if (FLAG_OPENS.test(end) || TAG_OPENS.test(end)) {
+      indent = -1;
+      mode = 'next';
+    }
+    return whole;
   };
 }
