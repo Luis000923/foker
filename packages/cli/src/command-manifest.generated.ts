@@ -2116,6 +2116,21 @@ export const MANIFEST: ManifestEntry[] = [
     load: () => import('./commands/exec.js'),
   },
   {
+    name: 'compact',
+    description: 'Acorta la salida de otro programa que llega por stdin (status, mode, caveman); apagado por defecto',
+    flags: [
+      {
+        name: 'mode',
+        type: 'string',
+        description: 'Solo para esta vez: off, balanced, aggressive o adaptive',
+        default: '',
+      },
+    ],
+    maxArgs: 2,
+    exportName: 'compactCommand',
+    load: () => import('./commands/compact.js'),
+  },
+  {
     name: 'snapshot',
     description: 'Captura el árbol candidato y su manifiesto SHA-256 (FTIE-1)',
     flags: [

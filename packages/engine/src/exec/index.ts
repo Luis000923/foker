@@ -28,6 +28,9 @@ import {
 } from './digest.js';
 import { LOG_LIMITS, type LogLimits, LogWriter, pruneLogs } from './store.js';
 
+export * from './caveman.js';
+export * from './compact.js';
+export * from './compact-usage.js';
 export * from './digest.js';
 export * from './store.js';
 

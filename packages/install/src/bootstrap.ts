@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { main, parseChoice, runSync } from '@foker/cli';
 import {
   trustStatus as classifyTrust,
+  compactMode,
   hasRunChecks,
   loadConfig,
   personalLanguage,
@@ -502,6 +503,10 @@ export async function session(options: Options): Promise<{ context: string; ran:
   else
     lines.push(
       'Framework language is not set: answer in the language that the user writes, without asking. `npx foker language es|en` keeps their choice, and changes no file of the project.',
+    );
+  if ((await compactMode(options.root)) !== 'off')
+    lines.push(
+      'The developer turned on short tool output. Pipe a command with a long log (install, build, tests, CI) in Bash: `set -o pipefail; COMMAND 2>&1 | npx foker compact`. Not for source, patches or short output. `npx foker log LOG-NNNN` has what it leaves out.',
     );
   if (openMigration(options.root))
     lines.push(
