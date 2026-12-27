@@ -195,6 +195,14 @@ export const MESSAGES = {
     en: '{id} is {status}: submit or cancel its task first',
   },
   'tasks.pauseNothing': { es: '{id} está {status}: nada que pausar', en: '{id} is {status}: nothing to pause' },
+  'replan.busy': {
+    es: 'El plan nuevo cambia o quita trabajo en curso: {ids}. Termínalo, o cancélalo con `foker autofoker cancel {id}`, y repite el plan. No se ha escrito nada',
+    en: 'The new plan changes or drops work in progress: {ids}. Finish it, or cancel it with `foker autofoker cancel {id}`, and plan again. Nothing was written',
+  },
+  'replan.lostDependency': {
+    es: 'El plan nuevo ya no tiene {deps}, que esta tarea necesitaba y no se llegó a verificar',
+    en: 'The new plan no longer has {deps}, which this task needed and was never verified',
+  },
   'tasks.cancelDone': {
     es: '{id} está terminada: el trabajo completado no se cancela',
     en: '{id} is done: completed work is not cancelled',
@@ -929,6 +937,10 @@ export const MESSAGES = {
   'autonomy.waitingHead': { es: 'En espera por dependencias ({n}):', en: 'Waiting on dependencies ({n}):' },
   'autonomy.waitReason.depends_on_blocked': { es: 'depende de bloqueada {ids}', en: 'depends on blocked {ids}' },
   'autonomy.waitReason.depends_on_paused': { es: 'depende de pausada {ids}', en: 'depends on paused {ids}' },
+  'autonomy.waitReason.depends_on_missing': {
+    es: 'depende de {ids}, que ya no existe: repite `foker autofoker --plan`',
+    en: 'depends on {ids}, which no longer exists: run `foker autofoker --plan` again',
+  },
   'autonomy.waitReason.depends_on_failed': { es: 'depende de fallida {ids}', en: 'depends on failed {ids}' },
   'autonomy.pendingHead': {
     es: 'Decisiones tuyas ({n}), una por comando:',

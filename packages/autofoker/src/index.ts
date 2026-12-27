@@ -26,6 +26,7 @@ export * from './prompt/index.js';
 export * from './prompt/load.js';
 export * from './protect.js';
 export * from './recognize.js';
+export * from './replan.js';
 export {
   type RefusalReason,
   type ResumeOptions,

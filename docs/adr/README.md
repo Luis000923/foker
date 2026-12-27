@@ -81,3 +81,4 @@ Copia de `spec/adr/`. Una decisión nueva o modificada exige un ADR nuevo con n�
 | [ADR-075](ADR-075-answers-that-do-not-create-work.md) | Respuestas que no crean trabajo | Propuesta |
 | [ADR-076](ADR-076-requests-at-once.md) | Peticiones simultáneas en una migración | Propuesta |
 | [ADR-078](ADR-078-smallest-change.md) | El cambio más pequeño que resuelve la tarea (experimental, desactivado) | Propuesta |
+| [ADR-079](ADR-079-a-new-plan-over-a-run.md) | Un plan nuevo sobre una ejecución empezada | Propuesta |
