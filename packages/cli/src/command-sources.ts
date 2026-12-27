@@ -4,6 +4,7 @@ import { authCommands } from './commands/auth.js';
 import { autofokerCommand } from './commands/autofoker.js';
 import { autonomyCommands } from './commands/autonomy.js';
 import { budgetCommands } from './commands/budget.js';
+import { compactCommand } from './commands/compact.js';
 import { contextCommand } from './commands/context.js';
 import { checkDepsCommand } from './commands/deps.js';
 import { detectCommand } from './commands/detect.js';
@@ -74,6 +75,7 @@ export const eagerCommands: Command[] = [
   doctorCommand,
   execCommand,
   logCommand,
+  compactCommand,
   snapshotCommand,
   ...authCommands,
   ...agentCommands,

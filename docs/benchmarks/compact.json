@@ -1,0 +1,631 @@
+[
+  {
+    "name": "biome-fail",
+    "chars": 2499,
+    "before": 1153,
+    "balanced": {
+      "after": 1153,
+      "method": "none"
+    },
+    "aggressive": {
+      "after": 1153,
+      "method": "none"
+    },
+    "adaptive": {
+      "after": 1153,
+      "method": "none"
+    }
+  },
+  {
+    "name": "biome-pass-repo",
+    "chars": 61,
+    "before": 20,
+    "balanced": {
+      "after": 20,
+      "method": "none"
+    },
+    "aggressive": {
+      "after": 20,
+      "method": "none"
+    },
+    "adaptive": {
+      "after": 20,
+      "method": "none"
+    }
+  },
+  {
+    "name": "cargo-check-fail",
+    "chars": 1608,
+    "before": 503,
+    "balanced": {
+      "after": 503,
+      "method": "none"
+    },
+    "aggressive": {
+      "after": 444,
+      "method": "digest"
+    },
+    "adaptive": {
+      "after": 503,
+      "method": "none"
+    }
+  },
+  {
+    "name": "cargo-check-pass-repo",
+    "chars": 72,
+    "before": 23,
+    "balanced": {
+      "after": 23,
+      "method": "none"
+    },
+    "aggressive": {
+      "after": 23,
+      "method": "none"
+    },
+    "adaptive": {
+      "after": 23,
+      "method": "none"
+    }
+  },
+  {
+    "name": "cargo-test-fail",
+    "chars": 1223,
+    "before": 383,
+    "balanced": {
+      "after": 383,
+      "method": "none"
+    },
+    "aggressive": {
+      "after": 322,
+      "method": "digest"
+    },
+    "adaptive": {
+      "after": 383,
+      "method": "none"
+    }
+  },
+  {
+    "name": "cargo-test-pass-repo",
+    "chars": 3601,
+    "before": 1126,
+    "balanced": {
+      "after": 716,
+      "method": "noise"
+    },
+    "aggressive": {
+      "after": 716,
+      "method": "noise"
+    },
+    "adaptive": {
+      "after": 716,
+      "method": "noise"
+    }
+  },
+  {
+    "name": "clippy-pass-repo",
+    "chars": 72,
+    "before": 23,
+    "balanced": {
+      "after": 23,
+      "method": "none"
+    },
+    "aggressive": {
+      "after": 23,
+      "method": "none"
+    },
+    "adaptive": {
+      "after": 23,
+      "method": "none"
+    }
+  },
+  {
+    "name": "clippy-repetitive",
+    "chars": 25624,
+    "before": 8008,
+    "balanced": {
+      "after": 8008,
+      "method": "none"
+    },
+    "aggressive": {
+      "after": 2390,
+      "method": "digest"
+    },
+    "adaptive": {
+      "after": 8008,
+      "method": "none"
+    }
+  },
+  {
+    "name": "dependency-security-repo",
+    "chars": 300,
+    "before": 95,
+    "balanced": {
+      "after": 95,
+      "method": "none"
+    },
+    "aggressive": {
+      "after": 95,
+      "method": "none"
+    },
+    "adaptive": {
+      "after": 95,
+      "method": "none"
+    }
+  },
+  {
+    "name": "killed-loop",
+    "chars": 1852,
+    "before": 579,
+    "balanced": {
+      "after": 579,
+      "method": "none"
+    },
+    "aggressive": {
+      "after": 579,
+      "method": "none"
+    },
+    "adaptive": {
+      "after": 579,
+      "method": "none"
+    }
+  },
+  {
+    "name": "secret-scan-fail",
+    "chars": 192,
+    "before": 60,
+    "balanced": {
+      "after": 60,
+      "method": "none"
+    },
+    "aggressive": {
+      "after": 60,
+      "method": "none"
+    },
+    "adaptive": {
+      "after": 60,
+      "method": "none"
+    }
+  },
+  {
+    "name": "static-security-fail",
+    "chars": 578,
+    "before": 182,
+    "balanced": {
+      "after": 182,
+      "method": "none"
+    },
+    "aggressive": {
+      "after": 182,
+      "method": "none"
+    },
+    "adaptive": {
+      "after": 182,
+      "method": "none"
+    }
+  },
+  {
+    "name": "static-security-repo",
+    "chars": 1064,
+    "before": 333,
+    "balanced": {
+      "after": 333,
+      "method": "none"
+    },
+    "aggressive": {
+      "after": 333,
+      "method": "none"
+    },
+    "adaptive": {
+      "after": 333,
+      "method": "none"
+    }
+  },
+  {
+    "name": "tsc-fail",
+    "chars": 539,
+    "before": 169,
+    "balanced": {
+      "after": 169,
+      "method": "none"
+    },
+    "aggressive": {
+      "after": 169,
+      "method": "none"
+    },
+    "adaptive": {
+      "after": 169,
+      "method": "none"
+    }
+  },
+  {
+    "name": "tsc-pass-repo",
+    "chars": 219,
+    "before": 70,
+    "balanced": {
+      "after": 70,
+      "method": "none"
+    },
+    "aggressive": {
+      "after": 70,
+      "method": "none"
+    },
+    "adaptive": {
+      "after": 70,
+      "method": "none"
+    }
+  },
+  {
+    "name": "tsc-repetitive",
+    "chars": 31892,
+    "before": 9967,
+    "balanced": {
+      "after": 9967,
+      "method": "none"
+    },
+    "aggressive": {
+      "after": 1556,
+      "method": "digest"
+    },
+    "adaptive": {
+      "after": 1556,
+      "method": "digest"
+    }
+  },
+  {
+    "name": "vitest-fail",
+    "chars": 2301,
+    "before": 796,
+    "balanced": {
+      "after": 796,
+      "method": "none"
+    },
+    "aggressive": {
+      "after": 796,
+      "method": "none"
+    },
+    "adaptive": {
+      "after": 796,
+      "method": "none"
+    }
+  },
+  {
+    "name": "vitest-interrupted",
+    "chars": 29,
+    "before": 10,
+    "balanced": {
+      "after": 10,
+      "method": "none"
+    },
+    "aggressive": {
+      "after": 10,
+      "method": "none"
+    },
+    "adaptive": {
+      "after": 10,
+      "method": "none"
+    }
+  },
+  {
+    "name": "vitest-pass-repo-verbose",
+    "chars": 16672,
+    "before": 5324,
+    "balanced": {
+      "after": 2444,
+      "method": "noise"
+    },
+    "aggressive": {
+      "after": 2444,
+      "method": "noise"
+    },
+    "adaptive": {
+      "after": 2444,
+      "method": "noise"
+    }
+  },
+  {
+    "name": "npm-install-conflict",
+    "chars": 9051,
+    "before": 2829,
+    "balanced": {
+      "after": 78,
+      "method": "noise"
+    },
+    "aggressive": {
+      "after": 78,
+      "method": "noise"
+    },
+    "adaptive": {
+      "after": 78,
+      "method": "noise"
+    }
+  },
+  {
+    "name": "actions-late-failure",
+    "chars": 25151,
+    "before": 8048,
+    "balanced": {
+      "after": 75,
+      "method": "noise"
+    },
+    "aggressive": {
+      "after": 75,
+      "method": "noise"
+    },
+    "adaptive": {
+      "after": 75,
+      "method": "noise"
+    }
+  },
+  {
+    "name": "spanish-and-neutral-words",
+    "chars": 8307,
+    "before": 2747,
+    "balanced": {
+      "after": 72,
+      "method": "noise"
+    },
+    "aggressive": {
+      "after": 72,
+      "method": "noise"
+    },
+    "adaptive": {
+      "after": 72,
+      "method": "noise"
+    }
+  },
+  {
+    "name": "errors-that-differ-in-a-number",
+    "chars": 5172,
+    "before": 1673,
+    "balanced": {
+      "after": 705,
+      "method": "noise"
+    },
+    "aggressive": {
+      "after": 705,
+      "method": "noise"
+    },
+    "adaptive": {
+      "after": 705,
+      "method": "noise"
+    }
+  },
+  {
+    "name": "git-status",
+    "chars": 64,
+    "before": 20,
+    "balanced": {
+      "after": 20,
+      "method": "none"
+    },
+    "aggressive": {
+      "after": 20,
+      "method": "none"
+    },
+    "adaptive": {
+      "after": 20,
+      "method": "none"
+    }
+  },
+  {
+    "name": "git-diff",
+    "chars": 7017,
+    "before": 2318,
+    "balanced": {
+      "after": 2318,
+      "method": "none"
+    },
+    "aggressive": {
+      "after": 2318,
+      "method": "none"
+    },
+    "adaptive": {
+      "after": 2318,
+      "method": "none"
+    }
+  },
+  {
+    "name": "git-log",
+    "chars": 2649,
+    "before": 828,
+    "balanced": {
+      "after": 828,
+      "method": "none"
+    },
+    "aggressive": {
+      "after": 828,
+      "method": "none"
+    },
+    "adaptive": {
+      "after": 828,
+      "method": "none"
+    }
+  },
+  {
+    "name": "source-file",
+    "chars": 34256,
+    "before": 10737,
+    "balanced": {
+      "after": 10737,
+      "method": "none"
+    },
+    "aggressive": {
+      "after": 10737,
+      "method": "none"
+    },
+    "adaptive": {
+      "after": 10737,
+      "method": "none"
+    }
+  },
+  {
+    "name": "long-npm-install",
+    "chars": 114355,
+    "before": 35736,
+    "balanced": {
+      "after": 83,
+      "method": "noise"
+    },
+    "aggressive": {
+      "after": 83,
+      "method": "noise"
+    },
+    "adaptive": {
+      "after": 83,
+      "method": "noise"
+    }
+  },
+  {
+    "name": "long-cargo-build",
+    "chars": 20544,
+    "before": 6420,
+    "balanced": {
+      "after": 530,
+      "method": "noise"
+    },
+    "aggressive": {
+      "after": 346,
+      "method": "digest"
+    },
+    "adaptive": {
+      "after": 530,
+      "method": "noise"
+    }
+  },
+  {
+    "name": "long-tsc-errors",
+    "chars": 68141,
+    "before": 21295,
+    "balanced": {
+      "after": 21295,
+      "method": "none"
+    },
+    "aggressive": {
+      "after": 21295,
+      "method": "none"
+    },
+    "adaptive": {
+      "after": 21295,
+      "method": "none"
+    }
+  },
+  {
+    "name": "long-vitest-suite",
+    "chars": 92922,
+    "before": 30602,
+    "balanced": {
+      "after": 84,
+      "method": "noise"
+    },
+    "aggressive": {
+      "after": 84,
+      "method": "noise"
+    },
+    "adaptive": {
+      "after": 84,
+      "method": "noise"
+    }
+  },
+  {
+    "name": "dependency-audit",
+    "chars": 9065,
+    "before": 2833,
+    "balanced": {
+      "after": 2833,
+      "method": "none"
+    },
+    "aggressive": {
+      "after": 2833,
+      "method": "none"
+    },
+    "adaptive": {
+      "after": 2833,
+      "method": "none"
+    }
+  },
+  {
+    "name": "migration-with-errors",
+    "chars": 10787,
+    "before": 3371,
+    "balanced": {
+      "after": 3371,
+      "method": "none"
+    },
+    "aggressive": {
+      "after": 3371,
+      "method": "none"
+    },
+    "adaptive": {
+      "after": 3371,
+      "method": "none"
+    }
+  },
+  {
+    "name": "unknown-format-failures",
+    "chars": 88956,
+    "before": 27800,
+    "balanced": {
+      "after": 27800,
+      "method": "none"
+    },
+    "aggressive": {
+      "after": 27800,
+      "method": "none"
+    },
+    "adaptive": {
+      "after": 27800,
+      "method": "none"
+    }
+  },
+  {
+    "name": "mixed-log-odd-failure",
+    "chars": 109629,
+    "before": 36135,
+    "balanced": {
+      "after": 60,
+      "method": "noise"
+    },
+    "aggressive": {
+      "after": 60,
+      "method": "noise"
+    },
+    "adaptive": {
+      "after": 60,
+      "method": "noise"
+    }
+  },
+  {
+    "name": "short-failure",
+    "chars": 109,
+    "before": 36,
+    "balanced": {
+      "after": 36,
+      "method": "none"
+    },
+    "aggressive": {
+      "after": 36,
+      "method": "none"
+    },
+    "adaptive": {
+      "after": 36,
+      "method": "none"
+    }
+  },
+  {
+    "name": "document",
+    "chars": 57778,
+    "before": 18216,
+    "balanced": {
+      "after": 18216,
+      "method": "none"
+    },
+    "aggressive": {
+      "after": 18216,
+      "method": "none"
+    },
+    "adaptive": {
+      "after": 18216,
+      "method": "none"
+    }
+  }
+]

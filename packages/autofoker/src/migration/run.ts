@@ -17,6 +17,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import {
   type ActionOrigin,
   atomicJson,
+  compactMode,
   FokerError,
   gitDirtyFiles,
   gitIgnoredPaths,
@@ -24,6 +25,7 @@ import {
   gitText,
   loadConfig,
   personalLanguage,
+  saveCompactMode,
   savePersonalLanguage,
   TaskStore,
   withLock,
@@ -588,6 +590,8 @@ export async function startMigration(
     // The same person goes on there: their language is not asked again.
     const language = await personalLanguage(root);
     if (language) await savePersonalLanguage(target, language);
+    const compact = await compactMode(root);
+    if (compact !== 'off') await saveCompactMode(target, compact);
     if (!versioned && !(await hasOwnHistory(target))) await firstCommit(target);
 
     // From the backlog of the workspace and not from the record: an interruption may leave the tasks without their
