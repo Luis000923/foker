@@ -360,6 +360,8 @@ test('long lines after or around a name take no quadratic time', () => {
     [`${'a'.repeat(long)} | `],
     ['\t'.repeat(long)],
     ['password:', `${' '.repeat(long)}x`],
+    ['password:', `abcdef${' '.repeat(long)}x`],
+    [`--token${' '.repeat(long)}x`],
   ];
   for (const lines of cases) {
     const started = performance.now();
@@ -383,4 +385,13 @@ test('an error after an open quote, a list or an empty name is shown', () => {
   assert.equal(run(['tokens:', '- NullPointerException'])[1], '- NullPointerException');
   const many = run(['password: "', ...Array.from({ length: 200 }, () => V)]);
   assert.ok(many.filter((line) => line !== V).length <= 21);
+});
+
+test('spaces at the end of a line do not matter', () => {
+  for (const lines of [
+    [`DB_PASS=${' '.repeat(60)}`, D],
+    ['password:  ', `  ${V}   `],
+    ['tokens:', `  - ${D}  `],
+  ])
+    assert.match(run(lines)[1] as string, /REDACTED/);
 });

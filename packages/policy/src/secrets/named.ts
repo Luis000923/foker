@@ -94,13 +94,13 @@ const PREFIX =
   /^(?:(?:[^\t]{0,200}\t[^\t]{0,200}\t)?\uFEFF?\d{4}-\d\d-\d\dT[\d:.]{5,20}Z ?)?(?:[\w.-]{1,60} {0,20}\| )?(?:\+|-(?=\S| {2}))?/;
 const START = `^(\\s*(?:-\\s+)?)(?:export\\s+)?["']?[\\w.-]{0,40}?${KEY}s?["']?\\s{0,3}(?::|=>?)`;
 /** The name alone: its value is in the next line, or in a YAML block. */
-const OPENS = new RegExp(`${START}(?:\\s*([|>][-+\\d]{0,2}|\\\\|\\[))?\\s*$`, 'i');
+const OPENS = new RegExp(`${START}(?:\\s{0,40}([|>][-+\\d]{0,2}|\\\\|\\[))?$`, 'i');
 /** A quote that does not close in its line. */
 const QUOTE_OPENS = new RegExp(`${START}\\s{0,3}("""|'''|"|')(.*)$`, 'i');
 const FLAG_OPENS =
-  /(?<![\w-])--?[\w-]{0,30}(?:password|passwd|pwd|passphrase|secret|token|api-?key)\s+\\$|(?:password|passwd|passphrase|secret|token)\s{0,3}:\s*\\$|authorization["']?\s{0,3}:\s*(?:(?:bearer|basic)\s*)?$/i;
-const TAG_OPENS = new RegExp(`<[\\w.:-]{0,40}?${KEY}>\\s*$`, 'i');
-const ITEM = /^(\s*(?:-\s+["']?|["']))([^\s"']{6,})(["']?\s*,?\s*)$/;
+  /(?<![\w-])--?[\w-]{0,30}(?:password|passwd|pwd|passphrase|secret|token|api-?key)\s{1,40}\\$|(?:password|passwd|passphrase|secret|token)\s{0,3}:\s{0,40}\\$|authorization["']?\s{0,3}:\s{0,40}(?:bearer|basic)?$/i;
+const TAG_OPENS = new RegExp(`<[\\w.:-]{0,40}?${KEY}>$`, 'i');
+const ITEM = /^(\s*(?:-\s+["']?|["']))([^\s"']{6,})(["']?\s{0,9},?)$/;
 /** No key has a value of more lines. */
 const BLOCK_LINES = 200;
 /** After an open quote or in a list: what comes may be the output of the program. */
@@ -140,14 +140,14 @@ export function redactNextLines(): (line: string) => string {
       if (end >= 0) mode = 'none';
       return (text ? line.slice(0, width) + MARK : '') + (end < 0 ? '' : line.slice(end));
     }
-    const item = ITEM.exec(line);
+    const item = ITEM.exec(line.trimEnd());
     if (item && (mode === 'list' || (width >= indent && /^\s*-/.test(line)))) {
       if (mode !== 'list') left = LOOSE_LINES;
       mode = 'list';
       return isLoneValue(item[2] as string) ? `${item[1]}${MARK}${item[3]}` : line;
     }
     if (mode === 'list') return undefined;
-    const m = /^(\s*["']?)([^\s"']{6,})(["']?[,\\]?\s*\\?)$/.exec(line);
+    const m = /^(\s*["']?)([^\s"']{6,})(["']?[,\\]?\s{0,40}\\?)$/.exec(line.trimEnd());
     const v = m?.[2] ?? '';
     if (!m || /[:{[(]$/.test(v) || !(width > indent ? isValue(v) : isLoneValue(v))) return undefined;
     mode = 'none';
@@ -160,7 +160,8 @@ export function redactNextLines(): (line: string) => string {
     if (hidden !== undefined) return before + hidden;
     mode = 'none';
     left = BLOCK_LINES;
-    const opens = OPENS.exec(line);
+    const end = line.trimEnd();
+    const opens = OPENS.exec(end);
     if (opens) {
       indent = (opens[1] as string).length;
       if (opens[2] === '[') left = LOOSE_LINES;
@@ -176,7 +177,7 @@ export function redactNextLines(): (line: string) => string {
       left = LOOSE_LINES;
       return text.trim() && isValue(text) ? whole.slice(0, whole.length - text.length) + MARK : whole;
     }
-    if (FLAG_OPENS.test(line) || TAG_OPENS.test(line)) {
+    if (FLAG_OPENS.test(end) || TAG_OPENS.test(end)) {
       indent = -1;
       mode = 'next';
     }
