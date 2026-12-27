@@ -577,6 +577,12 @@ describe('sequences of changes', () => {
           if (simplicity === 'off') expect(is, `pauses, ${where}`).toEqual(was);
           // Work that joins a paused unit stops with it. The other way round is what may not happen.
           else for (const t of was) if (now.includes(t)) expect(is.has(t), `${t} released, ${where}`).toBe(true);
+          for (const was of items.filter((x) => x.origin === 'user' && x.status === 'pending')) {
+            const is = result.items.find((x) => x.id === was.id) as AutofokerItem;
+            const wanted = parts(items.filter((x) => was.deps.includes(x.id) && x.status !== 'done'));
+            const waits = parts(result.items.filter((x) => is.deps.includes(x.id)));
+            if (is.status === 'pending') expect(waits, `${was.id}, ${where}`).toEqual(expect.arrayContaining(wanted));
+          }
           for (const i of result.items)
             if (i.status === 'done') expect(items.find((x) => x.id === i.id)?.status, where).toBe('done');
           state = { ...state, items: result.items };

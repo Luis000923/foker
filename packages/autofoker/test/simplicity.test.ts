@@ -183,6 +183,7 @@ describe('plainUnits', () => {
       { path: '/blog', purpose: 'Blog' },
       { path: '/reset', purpose: 'Reading', auth: false },
       { path: '/news', purpose: 'Formulario de contacto', auth: false },
+      { path: '/faq', purpose: '---', auth: false },
     ];
     expect(plain({ architecture: { routes } }).filter((t) => t.startsWith('Ruta'))).toEqual(['Ruta /: Home']);
   });
@@ -420,6 +421,36 @@ describe('a run keeps the cut it began with', () => {
     const parts = items.filter((i) => i.title.startsWith('Ruta /products'));
     expect(parts.map((i) => i.status)).toEqual(['paused', 'paused']);
     expect(items.find((i) => i.title === 'Export to CSV')?.deps).toEqual(parts.map((i) => i.id));
+  });
+
+  it('and what waited for a joined unit stops when one of its parts is replaced', async () => {
+    await set('balanced');
+    const { items: first } = await applyPlan(root, await plan(), { mode: 'guided' });
+    const both = first.find((i) => i.title.includes('/about'));
+    await addTasks(root, [{ title: 'Export to CSV', deps: [both?.id as string] }], { defaultScope: ['src/**'] });
+    const { items } = await applyPlan(root, await plan([pages[0] as Route, { path: '/faq' }]), { mode: 'guided' });
+    const mine = items.find((i) => i.title === 'Export to CSV');
+    expect(mine?.status).toBe('paused');
+    expect(mine?.blocked_reason).toContain('Ruta /about:');
+  });
+
+  it('and a page that enters a joined unit takes its pause and what waits for it', async () => {
+    await set('balanced');
+    const [about, list, detail] = [{ path: '/about' }, { path: '/products' }, { path: '/products/[id]' }] as Route[];
+    await applyPlan(root, await plan([about, detail] as Route[]), { mode: 'guided' });
+    const { items: second } = await applyPlan(root, await plan([about, detail, list] as Route[]), { mode: 'guided' });
+    const alone = second.find((i) => i.title.startsWith('Ruta /products:'));
+    expect(alone?.joined).toBeUndefined();
+    await addTasks(root, [{ title: 'Export to CSV', deps: [alone?.id as string] }], { defaultScope: ['src/**'] });
+    await new StateStore(root).update(async (state) => {
+      const item = state.items.find((i) => i.id === alone?.id);
+      if (item) Object.assign(item, { status: 'paused', paused_from: 'pending' });
+    });
+    const { items } = await applyPlan(root, await plan([about, list, detail] as Route[]), { mode: 'guided' });
+    const now = items.find((i) => i.title.includes('Ruta /products:'));
+    expect(now?.joined).toHaveLength(1);
+    expect(now?.status).toBe('paused');
+    expect(items.find((i) => i.title === 'Export to CSV')?.deps).toEqual([now?.id]);
   });
 
   it('but an entity that becomes delicate leaves the joined unit', async () => {

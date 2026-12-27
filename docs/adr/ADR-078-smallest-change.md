@@ -43,8 +43,10 @@ are theirs, on Claude Code without Foker, and were not repeated here.
    checks are the union. A name cannot show that a unit is safe, so `plainUnits` reads what the person declared, and what
    is not declared counts as delicate:
    - when the product has an integration, a notification, a permission, a role that the person declared, a security rule,
-     an administration panel, or any requirement in free text (features, restrictions, quality, acceptance), no unit is
-     joined, because Foker cannot tell which ones they speak about. This is most products;
+     an administration panel, or a requirement in one of the lists of free text (`features`, `secondary_features`,
+     `constraints`, `non_functional`, `acceptance`), no unit is joined, because Foker cannot tell which ones they speak
+     about. This is most products. `idea`, `problem`, `goals`, `audience` and `future` are not read: every product has an
+     idea and a problem, and they give no check of a unit;
    - an entity is plain when it declares its fields and all are in a closed list of content fields. An owner, a
      reference to other data, money, or a field that Foker does not know keeps it apart;
    - a page is plain when every entity of the product is, it is declared public, and every word of its path and purpose

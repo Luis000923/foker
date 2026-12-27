@@ -127,12 +127,12 @@ const READING = new Set(
     'products producto productos catalog catalogo service services servicio servicios principal'
   ).split(' '),
 );
-const onlyReads = (text: string) =>
-  (
-    fold(text)
-      .replace(/\[[^\]]*\]/g, ' ')
-      .match(/[\p{L}\p{N}]+/gu) ?? []
-  ).every((word) => READING.has(word));
+const wordsOf = (text: string): string[] =>
+  fold(text)
+    .replace(/\[[^\]]*\]/g, ' ')
+    .match(/[\p{L}\p{N}]+/gu) ?? [];
+const onlyReads = (path: string, purpose: string) =>
+  wordsOf(purpose).length > 0 && [...wordsOf(path), ...wordsOf(purpose)].every((word) => READING.has(word));
 
 /**
  * Titles of the planned units that the requirements themselves show to be plain. What the person did not declare
@@ -168,8 +168,8 @@ export function plainUnits(project: AutofokerProject, resolved: ResolvedProject)
   if (!architecture.entities.every(isPlain)) return plain;
   const open = new Set(
     (asked?.routes ?? [])
-      .filter((r) => r.purpose && (r.auth === false || (r.auth === undefined && architecture.auth.method === 'none')))
-      .filter((r) => onlyReads(`${r.path} ${r.purpose}`))
+      .filter((r) => r.auth === false || (r.auth === undefined && architecture.auth.method === 'none'))
+      .filter((r) => onlyReads(r.path, r.purpose ?? ''))
       .map((r) => r.path),
   );
   for (const r of architecture.routes) if (!r.auth && open.has(r.path)) plain.add(`Ruta ${r.path}: ${r.purpose}`);

@@ -20,9 +20,14 @@ export interface Reconciled {
   busy: string[];
 }
 
-/** What a title names, without what can change in it: the purpose of a page or the way to sign in. */
-const nameOf = (item: AutofokerItem) =>
-  (item.joined ? null : /^(?:Ruta \S+:|Autenticación)/.exec(item.title)?.[0]) ?? item.title;
+/**
+ * What a title names, without what can change in it: the purpose of a page or the way to sign in. A joined unit
+ * (ADR-078) names each of its parts.
+ */
+const namesOf = (item: AutofokerItem): string[] =>
+  (item.joined ? item.title.split(/; (?=Modelo |Ruta \/)/) : [item.title]).map(
+    (title) => /^(?:Ruta \S+:|Autenticación)/.exec(title)?.[0] ?? title,
+  );
 
 /** Quality, security, performance and delivery speak about all the work, not about one part of it. */
 const speaksOfAll = (item: AutofokerItem) => /^[QSOL]\d+$/.test(item.id);
@@ -51,29 +56,24 @@ export function reconcilePlan(
     const own = new Set(split(a).writable);
     return files.every((p) => own.has(p));
   };
-  const shares = (a: AutofokerItem, b: AutofokerItem) => {
-    const own = new Set(split(a).writable);
-    return split(b).writable.some((p) => own.has(p));
-  };
   /**
    * Where the work of a stored unit is now. Ids move when the plan changes and two pages can share files, so the name
    * comes first. The files only find a unit with a new name, and then more than one can be the answer.
    */
-  const names = new Set(state.items.filter((i) => i.origin === 'plan').map(nameOf));
+  const names = new Set(state.items.filter((i) => i.origin === 'plan').flatMap(namesOf));
   const heirsOf = (old: AutofokerItem): AutofokerItem[] => {
-    const named = plan.find((i) => nameOf(i) === nameOf(old) && i.agent === old.agent);
-    if (named) return [named];
-    // A joined unit (ADR-078) that the new plan cuts again goes on in all its parts.
-    const parts = plan.filter(
-      (i) => old.joined && !names.has(nameOf(i)) && shares(i, old) && (i.joined || old.title.includes(nameOf(i))),
-    );
-    if (parts.length) return parts;
-    const renamed = plan.filter((i) => !names.has(nameOf(i)) && covers(i, old));
+    const own = new Set(namesOf(old));
+    const named = plan.filter((i) => i.agent === old.agent && namesOf(i).some((name) => own.has(name)));
+    if (named.length) return named;
+    const renamed = plan.filter((i) => !namesOf(i).some((name) => names.has(name)) && covers(i, old));
     const sameId = renamed.find((i) => i.id === old.id);
     return sameId ? [sameId] : renamed;
   };
-  /** Planned works in some units. Pages can share files, so the files do not tell that one is missing. */
-  const works = (units: AutofokerItem[]) => units.reduce((n, i) => n + 1 + (i.joined?.length ?? 0), 0);
+  /** Parts of a joined unit that none of its heirs has. */
+  const missing = (old: AutofokerItem, heirs: AutofokerItem[]) => {
+    const there = new Set(heirs.flatMap(namesOf));
+    return old.joined ? namesOf(old).filter((name) => !there.has(name)) : [];
+  };
   const comesFrom = (item: AutofokerItem) =>
     state.items.filter((i) => i.origin === 'plan' && heirsOf(i).some((h) => h.id === item.id));
 
@@ -178,7 +178,7 @@ export function reconcilePlan(
       const heirs = (target ? heirsOf(target) : []).filter((i) => known.has(i.id));
       const name = target ? `${d} (${target.title.slice(0, 60)})` : d;
       if (target && heirs.length) {
-        if (target.joined && target.status !== 'done' && works(heirs) < works([target])) lost.push(name);
+        if (target.status !== 'done') lost.push(...missing(target, heirs).map((part) => `${d} (${part.slice(0, 60)})`));
         return heirs.map((i) => i.id).filter((id) => id !== item.id);
       }
       const now = moved.get(d) ?? d;
