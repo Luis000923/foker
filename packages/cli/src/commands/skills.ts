@@ -39,7 +39,11 @@ export const skillCommands: Command[] = ['list', 'show', 'validate', 'new'].map(
       const loaded = await loadSkill(ctx.cwd, name, options);
       // Foker may be outside the project: there `npx foker` is not this program (ADR-066).
       const { textFor } = await import('@foker/integrations');
-      const skill = { ...loaded, markdown: textFor(ctx.cwd, loaded.markdown) };
+      const skill = {
+        ...loaded,
+        markdown: textFor(ctx.cwd, loaded.markdown),
+        body: textFor(ctx.cwd, loaded.body),
+      };
       const file = ctx.args[1];
       if (file !== undefined) {
         const path = normalizePath(skill.dir, file);
