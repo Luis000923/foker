@@ -37,6 +37,7 @@ export {
 } from './resume.js';
 export * from './router.js';
 export * from './scopes.js';
+export * from './simplicity.js';
 export * from './store.js';
 export * from './tasks.js';
 export * from './technology/index.js';

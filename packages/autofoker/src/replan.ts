@@ -22,8 +22,14 @@ export interface Reconciled {
   to_confirm: string[];
 }
 
-/** What a title names, without what can change in it: the purpose of a page or the way to sign in. */
-const nameOf = (item: AutofokerItem) => /^(?:Ruta \S+:|Autenticación)/.exec(item.title)?.[0] ?? item.title;
+/**
+ * What a title names, without what can change in it: the purpose of a page or the way to sign in. A joined unit
+ * (ADR-078) names each of its parts.
+ */
+const nameOf = (title: string): string => /^(?:Ruta \S+:|Autenticación)/.exec(title)?.[0] ?? title;
+const titlesOf = (item: AutofokerItem): string[] =>
+  item.joined ? item.title.split(/; (?=Modelo |Ruta \/)/) : [item.title];
+const namesOf = (item: AutofokerItem): string[] => titlesOf(item).map(nameOf);
 
 /** Quality, security, performance and delivery speak about all the work, not about one part of it. */
 const speaksOfAll = (item: AutofokerItem) => /^[QSOL]\d+$/.test(item.id);
@@ -59,14 +65,23 @@ export function reconcilePlan(
    * Where the work of a stored unit is now. Ids move when the plan changes and two pages can share files, so the name
    * comes first. The files only find a unit with a new name, and then more than one can be the answer.
    */
-  const names = new Set(state.items.filter((i) => i.origin === 'plan').map(nameOf));
-  const isNamed = (a: AutofokerItem, b: AutofokerItem) => nameOf(a) === nameOf(b) && a.agent === b.agent;
+  const names = new Set(state.items.filter((i) => i.origin === 'plan').flatMap(namesOf));
+  const isNamed = (item: AutofokerItem, name: string, old: AutofokerItem) =>
+    item.agent === old.agent && namesOf(item).includes(name);
   const heirsOf = (old: AutofokerItem): AutofokerItem[] => {
-    const named = plan.filter((i) => isNamed(i, old));
-    if (named.length) return [named.find((i) => i.id === old.id) ?? (named[0] as AutofokerItem)];
-    const renamed = plan.filter((i) => !names.has(nameOf(i)) && covers(i, old));
+    const named = namesOf(old).flatMap((name) => {
+      const all = plan.filter((i) => isNamed(i, name, old));
+      return all.find((i) => i.id === old.id) ?? all[0] ?? [];
+    });
+    if (named.length) return [...new Set(named)];
+    const renamed = plan.filter((i) => !namesOf(i).some((name) => names.has(name)) && covers(i, old));
     const sameId = renamed.find((i) => i.id === old.id);
     return sameId ? [sameId] : renamed;
+  };
+  /** Parts of a joined unit that none of its heirs has. */
+  const missing = (old: AutofokerItem, heirs: AutofokerItem[]) => {
+    const there = new Set(heirs.flatMap(namesOf));
+    return old.joined ? namesOf(old).filter((name) => !there.has(name)) : [];
   };
   const comesFrom = (item: AutofokerItem) =>
     state.items.filter((i) => i.origin === 'plan' && heirsOf(i).some((h) => h.id === item.id));
@@ -110,13 +125,24 @@ export function reconcilePlan(
   // A paused or cancelled unit that the new plan does not name stays, even if other work has its files: a later plan
   // could bring it back as pending. If other work has its id now, it takes a free one.
   const isStopped = (i: AutofokerItem) => i.status === 'paused' || i.status === 'cancelled';
-  const gone = state.items.filter((i) => i.origin === 'plan' && isStopped(i) && !plan.some((p) => isNamed(p, i)));
+  const unnamed = (i: AutofokerItem) => namesOf(i).filter((name) => !plan.some((p) => isNamed(p, name, i)));
+  const gone = state.items.filter((i) => i.origin === 'plan' && isStopped(i) && unnamed(i).length > 0);
   const moved = new Map<string, string>();
   let last = Math.max(
     0,
     ...[...plan, ...state.items].flatMap((i) => (/^T\d+$/.test(i.id) ? [Number(i.id.slice(1))] : [])),
   );
-  for (const i of gone) if (planIds.has(i.id)) moved.set(i.id, `T${String(++last).padStart(2, '0')}`);
+  // The plan has some parts of a joined unit: only the others stay, as a unit that never began.
+  const partly = new Map(
+    gone
+      .map((i) => [i.id, unnamed(i)] as const)
+      .filter(([id, lost]) => {
+        const old = previous.get(id) as AutofokerItem;
+        return lost.length < namesOf(old).length;
+      }),
+  );
+  for (const i of gone)
+    if (planIds.has(i.id) || partly.has(i.id)) moved.set(i.id, `T${String(++last).padStart(2, '0')}`);
   const goneIds = new Set(gone.map((i) => i.id));
   const busy = state.items
     .filter(
@@ -201,6 +227,21 @@ export function reconcilePlan(
     .filter((i) => goneIds.has(i.id) || (droppedIds.has(i.id) && stays.has(i.id)))
     .map((i): AutofokerItem => {
       const id = moved.get(i.id);
+      const parts = partly.get(i.id);
+      if (id && parts) {
+        const { joined, ...rest } = i;
+        const lost = titlesOf(i).filter((title) => parts.includes(nameOf(title)));
+        return {
+          ...rest,
+          id,
+          title: lost.join('; '),
+          // Always ids before its own, so they own no unit of a later plan (`joinedOwners`).
+          ...(lost.length > 1 ? { joined: joined?.slice(0, lost.length - 1) } : {}),
+          task_id: null,
+          evidence_hash: null,
+          next_action: i.next_action?.replace(i.id, id) ?? null,
+        } as AutofokerItem;
+      }
       return id ? { ...i, id, next_action: i.next_action?.replace(i.id, id) ?? null } : i;
     });
   const known = new Set([...planned, ...held, ...apart].map((i) => i.id));
@@ -211,13 +252,17 @@ export function reconcilePlan(
     const deps = item.deps.flatMap((d) => {
       const target = previous.get(d);
       if (target && target.origin !== 'plan' && known.has(d)) return [d];
-      const heirs = (target ? heirsOf(target) : []).map((i) => i.id).filter((id) => known.has(id));
-      if (heirs.length) return heirs.filter((id) => id !== item.id);
+      const heirs = (target ? heirsOf(target) : []).filter((i) => known.has(i.id));
+      const name = target ? `${d} (${target.title.slice(0, 60)})` : d;
+      if (target && heirs.length) {
+        if (target.status !== 'done') lost.push(...missing(target, heirs).map((part) => `${d} (${part.slice(0, 60)})`));
+        return heirs.map((i) => i.id).filter((id) => id !== item.id);
+      }
       const now = moved.get(d) ?? d;
       if (target && target.status !== 'cancelled' && (goneIds.has(d) || droppedIds.has(d)) && known.has(now))
         return [now];
       // Work that was verified before it left the plan is a condition already met.
-      if (target?.status !== 'done') lost.push(target ? `${d} (${target.title.slice(0, 60)})` : d);
+      if (target?.status !== 'done') lost.push(name);
       return [];
     });
     const next = { ...item, deps: [...new Set(deps)] };

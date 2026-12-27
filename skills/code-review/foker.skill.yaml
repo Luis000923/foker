@@ -1,6 +1,6 @@
 schema_version: 1
 name: code-review
-version: 1.1.0
+version: 1.2.0
 purpose: "Reviews a diff for defects, security and missing tests. Use to check a change that someone else wrote."
 triggers:
   keywords: [code-review]

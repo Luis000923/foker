@@ -3,7 +3,7 @@ name: code-review
 description: Reviews a diff for defects, security and missing tests. Use to check a change that someone else wrote.
 license: MIT
 metadata:
-  foker-skill-version: "1.1.0"
+  foker-skill-version: "1.2.0"
   foker-contract: "foker.skill.yaml"
   foker-category: "management"
 ---
@@ -17,6 +17,7 @@ metadata:
 4. Report by severity: `file:line`, the input that fails, the fix.
 5. New identifiers, comments and tests are in English unless the project or the user says otherwise.
 6. Do not approve: Foker gates decide.
+7. Only if the person asks about complexity or for an audit of it, read `references/complexity.md`.
 
 ## Validation
 Every finding names a concrete failure. If there are none, say so and list what you did not review.

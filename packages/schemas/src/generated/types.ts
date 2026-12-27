@@ -2242,6 +2242,10 @@ max_parallel?: number
  * ADR-073. How much process a task gets. `auto` decides from its size, its risk and what is not known.
  */
 policy?: ("auto" | "direct" | "light" | "standard" | "advanced")
+/**
+ * ADR-078, experimental. `balanced` joins similar planned units, makes the tests of a request part of its work and adds one rule about reuse to each brief of code. It never changes gates, scopes or approvals.
+ */
+simplicity?: ("off" | "balanced")
 }
 /**
  * ADR-054. Checkpoints kept per run. The latest valid one and pause checkpoints are never deleted.
@@ -2372,6 +2376,12 @@ paused_from?: ("pending" | "blocked" | "failed" | null)
  * How much process the plan gave this work (ADR-073).
  */
 execution?: ("direct" | "light" | "standard" | "advanced")
+/**
+ * Planned units that this one took in (ADR-078). A new plan joins these again and no others.
+ *
+ * @maxItems 20
+ */
+joined?: []|[string]|[string, string]|[string, string, string]|[string, string, string, string]|[string, string, string, string, string]|[string, string, string, string, string, string]|[string, string, string, string, string, string, string]|[string, string, string, string, string, string, string, string]|[string, string, string, string, string, string, string, string, string]|[string, string, string, string, string, string, string, string, string, string]|[string, string, string, string, string, string, string, string, string, string, string]|[string, string, string, string, string, string, string, string, string, string, string, string]|[string, string, string, string, string, string, string, string, string, string, string, string, string]|[string, string, string, string, string, string, string, string, string, string, string, string, string, string]|[string, string, string, string, string, string, string, string, string, string, string, string, string, string, string]|[string, string, string, string, string, string, string, string, string, string, string, string, string, string, string, string]|[string, string, string, string, string, string, string, string, string, string, string, string, string, string, string, string, string]|[string, string, string, string, string, string, string, string, string, string, string, string, string, string, string, string, string, string]|[string, string, string, string, string, string, string, string, string, string, string, string, string, string, string, string, string, string, string]|[string, string, string, string, string, string, string, string, string, string, string, string, string, string, string, string, string, string, string, string]
 /**
  * The scope is the default of the command that added the task: it says where the agent may write, not how wide the work is.
  */

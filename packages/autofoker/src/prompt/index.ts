@@ -4,6 +4,7 @@ import type { AutofokerItem } from '@foker/schemas';
 import { msg } from '../messages.js';
 import { cleanText, sanitizeText } from '../protect.js';
 import type { ProjectRecognition } from '../recognize.js';
+import { type Backlog, foldTests } from '../simplicity.js';
 import { classifyTitle, MAX_TASK_INPUT_BYTES, MAX_TASKS_PER_CALL } from '../tasks.js';
 import { conceptsOf } from './concepts.js';
 import { type Criterion, isTrivial, type QualityLine, qualityFor } from './criteria.js';
@@ -39,6 +40,8 @@ export interface PromptProject {
   checks?: readonly string[];
   /** Existing files from the Project Map. */
   paths?: readonly string[];
+  /** Only with `execution.simplicity: balanced` (ADR-078): what the backlog already has. */
+  balanced?: { existing: Backlog };
 }
 
 export interface PromptInput extends PromptProject {
@@ -365,7 +368,13 @@ export function optimizePrompt(input: PromptInput): PromptBrief {
   const language = input.language;
   const t = T[language];
   const rec = input.recognition;
-  const { segments, flagged, used } = segmentsFor(original, answers);
+  const { segments: found, flagged, used } = segmentsFor(original, answers);
+  const segments = input.balanced
+    ? foldTests(found, input.balanced.existing, (unit, criterion) => ({
+        ...unit,
+        details: [...unit.details, criterion],
+      }))
+    : found;
   if (segments.length > MAX_TASKS_PER_CALL)
     throw new FokerError('FKR-INP-001', msg('tasks.tooManyPerCall', { max: MAX_TASKS_PER_CALL }));
   const index = indexSkills(usableSkills(input));
