@@ -22,7 +22,8 @@ el secreto. Los ejemplos y placeholders evidentes se descartan.
 En un archivo de configuración (`.env.example`, `.env.sample`, YAML, JSON con comentarios, TOML, INI, `.properties`,
 `.conf`) también se leen los comentarios. La regla `secret/config-comment` avisa cuando un nombre que suena a secreto va
 seguido de algo con forma de valor real, o cuando una dirección lleva usuario y contraseña. Un marcador (`change-me`,
-`<token>`), una referencia (`${VAR}`) o una frase de documentación no avisan. El aviso da el archivo, la línea y la
+`<token>`), una referencia (`${VAR}`) o una frase de documentación no avisan. Como cualquier otro hallazgo de secretos,
+detiene la puerta de una tarea si la línea es nueva: basta con borrar el valor o escribir un marcador. El aviso da el archivo, la línea y la
 regla, nunca el valor. No se ven una contraseña hecha de palabras corrientes dentro de una frase ni un valor sin un
 nombre delante.
 

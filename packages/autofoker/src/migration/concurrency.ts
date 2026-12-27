@@ -256,9 +256,10 @@ export function compareBursts(file: ScenarioFile, original: Bursts, migrated: Bu
     };
     return [
       {
-        id: s.id,
+        // Its steps have a result of their own.
+        id: s.steps.length ? `${s.id} (at once)` : s.id,
         covers: s.covers,
-        steps: s.steps.length + 1,
+        steps: 1,
         evidence: 'requests',
         concurrency: kind,
         differences: kind === 'INTRODUCED_REGRESSION' || kind === 'EXISTING_DEFECT' ? [difference] : [],

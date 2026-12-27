@@ -61,11 +61,22 @@ const PUBLIC =
   /^(?:root|admin|administrator|postgres|mysql|mariadb|guest|user|username|test|testing|demo|default|local|secret|password|passwd|token|string|text|number|integer|boolean|bool|required|optional|requerid[oa]|opcional|none|null|nil|empty|vac[ií][oa]|true|false|yes|no|hash|hashed|plain|encrypted|bearer|basic|base64|bcrypt|argon2(?:id?)?|scrypt|unused|disabled|enabled|deprecated|generated|hidden|unset|missing|here|see|the|this|same|only|not?|and|or|for|de|del|la|el|para)$/i;
 /** `sha256`, `utf8`, `30min`, `v2`, `32-byte`, `s3`, `127.0.0.1`: letters and digits that name something public. */
 const TECHNICAL =
-  /^(?:(?:sha|md|utf|base|oauth|aes|rsa|hmac|hs|rs|es|ps|ed|pbkdf|ipv|http|tls|ssl|v|s|x|p|ec|id|web|node|php|python|java)[-_]?\d+(?:[-_.]\w{1,8})?|\d+[-_.]?[a-z]{1,6}|\d+(?:\.\d+)+)$/i;
+  /^(?:(?:sha|md|utf|base|oauth|aes|rsa|hmac|hs|rs|es|ps|ed|pbkdf|ipv|http|tls|ssl|v|s|x|p|ec|id|web|node|php|python|java)[-_]?\d+(?:[-_.]\w{1,8})?|utf8mb\d\w*|log4j2?|k8s|i18n|l10n|\d+[-_.]?[a-z]{1,6}|v?\d+(?:\.\d+)+(?:-\w{1,12})?)$/i;
+const publicWord = (word: string) => PLACEHOLDER.test(word) || PUBLIC.test(word) || TECHNICAL.test(word);
 
 /** Whether a word that comes after the name of a secret looks like the secret. */
 function valueLike(word: string, name: string, how: { quoted: boolean; told: boolean; alone: boolean }): boolean {
-  if (word.length < 4 || PLACEHOLDER.test(word) || PUBLIC.test(word) || TECHNICAL.test(word)) return false;
+  if (word.length < 4 || publicWord(word)) return false;
+  // `HS256/RS256`
+  if (/[/|,]/.test(word) && word.split(/[/|,]/).every(publicWord)) return false;
+  // `pin` and `pass` are verbs and nouns of other things: `pin v4`, `Max pass 1000`.
+  if (
+    !how.told &&
+    (/^(?:pin|pw|otp)$/i.test(name)
+      ? !/^[A-Z]+$/.test(name) || !/^\d{4,8}$/.test(word)
+      : /^pass$/i.test(name) && /^\d+$/.test(word))
+  )
+    return false;
   // A place where it is kept: a path, an address, the name of a variable or of a file.
   if (/^(?:[a-z][a-z0-9+.-]*:\/\/|\.{0,2}\/|~|@)/i.test(word) || /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/.test(word))
     return false;

@@ -536,7 +536,7 @@ export async function acquireLock(path: string, options: LockOptions = {}): Prom
   }
   const detail =
     last?.verdict === 'foreign_host'
-      ? ` (propietario en otro host: ${last.owner?.host}; no se rompe automáticamente)`
+      ? ` (propietario en otro host: ${last.owner?.host}; no se rompe automáticamente; si allí no hay procesos de Foker activos, elimina ${path} manualmente)`
       : last?.verdict === 'unknown'
         ? ` (propietario desconocido: formato anterior o escritura ajena; si no hay procesos de Foker activos, elimina ${path} manualmente)`
         : last?.owner && last.verdict === 'stale'

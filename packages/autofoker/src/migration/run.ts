@@ -354,6 +354,7 @@ export function scenarioTemplate(m: Migration): string {
           '#     covers: [C01]',
           '#     concurrent: { times: 10, send: { path: /orders, form: { name: "Ana {id}" } }, read: { path: /orders }, each: "Ana {id}" }',
           '#   `{id}` is different in each request. Limited stock: `statuses: { 201: 1, 409: 9 }`, `rounds: 1`, `shows: [text]`.',
+          '#   Its `steps` go first for each visitor: a login, or the page of a form with a CSRF token.',
           '#   Start both with several workers (PHP: PHP_CLI_SERVER_WORKERS=8), or nothing happens at once.',
         ]
       : []),

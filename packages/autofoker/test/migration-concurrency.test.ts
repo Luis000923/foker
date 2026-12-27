@@ -11,6 +11,7 @@ import {
   buildRequest,
   classify,
   compareBursts,
+  compareWith,
   concurrencyOf,
   createPlan,
   parseScenarios,
@@ -149,6 +150,20 @@ describe('requests at once in a migration', () => {
     );
   });
 
+  it('compares the steps that come before a burst', async () => {
+    const parsed = parseScenarios(
+      `schema_version: 1\nscenarios:\n  - id: both\n    covers: [C01]\n    steps: [{ path: /names }]\n    concurrent: ${NAMES}\n`,
+    );
+    const baseline = await recordBaseline(parsed, await app('safe', 3));
+    expect(baseline['both']).toHaveLength(1);
+    const same = await compareWith(parsed, baseline, await app('safe', 3), async () => null as never);
+    expect(same.map((r) => [r.id, r.verdict])).toEqual([['both', 'VERIFIED']]);
+    const other = await compareWith(parsed, baseline, await app('safe', 9), async () => null as never);
+    expect(other.map((r) => [r.id, r.verdict])).toEqual([['both', 'FAILED']]);
+    const bursts = await sendBursts(parsed, await app('safe'), 'original');
+    expect(compareBursts(parsed, bursts, bursts).map((r) => r.id)).toEqual(['both (at once)']);
+  });
+
   it('remembers what the original lost, and never a refusal or an error', () => {
     const good: Burst = { requests: 1, statuses: {}, faults: {}, inconclusive: null };
     const before = { a: { ...good, faults: { lost: 2, refused: 5, server_error: 1 } } };
@@ -181,6 +196,7 @@ describe('requests at once in a migration', () => {
       [`{ ${send}, read: { path: / }, each: "Ana" }`, /contener \{id\}/],
       [`{ send: { path: /names }, read: { path: / }, each: "{id}" }`, /send tiene que contener/],
       [`{ ${send}, read: { path: /, method: POST }, each: "{id}" }`, /solo consulta/],
+      [`{ ${send}, statuses: {} }`, /al menos una respuesta/],
       [`{ ${send}, statuses: { 201: 1 }, times: 51 }`, /times va de 2 a 50/],
       [`{ ${send}, statuses: { 201: 1 }, rounds: 21 }`, /rounds va de 1 a 20/],
       [`{ send: { path: "//example.com/x" }, statuses: { 201: 1 } }`, /una sola \//],

@@ -39,6 +39,12 @@ const PROSE = [
   'postgres://<user>:<password>@localhost/app',
   'use utf8 and base64, see crypt(3)',
   "don't put the password here",
+  'pin v4.2.2',
+  'pin: v4.2.2',
+  'pin 2024 release of the image',
+  'Max pass 1000',
+  'jwt secret: HS256/RS256',
+  'api key: log4j2',
 ];
 const FORMATS: [string, (comment: string) => string][] = [
   ['config/app.example.yml', (c) => `db:\n  # ${c}\n  host: localhost`],

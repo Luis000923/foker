@@ -139,7 +139,8 @@ lee después los datos:
 ```
 
 `{id}` es distinto en cada petición; `{n}` y `{round}` son números. Para un recurso limitado, `statuses: { 201: 1, 409: 9 }`
-con `rounds: 1`. Arranca las dos aplicaciones con varios procesos (`PHP_CLI_SERVER_WORKERS=8` en PHP): si no, nada
+con `rounds: 1`. Cada visitante hace antes los `steps` del escenario: ahí van el inicio de sesión o la página del
+formulario con token CSRF. Arranca las dos aplicaciones con varios procesos (`PHP_CLI_SERVER_WORKERS=8` en PHP): si no, nada
 coincide. Solo se admiten direcciones de este equipo.
 
 | Clasificación | Significa | Efecto |

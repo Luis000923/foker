@@ -158,6 +158,8 @@ function parseConcurrent(x: unknown, at: string): NonNullable<Scenario['concurre
   const statuses = isRecord(x['statuses'])
     ? Object.fromEntries(Object.entries(x['statuses']).map(([k, v]) => [k, Number(v)]))
     : undefined;
+  if (statuses && (!Object.keys(statuses).length || Object.values(statuses).some((n) => !Number.isInteger(n) || n < 0)))
+    throw bad(`${at}: statuses necesita al menos una respuesta con su número, como { 201: 1, 409: 9 }`);
   if (!each && !shows?.length && !statuses)
     throw bad(`${at}: di cómo se sabe que los datos están bien: each, shows o statuses`);
   if ((each || shows?.length) && !read) throw bad(`${at}: each y shows necesitan read`);
@@ -496,8 +498,8 @@ export async function recordBaseline(file: ScenarioFile, source: URL): Promise<B
   const ignore = file.ignore.map((i) => new RegExp(i.pattern, 'g'));
   const baseline: Baseline = {};
   for (const scenario of file.scenarios) {
-    // Requests at once are sent after everything else, because they change the data.
-    if (scenario.snapshot || scenario.concurrent) continue;
+    // Requests at once are sent after everything else, because they change the data. The steps before them are compared.
+    if (scenario.snapshot || (scenario.concurrent && !scenario.steps.length)) continue;
     const visitor = new Visitor(source, (p) => mapPath(p, rules), ignore);
     const seen: Observed[] = [];
     for (const step of scenario.steps) seen.push(await visitor.go(step, step.path));
@@ -543,7 +545,7 @@ export async function compareWith(
   const ignore = file.ignore.map((i) => new RegExp(i.pattern, 'g'));
   const results: ScenarioResult[] = [];
   for (const scenario of file.scenarios) {
-    if (scenario.concurrent) continue;
+    if (scenario.concurrent && !scenario.steps.length) continue;
     const original = baseline[scenario.id];
     const differences: Difference[] = [];
     let missing = !original;

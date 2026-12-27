@@ -34,6 +34,7 @@ An application that writes data needs one scenario with `concurrent`, sent to bo
 ```
 
 - A limited resource: `statuses: { 201: 1, 409: 9 }`, `shows: ['"left":0']` and `rounds: 1`.
+- Each visitor makes the `steps` of the scenario first: put there the login, or the page of the form that has a CSRF token.
 - Load the synthetic data again before each comparison, and start both applications with several workers.
 - `EQUIVALENT` and `IMPROVED_BEHAVIOR` pass. `INTRODUCED_REGRESSION` fails. `EXISTING_DEFECT` means that both do it: the
   data is still wrong, so correct it in the new application or let a person decide.
