@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { configDefaults, defineConfig } from 'vitest/config';
 import { enterTestNamespace } from './scripts/test-namespace.js';
+import { DurationSequencer } from './scripts/test-shard.js';
 
 // Linux: re-run inside a user/mount namespace whose private tmpfs the kernel frees at exit (scripts/test-namespace.ts).
 await enterTestNamespace();
@@ -21,6 +22,8 @@ export default defineConfig({
     include: ['packages/*/src/**/*.test.ts', 'packages/*/test/**/*.test.ts'],
     exclude: [...configDefaults.exclude],
     environment: 'node',
+    // `--shard` and the order in CI follow the measured duration of each file (scripts/test-shard.ts).
+    sequence: { sequencer: DurationSequencer },
     // Private temporary directory per run (namespace tmpfs, or kept and reported); reports writes outside it.
     // Then a temporary HOME and configuration inside it, with a tripwire on the real files (scripts/test-home.ts).
     globalSetup: ['./scripts/test-tmp.ts', './scripts/test-home.ts'],
