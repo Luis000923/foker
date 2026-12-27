@@ -400,6 +400,14 @@ describe('item lifecycle', () => {
     expect(requestOf(one)).not.toBe(requestOf(other));
   });
 
+  it.each([
+    ['MIG-0001 redo M02 after CP-003: Move orders', 'MIG-0001 redo M02 after CP-005: Move orders'],
+    ['MIG-0001 fix C01 (1): orders', 'MIG-0001 fix C01 (2): orders'],
+    ['Performance thresholds: max_js', 'Performance thresholds: max_js, max_css'],
+  ])('%s and %s are one request', (one, other) => {
+    expect(requestOf(one)).toBe(requestOf(other));
+  });
+
   it('the step of a person that is separated from cancelled work has no trace of the cancellation', async () => {
     const { root } = await project();
     const options = { defaultScope: ['src/**'], protectedPaths: ['infra/**'] };
