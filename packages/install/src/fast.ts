@@ -28,9 +28,23 @@ export function managedFilesPresent(root: string): boolean {
   }
 }
 
+/** Units of a migration that are not closed, in the backlog of this folder. Its files stay after the end, so they say nothing. */
+export function openMigration(root: string): boolean {
+  try {
+    const { items } = JSON.parse(readFileSync(join(root, '.foker', 'autofoker', 'state.json'), 'utf8')) as {
+      items?: { title?: string; status?: string }[];
+    };
+    return (items ?? []).some(
+      (i) => /^MIG-\d{4} /.test(i.title ?? '') && !['done', 'cancelled'].includes(i.status ?? ''),
+    );
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Cache key of the session context: installer version, config bytes, presence of managed files and the trust
- * store's size and mtime (running `foker trust` changes it). Any change recomputes the context.
+ * Cache key of the session context: installer version, config bytes, presence of managed files, the trust
+ * store's size and mtime (running `foker trust` changes it), the person's language and whether a migration is open. Any change recomputes the context.
  */
 export function sessionKey(root: string, env: NodeJS.ProcessEnv, version: string): string | undefined {
   const config = fileHash(join(root, 'foker.config.yaml'));
@@ -44,7 +58,9 @@ export function sessionKey(root: string, env: NodeJS.ProcessEnv, version: string
     // No trust store yet.
   }
   // Files that feed the effective-command binding (ADR-056): a change can make trust stale.
-  return sha256(`${version}\n${config}\n${trust}\n${bindingFilesKey(root)}`);
+  return sha256(
+    `${version}\n${config}\n${trust}\n${bindingFilesKey(root)}\n${fileHash(join(root, '.foker', 'personal.json')) ?? ''}\n${openMigration(root)}`,
+  );
 }
 
 /** Root files read by the command binding (package manager config and workspace layout). */

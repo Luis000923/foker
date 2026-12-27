@@ -925,11 +925,12 @@ Genera o actualiza la configuración de los agentes anfitriones
 
 ## foker language
 
-Muestra o cambia el idioma (es/en) en que los agentes se comunican con el usuario del proyecto y ejecuta sync
+Muestra o cambia el idioma (es/en) en que los agentes te hablan: una preferencia tuya, que Git no ve. Con --project, el de todo el proyecto, y ejecuta sync
 
 | Flag | Tipo | Default | Descripción |
 |---|---|---|---|
 | --select | boolean | false | Abre el selector interactivo (requiere TTY) |
+| --project | boolean | false | Cambia el idioma de todo el proyecto en sus archivos versionados y ejecuta sync |
 
 ## foker models
 

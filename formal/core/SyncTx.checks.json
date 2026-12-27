@@ -193,12 +193,12 @@
       "requirement": "Two synchronizations never write at the same time.",
       "code": [
         "packages/cli/src/sync-transaction.ts#async function acquireLock",
-        "packages/cli/src/sync-transaction.ts#async function lockIsStale"
+        "packages/cli/src/sync-transaction.ts#async function legacyLockEnded"
       ],
       "tests": [
         "packages/cli/test/sync-transaction.test.ts#a live owner keeps the sync lock however old it is",
         "packages/cli/test/sync-transaction.test.ts#20: the lock is atomic",
-        "packages/cli/test/sync-transaction.test.ts#22: a takeover never displaces a lock"
+        "packages/cli/test/sync-transaction.test.ts#22: a takeover of an old lock directory never displaces a lock"
       ]
     },
     {

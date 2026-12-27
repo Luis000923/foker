@@ -133,8 +133,10 @@ const int = (ctx: Context, name: string) => {
 type SessionHost = HostTarget | typeof HUMAN_SESSION_KIND;
 
 function host(ctx: Context): SessionHost | undefined {
-  const value = text(ctx, 'host');
-  if (!value) return undefined;
+  const given = text(ctx, 'host');
+  if (!given) return undefined;
+  // The name of the program, which is what an agent knows of itself.
+  const value = given === 'claude' ? 'claude-code' : given;
   if (value === HUMAN_SESSION_KIND) return value;
   if (!HOSTS.includes(value as HostTarget))
     throw new FokerError('FKR-INP-001', msg('cli.hostInvalid', { hosts: [...HOSTS, HUMAN_SESSION_KIND].join('|') }));
@@ -426,7 +428,7 @@ export function briefView(brief: Brief): Record<string, unknown> {
     scope: brief.scope_default ? 'the project, except the protected paths' : brief.scope,
     approval_required: brief.access?.approval_required,
     description: brief.description,
-    ...(brief.how ? { how: brief.how } : {}),
+    ...(brief.how ? { how: brief.how, how_from: brief.how_from } : {}),
     ...(brief.already ? { already: brief.already } : {}),
     acceptance: brief.acceptance,
     tests: brief.tests,
@@ -572,6 +574,8 @@ async function action(ctx: Context, root: string, name: string, id: string | und
           : 1;
       const lines = [
         `${result.id}: ${result.state}${result.commit ? ` · commit ${result.commit.slice(0, 12)}` : ''}`,
+        ...(result.validation === 'passed_again' ? ['  validada otra vez: se editó después de la primera'] : []),
+        ...(result.templates ? [`  plantillas comprobadas: ${result.templates.join(', ')}`] : []),
         ...(result.not_committed ? [`  ! sin commit: ${result.not_committed}`] : []),
         ...(result.not_claimed ? [`  ! siguiente sin reclamar: ${result.not_claimed}`] : []),
         ...problems.map((p) => `  ✗ ${p.gate} ${p.status}${p.file ? ` ${p.file}` : ''}: ${p.message}`),

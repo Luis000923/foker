@@ -230,7 +230,7 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv, io: IO): Prom
       (small.lossy || result.compact !== undefined) && !argv.includes('--dry-run')
         ? await keepWhole(
             result,
-            [commandName, ...argv.slice(1, 3).filter((a) => !a.startsWith('-'))].join(' '),
+            result.keepAs ?? [commandName, ...argv.slice(1, 3).filter((a) => !a.startsWith('-'))].join(' '),
             workingRoot,
           )
         : undefined;

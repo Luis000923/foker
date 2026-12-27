@@ -22,6 +22,9 @@ import {
   gitIgnoredPaths,
   gitOptional,
   gitText,
+  loadConfig,
+  personalLanguage,
+  savePersonalLanguage,
   TaskStore,
   withLock,
 } from '@foker/engine';
@@ -31,7 +34,16 @@ import { scanTree } from '../recognize.js';
 import { readInside, StateStore } from '../store.js';
 import { addTasks } from '../tasks.js';
 import { technologyProfile } from '../technology/index.js';
+import { isTemplate, templateProblem } from '../templates.js';
 import { characterize } from './characterize.js';
+import {
+  type Bursts,
+  type ConcurrencyResult,
+  compareBursts,
+  concurrencyOf,
+  rememberRaces,
+  sendBursts,
+} from './concurrency.js';
 import {
   type Baseline,
   compareWith,
@@ -75,6 +87,8 @@ export interface Verification {
   /** What a scenario says about each rule of the plan that some scenario names. The others are not tested. */
   rules?: { id: string; verdict: Verdict }[];
   ignored: ScenarioFile['ignore'];
+  /** Several requests at once. Without one, versions before 0.1.6-beta.8 or a migration that they planned. */
+  concurrency?: ConcurrencyResult;
   /** The files of the workspace when it was verified: a later change makes the result old. */
   workspace_hash: string;
 }
@@ -100,6 +114,8 @@ export interface Migration {
   } | null;
   baseline: { at: string; scenarios_hash: string } | null;
   verification: Verification | null;
+  /** Planned by a version that asks for requests at once when the application writes. The older ones go on as they were. */
+  asks_concurrency?: boolean;
 }
 
 const bad = (message: string) => new FokerError('FKR-INP-001', message);
@@ -264,6 +280,7 @@ export async function createPlan(
     workspace: null,
     baseline: null,
     verification: null,
+    asks_concurrency: true,
   });
   const real = await realpath(root);
   const commit = await gitOptional(root, ['rev-parse', '--verify', '-q', 'HEAD']).catch(() => null);
@@ -329,6 +346,18 @@ export function scenarioTemplate(m: Migration): string {
         (step) => `      - { path: ${yamlText(step.path)}${step.form ? `, form: ${JSON.stringify(step.form)}` : ''} }`,
       ),
     ]),
+    ...(m.inventory.components.some((c) => c.kind === 'endpoint' && /^(POST|PUT|PATCH|DELETE|ANY) /.test(c.name)) ||
+    (m.inventory.forms ?? []).some((f) => f.method !== 'GET')
+      ? [
+          '# It may write data: send several requests at once in one scenario, or say why not in `no_concurrency: "…"`.',
+          '#   - id: at-once',
+          '#     covers: [C01]',
+          '#     concurrent: { times: 10, send: { path: /orders, form: { name: "Ana {id}" } }, read: { path: /orders }, each: "Ana {id}" }',
+          '#   `{id}` is different in each request. Limited stock: `statuses: { 201: 1, 409: 9 }`, `rounds: 1`, `shows: [text]`.',
+          '#   Its `steps` go first for each visitor: a login, or the page of a form with a CSRF token.',
+          '#   Start both with several workers (PHP: PHP_CLI_SERVER_WORKERS=8), or nothing happens at once.',
+        ]
+      : []),
     ...(rest.length ? ['# Still without a scenario:'] : []),
     ...rest.map((c) => `#   ${c.id} ${c.kind}: ${c.name.replace(/[\r\n]/g, ' ')}`),
     '',
@@ -541,7 +570,12 @@ export async function startMigration(
         const force = cut ? ['--force', '--force'] : lost ? ['--force'] : [];
         await gitText(root, [...NO_HOOKS, 'worktree', 'add', '--quiet', ...force, ...from]);
       }
-      migration.workspace.not_copied = [...new Set([...secrets, ...(await leaveOutSecrets(target))])].sort();
+      const left = await leaveOutSecrets(target);
+      // A template without values is in the workspace, so it is not said to be missing.
+      const { policy } = await loadConfig(target);
+      const kept = (p: string) =>
+        !left.includes(p) && isTemplate(p, policy.secret_globs) && existsSync(join(target, p));
+      migration.workspace.not_copied = [...new Set([...secrets.filter((p) => !kept(p)), ...left])].sort();
       await save(root, migration, options.clock);
     } else {
       for (const path of Object.keys(migration.source.files)) await copyMissing(root, target, path);
@@ -551,6 +585,9 @@ export async function startMigration(
     await mkdir(join(target, '.foker'), { recursive: true, mode: 0o700 });
     // Foker's state never becomes part of the migrated project, whatever its .gitignore says.
     await writeFile(join(target, '.foker', '.gitignore'), '*\n');
+    // The same person goes on there: their language is not asked again.
+    const language = await personalLanguage(root);
+    if (language) await savePersonalLanguage(target, language);
     if (!versioned && !(await hasOwnHistory(target))) await firstCommit(target);
 
     // From the backlog of the workspace and not from the record: an interruption may leave the tasks without their
@@ -604,6 +641,8 @@ export async function startMigration(
     // The state goes last: with it the workspace holds the current copy, and everything it needs is there.
     await mkdir(join(target, dirOf(migration.id)), { recursive: true, mode: 0o700 });
     if (baseline) await atomicJson(join(target, dirOf(migration.id), 'baseline.json'), baseline);
+    const bursts = await readJson<Bursts>(home, `${dirOf(migration.id)}/concurrency.json`);
+    if (bursts) await atomicJson(join(target, dirOf(migration.id), 'concurrency.json'), bursts);
     await atomicJson(join(target, MIGRATIONS, 'index.json'), [migration.id]);
     await save(target, migration, options.clock);
     await save(root, migration, options.clock);
@@ -622,15 +661,18 @@ async function checkedOut(target: string): Promise<boolean> {
 /**
  * Git checks out a sensitive file that somebody committed. It leaves the workspace, and the mark of Git keeps that from
  * looking like a deletion, so no commit of the migration removes it. A file that differs from the commit is somebody's.
+ * A template of environment variables that holds no value stays: there is nothing in it to protect.
  */
 async function leaveOutSecrets(target: string): Promise<string[]> {
   const { secrets } = await scanTree(target);
+  const { policy } = await loadConfig(target);
   const removed: string[] = [];
   for (const secret of secrets) {
     const listed = await gitText(target, ['--literal-pathspecs', 'ls-files', '-z', '--', secret]);
     for (const path of listed.split('\0').filter(Boolean)) {
       if ((await gitOptional(target, ['--literal-pathspecs', 'diff', '--quiet', 'HEAD', '--', path])) === null)
         continue;
+      if (isTemplate(path, policy.secret_globs) && !(await templateProblem(target, path))) continue;
       await gitText(target, ['update-index', '--skip-worktree', '--', path]);
       await rm(join(target, path), { force: true });
       removed.push(path);
@@ -806,6 +848,8 @@ const scenariosHash = (file: ScenarioFile) =>
       file.scenarios.map((s) => [
         s.id,
         s.steps.map(({ target_path: _t, compare: _c, redirects: _r, without_form: _w, ...step }) => step),
+        // Another burst needs another one of the original. The address in the new application does not.
+        ...(s.concurrent ? [JSON.stringify(s.concurrent, (k, v) => (k === 'target_path' ? undefined : v))] : []),
       ]),
     ]),
   );
@@ -825,6 +869,10 @@ export async function baselineMigration(cwd: string, id: string | undefined, sou
     if (error instanceof FokerError) throw error;
     throw bad(`La aplicación original no responde en ${url.origin} (${(error as Error).name})`);
   });
+  const sent = await sendBursts(file, url, 'original');
+  const same = found.migration.baseline?.scenarios_hash === scenariosHash(file);
+  const known = same ? await readJson<Bursts>(found.home, `${dirOf(found.migration.id)}/concurrency.json`) : undefined;
+  const bursts = known ? rememberRaces(sent, known) : sent;
   const { failed, total } = crashes(baseline);
   if (total && failed.length === total)
     throw bad(
@@ -832,6 +880,7 @@ export async function baselineMigration(cwd: string, id: string | undefined, sou
     );
   return withCurrent(cwd, found.migration.id, async ({ migration, home }) => {
     await atomicJson(join(home, dirOf(migration.id), 'baseline.json'), baseline);
+    await atomicJson(join(home, dirOf(migration.id), 'concurrency.json'), bursts);
     migration.baseline = { at: now(clock), scenarios_hash: scenariosHash(file) };
     await save(home, migration, clock);
     return { migration, baseline, failed };
@@ -962,17 +1011,25 @@ export async function verifyMigration(
   );
   const wrong = file.scenarios.flatMap((s) => s.covers).filter((c) => !known.has(c));
   if (wrong.length) throw bad(`Componentes desconocidos en covers: ${[...new Set(wrong)].slice(0, 5).join(', ')}`);
-  const scenarios = await compareWith(file, baseline, target, (path) => readInside(found.home, path, 16 * 1024 * 1024));
+  const single = await compareWith(file, baseline, target, (path) => readInside(found.home, path, 16 * 1024 * 1024));
+  const before = (await readJson<Bursts>(found.home, `${dirOf(found.migration.id)}/concurrency.json`)) ?? {};
+  const after = await sendBursts(file, target, 'migrated');
+  const scenarios = [...single, ...compareBursts(file, before, after)];
+  const concurrency = concurrencyOf(file, baseline, before, after);
   const { hash, files } = await workspaceHash(place.path);
   const judge = (migration: Migration): Verification => {
     const components = componentVerdicts(migration, scenarios, files);
+    const overall = overallVerdict(components, scenarios);
+    // Behaviour that nobody looked at is not proven.
+    const unseen = migration.asks_concurrency && concurrency.classification === 'INCONCLUSIVE';
     return {
       at: now(options.clock),
-      overall: overallVerdict(components, scenarios),
+      overall: unseen && overall === 'VERIFIED' ? 'PARTIALLY_VERIFIED' : overall,
       components,
       scenarios,
       rules: ruleVerdicts(migration, scenarios),
       ignored: file.ignore,
+      concurrency,
       workspace_hash: hash,
     };
   };

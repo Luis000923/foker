@@ -29,7 +29,8 @@
  *   mutating operation. Only exact journal-derived names are ever deleted.
  * - A journal that exists but cannot be read or fully validated (every field, path and name pattern) is never discarded: recovery stops with FKR-SYN-002
  *   and leaves `.foker/sync-tx/` for manual inspection. Only an absent journal allows orphan cleanup.
- * - Syncs are serialized with an atomically published lock directory whose owner file holds process identity.
+ * - Syncs are serialized with the lock file of the engine (`acquireFileLock`): published complete, never taken from a live
+ *   process, and removed after a crash by one process at a time. The lock directory of older versions is respected.
  *
  * Read-only targets: moving a file aside bypasses its permissions, so a write to a target whose owner
  * write bit is clear is refused up front (FKR-INP-001); deleting such a file keeps the old behavior.
@@ -41,7 +42,7 @@
  * - OS crash or power loss: NOT claimed. What is done: file contents (temporaries, journal, restore
  *   files) are fsynced before they are renamed; best-effort directory fsync (POSIX only, errors such as
  *   EINVAL/ENOTSUP/EPERM ignored) follows journal publication, staging, the commit renames and the restores,
- *   before the outcome is written in the journal, and after it. The lock owner file is not fsynced on purpose.
+ *   before the outcome is written in the journal, and after it.
  *   No test demonstrates ordering or persistence across a power cut; disks or filesystems with volatile write
  *   caches, or that ignore fsync, may reorder or lose writes, and a partially applied tree may then survive a
  *   journal that did not.
@@ -54,13 +55,13 @@
  * - For an instant (two system calls) a target has no name. A program that opens it then finds no file.
  * - Without hard links (FAT, some network mounts) the new content takes the name with an exclusive copy: it still never
  *   replaces a file, but it is visible while it is written, and a kill in that copy is reported as a changed file.
- * - The lock is advisory and a stale one (dead or reused pid) is taken over; takeovers are
- *   serialized by a second mutex directory and verified after the rename.
+ * - The lock is advisory. Foker 0.1.6-beta.7 and older take a lock file that is more than 30 seconds old for an
+ *   abandoned one: do not run them at the same time as this version in one project.
  * - On Windows, `rename` of a file can fail while another process holds it open without sharing it; renames are
  *   retried a few times for EPERM/EBUSY/EACCES (`renameWithRetry`, unit-tested with injected failures and
  *   exercised for real only by the Windows CI job), after which the operation rolls back like any other failure.
- *   Other operations (removing a created file, lock directory rename, tombstone removal) are not retried: a
- *   failure there either keeps the journal for recovery or is treated as a lost lock race.
+ *   Other operations (removing a created file, tombstone removal) are not retried: a failure there keeps the
+ *   journal for recovery.
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { constants } from 'node:fs';
@@ -79,22 +80,32 @@ import {
   rename,
   rm,
   rmdir,
+  stat,
   symlink,
   unlink,
-  writeFile,
 } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
-import { FokerError, normalizePath, type ProcessIdentity, processEnded, processIdentity } from '@foker/engine';
+import {
+  acquireFileLock,
+  FokerError,
+  type HeldLock,
+  isSharingError,
+  normalizePath,
+  type ProcessIdentity,
+  processEnded,
+  removeAbandonedLockFiles,
+} from '@foker/engine';
 import { assertOpenedPathIsRegular, classifyFailedOpen, readHandleBounded } from './fs-bounded.js';
 
 export const SYNC_TX_DIR = '.foker/sync-tx';
 /** Upper bound for a file whose previous content must be saved. */
 export const MAX_TX_FILE_BYTES = 16 * 1024 * 1024;
-/** A lock directory without a readable owner file is "being created" until it is this old. */
+/** A lock directory of an older Foker without a readable owner file is "being created" until it is this old. */
 const LOCK_CREATING_MS = 30 * 1000;
 const STAGE_CONCURRENCY = 16;
 const LOCK_NAME = 'lock';
-const TAKEOVER_NAME = 'lock.takeover';
+/** Serializes the removal of an abandoned lock directory of an older Foker. */
+const LEGACY_NAME = 'lock.legacy';
 
 export interface PlannedWrite {
   path: string;
@@ -107,9 +118,10 @@ export interface TxHooks {
   fsync?: boolean;
   afterLock?: () => void | Promise<void>;
   /** Runs with the owner written and the lock not yet visible. */
-  beforeLockPublish?: (staged: string, lock: string) => void | Promise<void>;
-  /** Takeover seam: runs after staleness was decided and before the stale lock is renamed away. */
-  beforeTakeoverRename?: () => void | Promise<void>;
+  /** Runs with the lock folder in place and before the lock is taken: another sync may remove the folder here. */
+  beforeLock?: (txdir: string) => void | Promise<void>;
+  /** Runs after an abandoned lock directory of an older Foker was recognized and before it is removed. */
+  beforeLegacyRemoval?: () => void | Promise<void>;
   /** Called before each final step; a throw simulates an interruption there. */
   cleanupStep?: (step: 'journal' | 'backups') => void | Promise<void>;
   beforeStage?: (index: number, path: string) => void | Promise<void>;
@@ -159,11 +171,6 @@ interface Journal {
   state: 'staging' | 'committing' | 'committed' | 'reverted';
   txid: string;
   entries: JournalEntry[];
-}
-
-interface LockInfo extends ProcessIdentity {
-  txid: string;
-  startedAt: number;
 }
 
 const sha = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
@@ -907,18 +914,21 @@ async function verifyEntryTarget(root: string, rootReal: string, entry: JournalE
   for (const dir of entry.createdDirs) await assertParentInside(rootReal, join(dir, 'x'));
 }
 
-const ORPHAN_FILES = [
-  /^lock\.stale\.[0-9a-f]{12}$/,
-  /^lock\.takeover\.stale\.[0-9a-f]{12}$/,
-  /^journal\.json\.\d+\.[0-9a-f]{8}\.tmp$/,
-];
+const JOURNAL_TMP = /^journal\.json\.\d+\.[0-9a-f]{8}\.tmp$/;
+/** Lock directories of Foker 0.1.6-beta.7 and older, before and after they were published. */
+const LEGACY_LOCKS = /^lock\.(?:takeover|(?:takeover\.)?stale\.[0-9a-f]{12})$/;
 
 /**
  * Journal-free cleanup. Deletes only what this module creates, matched by anchored names: transaction
- * directories (txid name, containing only `<n>.bak` / `<n>.del` entries) and leftover stale lock or journal
- * temporaries. Anything else, including symlinks, is left alone and is never an error.
+ * directories (txid name, containing only `<n>.bak` / `<n>.del` entries), journal temporaries, and what processes that
+ * ended left around the lock. Anything else, including symlinks, is left alone and is never an error.
+ *
+ * A file or directory around the lock belongs to whoever is asking for it, not to the holder, so it is only deleted
+ * when its owner ended.
  */
 async function removeOrphanArtifacts(txdir: string) {
+  await removeAbandonedLockFiles(join(txdir, LOCK_NAME));
+  await removeAbandonedLockFiles(join(txdir, LEGACY_NAME));
   for (const entry of await readdir(txdir, { withFileTypes: true }).catch(() => [])) {
     if (entry.isSymbolicLink()) continue;
     const path = join(txdir, entry.name);
@@ -926,8 +936,8 @@ async function removeOrphanArtifacts(txdir: string) {
       const inner = await readdir(path, { withFileTypes: true }).catch(() => undefined);
       if (inner?.every((item) => !item.isDirectory() && /^\d+\.(bak|del)$/.test(item.name)))
         await rm(path, { recursive: true, force: true }).catch(() => {});
-    } else if (ORPHAN_FILES.some((pattern) => pattern.test(entry.name))) {
-      // Stale lock directories and journal temporaries are ours by name; `rm` never follows symlinks.
+    } else if (JOURNAL_TMP.test(entry.name) || (LEGACY_LOCKS.test(entry.name) && (await legacyLockEnded(path)))) {
+      // `rm` never follows symlinks.
       await rm(path, { recursive: true, force: true }).catch(() => {});
     }
   }
@@ -941,158 +951,141 @@ const unreadableJournal = (cause: unknown) =>
     { cause },
   );
 
-async function prepareTxDir(root: string, rootReal: string): Promise<string> {
-  const txdir = join(root, SYNC_TX_DIR);
-  await mkdir(txdir, { recursive: true });
-  if (!inside(rootReal, await realpath(txdir)))
-    throw new FokerError('FKR-INP-001', `${SYNC_TX_DIR}: resuelve fuera de la raíz del proyecto`);
-  return txdir;
-}
+const BUSY = 'Otra sincronización está en curso; vuelve a intentarlo en unos segundos';
 
-const busy = () =>
-  new FokerError('FKR-SYN-002', 'Otra sincronización está en curso; vuelve a intentarlo en unos segundos');
+/** Another sync removed the folder of the lock when it finished, between two steps of this one. */
+class LockFolderGone extends Error {}
 
-async function readOwner(lockDir: string): Promise<LockInfo | undefined> {
+/** Names one directory, not a path: another directory created later with the same path has a different one. */
+async function identity(dir: string): Promise<string | undefined> {
   try {
-    const parsed = JSON.parse(await readFile(join(lockDir, 'owner.json'), 'utf8')) as Partial<LockInfo>;
-    if (typeof parsed.pid === 'number' && typeof parsed.txid === 'string' && typeof parsed.startedAt === 'number')
-      return parsed as LockInfo;
-  } catch {}
-  return undefined;
-}
-
-/** True when the lock directory may be taken over: dead or reused owner or an abandoned half-created lock. */
-async function lockIsStale(lockDir: string): Promise<boolean> {
-  const owner = await readOwner(lockDir);
-  if (owner) return processEnded(owner);
-  try {
-    return Date.now() - (await lstat(lockDir)).mtimeMs >= LOCK_CREATING_MS;
+    const info = await stat(dir, { bigint: true });
+    return `${info.dev}:${info.ino}:${info.birthtimeNs}`;
   } catch {
-    return true; // vanished meanwhile: just retry
+    return undefined;
   }
 }
 
 /**
- * Removes a stale lock. Takeovers are serialized by a second mutex directory; under it the staleness decision
- * is repeated, and after renaming the lock away its owner is verified: if it is not the one inspected, a live
- * lock was grabbed by mistake, so it is put back and the caller reports busy.
+ * Runs a step that needs `dir`. A finishing sync removes the empty folder at any moment, and what the system then
+ * answers depends on it: ENOENT everywhere, and also EINVAL on macOS for a file created in a folder that is being
+ * removed. The code of the error is therefore not the evidence. The folder is: when the one that was there before the
+ * step is gone or is another one, the step lost a race; otherwise the error is what it says.
  */
-async function takeOver(txdir: string, lockDir: string, hooks: TxHooks | undefined) {
-  const mutex = join(txdir, TAKEOVER_NAME);
-  const deadline = Date.now() + 2000;
-  for (;;) {
-    try {
-      await mkdir(mutex);
-      break;
-    } catch (error) {
-      if (errno(error) !== 'EEXIST') throw error;
-      const age = await lstat(mutex).then(
-        (info) => Date.now() - info.mtimeMs,
-        () => 0,
-      );
-      if (age >= LOCK_CREATING_MS) {
-        const aside = `${mutex}.stale.${randomBytes(6).toString('hex')}`;
-        await rename(mutex, aside).then(
-          () => rm(aside, { recursive: true, force: true }),
-          () => {},
-        );
-      } else if (Date.now() >= deadline) throw busy();
-      else await new Promise((resolve) => setTimeout(resolve, 20));
-    }
+async function whileFolder<T>(dir: string, step: () => Promise<T>): Promise<T> {
+  const before = await identity(dir);
+  if (before === undefined) {
+    if ((await lstat(dir).catch(() => undefined))?.isSymbolicLink())
+      throw new FokerError('FKR-INP-001', `${dir}: enlace simbólico roto`);
+    throw new LockFolderGone();
   }
   try {
-    const inspected = await readOwner(lockDir);
-    if (!(await lockIsStale(lockDir))) throw busy();
-    await hooks?.beforeTakeoverRename?.();
-    const aside = `${lockDir}.stale.${randomBytes(6).toString('hex')}`;
-    try {
-      await rename(lockDir, aside);
-    } catch (error) {
-      if (errno(error) === 'ENOENT') return; // already gone: the caller retries mkdir
-      throw error;
-    }
-    const moved = await readOwner(aside);
-    if (moved?.txid !== inspected?.txid) {
-      // Not the lock we inspected: restore it if its slot is still free and report busy either way.
-      await rename(aside, lockDir).catch(() => {});
-      throw busy();
-    }
-    await rm(aside, { recursive: true, force: true });
-  } finally {
-    await rm(mutex, { recursive: true, force: true }).catch(() => {});
+    return await step();
+  } catch (error) {
+    if (error instanceof LockFolderGone || (await identity(dir)) === before) throw error;
+    throw new LockFolderGone(undefined, { cause: error });
   }
+}
+
+const mkdirOnce = (dir: string) => mkdir(dir).then(() => {}, mkdirExisting);
+
+/** Removes the folders of the lock that are empty: rmdir fails otherwise. */
+async function removeEmptyFolders(txdir: string) {
+  await rmdir(txdir).catch(() => {});
+  await rmdir(dirname(txdir)).catch(() => {});
+}
+
+interface LegacyLock extends ProcessIdentity {
+  txid: string;
+}
+
+/** True when a lock directory of Foker 0.1.6-beta.7 or older has no live owner. */
+async function legacyLockEnded(lockDir: string): Promise<boolean> {
+  try {
+    const owner = JSON.parse(await readFile(join(lockDir, 'owner.json'), 'utf8')) as Partial<LegacyLock>;
+    if (typeof owner.pid === 'number' && typeof owner.txid === 'string') return processEnded(owner as LegacyLock);
+  } catch {}
+  return lstat(lockDir).then(
+    (info) => Date.now() - info.mtimeMs >= LOCK_CREATING_MS,
+    () => false,
+  );
 }
 
 /**
- * Takes the exclusive lock (atomic rename), recovering an interrupted transaction first when the previous
- * owner is gone. A stale lock is removed by renaming it away first, so only one contender can win the takeover.
+ * Older versions used a directory as the lock. A live one is respected. An abandoned one is removed by one process at
+ * a time, which decides again once it is alone. An older Foker does not know that rule: if one runs at that very moment
+ * its lock can be removed.
  */
-async function acquireLock(root: string, rootReal: string, txid: string, hooks?: TxHooks) {
-  let txdir = await prepareTxDir(root, rootReal);
-  for (let attempt = 0; attempt < 8; attempt++) {
-    const lockDir = join(txdir, LOCK_NAME);
-    const staged = join(txdir, `lock.stale.${randomBytes(6).toString('hex')}`);
+async function removeLegacyLock(txdir: string, hooks: TxHooks | undefined) {
+  const path = join(txdir, LOCK_NAME);
+  const present = () =>
+    lstat(path).then(
+      (info) => info.isDirectory(),
+      () => false,
+    );
+  if (!(await present())) return;
+  if (!(await legacyLockEnded(path))) throw new FokerError('FKR-SYN-002', BUSY);
+  await hooks?.beforeLegacyRemoval?.();
+  const right = await acquireFileLock(join(txdir, LEGACY_NAME), { waitMs: 0, busy: BUSY });
+  try {
+    if (!(await present())) return;
+    if (!(await legacyLockEnded(path))) throw new FokerError('FKR-SYN-002', BUSY);
+    await rm(path, { recursive: true, force: true });
+  } finally {
+    await right.release().catch(() => {});
+  }
+}
+
+/** One attempt to take the lock. Throws `LockFolderGone` when a finishing sync removed the folder meanwhile. */
+async function tryLock(root: string, rootReal: string, hooks: TxHooks | undefined) {
+  const txdir = join(root, SYNC_TX_DIR);
+  await mkdirOnce(dirname(txdir));
+  return whileFolder(dirname(txdir), async () => {
+    await mkdirOnce(txdir);
+    return whileFolder(txdir, async () => {
+      if (!inside(rootReal, await realpath(txdir)))
+        throw new FokerError('FKR-INP-001', `${SYNC_TX_DIR}: resuelve fuera de la raíz del proyecto`);
+      await removeLegacyLock(txdir, hooks);
+      await hooks?.beforeLock?.(txdir);
+      return { txdir, held: await acquireFileLock(join(txdir, LOCK_NAME), { waitMs: 0, busy: BUSY }) };
+    });
+  });
+}
+
+/**
+ * Takes the exclusive lock and recovers an interrupted transaction first. The lock is the one of the engine, whose
+ * protocol `formal/core/FileLock.tla` checks; the folder around it is checked by `formal/core/SyncLock.tla`.
+ */
+async function acquireLock(root: string, rootReal: string, hooks?: TxHooks) {
+  for (let attempt = 0; ; attempt++) {
+    let lock: { txdir: string; held: HeldLock };
     try {
-      await mkdir(staged);
-      await writeFile(
-        join(staged, 'owner.json'),
-        JSON.stringify({ ...processIdentity(), txid, startedAt: Date.now() } satisfies LockInfo),
-      );
-      if (
-        await lstat(lockDir).then(
-          () => true,
-          () => false,
-        )
-      ) {
-        if (!(await lockIsStale(lockDir))) throw busy();
-        await takeOver(txdir, lockDir, hooks);
-        continue;
-      }
-      await hooks?.beforeLockPublish?.(staged, lockDir);
-      await rename(staged, lockDir);
-      // Another sync may have cleaned the staged directory, an orphan by its name, just before the rename.
-      if ((await readOwner(lockDir))?.txid !== txid) {
-        await rmdir(lockDir).catch(() => {}); // only an empty one: never the lock of somebody else
-        continue;
-      }
+      lock = await tryLock(root, rootReal, hooks);
     } catch (error) {
-      if (errno(error) === 'ENOENT') {
-        txdir = await prepareTxDir(root, rootReal); // the directory was removed by a finishing sync
+      // On Windows a folder or a lock that is being deleted answers EPERM, EACCES or EBUSY for a moment.
+      if ((error instanceof LockFolderGone || isSharingError(error)) && attempt < 50) {
+        await new Promise((resolve) => setTimeout(resolve, 5 + Math.random() * 15));
         continue;
       }
-      if (
-        ['EEXIST', 'ENOTEMPTY', 'EPERM', 'EACCES'].includes(errno(error) ?? '') &&
-        (await lstat(lockDir).then(
-          () => true,
-          () => false,
-        ))
-      ) {
-        if (!(await lockIsStale(lockDir))) throw busy();
-        await takeOver(txdir, lockDir, hooks);
-        continue;
-      }
+      await removeEmptyFolders(join(root, SYNC_TX_DIR));
+      // The engine explains who has the lock.
+      if (error instanceof LockFolderGone || (error instanceof FokerError && error.code === 'FKR-VAL-003'))
+        throw new FokerError('FKR-SYN-002', error instanceof FokerError ? error.message : BUSY, { cause: error });
       throw error;
-    } finally {
-      await rm(staged, { recursive: true, force: true }).catch(() => {});
     }
     try {
-      const report = await recoverLocked(txdir, hooks);
-      return { txdir, lockDir, txid, report };
+      return { ...lock, report: await recoverLocked(lock.txdir, hooks) };
     } catch (error) {
-      await releaseLock(txdir, lockDir, txid);
+      await releaseLock(lock);
       throw error;
     }
   }
-  throw new FokerError('FKR-SYN-002', 'No se pudo obtener el bloqueo de sincronización');
 }
 
-/** Releases the lock only when its owner file still names this transaction. */
-async function releaseLock(txdir: string, lockDir: string, txid: string) {
-  const owner = await readOwner(lockDir);
-  if (owner?.txid === txid) await rm(lockDir, { recursive: true, force: true }).catch(() => {});
-  await rmdir(txdir).catch(() => {});
-  // Remove `.foker` only when nothing else lives there (rmdir fails otherwise).
-  await rmdir(dirname(txdir)).catch(() => {});
+/** Releases the lock, only while it is still ours, and removes `.foker` when nothing else lives there. */
+async function releaseLock({ txdir, held }: { txdir: string; held: HeldLock }) {
+  await held.release().catch(() => {});
+  await removeEmptyFolders(txdir);
 }
 
 /** Spanish failure for paths a recovery had to leave alone; thrown after the journal is already gone. */
@@ -1112,8 +1105,8 @@ export async function recoverSyncTransaction(root: string, hooks?: TxHooks): Pro
     return { recovered: false, external: [], preserved: [] };
   }
   const rootReal = await realpath(root);
-  const lock = await acquireLock(root, rootReal, randomBytes(8).toString('hex'), hooks);
-  await releaseLock(lock.txdir, lock.lockDir, lock.txid);
+  const lock = await acquireLock(root, rootReal, hooks);
+  await releaseLock(lock);
   return lock.report;
 }
 
@@ -1130,8 +1123,8 @@ export async function applySyncTransaction(
   if (writes.length === 0) return { preserved: (await recoverSyncTransaction(root, hooks)).preserved };
   const rootReal = await realpath(root);
   const txid = `${Date.now().toString(36)}-${randomBytes(4).toString('hex')}`;
-  const lock = await acquireLock(root, rootReal, txid, hooks);
-  const { txdir, lockDir } = lock;
+  const lock = await acquireLock(root, rootReal, hooks);
+  const { txdir } = lock;
   let journal: Journal | undefined;
   let committed = false;
   try {
@@ -1262,7 +1255,7 @@ export async function applySyncTransaction(
     }
     throw error;
   } finally {
-    await releaseLock(txdir, lockDir, lock.txid);
+    await releaseLock(lock);
   }
 }
 

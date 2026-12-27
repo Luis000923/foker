@@ -37,6 +37,8 @@ export interface Result {
    * the shorter of the two (ADR-074).
    */
   whole?: boolean;
+  /** Name of the file that keeps the whole answer, when the arguments do not tell it from another of the same command. */
+  keepAs?: string;
   data: unknown;
   warnings: Message[];
   exitCode: number;
