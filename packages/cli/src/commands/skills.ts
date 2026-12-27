@@ -36,14 +36,17 @@ export const skillCommands: Command[] = ['list', 'show', 'validate', 'new'].map(
         const files = await newSkill(ctx.cwd, name, Boolean(ctx.flags['dry-run']));
         return { data: { files }, human: files.join('\n'), warnings: [], exitCode: 0 };
       }
-      const skill = await loadSkill(ctx.cwd, name, options);
+      const loaded = await loadSkill(ctx.cwd, name, options);
+      // Foker may be outside the project: there `npx foker` is not this program (ADR-066).
+      const { textFor } = await import('@foker/integrations');
+      const skill = { ...loaded, markdown: textFor(ctx.cwd, loaded.markdown) };
       const file = ctx.args[1];
       if (file !== undefined) {
         const path = normalizePath(skill.dir, file);
         const info = await lstat(join(skill.dir, path)).catch(() => undefined);
         if (!info?.isFile() || !/\.(?:md|txt|ya?ml|json)$/.test(path))
           throw new FokerError('FKR-SKL-001', `Archivo inexistente en la skill ${name}: ${file}`);
-        const content = await readFile(join(skill.dir, path), 'utf8');
+        const content = textFor(ctx.cwd, await readFile(join(skill.dir, path), 'utf8'));
         return { data: { name, file: path, content }, human: content, warnings: [], exitCode: 0 };
       }
       return {

@@ -444,6 +444,11 @@ it('names the command that exists when Foker is outside the project', async () =
   const how = (await brief()).how.join(' ');
   expect(how).toContain('node foker/run.mjs migrate --baseline');
   expect(how).not.toContain('npx foker');
+  for (const file of [[], ['references/recovery.md']]) {
+    const shown = await j.run(j.place, ['skill', 'show', 'technology-migration', ...file]);
+    expect(shown.out).toContain('node foker/run.mjs');
+    expect(shown.out).not.toMatch(/npx (?:--no-install )?foker\b/);
+  }
 }, 60_000);
 
 describe('what a session starts with', () => {
