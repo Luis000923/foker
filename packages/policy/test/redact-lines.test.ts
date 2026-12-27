@@ -162,6 +162,13 @@ test('a cut key with headers, or of PGP, does not show its body', () => {
 });
 
 test('named secrets of the environment and of headers are hidden in output', () => {
+  for (const [name, value] of [
+    ['AWS_SECRET_ACCESS_KEY=', `/K7MDENGbPxRfi${'CYzq8Lw0vTn3sAqUe5dHj2Xo1'}`],
+    ['Bearer ', `/9aB3dE5f/G7hJ9${'kL2mN4pQ6r'}`],
+    ['DB_PASSWORD=', `Summer${'time2024'}`],
+    ['POSTGRES_PASSWORD=', `correct-horse-${'battery-42'}`],
+  ] as const)
+    assert.ok(!(run([name + value])[0] as string).includes(value), name);
   const v = `aB3dE5fG7hJ9${'kL2mN4pQ'}`;
   for (const l of [`DB_PASSWORD=${v}`, `export NPM_TOKEN="${v}"`, `Authorization: Bearer ${v}`])
     assert.ok(!(run([l])[0] as string).includes(v), l);
