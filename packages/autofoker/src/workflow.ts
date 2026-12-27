@@ -1816,10 +1816,12 @@ export async function revalidateItem(
     const item = state.items.find((i) => i.id === id);
     if (item?.status !== 'done' || item.task_id !== accepted.task_id) return null;
     // The uncommitted work is of this unit only if it left some and nothing was claimed or committed after it.
-    const last = (await store.readLog<{ type: string; id?: string; task_id?: string }>(PATHS.events)).findLast((e) =>
-      ['item.claimed', 'item.committed', 'item.uncommitted', 'item.reopened'].includes(e.type),
+    const last = (await store.readLog<{ type: string; task_id?: string; accepted?: string }>(PATHS.events)).findLast(
+      (e) => ['item.claimed', 'item.committed', 'item.uncommitted', 'item.reopened'].includes(e.type),
     );
-    if (last?.type !== 'item.uncommitted' || last.task_id !== accepted.task_id) return null;
+    const pending = last?.type === 'item.uncommitted' && last.task_id === accepted.task_id;
+    // Cut between the event and the state: the same token finds the same task.
+    if (!pending && !(last?.type === 'item.reopened' && last.accepted === accepted.task_id)) return null;
     const head = (await run('git', ['rev-parse', 'HEAD'], { cwd: root })).stdout.trim();
     const changed = await uncommittedPaths(root);
     if (!changed.length || head !== accepted.baseline.git_head) return null;

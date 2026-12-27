@@ -33,7 +33,7 @@ AWS_DEFAULT_REGION=us-east-1
 export TURNOS=storage/turnos.json # where they are kept
 API_TOKEN=<your token>
 JWT_SECRET=change-me
-# The secret key of Stripe, from the dashboard
+# The secret key of Stripe, from the dashboard (https://example.com/keys, me@example.com)
 MAIL_PASSWORD=\${SMTP_PASSWORD}
 STRIPE_KEY=your_stripe_key
 DATABASE_URL=postgres://<user>:<password>@localhost:5432/app
@@ -63,6 +63,14 @@ DATABASE_URL=postgres://<user>:<password>@localhost:5432/app
       ['# password=hunter2XyZ9', 'line 1'],
       ['# db_password = sunshine', 'line 1'],
       ['# prod: Tr0ub4dorXy', 'line 1'],
+      ['# Summer-2024!', 'line 1'],
+      ['# prod db: Welcome@123', 'line 1'],
+      ['# Pass@word', 'line 1'],
+      ['DB_USER=root # Admin@123', 'DB_USER (line 1)'],
+      ['# clave: sunshine', 'line 1'],
+      ['# contraseña=girasol', 'line 1'],
+      ['# PIN: 4821', 'line 1'],
+      ['CLAVE=girasol', 'CLAVE (line 1)'],
       ['# sunshine is the prod pass', 'line 1'],
       ['DB_PASSWORD= # prod: Tr0ub4dorXy', 'DB_PASSWORD (line 1)'],
       ['DB_PASSWORD="" # sunshine', 'DB_PASSWORD (line 1)'],

@@ -333,6 +333,9 @@ describe('finish', () => {
       expect(wrong.code).toBe(1);
       expect(wrong.json().not_committed).toContain('not the ones that were accepted');
       expect(git(j.place, 'rev-parse', 'HEAD')).toBe(head);
+      // Without a commit it does not become its work either.
+      const kept = await j.run(j.place, ['autofoker', 'finish', j.first, '--no-commit', '--compact']);
+      expect(kept.json()).toMatchObject({ validation: 'not_passed' });
     }
     const right = await j.run(j.place, ['autofoker', 'finish', second, '--message', 'BBB', '--compact']);
     expect(right.code, right.out).toBe(0);
@@ -371,6 +374,25 @@ describe('finish', () => {
       expect(yes.json().commit).toMatch(/^[0-9a-f]{40}/);
       expect(git(j.place, 'status', '--porcelain')).toBe('');
     }
+  }, 120_000);
+  it('commits a template that was moved, and says when Git was told not to look at one', async () => {
+    const j = await started('advanced', { '.env.sample': 'APP_KEY=\n' });
+    const first = j.items[0] as string;
+    expect((await j.run(j.place, ['autofoker', 'claim', first, '--compact'])).code).toBe(0);
+    expect(existsSync(join(j.place, '.env.sample'))).toBe(true);
+    git(j.place, 'mv', '.env.sample', '.env.example');
+    const done = await j.run(j.place, ['autofoker', 'finish', first, '--compact']);
+    expect(done.code, done.out).toBe(0);
+    expect(git(j.place, 'ls-files', '.env*').trim()).toBe('.env.example');
+
+    const k = await started('advanced', { '.env.example': 'DB_PASSWORD=Tr0ub4dor\n' });
+    const unit = k.items[0] as string;
+    expect(existsSync(join(k.place, '.env.example'))).toBe(false);
+    expect((await k.run(k.place, ['autofoker', 'claim', unit, '--compact'])).code).toBe(0);
+    write(k.place, { 'src/a.ts': 'export const a = 1;\n', '.env.example': 'DB_PASSWORD=\n' });
+    const no = await k.run(k.place, ['autofoker', 'finish', unit, '--compact']);
+    expect(no.code).toBe(1);
+    expect(no.json().not_committed).toContain('Git was told not to look at .env.example');
   }, 120_000);
   it('leaves a real environment file, and a template that the project protects, to a person', async () => {
     const j = await open();

@@ -117,13 +117,13 @@
       "defect": "Edited work is opened again while another unit is in progress."
     },
     {
-      "name": "reopensclosed",
+      "name": "adoptsany",
       "base": "MigrationFinishFast.cfg",
       "set": {
-        "Variant": "\"reopensclosed\""
+        "Variant": "\"adoptsany\""
       },
       "violates": "ClaimIsClean",
-      "defect": "A unit that left nothing to commit is opened again over the work of another."
+      "defect": "A finish without commit of a closed unit takes the work of another as its own, and the next one commits it."
     },
     {
       "name": "claimsdirty",

@@ -1,12 +1,10 @@
 import { execFile } from 'node:child_process';
-import { constants } from 'node:fs';
-import { type FileHandle, open, readdir } from 'node:fs/promises';
-import { basename, join, resolve } from 'node:path';
+import { existsSync } from 'node:fs';
+import { readdir } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import {
   completedCandidateIntact,
-  ENV_TEMPLATE_MAX_CHARS,
-  ENV_TEMPLATE_NAME_RE,
   FokerError,
   loadConfig,
   matchGlobs,
@@ -18,6 +16,7 @@ import {
 } from '@foker/engine';
 import type { TaskRecord } from '@foker/schemas';
 import { StateStore } from './store.js';
+import { isTemplate, templateProblem } from './templates.js';
 import {
   type Brief,
   type ClaimOptions,
@@ -91,38 +90,6 @@ async function commitHooks(root: string): Promise<string[]> {
   return found.filter((n) => !own.includes(n));
 }
 
-/**
- * Whether a path that `secret_globs` protects can only be a template of environment variables. A glob that the project
- * added, or any other of the defaults, keeps the decision with a person: only the name that the default `.env.*` catches
- * on the way is read.
- */
-const isTemplate = (path: string, globs: string[]) =>
-  ENV_TEMPLATE_NAME_RE.test(basename(path)) &&
-  !matchGlobs(
-    path,
-    globs.filter((g) => g !== '.env.*'),
-  );
-
-/** Why a template in the working tree cannot be committed without a person, or null. A deleted one has nothing to show. */
-async function templateProblem(root: string, path: string): Promise<string | null> {
-  let handle: FileHandle | undefined;
-  try {
-    // One descriptor for the checks and the content. A link is refused here, and on Windows by its staged content.
-    handle = await open(
-      join(root, path),
-      constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0),
-    );
-    const info = await handle.stat();
-    if (!info.isFile() || info.size > ENV_TEMPLATE_MAX_CHARS) return `${path}: not a small regular file`;
-    const found = realValues(await handle.readFile('utf8'));
-    return found.length ? `${path}: ${found.slice(0, 5).join(', ')}` : null;
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === 'ENOENT' ? null : `${path}: cannot be read`;
-  } finally {
-    await handle?.close();
-  }
-}
-
 interface Committed {
   commit: string | null;
   reason: string | null;
@@ -139,8 +106,20 @@ async function commitWork(
   configPath?: string,
 ): Promise<Committed> {
   const all = await uncommittedPaths(root);
-  if (!all.length) return { commit: null, reason: null };
   const { policy } = await loadConfig(root, configPath ? { configPath } : {});
+  const git = (...args: string[]) => run('git', args, { cwd: root, maxBuffer: 64 * 1024 * 1024 });
+  // `migrate --start` leaves a template with real values out, and Git does not look at what is written in its place.
+  const unseen = (await git('ls-files', '-v', '-z')).stdout
+    .split('\0')
+    .filter((l) => l.startsWith('S '))
+    .map((l) => l.slice(2))
+    .filter((p) => isTemplate(p, policy.secret_globs) && existsSync(join(root, p)));
+  if (unseen.length)
+    return {
+      commit: null,
+      reason: `Git was told not to look at ${unseen.slice(0, 5).join(', ')}, because the original may hold real values: a person commits it, or write it under another name and delete it`,
+    };
+  if (!all.length) return { commit: null, reason: null };
   const outside = all.filter((p) => !pathInScope(p, scope));
   if (outside.length) return { commit: null, reason: `outside the scope: ${outside.slice(0, 5).join(', ')}` };
   const secret = all.filter((p) => matchGlobs(p, policy.secret_globs));
@@ -159,12 +138,16 @@ async function commitWork(
   const hooks = await commitHooks(root);
   if (hooks.length)
     return { commit: null, reason: `the project has Git hooks (${hooks.join(', ')}): commit it yourself` };
-  const git = (...args: string[]) => run('git', args, { cwd: root, maxBuffer: 64 * 1024 * 1024 });
   try {
     // The manifest of the task leaves an untracked template out, so it is staged once the rest is known to be the same.
     await git('add', '-A', '--', ':(top)', ...templates.map((p) => `:(top,exclude,literal)${p}`));
     if (!(await intact())) return { commit: null, reason: changed };
-    if (templates.length) await git('add', '-A', '--', ...templates.map((p) => `:(top,literal)${p}`));
+    // The old name of a template that was moved with Git is in neither place, and `git add` would refuse it.
+    const listed = templates.length
+      ? (await git('ls-files', '-z', '--', ...templates.map((p) => `:(top,literal)${p}`))).stdout.split('\0')
+      : [];
+    const there = templates.filter((p) => listed.includes(p) || existsSync(join(root, p)));
+    if (there.length) await git('add', '-A', '--', ...there.map((p) => `:(top,literal)${p}`));
     // What another program wrote in the meantime is staged too, and is not committed.
     const staged = (await git('diff', '--cached', '--name-only', '--no-renames', '-z')).stdout
       .split('\0')
@@ -225,8 +208,8 @@ export async function finishItem(root: string, id: string, options: FinishOption
   // decide about it in a new task; what they accepted before says nothing about these files.
   let checkedAgain = false;
   let foreign = false;
-  if (task.state === 'COMPLETED' && item.status === 'done' && !options.noCommit && !(await intact())) {
-    const again = await revalidateItem(root, id, task, options);
+  if (task.state === 'COMPLETED' && item.status === 'done' && !(await intact())) {
+    const again = options.noCommit ? null : await revalidateItem(root, id, task, options);
     if (again) {
       item = again.item;
       task = again.task;
@@ -289,7 +272,7 @@ export async function finishItem(root: string, id: string, options: FinishOption
     state: task.state,
     commit: saved.commit,
     not_committed: saved.reason,
-    validation: !done ? 'not_passed' : checkedAgain ? 'passed_again' : 'passed',
+    validation: !done || foreign ? 'not_passed' : checkedAgain ? 'passed_again' : 'passed',
     ...(saved.templates ? { templates: saved.templates.map((t) => t.path) } : {}),
     problems: done ? [] : problemsOf(task),
     ready: next ? ready.slice(1) : ready,

@@ -24,6 +24,7 @@ A real run of a small migration needed 13 commands of Foker where a simulation h
    plain setting. Comments are read too: a name with a value, a word that mixes letters and digits, or anything beside a
    secret variable is reported. The check runs again on the staged content, which is what is committed. Anything else, and every other
    secret path, still waits for a person. The answer names the variable and never its value.
+   The copy of a migration has the templates of the original that pass the same check.
 3. **Work that was accepted and then edited can be checked again.** If the unit left it
    uncommitted, nothing was claimed or committed since and nothing else is in progress, `finish` opens a new task over the same scope and starting commit. It inherits no approval. `validation`,
    `state` and `commit` are separate facts in the answer, and the event `item.committed` links the task, the commit and

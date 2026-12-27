@@ -11,13 +11,14 @@ import { scanText } from '../secrets/index.js';
 export const ENV_TEMPLATE_NAME_RE = /^\.?env(?:\.[\w-]+)*\.(?:example|sample|template)$/i;
 
 const SECRET_NAME =
-  /SECRET|TOKEN|KEY|PASS|PWD|PRIVATE|CREDENTIAL|SALT|SIGNATURE|DSN|COOKIE|CERT|AUTH|WEBHOOK|DATABASE_URL|(?:^|_)(?:PW|PIN|OTP|SEED|JWT)(?:_|$)/i;
+  /SECRET|TOKEN|KEY|PASS|CLAVE|CONTRASE|PWD|PRIVATE|CREDENTIAL|SALT|SIGNATURE|DSN|COOKIE|CERT|AUTH|WEBHOOK|DATABASE_URL|(?:^|_)(?:PW|PIN|OTP|SEED|JWT)(?:_|$)/i;
 const EMPTY = /^(?:|null|none|nil|undefined|true|false|yes|no|on|off)$/i;
 /** `<your key>`, `xxxx`, `changeme`, `your_api_key`, `****`: the whole value, never a part of it. */
 const PLACEHOLDER =
   /^(?:<[a-z][a-z _./-]{0,78}>|x{3,}|\*{3,}|\.{3}|example|dummy|todo|changeme|changeit|your(?:key|token|secret|password)|(?:change|your|replace|put|insert|example|dummy)(?:[-_ ][a-z]{1,12}){0,5}[-_ ](?:me|it|this|here|value|key|secret|token|password|pass|id|name|user|username|url|string|production))$/i;
 /** A name that comes before a secret in the prose of a comment. */
-const TOLD = /pass|pwd|secret|token|credential|api.?key$/i;
+const TOLD = /pass|pwd|secret|token|credential|clave|contrase/i;
+const TOLD_LAST = /(?:api.?key|(?:^|[^a-z])(?:pin|pw|otp))$/i;
 /** `${APP_NAME}`: another variable of the same file. */
 const REFERENCE = /^\$(?:\{[A-Za-z_]\w*\}|[A-Z_][A-Z0-9_]*)$/;
 const EXAMPLE_HOST =
@@ -48,21 +49,27 @@ function harmless(name: string, value: string): boolean {
 }
 
 /**
- * Whether the prose of a comment may give a secret away: `password: hunter2`, `Tr0ub4dor` (letters and digits in one
- * word), `sunshine is the prod pass`. A secret made of ordinary words in any other sentence is not seen.
+ * Whether the prose of a comment may give a secret away: `password: hunter2`, `Summer-2024!` (letters and digits, or a
+ * symbol of a password, between two spaces), `sunshine is the prod pass`. A secret made of ordinary words in any other sentence is not seen.
  */
 function tells(comment: string): boolean {
+  const odd = (word: string) => {
+    if ((/\p{L}/u.test(word) && /\p{N}/u.test(word)) || /[\p{L}\p{N}][@$%^&*!~]+[\p{L}\p{N}]/u.test(word))
+      return !(/:\/\/|@/.test(word) && harmless('', word));
+    return false;
+  };
+  if (comment.split(/[\s()[\],;"'`]+/).some(odd)) return true;
   const words = comment
     .replace(/[:=]/g, ' $& ')
     .split(' ')
     .filter((w) => w.trim());
-  if (comment.split(/[^\p{L}\p{N}]+/u).some((w) => /\p{L}/u.test(w) && /\p{N}/u.test(w))) return true;
   if (TOLD.test(comment) && /(?:^|\s)(?:is|was|es|era)\s/i.test(comment)) return true;
   return words.some((w, i) => {
     if (i === 0 || (w !== ':' && w !== '=')) return false;
     const told = words[i + 1];
     if (told === undefined || PLACEHOLDER.test(told)) return false;
-    return TOLD.test(words[i - 1] as string) || TOLD.test(words.slice(Math.max(0, i - 2), i).join(' '));
+    const name = words.slice(Math.max(0, i - 2), i).join(' ');
+    return TOLD.test(name) || TOLD_LAST.test(name);
   });
 }
 
