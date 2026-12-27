@@ -91,7 +91,7 @@ export function redactNamed(line: string): string {
 
 /** What CI, `docker compose` and a diff put before the text of a line. */
 const PREFIX =
-  /^(?:[^\t]{0,200}\t[^\t]{0,200}\t)?\uFEFF?(?:\d{4}-\d\d-\d\dT[\d:.]{5,20}Z ?)?(?:[\w.-]{1,60} {0,20}\| )?(?:\+|-(?=\S| {2}))?/;
+  /^(?:(?:[^\t]{0,200}\t[^\t]{0,200}\t)?\uFEFF?\d{4}-\d\d-\d\dT[\d:.]{5,20}Z ?)?(?:[\w.-]{1,60} {0,20}\| )?(?:\+|-(?=\S| {2}))?/;
 const START = `^(\\s*(?:-\\s+)?)(?:export\\s+)?["']?[\\w.-]{0,40}?${KEY}s?["']?\\s{0,3}(?::|=>?)`;
 /** The name alone: its value is in the next line, or in a YAML block. */
 const OPENS = new RegExp(`${START}(?:\\s*([|>][-+\\d]{0,2}|\\\\|\\[))?\\s*$`, 'i');
@@ -103,11 +103,16 @@ const TAG_OPENS = new RegExp(`<[\\w.:-]{0,40}?${KEY}>\\s*$`, 'i');
 const ITEM = /^(\s*(?:-\s+["']?|["']))([^\s"']{6,})(["']?\s*,?\s*)$/;
 /** No key has a value of more lines. */
 const BLOCK_LINES = 200;
+/** After an open quote or in a list: what comes may be the output of the program. */
+const LOOSE_LINES = 20;
+/** Error codes, names of exceptions, versions and places: all of them have to be seen. */
+const DIAGNOSTIC = /^[A-Z]+\d{0,5}$|^(?:[A-Z][a-z]+){2,}$|(?:Error|Exception|Failure)$|^v?\d+(?:\.\d+)+$|:\d+:?$/;
 
 /** A lone word may be the next message of the program, so it has to look like a value. */
 const isLoneValue = (v: string) =>
   isValue(v) &&
   !WORDS.test(v) &&
+  !DIAGNOSTIC.test(v) &&
   !/^[A-Za-z_][\w.-]*(?:=(?!=*$)|:)/.test(v) &&
   // The name of a variable without a value, or an error code.
   !/^(?:[A-Z][A-Z0-9_]*=|[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)$/.test(v) &&
@@ -130,12 +135,14 @@ export function redactNextLines(): (line: string) => string {
     if (mode === 'quote') {
       const end = line.indexOf(quote);
       const text = (end < 0 ? line : line.slice(0, end)).trim();
-      if (/\s/.test(text)) return undefined;
+      const closes = end >= 0 && /^[\s,;]*$/.test(line.slice(end + quote.length));
+      if (/\s/.test(text) || !(text === '' ? end >= 0 : closes ? isValue(text) : isLoneValue(text))) return undefined;
       if (end >= 0) mode = 'none';
       return (text ? line.slice(0, width) + MARK : '') + (end < 0 ? '' : line.slice(end));
     }
     const item = ITEM.exec(line);
     if (item && (mode === 'list' || (width >= indent && /^\s*-/.test(line)))) {
+      if (mode !== 'list') left = LOOSE_LINES;
       mode = 'list';
       return isLoneValue(item[2] as string) ? `${item[1]}${MARK}${item[3]}` : line;
     }
@@ -156,6 +163,7 @@ export function redactNextLines(): (line: string) => string {
     const opens = OPENS.exec(line);
     if (opens) {
       indent = (opens[1] as string).length;
+      if (opens[2] === '[') left = LOOSE_LINES;
       mode = opens[2] === '[' ? 'list' : /^[|>]/.test(opens[2] ?? '') ? 'block' : 'next';
       return whole;
     }
@@ -165,6 +173,7 @@ export function redactNextLines(): (line: string) => string {
       const text = quoted[3] as string;
       if (text.includes(quote) || /\s/.test(text.trim())) return whole;
       mode = 'quote';
+      left = LOOSE_LINES;
       return text.trim() && isValue(text) ? whole.slice(0, whole.length - text.length) + MARK : whole;
     }
     if (FLAG_OPENS.test(line) || TAG_OPENS.test(line)) {

@@ -367,3 +367,20 @@ test('long lines after or around a name take no quadratic time', () => {
     assert.ok(performance.now() - started < 3000);
   }
 });
+
+test('indentation with tabs is no column of CI', () => {
+  for (const lines of [
+    ['\tpassword: |', `\t\t${V}`],
+    ['\t"password":', '\t\t"abcd-efgh-ijkl"'],
+  ])
+    assert.match(run(lines)[1] as string, /REDACTED/);
+});
+
+test('an error after an open quote, a list or an empty name is shown', () => {
+  const errors = ['ECONNREFUSED', 'TS2322', 'error', 'Killed', 'exit=137', 'src/a.ts:4:2', 'v22.23.2', 'HTTP500Error'];
+  for (const open of ['password: "', 'token: "unexpected', 'password:'])
+    for (const error of errors) assert.equal(run([open, error])[1], error, `${open} ${error}`);
+  assert.equal(run(['tokens:', '- NullPointerException'])[1], '- NullPointerException');
+  const many = run(['password: "', ...Array.from({ length: 200 }, () => V)]);
+  assert.ok(many.filter((line) => line !== V).length <= 21);
+});

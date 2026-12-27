@@ -358,14 +358,14 @@ test('a very long word takes no quadratic time', async () => {
 test('on Windows a log takes the permissions of its folder', { skip: process.platform !== 'win32' }, async () => {
   const root = await project();
   const icacls = (...args: string[]) => execFileSync('icacls', args, { encoding: 'utf8' });
-  const users = /BUILTIN\\Users:\(I\)/;
+  const inherited = (path: string) => (icacls(path).match(/\(I\)/g) ?? []).length;
   const saved = async () => {
     await compactText(root, [...passed(400), 'error: a'].join('\n'), { mode: 'balanced', env });
     const dir = join(root, '.foker', 'logs');
     const logs = (await readdir(dir)).filter((name) => name.endsWith('.log')).sort();
     return join(dir, logs.at(-1) as string);
   };
-  assert.doesNotMatch(icacls(await saved()), users);
+  const before = inherited(await saved());
   icacls(root, '/grant', '*S-1-5-32-545:(OI)(CI)R');
-  assert.match(icacls(await saved()), users);
+  assert.equal(inherited(await saved()), before + 1);
 });

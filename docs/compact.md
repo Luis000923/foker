@@ -66,7 +66,8 @@ foker compact keep always    # no limit of time, as at first
 It applies to the logs of `foker exec` too. To delete them all: `rm -r .foker/logs`.
 
 Redaction knows keys and tokens by their shape, and other secrets by their name or place: `client_secret:`, `--password x`,
-`https://user:x@host`, headers, also with the value in the next lines. It cannot know a value with nothing that tells what it is. Do not take it as a guarantee.
+`https://user:x@host`, headers, also with the value in the next lines. It cannot know a value with nothing that tells what it is, and
+a quoted value in several lines is hidden only up to the first line with a space. Do not take it as a guarantee.
 
 ## Limits
 
