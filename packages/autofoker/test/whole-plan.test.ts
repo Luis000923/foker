@@ -20,6 +20,27 @@ import { planned, project, TARGET, work } from './helpers.js';
 
 const WHOLE = process.platform === 'linux' || process.env['FOKER_TEST_WHOLE_PLAN'] === '1';
 
+/** Item, agent and what it waits for. Written here: the plan must not be the only judge of itself. */
+const PLAN = [
+  'P01 foker-product-manager ',
+  'A01 foker-architect P01',
+  'D01 foker-ux-designer P01',
+  'D02 foker-orchestrator D01',
+  'T01 foker-frontend D02',
+  'T02 foker-database A01',
+  'T03 foker-database A01',
+  'T04 foker-backend A01,T02',
+  'T05 foker-frontend T01',
+  'T06 foker-frontend T01',
+  'T07 foker-frontend T01,T04',
+  'T08 foker-frontend T01,T04',
+  'T09 foker-frontend T05,T06,T07,T08',
+  'Q01 foker-qa T01,T02,T03,T04,T05,T06,T07,T08,T09',
+  'S01 foker-security T01,T02,T03,T04,T05,T06,T07,T08,T09',
+  'O01 foker-qa Q01,S01',
+  'L01 foker-lifecycle Q01,S01,O01',
+];
+
 /** Submits in another process that dies right after its first ledger event is on disk, before the task record. */
 async function killedSubmit(root: string, trustBaseDir: string, taskId: string): Promise<string> {
   const script = join(mkdtempSync(join(tmpdir(), 'whole-plan-child-')), 'submit.mjs');
@@ -58,7 +79,7 @@ it.skipIf(!WHOLE)(
     const { root, trustBaseDir, write } = await project();
     // `planned` applies the complete `ANSWERS` by default.
     const plan = await planned(root, 'full');
-    expect(plan.items).toHaveLength(17);
+    expect(plan.items.map((i) => `${i.id} ${i.agent} ${i.deps.join(',')}`)).toEqual(PLAN);
     const load = () => new StateStore(root).load();
     const find = async (id: string) => (await load()).items.find((i) => i.id === id) as AutofokerItem;
     const finished: string[] = [];
