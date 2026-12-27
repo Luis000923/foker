@@ -94,7 +94,7 @@ name to the new one without replacing anything, and compares what it moved.
   gets `FKR-SYN-002` at once and changes nothing. A lock whose process is gone is taken over, whatever its age, also when
   another program has its pid now. The lock directory of 0.1.6-beta.7 and earlier is respected while its process lives.
 - The holder removes the empty folder when it ends. A contender that was creating its file there gets an error that
-  depends on the system (`ENOENT`, `EPERM`). Foker looks at the folder and not at the code: if the folder is gone or is
+  depends on the system (`ENOENT`; also `EPERM` on Windows and `EINVAL` on APFS). Foker looks at the folder and not at the code: if the folder is gone or is
   another one, it starts again; if it is the same one, the error is real and is shown as it is.
 - On Windows, `rename` of a file that another process holds open without sharing it can fail; renames are retried a few times for
   `EPERM`/`EBUSY`/`EACCES` and the run then rolls back. The retry is unit-tested with injected failures and is
