@@ -19,6 +19,12 @@ El detalle de cada versión, con evidencias y límites, está en [docs/versions/
 
 ### Corregido
 
+- Repetir `foker autofoker --plan` sobre una ejecución empezada ([ADR-079](docs/adr/ADR-079-a-new-plan-over-a-run.md)):
+  - una página que pasa a privada espera a la autenticación, y deja de estar terminada si lo estaba;
+  - calidad y seguridad ya no dependen de tareas que no existen, y se abren otra vez cuando cambia lo que revisaron;
+  - una tarea que vuelve al plan ya no queda hecha con la evidencia de la primera vez, y otra puede usar su id;
+  - las tareas que pidió la persona ya no desaparecen;
+  - un plan que cambia trabajo en curso se rechaza (`FKR-TSK-002`) sin escribir nada.
 - `foker sync` a la vez en el mismo proyecto: dos procesos podían escribir al mismo tiempo, el que esperaba podía recibir
   un error del sistema en vez de `FKR-SYN-002`, y a veces quedaba un cerrojo abandonado. Ahora usa el mismo cerrojo que
   las tareas.

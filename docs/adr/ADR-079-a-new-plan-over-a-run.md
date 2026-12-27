@@ -1,0 +1,57 @@
+# ADR-079 · A new plan over a run that already began
+
+- **Status**: Proposed.
+- **Extends**: ADR-043 (Autofoker) and ADR-054 (task lists). Their status does not change.
+
+## Context
+
+`foker autofoker --plan` can be repeated when the requirements change. The old code kept a stored unit when its title,
+scope and agent were the same, with everything it had, also its dependencies and checks. Unit ids are positions in the
+plan. Reproduced on `main` at `9b0eb58`:
+
+- A public page that became private kept its dependencies and checks: it did not wait for the authentication, and it
+  stayed `done` if it was.
+- With fewer units, `Q01` and `S01` kept ids that no longer existed and were never ready. With one more page, they
+  stayed `done` without having seen it.
+- The token of a claim holds the id. A unit that came back got its old `COMPLETED` task and was `done` with no work.
+  Other work with that id could never be claimed (`client_token usado con otra entrada`).
+- The tasks that the person had added disappeared.
+- A unit in progress could change under its agent, and its task had no unit any more.
+
+## Decision
+
+`reconcilePlan` (`packages/autofoker/src/replan.ts`) is a pure function. **The new plan decides the graph and what has
+to be proven. The stored state only gives what was done, stopped or asked for apart from the plan.**
+
+1. A stored unit is the same work only if its title, agent, kind, scope and checks are the same. If not, it starts from
+   zero. Dependencies always come from the new plan.
+2. A finished unit opens again when something that it waits for directly starts from zero. Quality, security,
+   performance and delivery open again when any unit changes or leaves, because they speak about all of them.
+3. Tasks of the person and findings of the audit stay. Their dependencies follow the files of the unit to its new id.
+   If the unit left the plan verified, the condition is met. If it left without that, the task is paused with the
+   reason, and a person decides. Nothing is dropped in silence.
+4. A plan that changes or drops a unit with a live task is refused before anything is written.
+5. A pause goes with the work when its id changes.
+6. A claim never takes a task that ended or that was for other work.
+7. A stored state with loose dependencies, from an older version, says so (`depends_on_missing`). Planning again repairs
+   it.
+
+The result has unique ids, no loose dependency and no cycle: `topoOrder` checks it, and an error saves nothing.
+
+## Consequences
+
+- Ids still are positions. A unit inserted before others makes the later ones start from zero, as before. Now quality
+  and security open again too. It repeats work and never skips it.
+- Changing the fields of an entity opens that entity again, and what waits for it directly.
+- A version of Foker that writes the checks with other words opens those units at the next `--plan`.
+- The approval of the design is not asked for again when a page is added. That was so before, and it is a decision of
+  its own.
+
+## Evidence
+
+`packages/autofoker/test/replan.test.ts` has each case above, some over real tasks, and 150 seeded sequences of changes,
+work, pauses, claims and tasks of the person, with the graph checked after each step by code that does not use
+`reconcilePlan`. With the logic of `main` those cases fail. Random sequences are tests, not a proof.
+
+The TLA+ model `RunControl` has the claim of one unit and no plan. It was not extended: the change of a plan happens in
+one step under the lock of the state, so there is no interleaving to explore, and a model would repeat the function.
