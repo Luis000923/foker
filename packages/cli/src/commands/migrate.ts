@@ -180,7 +180,7 @@ const STATE: Record<Lang, Record<MigrationStatus['state'], string>> = {
   },
 };
 
-/** The next command. The answer of a claim holds the procedure: said here, nobody looks for it in the skill first. */
+/** The next command. The answer of a claim holds the procedure, or names the skill: said here, nobody looks for it in the skill first. */
 function nextStep(s: MigrationStatus, cwd: string, lang: Lang): string {
   const unit = ['baseline', 'develop'].includes(s.next)
     ? s.increments.find((i) => i.item && i.status === 'pending')?.item
@@ -188,8 +188,8 @@ function nextStep(s: MigrationStatus, cwd: string, lang: Lang): string {
   if (!unit) return NEXT[lang][s.next];
   const command = textFor(cwd, `\`npx foker autofoker claim ${unit} --compact\``);
   return lang === 'es'
-    ? `${command} en la carpeta de trabajo; su respuesta trae el procedimiento: no abras antes la skill`
-    : `${command} in the workspace; its answer holds the procedure: do not open the skill before`;
+    ? `${command} en la carpeta de trabajo; su respuesta trae el procedimiento o dice qué skill leer: no abras antes la skill`
+    : `${command} in the workspace; its answer holds the procedure or names the skill to read: do not open the skill before`;
 }
 
 function renderStatus(s: MigrationStatus, lang: Lang, next: string): string {
@@ -641,6 +641,7 @@ export const migrateCommand: Command = {
           ? { failed: found.failed, components: found.components, problems: found.problems }
           : { undecided }),
         ...(found.later_steps ? { later_steps: found.later_steps } : {}),
+        ...(found.not_tested ? { not_tested: found.not_tested } : {}),
         ...(untested ? { rules_untested: untested } : {}),
         ...(found.failed
           ? { next: es ? 'corrige el código y repite --verify' : 'correct the code and repeat --verify' }

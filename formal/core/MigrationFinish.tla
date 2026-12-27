@@ -25,6 +25,7 @@
 (*   "commitsall"   the work is committed although the gates refused it     *)
 (*   "commitslater" what was edited after the gates is committed too (before   *)
 (*                  the fix)                                                *)
+(*   "reopensclosed" work of others is taken for a unit with nothing left    *)
 (*   "reopensheld"  edited work is opened again under a unit in progress    *)
 (*   "claimsdirty"  the next unit starts with work that is not committed    *)
 (*   "stuck"        a finish that the gates refused never answers           *)
@@ -122,12 +123,14 @@ Again ==
 \* about the files as they are now. Work that is committed is closed for good.
 Reopen ==
   /\ pc = "idle" /\ (Variant = "reopensheld" \/ (~Held /\ ledger = "completed")) /\ last # "none"
-  /\ accepted # content /\ committed < accepted
+  /\ accepted # content /\ (Variant = "reopensclosed" \/ committed < accepted)
+  /\ dirtyClaim' = (dirtyClaim \/ committed = accepted)
   /\ ledger' = "running"
   /\ unit' = IF last = "unit" THEN "claimed" ELSE unit
   /\ fix' = IF last = "fix" THEN "claimed" ELSE fix
   /\ after' = IF last = "after" THEN "claimed" ELSE after
-  /\ UNCHANGED <<content, good, committed, accepted, proof, fixes, last, pc, crashes, truth>>
+  /\ UNCHANGED <<content, good, committed, accepted, proof, fixes, last, pc, crashes, rehearsed, doubled, lostWork,
+                 unproven, badCommit>>
 \* The next unit, or the end. Also a plain claim: it refuses uncommitted work too.
 Ready == ~Held /\ (fix = "pending" \/ (unit = "done" /\ after = "pending"))
 Take ==

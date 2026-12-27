@@ -33,6 +33,8 @@ AWS_DEFAULT_REGION=us-east-1
 export TURNOS=storage/turnos.json # where they are kept
 API_TOKEN=<your token>
 JWT_SECRET=change-me
+# The secret key of Stripe, from the dashboard
+MAIL_PASSWORD=\${SMTP_PASSWORD}
 STRIPE_KEY=your_stripe_key
 DATABASE_URL=postgres://<user>:<password>@localhost:5432/app
 `;
@@ -56,6 +58,20 @@ DATABASE_URL=postgres://<user>:<password>@localhost:5432/app
       ['API=http://localhost/?k=1', 'API (line 1)'],
       ['# DB_PASSWORD=hunter2', 'DB_PASSWORD (line 1)'],
       ['# the old password: hunter2', 'line 1'],
+      ['# api key = hunter2', 'line 1'],
+      ['# passphrase=hunter2', 'line 1'],
+      ['# password=hunter2XyZ9', 'line 1'],
+      ['# db_password = sunshine', 'line 1'],
+      ['# prod: Tr0ub4dorXy', 'line 1'],
+      ['# sunshine is the prod pass', 'line 1'],
+      ['DB_PASSWORD= # prod: Tr0ub4dorXy', 'DB_PASSWORD (line 1)'],
+      ['DB_PASSWORD="" # sunshine', 'DB_PASSWORD (line 1)'],
+      ['DB_PASSWORD=#sunshine', 'DB_PASSWORD (line 1)'],
+      ['APP_NAME=Shop # old one hunter2', 'APP_NAME (line 1)'],
+      ['DB_PASSWORD=$ecretPassw0rd', 'DB_PASSWORD (line 1)'],
+      ['DB_PASSWORD=<Tr0ub4dor&3>', 'DB_PASSWORD (line 1)'],
+      ['DB_PASSWORD=your-dog-rex', 'DB_PASSWORD (line 1)'],
+      ['DB_PASSWORD=examplesunshine', 'DB_PASSWORD (line 1)'],
       ['just text', 'line 1'],
       ["KEY='two words' # comment", 'KEY (line 1)'],
       ['SECRET="unclosed', 'SECRET (line 1)'],
@@ -64,5 +80,20 @@ DATABASE_URL=postgres://<user>:<password>@localhost:5432/app
       expect(realValues(line), line).toEqual([where]);
     }
     expect(realValues(`OK=\nK=${['AKIA', 'Q3EGRT5YHB2WLM7N'].join('')}\n`)).toEqual(['K (line 2)']);
+  });
+
+  it('reads hostile text in linear time', () => {
+    for (const line of [
+      `A=${' '.repeat(60_000)}x`,
+      `# ${'pass'.repeat(15_000)}`,
+      `A=#${' #'.repeat(30_000)}\u2028x`,
+      `# ${'pass: '.repeat(10_000)}`,
+      Array.from({ length: 700 }, () => `K=change${'a'.repeat(72)}!`).join('\n'),
+    ]) {
+      const begun = performance.now();
+      realValues(line);
+      expect(performance.now() - begun, line.slice(0, 20)).toBeLessThan(1500);
+    }
+    expect(realValues('A=\n'.repeat(40_000))).toEqual(['too long for a template']);
   });
 });

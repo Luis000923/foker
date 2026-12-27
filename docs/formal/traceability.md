@@ -77,7 +77,7 @@ that the code was proved.
 | `CompleteIsTrue` | Complete means proven for the current files, with nothing open. | `ignoresfix`, `ignoresedit` | autofoker/src/migration/run.ts: export function completionOf | cli/test/efficiency.test.ts: is one unit: claim, compare, finish<br>cli/test/efficiency.test.ts: a correction that nobody started closes when its component is proven |
 | `CommitIsAccepted` | Only the files that the gates accepted are committed, whatever was edited later. | `commitsall`, `commitslater` | autofoker/src/finish.ts: async function commitWork | cli/test/efficiency.test.ts: does not commit what was edited after the gates until they accept it |
 | `OneHeld` | Work that is opened again to be checked is one unit, with nothing else in progress. | `reopensheld` | autofoker/src/workflow.ts: export async function revalidateItem | cli/test/efficiency.test.ts: does not commit what was edited after the gates until they accept it |
-| `ClaimIsClean` | The next unit starts with everything committed. | `claimsdirty` | autofoker/src/finish.ts: options.next && done | cli/test/efficiency.test.ts: goes on with the next unit, and does not claim one after a problem |
+| `ClaimIsClean` | The next unit starts with everything committed. | `reopensclosed`, `claimsdirty` | autofoker/src/finish.ts: options.next && done | cli/test/efficiency.test.ts: goes on with the next unit, and does not claim one after a problem |
 | `FinishEnds` | A finish ends, also when it was cut. | `stuck` | autofoker/src/finish.ts: export async function finishItem | cli/test/efficiency.test.ts: goes on with the next unit, and does not claim one after a problem |
 
 ## MigrationRestore

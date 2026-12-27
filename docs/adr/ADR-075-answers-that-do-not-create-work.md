@@ -21,10 +21,11 @@ A real run of a small migration needed 13 commands of Foker where a simulation h
    to be searched and not read. The file of a comparison has its own name, so `--status` does not write over it.
 2. **A template is judged by its content.** Only `.env.example`, `.env.*.sample` and similar names are read, only when
    nothing but the default `.env.*` protects them, and every value has to be empty, a placeholder, a local address or a
-   plain setting. The check runs again on the staged content, which is what is committed. Anything else, and every other
+   plain setting. Comments are read too: a name with a value, a word that mixes letters and digits, or anything beside a
+   secret variable is reported. The check runs again on the staged content, which is what is committed. Anything else, and every other
    secret path, still waits for a person. The answer names the variable and never its value.
-3. **Work that was accepted and then edited can be checked again.** If nobody committed it and nothing else is in
-   progress, `finish` opens a new task over the same scope and starting commit. It inherits no approval. `validation`,
+3. **Work that was accepted and then edited can be checked again.** If the unit left it
+   uncommitted, nothing was claimed or committed since and nothing else is in progress, `finish` opens a new task over the same scope and starting commit. It inherits no approval. `validation`,
    `state` and `commit` are separate facts in the answer, and the event `item.committed` links the task, the commit and
    the templates that were looked at.
 4. **The language of a person is theirs.** `foker language es` writes `.foker/personal.json`, which Git ignores. It is
@@ -38,6 +39,8 @@ A real run of a small migration needed 13 commands of Foker where a simulation h
 - `foker language es` no longer changes the files of the project: a script that relied on it adds `--project`.
 - A host without a start hook reads the language only from the project. There, the answer of `foker language` and the
   messages of the commands follow the person, and the instructions of the host follow the project.
+- What is edited while accepted work waits for its commit is taken as part of it, whoever wrote it: the gates check it
+  all again, and the scope still applies.
 - A real password that is an ordinary word under a name that does not sound secret passes the check of a template, as it
   passes the secret scan of any other file.
 - The commands and characters saved were measured by replaying the recorded run without a model. What a model saves is

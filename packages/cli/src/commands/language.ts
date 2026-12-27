@@ -279,7 +279,17 @@ export const languageCommand: Command = {
     const text = MESSAGES[requested];
     return {
       data: { language: requested, previous: current ?? null, changed, synced, applied },
-      warnings: preservedWarnings(result.preserved),
+      warnings: [
+        ...preservedWarnings(result.preserved),
+        ...(own && own !== requested
+          ? [
+              {
+                code: 'FKR-CFG-001',
+                message: `Tu idioma sigue siendo ${own} / Your language is still ${own}: foker language ${requested}`,
+              },
+            ]
+          : []),
+      ],
       human: `${changed ? text.set : text.same}${synced.length ? `\n${synced.map((p) => `~ ${p}`).join('\n')}` : ''}\n`,
       exitCode: 0,
     };

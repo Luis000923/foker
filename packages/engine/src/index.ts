@@ -10,6 +10,7 @@ export {
   checkDependencies,
   DEFAULT_SANITIZER_AGENTS,
   describeEnv,
+  ENV_TEMPLATE_MAX_CHARS,
   ENV_TEMPLATE_NAME_RE,
   type EnvEntry,
   findAgentMentions,

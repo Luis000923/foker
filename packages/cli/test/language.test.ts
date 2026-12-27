@@ -255,6 +255,8 @@ describe('foker language without --project', () => {
     expect((await language()).data).toEqual({ language: 'en', source: 'personal', project: 'es' });
     expect(await applyUiLanguage(repo)).toBe('en');
     expect(git('status', '--porcelain')).toBe('');
+    // The project changes for everybody, and the choice of the person stays above it.
+    expect((await language('es', '--project')).warnings[0].message).toContain('foker language es');
     // A file that somebody broke is no choice, never an error.
     await writeFile(join(repo, '.foker/personal.json'), '{"language":"fr"');
     expect(await applyUiLanguage(repo)).toBe('es');

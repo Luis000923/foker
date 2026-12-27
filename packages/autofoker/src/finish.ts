@@ -1,9 +1,11 @@
 import { execFile } from 'node:child_process';
-import { lstat, readdir, readFile } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { type FileHandle, open, readdir } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import {
   completedCandidateIntact,
+  ENV_TEMPLATE_MAX_CHARS,
   ENV_TEMPLATE_NAME_RE,
   FokerError,
   loadConfig,
@@ -89,8 +91,6 @@ async function commitHooks(root: string): Promise<string[]> {
   return found.filter((n) => !own.includes(n));
 }
 
-const TEMPLATE_BYTES = 64 * 1024;
-
 /**
  * Whether a path that `secret_globs` protects can only be a template of environment variables. A glob that the project
  * added, or any other of the defaults, keeps the decision with a person: only the name that the default `.env.*` catches
@@ -105,14 +105,21 @@ const isTemplate = (path: string, globs: string[]) =>
 
 /** Why a template in the working tree cannot be committed without a person, or null. A deleted one has nothing to show. */
 async function templateProblem(root: string, path: string): Promise<string | null> {
+  let handle: FileHandle | undefined;
   try {
-    const file = join(root, path);
-    const info = await lstat(file);
-    if (!info.isFile() || info.size > TEMPLATE_BYTES) return `${path}: not a small regular file`;
-    const found = realValues(await readFile(file, 'utf8'));
+    // One descriptor for the checks and the content. A link is refused here, and on Windows by its staged content.
+    handle = await open(
+      join(root, path),
+      constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0),
+    );
+    const info = await handle.stat();
+    if (!info.isFile() || info.size > ENV_TEMPLATE_MAX_CHARS) return `${path}: not a small regular file`;
+    const found = realValues(await handle.readFile('utf8'));
     return found.length ? `${path}: ${found.slice(0, 5).join(', ')}` : null;
   } catch (error) {
     return (error as NodeJS.ErrnoException).code === 'ENOENT' ? null : `${path}: cannot be read`;
+  } finally {
+    await handle?.close();
   }
 }
 
@@ -217,13 +224,14 @@ export async function finishItem(root: string, id: string, options: FinishOption
   // Accepted, never committed and edited since: the edit may be the correction that the commit asked for. The gates
   // decide about it in a new task; what they accepted before says nothing about these files.
   let checkedAgain = false;
+  let foreign = false;
   if (task.state === 'COMPLETED' && item.status === 'done' && !options.noCommit && !(await intact())) {
     const again = await revalidateItem(root, id, task, options);
     if (again) {
       item = again.item;
       task = again.task;
       checkedAgain = true;
-    }
+    } else foreign = (await uncommittedPaths(root)).length > 0;
   }
   const taskId = item.task_id as string;
   // Repeating a finish that was cut goes on from what the ledger already says.
@@ -242,8 +250,13 @@ export async function finishItem(root: string, id: string, options: FinishOption
   // A grant of a person may have approved it while the backlog was brought up to date.
   task = await tasks.get(taskId);
   const done = task.state === 'COMPLETED';
-  const saved: Committed =
-    done && !options.noCommit
+  const saved: Committed = foreign
+    ? {
+        commit: null,
+        reason:
+          'the files are not the ones that were accepted for this unit, and they are not known to be its work: claim another unit for them or commit them yourself',
+      }
+    : done && !options.noCommit
       ? await commitWork(root, intact, item.scope, (options.message || item.title).slice(0, 2000), options.configPath)
       : { commit: null, reason: null };
   if (saved.commit)
@@ -253,6 +266,9 @@ export async function finishItem(root: string, id: string, options: FinishOption
       commit: saved.commit,
       ...(saved.templates ? { templates: saved.templates } : {}),
     });
+  // What this unit leaves for later: only after this may an edit be checked again as its own.
+  else if (done && !foreign && (await uncommittedPaths(root)).length)
+    await store.event('item.uncommitted', { id, task_id: taskId });
   const state = await store.load();
   const ready = nextItems(state, Number.POSITIVE_INFINITY).ready.map((i) => i.id);
   const following = ready[0];

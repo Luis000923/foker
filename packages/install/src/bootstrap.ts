@@ -505,7 +505,7 @@ export async function session(options: Options): Promise<{ context: string; ran:
     );
   if (openMigration(options.root))
     lines.push(
-      'A migration is open here. `npx foker migrate --status --compact` gives the next command, and the answers of those commands the procedure: load no skill and no MCP tool of Foker for it.',
+      'A migration is open here. `npx foker migrate --status --compact` gives the next command, and the answers of those commands the procedure: load a skill or an MCP tool of Foker for it only if one of them names it.',
     );
   if (trust.state === 'pending') {
     // Read-only preflight: names the renewal cause and the exact command. Never grants; silent when trusted.

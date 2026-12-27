@@ -572,7 +572,8 @@ async function migrationSteps(root: string, item: AutofokerItem): Promise<{ how:
   if (plan?.increments.length !== 1 || plan.layers.includes('database')) return null;
   try {
     const skill = await loadSkill(root, MIGRATION_SKILL);
-    const text = await readFile(join(skill.dir, 'references', 'small.md'), 'utf8');
+    const file = await readFile(join(skill.dir, 'references', 'small.md'), 'utf8');
+    const text = file.replaceAll('\r\n', '\n');
     const how = [...text.matchAll(/^\d+\. ((?:.+\n?)(?: {3}.+\n?)*)/gm)].map((m) =>
       // Foker may be outside the project: there `npx foker` is not this program (ADR-066).
       textFor(
@@ -1814,6 +1815,11 @@ export async function revalidateItem(
   return store.update(async (state) => {
     const item = state.items.find((i) => i.id === id);
     if (item?.status !== 'done' || item.task_id !== accepted.task_id) return null;
+    // The uncommitted work is of this unit only if it left some and nothing was claimed or committed after it.
+    const last = (await store.readLog<{ type: string; id?: string; task_id?: string }>(PATHS.events)).findLast((e) =>
+      ['item.claimed', 'item.committed', 'item.uncommitted', 'item.reopened'].includes(e.type),
+    );
+    if (last?.type !== 'item.uncommitted' || last.task_id !== accepted.task_id) return null;
     const head = (await run('git', ['rev-parse', 'HEAD'], { cwd: root })).stdout.trim();
     const changed = await uncommittedPaths(root);
     if (!changed.length || head !== accepted.baseline.git_head) return null;

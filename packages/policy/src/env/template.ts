@@ -15,11 +15,11 @@ const SECRET_NAME =
 const EMPTY = /^(?:|null|none|nil|undefined|true|false|yes|no|on|off)$/i;
 /** `<your key>`, `xxxx`, `changeme`, `your_api_key`, `****`: the whole value, never a part of it. */
 const PLACEHOLDER =
-  /^(?:<[^<>]{0,80}>|x{3,}|\*{3,}|\.{3}|(?:change|your|replace|put|insert|example|dummy|todo)(?:[-_ ]?[a-z]{1,12}){0,6})$/i;
+  /^(?:<[a-z][a-z _./-]{0,78}>|x{3,}|\*{3,}|\.{3}|example|dummy|todo|changeme|changeit|your(?:key|token|secret|password)|(?:change|your|replace|put|insert|example|dummy)(?:[-_ ][a-z]{1,12}){0,5}[-_ ](?:me|it|this|here|value|key|secret|token|password|pass|id|name|user|username|url|string|production))$/i;
+/** A name that comes before a secret in the prose of a comment. */
+const TOLD = /pass|pwd|secret|token|credential|api.?key$/i;
 /** `${APP_NAME}`: another variable of the same file. */
-/** `password: hunter2` written in a comment. */
-const TOLD = /(?:pass\w*|pwd|secret|token|api.?key|credential)s?\s*[:=]\s*(\S+)/i;
-const REFERENCE = /^\$\{?[A-Za-z_]\w*\}?$/;
+const REFERENCE = /^\$(?:\{[A-Za-z_]\w*\}|[A-Z_][A-Z0-9_]*)$/;
 const EXAMPLE_HOST =
   /^(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]|(?:[\w-]+\.)*example(?:\.(?:com|org|net))?|(?:[\w-]+\.)+(?:test|invalid|localhost))$/i;
 
@@ -47,27 +47,68 @@ function harmless(name: string, value: string): boolean {
   return mail ? EXAMPLE_HOST.test(mail[1] as string) : plain(value);
 }
 
+/**
+ * Whether the prose of a comment may give a secret away: `password: hunter2`, `Tr0ub4dor` (letters and digits in one
+ * word), `sunshine is the prod pass`. A secret made of ordinary words in any other sentence is not seen.
+ */
+function tells(comment: string): boolean {
+  const words = comment
+    .replace(/[:=]/g, ' $& ')
+    .split(' ')
+    .filter((w) => w.trim());
+  if (comment.split(/[^\p{L}\p{N}]+/u).some((w) => /\p{L}/u.test(w) && /\p{N}/u.test(w))) return true;
+  if (TOLD.test(comment) && /(?:^|\s)(?:is|was|es|era)\s/i.test(comment)) return true;
+  return words.some((w, i) => {
+    if (i === 0 || (w !== ':' && w !== '=')) return false;
+    const told = words[i + 1];
+    if (told === undefined || PLACEHOLDER.test(told)) return false;
+    return TOLD.test(words[i - 1] as string) || TOLD.test(words.slice(Math.max(0, i - 2), i).join(' '));
+  });
+}
+
+/** The value of an assignment without its quotes, and the comment after it. */
+function assigned(text: string): { value: string; comment: string } {
+  const end = /^["']/.test(text) ? text.indexOf(text[0] as string, 1) : -1;
+  if (end > 0) {
+    const rest = text.slice(end + 1).trim();
+    if (!rest || rest.startsWith('#')) return { value: text.slice(1, end), comment: rest };
+  }
+  const at = text.startsWith('#') ? 0 : text.search(/\s#/);
+  return at < 0 ? { value: text, comment: '' } : { value: text.slice(0, at).trim(), comment: text.slice(at).trim() };
+}
+
+/** A template is short. What is longer is not read line by line. */
+export const ENV_TEMPLATE_MAX_CHARS = 64 * 1024;
+
 /** Lines of a template whose value may be real, as `NAME (line 3)`. Never the value. Empty: nothing in it is a secret. */
 export function realValues(text: string): string[] {
+  if (text.length > ENV_TEMPLATE_MAX_CHARS) return ['too long for a template'];
   const found = new Map<number, string>();
   for (const f of scanText(text)) found.set(f.line ?? 1, `line ${f.line ?? 1}`);
   for (const [i, raw] of text.split(/\r?\n/).entries()) {
     const line = raw.trim();
+    if (!line) continue;
+    const comment = line.startsWith('#');
     // A setting that is off keeps its value in sight, so it is read like the others.
-    const body = line.replace(/^#+\s*/, '');
-    const m = /^(?:export\s+)?([A-Za-z_]\w*)\s*=\s*(.*)$/.exec(body);
-    if (!m) {
-      const told = TOLD.exec(line)?.[1];
-      if ((line && !line.startsWith('#')) || (told && !PLACEHOLDER.test(told))) found.set(i + 1, `line ${i + 1}`);
+    const body = line.replace(/^#+/, '').trim();
+    const equals = body.indexOf('=');
+    const name = body
+      .slice(0, Math.max(0, equals))
+      .replace(/^export\s/, '')
+      .trim();
+    if (!/^[A-Za-z_]\w*$/.test(name)) {
+      if (!comment || tells(body)) found.set(i + 1, `line ${i + 1}`);
       continue;
     }
     // Prose with an equals sign is not a setting: in a comment only names in capitals count.
-    if (line.startsWith('#') && !/^[A-Z][A-Z0-9_]*$/.test(m[1] as string)) continue;
-    const name = m[1] as string;
-    const text = m[2] as string;
-    const quoted = /^(["'])(.*?)\1\s*(?:#.*)?$/.exec(text);
-    const value = quoted ? (quoted[2] as string) : text.replace(/(?:^|\s)#.*$/, '').trim();
-    if (!harmless(name, value)) found.set(i + 1, `${name.slice(0, 60)} (line ${i + 1})`);
+    if (comment && !/^[A-Z][A-Z0-9_]*$/.test(name)) {
+      if (tells(body)) found.set(i + 1, `line ${i + 1}`);
+      continue;
+    }
+    const { value, comment: after } = assigned(body.slice(equals + 1).trim());
+    // Beside a secret, no comment is known to be harmless.
+    if (!harmless(name, value) || (after && (SECRET_NAME.test(name) || tells(after))))
+      found.set(i + 1, `${name.slice(0, 60)} (line ${i + 1})`);
   }
   return [...found].sort((a, b) => a[0] - b[0]).map(([, where]) => where);
 }

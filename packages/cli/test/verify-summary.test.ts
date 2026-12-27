@@ -34,11 +34,26 @@ describe('summarizeFailures', () => {
     expect(everyDifference(all)).toHaveLength(160);
   });
 
+  it('never merges two faults that only look the same', () => {
+    const start = 'Mi tienda de siempre, con todo lo de casa: ';
+    const found = summarizeFailures([
+      scenario('a', [difference(1, 'GET /?page=a', 'status', '200', '500')]),
+      scenario('b', [difference(1, 'GET /?page=b', 'status', '200', '500')]),
+      scenario('c', [difference(1, 'GET /', 'text', `${start}abierto`, `${start}cerrado`)]),
+      scenario('d', [difference(1, 'GET /', 'text', `${start}12 €`, `${start}13 €`)]),
+      { ...scenario('e', []), verdict: 'NOT_TESTED' },
+    ]);
+    expect(found.problems).toHaveLength(4);
+    expect(found.problems[2]).toContain('abierto» → «');
+    expect(found.problems[3]).toContain('12 €» → «');
+    expect(found.not_tested).toBe(1);
+  });
+
   it('keeps apart faults that are different, and counts the ones it does not print', () => {
     const found = summarizeFailures([
       scenario('a', [difference(1, 'GET /a', 'status', '200', '500')]),
       scenario('b', [difference(1, 'GET /b?x=1', 'text', 'one', 'two')]),
-      scenario('c', [difference(1, 'GET /b?x=2', 'text', 'one', 'two')]),
+      scenario('c', [difference(1, 'GET /b?x=1', 'text', 'one', 'two')]),
       ...['d', 'e', 'f', 'g'].map((id) =>
         scenario(id, [difference(1, `GET /${id}`, 'connection', 'answers', 'Error')]),
       ),

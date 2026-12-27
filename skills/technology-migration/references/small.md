@@ -4,7 +4,8 @@ One unit holds the whole migration. `npx foker autofoker claim` gives this list 
 migration in place: with it at hand, do not read this file.
 
 1. Read foker/migrations/<migration>/PLAN.md and the original code. The original is the specification: keep its rules,
-   messages, addresses and formats, and never change it.
+   messages, addresses and formats, and never change it. With a database, read this first and never change its tables:
+   `npx foker skill show technology-migration references/database.md`.
 2. Correct foker/migrations/<migration>/scenarios.yaml against that code: the normal case, invalid input, an empty
    result, something missing, no permission. Synthetic data only.
 3. Start the original on this computer and run

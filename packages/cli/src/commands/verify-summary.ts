@@ -11,9 +11,14 @@ const EXCERPT = 40;
 
 type Difference = ScenarioResult['differences'][number];
 const short = (text: string) => (text.length > EXCERPT ? `${text.slice(0, EXCERPT - 1)}…` : text);
-/** The address without its query: the values of one form are not different faults. */
-const address = (request: string) => request.split(/[?#]/)[0] as string;
-const change = (d: Difference) => `${d.field} «${short(d.original)}» → «${short(d.migrated)}»`;
+/** Both values from a little before the place where they part: two texts with the same beginning are told apart. */
+function change(d: Difference): string {
+  let same = 0;
+  while (same < d.original.length && d.original[same] === d.migrated[same]) same++;
+  const from = same > 12 ? same - 12 : 0;
+  const cut = (text: string) => `${from ? '…' : ''}${short(text.slice(from))}`;
+  return `${d.field} «${cut(d.original)}» → «${cut(d.migrated)}»`;
+}
 
 export interface FailureSummary {
   passed: number;
@@ -21,6 +26,8 @@ export interface FailureSummary {
   /** Components with a scenario that failed. */
   components: string[];
   problems: string[];
+  /** Scenarios without a verdict: with a fault elsewhere they are still not proven. */
+  not_tested: number;
   /** Steps that differ after the first one of their scenario: a consequence, or a fault that shows once this is solved. */
   later_steps: number;
 }
@@ -46,7 +53,8 @@ export function summarizeFailures(scenarios: ScenarioResult[]): FailureSummary {
     later += new Set(open.filter((d) => d.step !== step).map((d) => d.step)).size;
     // The status says more than the text of the page that came with it.
     const main = first.find((d) => d.field === 'status') ?? start;
-    const key = `${address(start.request)} ${change(main)}`;
+    // The whole values: only what is exactly the same is told once.
+    const key = JSON.stringify([start.request, main.field, main.original, main.migrated]);
     const group = groups.get(key);
     if (group) group.ids.push(s.id);
     else groups.set(key, { where: `${s.id} #${step} ${short(start.request)}`, ids: [s.id], first });
@@ -65,6 +73,7 @@ export function summarizeFailures(scenarios: ScenarioResult[]): FailureSummary {
     failed: failed.length,
     components: [...new Set(failed.flatMap((s) => s.covers))].filter((c) => /^C\d/.test(c)).sort(),
     problems,
+    not_tested: scenarios.filter((s) => s.verdict !== 'VERIFIED' && s.verdict !== 'FAILED').length,
     later_steps: later,
   };
 }

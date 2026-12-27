@@ -228,7 +228,7 @@ describe('the procedure of a small migration', () => {
     const listed = readFileSync(join(dir, 'references/small.md'), 'utf8').match(/^\d+\. /gm);
     expect(brief.how).toHaveLength(listed?.length ?? 0);
     const said = brief.how.join(' ');
-    expect(said).not.toMatch(/<migration>|<unit>|skill show/);
+    expect(said).not.toMatch(/<migration>|<unit>|references\/(?!database)/);
     expect(said).toContain('foker/migrations/MIG-0001/PLAN.md');
     const human = await j.run(j.place, ['autofoker', 'brief', unit]);
     expect(human.out).not.toContain('Carga solo las skills');
@@ -250,7 +250,7 @@ describe('the procedure of a small migration', () => {
         /foker-skill-version: ".+"/,
         'foker-skill-version: "9.0.0"',
       ),
-      'references/small.md': '1. Do <unit>\n   of <migration>.\n2. End.\n',
+      'references/small.md': '1. Do <unit>\r\n   of <migration>.\r\n2. End.\r\n',
     });
     git(j.place, 'add', '-A');
     git(j.place, 'commit', '-qm', 'own skill');
@@ -316,6 +316,27 @@ describe('finish', () => {
     expect(closed.code).toBe(1);
     expect(closed.json().commit).toBeUndefined();
     expect(git(j.place, 'status', '--porcelain').trim()).toBe('?? src/c.ts');
+  }, 60_000);
+  it('does not take the work of another unit for a unit that left nothing to commit', async () => {
+    const j = await open();
+    expect((await j.run(j.place, ['autofoker', 'finish', j.first, '--compact'])).code).toBe(0);
+    const second = j.items[1] as string;
+    const claimed = await j.run(j.place, ['autofoker', 'claim', second, '--compact']);
+    expect(claimed.code, claimed.out).toBe(0);
+    write(j.place, { 'src/b.ts': 'export const b = 1;\n' });
+    const held = await j.run(j.place, ['autofoker', 'finish', second, '--no-commit', '--compact']);
+    expect(held.json(), held.out).toMatchObject({ state: 'COMPLETED' });
+    const head = git(j.place, 'rev-parse', 'HEAD');
+    // Twice: the answer of the first one leaves nothing that the second could take as its own.
+    for (let n = 0; n < 2; n++) {
+      const wrong = await j.run(j.place, ['autofoker', 'finish', j.first, '--message', 'AAA', '--compact']);
+      expect(wrong.code).toBe(1);
+      expect(wrong.json().not_committed).toContain('not the ones that were accepted');
+      expect(git(j.place, 'rev-parse', 'HEAD')).toBe(head);
+    }
+    const right = await j.run(j.place, ['autofoker', 'finish', second, '--message', 'BBB', '--compact']);
+    expect(right.code, right.out).toBe(0);
+    expect(git(j.place, 'log', '-1', '--format=%s').trim()).toBe('BBB');
   }, 60_000);
   it('commits a template of the environment that holds no value, and says that it looked', async () => {
     const j = await open();
