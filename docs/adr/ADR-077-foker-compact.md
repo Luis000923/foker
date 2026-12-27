@@ -42,18 +42,22 @@ JSON answers, handoffs by reference, output rules in the roles and a tool catalo
 
 - Two old defects are corrected. `foker exec` left the body of a private key in its log, because it redacted line by line.
   `shrinkPayload` lost notices such as `process killed`, and changed long numbers and repeated keys in JSON.
-- Known limits of the redaction: a piece of a key without its BEGIN line, and a part of a key that comes more than 400 lines
-  after it, are not recognized. While a key is open, a line that looks like a part of it is hidden even if it is not.
+- The redaction has memory. The length of a key has no limit, and its body is also known without the BEGIN line: by the first
+  bytes of the usual formats, or by whole lines of the width of a PEM body. A token with a known prefix that the end of a
+  line cuts is hidden on both sides. `foker log` redacts again when it reads, because an older version may have stored a key.
+- Its limits: a short or oddly cut piece of a secret, without its beginning or its end, cannot be told from other text. A
+  base64 line of the width of a PEM body is hidden even if it is no key, and while a key is open, so is what looks like it.
+- Logs are files `0600` in a folder `0700`, already redacted. At most 200 logs and 200 MB are kept; they do not expire by age.
 - **In the recorded benchmark sessions it would have saved almost nothing**: 0.2 % and 0.0 % of the estimated tokens of tool
   results, replayed without a model, because small projects print few long logs. One downloaded CI log of this repository
   went from 556,008 to 293,325 estimated tokens. So the use is long logs, and not every session.
 - [The benchmark](../benchmarks/compact.md) gives estimates. No run with a model has shown a saving in money. The past
   runs suggest that it is small in short tasks: one more turn to read a log back costs what some 1500 tokens cost.
-- The real Caveman engine (built from the reviewed commit, run without network) gave no better answer than the native filter
-  in any case of this corpus: it was not shorter, or it joined diagnostics and failed the check of point 6. It is there for
-  whoever already has it, and it is no reason to install it.
-- A pipe hides the exit code of the command unless the shell has `pipefail`.
-- The whole input is held in memory, up to 32 MiB. Above that it passes as it came.
+- **The real Caveman engine gave no benefit.** Built from the reviewed commit, it gave no better answer than the native
+  filter in any of the 37 cases and three modes, nor in long CI logs: it was not shorter, or it lost or changed a diagnostic.
+  A run with it took three to four times as long. The recommendation is to withdraw the adapter before a stable version,
+  unless another corpus shows a benefit. Nothing of the native filter depends on it.
+- The adapter runs a private copy of the program, and only after checking the digest of that copy.
 
 ## Alternatives
 

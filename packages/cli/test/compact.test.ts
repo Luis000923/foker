@@ -1,6 +1,7 @@
-import { chmod, mkdir, mkdtemp, readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, stat, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
+import { runCaveman } from '@foker/engine';
 import { expect, it } from 'vitest';
 import { main } from '../src/main.js';
 
@@ -105,6 +106,15 @@ it.skipIf(process.platform === 'win32')(
       expect(r.external_rejected).toBeTruthy();
       expect(r.text).toContain('error: broken');
     }
+
+    // The file that runs is the one that was checked, whatever happens to its path, and old leftovers go away.
+    await expect(runCaveman({ path: program, sha256: 'other', version: '', approved_at: '' }, 'x')).rejects.toThrow(
+      /changed/,
+    );
+    const old = await mkdtemp(join(tmpdir(), 'foker-caveman-'));
+    await utimes(old, 1, 1);
+    await used();
+    await expect(stat(old)).rejects.toThrow();
 
     await run(['caveman', 'off'], noisy, { path: bin });
     expect(await readdir(join(base, 'foker'))).toEqual([]);

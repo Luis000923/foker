@@ -199,6 +199,7 @@ export function acceptExternal(original: readonly string[], answer: string): { l
   return next === lines.length ? { lines } : { reason: 'it has lines that the output did not have' };
 }
 
+const FRAME_LABEL = /^[ \d]*\|.*(?:\^|~|--) *[A-Za-z`'"]/;
 /**
  * Groups the diagnostics of known tools and prints every other line once, as it was. Only repetitions, noise and excerpts of
  * source are left out, and they are counted. Nothing if the groups do not fit whole.
@@ -220,7 +221,8 @@ function digestOf(
     if (!line.trim() || (!isSignal(line) && noiseOf(line))) continue;
     if (digest.told) grouped++;
     else if (digest.routine) routine++;
-    else if (near && (isCodeFrame(line.trim()) || /^\s*\d+ [-+] /.test(line))) excerpts++;
+    // What a compiler writes under the source, after `^^^^`, is a part of the diagnostic.
+    else if (near && !FRAME_LABEL.test(line) && (isCodeFrame(line.trim()) || /^\s*\d+ [-+] /.test(line))) excerpts++;
     else {
       others.set(line, (others.get(line) ?? 0) + 1);
       near = false;

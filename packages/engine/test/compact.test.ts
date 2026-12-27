@@ -9,6 +9,7 @@ import {
   compactMode,
   compactText,
   compactUsage,
+  LogWriter,
   personalLanguage,
   readLog,
   recordCompaction,
@@ -328,4 +329,16 @@ test('a message that ends in a place of a dependency is not a stack frame', asyn
       for (const l of [message, 'down (node:net:1:2)', 'while seeding'])
         assert.ok(r.text.includes(l), `${mode} ${head[0]}: ${l}`);
     }
+});
+
+test('foker log hides what an older version stored, also in a range and in a search', async () => {
+  const root = await project();
+  const writer = await LogWriter.create(root);
+  const secret = Array.from({ length: 6 }, (_, i) => `aB3d${'FakeKey9'.repeat(7)}000${i}`);
+  for (const l of [`-----BEGIN ${'PRIVATE'} KEY-----`, ...secret, 'Error: after']) await writer.line('stdout', l);
+  await writer.close({});
+  assert.match(await readFile(join(root, '.foker/logs', `${writer.id}.log`), 'utf8'), /FakeKey9/);
+  for (const options of [{}, { from: 3, to: 5 }, { grep: 'FakeKey9' }])
+    assert.doesNotMatch(JSON.stringify((await readLog(root, writer.id, options)).lines), /FakeKey9/);
+  assert.equal((await readLog(root, writer.id, { grep: 'Error' })).lines[0]?.text, 'Error: after');
 });

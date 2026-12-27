@@ -13,6 +13,7 @@ import { lstat, mkdir, open, readdir, realpath, rename, unlink } from 'node:fs/p
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { FokerError } from '@foker/core';
+import { lineRedactor } from '@foker/policy';
 
 export const LOG_ID = /^LOG-\d{4,9}$/;
 const LOG_FILE = /^LOG-(\d{4,9})\.log$/;
@@ -275,12 +276,16 @@ export async function readLog(
   const limit = options.limit ?? Number.POSITIVE_INFINITY;
   let n = 0;
   let matched = 0;
+  // What is stored was redacted when it was written, but an older version may have left there what this one hides.
+  const clean = { stdout: lineRedactor(), stderr: lineRedactor() };
   try {
     for await (const raw of { [Symbol.asyncIterator]: () => lines }) {
       n++;
-      if (options.from !== undefined && n < options.from) continue;
       if (options.to !== undefined && n > options.to) break;
-      const line: LogLine = { n, stream: raw.startsWith('e│') ? 'stderr' : 'stdout', text: raw.slice(2) };
+      const stream = raw.startsWith('e│') ? 'stderr' : 'stdout';
+      // Also the lines before the range: a key may be open there.
+      const line: LogLine = { n, stream, text: clean[stream](raw.slice(2)) };
+      if (options.from !== undefined && n < options.from) continue;
       if (options.stream && line.stream !== options.stream) continue;
       if (options.grep !== undefined && !line.text.includes(options.grep)) continue;
       matched++;

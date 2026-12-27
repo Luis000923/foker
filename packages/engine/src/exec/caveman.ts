@@ -9,7 +9,7 @@
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { FokerError } from '@foker/core';
@@ -17,6 +17,7 @@ import { findInterpreter } from '../syntax.js';
 
 export const CAVEMAN_BINARY = 'caveman-engine';
 const TIMEOUT_MS = 10_000;
+const STALE_MS = 60 * 60 * 1000;
 const MAX_OUTPUT = 32 * 1024 * 1024;
 
 export interface CavemanApproval {
@@ -90,7 +91,7 @@ export async function enableCaveman(
   found: { path: string; sha256: string },
   baseDir?: string,
 ): Promise<CavemanApproval> {
-  const answer = await start(found.path, ['version', '--json'], '');
+  const answer = await start(found, ['version', '--json'], '');
   let version: unknown;
   try {
     const value = JSON.parse(answer) as { schema?: unknown; version?: unknown; capabilities?: unknown };
@@ -117,12 +118,39 @@ export async function disableCaveman(baseDir?: string): Promise<void> {
 
 /** The type is given because Foker knows it: left to guess, the engine takes many logs for source code. */
 export function runCaveman(entry: CavemanApproval, text: string): Promise<string> {
-  return start(entry.path, ['compress', '--type', 'log'], text);
+  return start(entry, ['compress', '--type', 'log'], text);
 }
 
-async function start(path: string, args: readonly string[], input: string, timeoutMs = TIMEOUT_MS): Promise<string> {
-  const home = await mkdtemp(join(tmpdir(), 'foker-caveman-'));
+const HOME_PREFIX = 'foker-caveman-';
+/** A run that was killed leaves its folder, with a copy of the redacted text. The next one deletes it. */
+async function sweep(): Promise<void> {
+  const uid = process.getuid?.();
+  for (const name of await readdir(tmpdir()).catch(() => [])) {
+    if (!/^foker-caveman-[A-Za-z0-9]{6}$/.test(name)) continue;
+    const path = join(tmpdir(), name);
+    const info = await lstat(path).catch(() => undefined);
+    if (!info?.isDirectory() || (uid !== undefined && info.uid !== uid)) continue;
+    if (Date.now() - info.mtimeMs > STALE_MS) await rm(path, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+/**
+ * Runs a private copy, and only after its digest is the expected one: the file of the path may change between the check
+ * and the start.
+ */
+async function start(
+  program: { path: string; sha256: string },
+  args: readonly string[],
+  input: string,
+  timeoutMs = TIMEOUT_MS,
+): Promise<string> {
+  await sweep();
+  const home = await mkdtemp(join(tmpdir(), HOME_PREFIX));
   try {
+    const path = join(home, process.platform === 'win32' ? `${CAVEMAN_BINARY}.exe` : CAVEMAN_BINARY);
+    await copyFile(program.path, path);
+    if ((await sha256(path)) !== program.sha256) throw new Error('the program changed');
+    await chmod(path, 0o500);
     return await new Promise<string>((done, fail) => {
       const child = spawn(path, [...args], {
         cwd: home,

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { lineRedactor } from '@foker/policy';
+import { lineRedactor, redactSecrets } from '@foker/policy';
 import { test } from 'vitest';
 
-const body = (i: number) => `${i}MIIEpAIBAAKCAQEAxFAKEfakeFAKEfakeFAKEfakeFAKEfakeFAKEfakeFAKE`.slice(0, 64);
+const body = (i: number) => `${i}MIIEpAIBAAKCAQEAxFAKEfakeFAKEfakeFAKEfakeFAKEfakeFAKEfakeFAKEfake`.slice(0, 64);
 // In two parts, so that no scanner takes the tests for a leak.
 const mark = (edge: 'BEGIN' | 'END', kind = '') => `-----${edge} ${kind}${'PRIVATE'} KEY-----`;
 const key = (kind = 'RSA ') => [
@@ -96,4 +96,54 @@ test('the end of a key is hidden with text after it, and a commit is not a key',
     assert.doesNotMatch(run([mark('BEGIN'), body(1), body(2), line, mark('END')]).join('\n'), /Secr3tTail/, line);
   const commit = `commit ${'9fceb02d0ae598e95dc970b74767f19372d61af8'}`;
   assert.equal(run([`Error: expected "${mark('BEGIN')}" in key.pem`, commit])[1], commit);
+});
+
+const lines = (n: number, from = 1) => Array.from({ length: n }, (_, i) => body(from + i));
+const progress = (n: number) => Array.from({ length: n }, (_, i) => `progress ${i} of the job`);
+
+test('a key has no limit of lines, and what interrupts it does not show it', () => {
+  for (const text of [
+    [mark('BEGIN'), ...lines(900), mark('END')],
+    [mark('BEGIN'), ...lines(2), ...progress(20), ...lines(3, 3), 'VEFJTFNFQ1JFVA==', mark('END')],
+    [mark('BEGIN'), ...lines(2), ...progress(500), ...lines(3, 3), mark('END')],
+    [mark('BEGIN'), ...lines(5)],
+  ]) {
+    const out = run(text);
+    assert.doesNotMatch(out.join('\n'), /MIIE|VEFJ/);
+    assert.equal(
+      out.filter((l) => l.startsWith('progress')).length,
+      text.filter((l) => l.startsWith('progress')).length,
+    );
+  }
+});
+
+test('the body of a key is known without its BEGIN, and what is public stays', () => {
+  for (const start of ['MIIEpAIBAAKCAQEA', 'MIIEvQIBADANBgkqhkiG9w0BAQEFAASC', 'MHcCAQEE', 'b3BlbnNzaC1rZXktdjE'])
+    assert.equal(run([`${start}fakeFAKE`])[0], '[REDACTED:private-key-pem]', start);
+  assert.doesNotMatch(run([...lines(5), 'VEFJTFNFQ1JFVA==', mark('END')]).join('\n'), /MIIE|VEFJ/);
+  const cert = ['-----BEGIN CERTIFICATE-----', ...lines(3), '-----END CERTIFICATE-----'];
+  assert.deepEqual(run(cert), cert);
+  const plain = ['a'.repeat(64), '9f'.repeat(32), 'Error: x', `sha512-${'aB3d'.repeat(21)}==`, 'src/a.ts:3:4 fooBar1'];
+  assert.deepEqual(run(plain), plain);
+});
+
+test('a token cut by the end of a line is hidden on both sides', () => {
+  const token = `ghp_${'abcdefghijklmnopqrstuvwxyz'}0123456789`;
+  for (const at of [10, 20, 30])
+    for (const glue of ['', '\\']) {
+      const out = run([
+        `curl -H "Authorization: ${token.slice(0, at)}${glue}`,
+        `${token.slice(at)}" https://example.test`,
+      ]);
+      assert.doesNotMatch(out.join('\n'), /ghp_|0123456789/);
+      assert.match(out[1] as string, /https:\/\/example\.test$/);
+    }
+  const plain = ['the prefix is ghp_', 'error 12 in line', 'uses sk-learn', 'version10 is old'];
+  assert.deepEqual(run(plain), plain);
+});
+
+test('a text that was cut in the middle of a key does not show it', () => {
+  const text = [mark('BEGIN'), ...lines(3)].join('\n');
+  assert.equal(redactSecrets(text), '[REDACTED:private-key-pem]');
+  assert.equal(redactSecrets(`${text}\nError: read failed`), '[REDACTED:private-key-pem]\nError: read failed');
 });

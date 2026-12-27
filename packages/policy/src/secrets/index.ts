@@ -68,6 +68,7 @@ export function findJwtSpans(text: string, head: number, part: number, wordEnd: 
 }
 
 /** PEM private keys, up to their first END marker when there is one; one pass for any number of markers. */
+const PEM_REST = /(?:(?:\\r)?(?:\\n|\r?\n)[ \t]*[A-Za-z0-9+/=]{16,})+/y;
 function findPemSpans(text: string): Span[] {
   const ends = [...text.matchAll(/-----END (?:[A-Z0-9]+ )?PRIVATE KEY-----/g)];
   const found: Span[] = [];
@@ -78,7 +79,9 @@ function findPemSpans(text: string): Span[] {
     const body = begin.index + begin[0].length;
     while (next < ends.length && (ends[next] as RegExpExecArray).index < body) next++;
     const end = ends[next];
-    consumed = end ? end.index + end[0].length : body;
+    // Without its end the text was cut: the key is what follows with the shape of one.
+    PEM_REST.lastIndex = body;
+    consumed = end ? end.index + end[0].length : body + (PEM_REST.exec(text)?.[0].length ?? 0);
     found.push({ index: begin.index, value: text.slice(begin.index, consumed) });
   }
   return found;

@@ -36,6 +36,7 @@ export * from './store.js';
 
 /** Línea más larga que se acumula antes de partirla (protege la RAM ante salidas sin saltos). */
 const MAX_PENDING_LINE = 1024 * 1024;
+const LONGEST_WORD = 64 * 1024;
 
 export interface ExecOptions {
   /** Un adaptador puede restringir (nunca ampliar) la autorización al hash revisado. */
@@ -103,8 +104,12 @@ class LineSplitter {
     }
     this.pending = this.pending.slice(start);
     if (this.pending.length > MAX_PENDING_LINE) {
-      this.emit(this.pending);
-      this.pending = '';
+      // Cut where no word is broken, so that the two halves of a secret do not go apart.
+      const tail = this.pending.slice(-LONGEST_WORD);
+      const space = Math.max(...[' ', '\t', '"', "'", ','].map((c) => tail.lastIndexOf(c)));
+      const at = space < 0 ? this.pending.length : this.pending.length - tail.length + space + 1;
+      this.emit(this.pending.slice(0, at));
+      this.pending = this.pending.slice(at);
     }
   }
   end() {

@@ -42,7 +42,7 @@
       "method": "none"
     },
     "aggressive": {
-      "after": 355,
+      "after": 444,
       "method": "digest"
     },
     "adaptive": {
@@ -127,7 +127,7 @@
       "method": "none"
     },
     "aggressive": {
-      "after": 2366,
+      "after": 2390,
       "method": "digest"
     },
     "adaptive": {
@@ -455,6 +455,159 @@
     },
     "adaptive": {
       "after": 10737,
+      "method": "none"
+    }
+  },
+  {
+    "name": "long-npm-install",
+    "chars": 114355,
+    "before": 35736,
+    "balanced": {
+      "after": 83,
+      "method": "noise"
+    },
+    "aggressive": {
+      "after": 83,
+      "method": "noise"
+    },
+    "adaptive": {
+      "after": 83,
+      "method": "noise"
+    }
+  },
+  {
+    "name": "long-cargo-build",
+    "chars": 20544,
+    "before": 6420,
+    "balanced": {
+      "after": 530,
+      "method": "noise"
+    },
+    "aggressive": {
+      "after": 346,
+      "method": "digest"
+    },
+    "adaptive": {
+      "after": 530,
+      "method": "noise"
+    }
+  },
+  {
+    "name": "long-tsc-errors",
+    "chars": 68141,
+    "before": 21295,
+    "balanced": {
+      "after": 21295,
+      "method": "none"
+    },
+    "aggressive": {
+      "after": 21295,
+      "method": "none"
+    },
+    "adaptive": {
+      "after": 21295,
+      "method": "none"
+    }
+  },
+  {
+    "name": "long-vitest-suite",
+    "chars": 92922,
+    "before": 30602,
+    "balanced": {
+      "after": 84,
+      "method": "noise"
+    },
+    "aggressive": {
+      "after": 84,
+      "method": "noise"
+    },
+    "adaptive": {
+      "after": 84,
+      "method": "noise"
+    }
+  },
+  {
+    "name": "dependency-audit",
+    "chars": 9065,
+    "before": 2833,
+    "balanced": {
+      "after": 2833,
+      "method": "none"
+    },
+    "aggressive": {
+      "after": 2833,
+      "method": "none"
+    },
+    "adaptive": {
+      "after": 2833,
+      "method": "none"
+    }
+  },
+  {
+    "name": "migration-with-errors",
+    "chars": 10787,
+    "before": 3371,
+    "balanced": {
+      "after": 3371,
+      "method": "none"
+    },
+    "aggressive": {
+      "after": 3371,
+      "method": "none"
+    },
+    "adaptive": {
+      "after": 3371,
+      "method": "none"
+    }
+  },
+  {
+    "name": "unknown-format-failures",
+    "chars": 88956,
+    "before": 27800,
+    "balanced": {
+      "after": 27800,
+      "method": "none"
+    },
+    "aggressive": {
+      "after": 27800,
+      "method": "none"
+    },
+    "adaptive": {
+      "after": 27800,
+      "method": "none"
+    }
+  },
+  {
+    "name": "mixed-log-odd-failure",
+    "chars": 109629,
+    "before": 36135,
+    "balanced": {
+      "after": 60,
+      "method": "noise"
+    },
+    "aggressive": {
+      "after": 60,
+      "method": "noise"
+    },
+    "adaptive": {
+      "after": 60,
+      "method": "noise"
+    }
+  },
+  {
+    "name": "short-failure",
+    "chars": 109,
+    "before": 36,
+    "balanced": {
+      "after": 36,
+      "method": "none"
+    },
+    "aggressive": {
+      "after": 36,
+      "method": "none"
+    },
+    "adaptive": {
+      "after": 36,
       "method": "none"
     }
   },

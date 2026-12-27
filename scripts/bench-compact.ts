@@ -10,6 +10,7 @@
  * is lost, or if something that must not be touched changes.
  */
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -26,10 +27,16 @@ const option = (name: string) => {
   return i < 0 ? undefined : process.argv[i + 1];
 };
 const caveman = option('--caveman');
+const program = {
+  path: resolve(caveman ?? ''),
+  sha256: caveman ? createHash('sha256').update(readFileSync(caveman)).digest('hex') : '',
+  version: '',
+  approved_at: '',
+};
 const external = caveman
   ? {
       name: 'caveman',
-      run: (text: string) => runCaveman({ path: resolve(caveman), sha256: '', version: '', approved_at: '' }, text),
+      run: (text: string) => runCaveman(program, text),
     }
   : undefined;
 
@@ -98,6 +105,54 @@ const made: Case[] = [
     gold: [],
     untouched: true,
   },
+  // Long outputs of the usual work (CAV-021). The shapes are those of the tools; the names are made up.
+  {
+    name: 'long-npm-install',
+    text: `${many(1500, (i) => `npm http fetch GET 200 https://registry.npmjs.org/pkg-${i} ${i % 90}ms (cache miss)`)}\nnpm warn deprecated glob@7.2.3: old\nadded 1498 packages in 41s\nnpm error code EINTEGRITY\nnpm error sha512-abc integrity checksum failed`,
+    gold: ['deprecated glob@7.2.3', 'EINTEGRITY', 'integrity checksum failed', 'added 1498 packages'],
+  },
+  {
+    name: 'long-cargo-build',
+    text: `${many(600, (i) => `   Compiling crate-${i} v1.${i}.0`)}\n${many(12, (i) => `error[E0308]: mismatched types\n  --> src/m${i}.rs:${i + 3}:9\n   |\n${i + 3} |         value\n   |         ^^^^^ expected \`u${i}\`, found \`String\`\n`)}\nerror: could not compile \`app\` (lib) due to 12 previous errors`,
+    gold: Array.from({ length: 12 }, (_, i) => `src/m${i}.rs:${i + 3}`).concat('expected `u7`', 'could not compile'),
+  },
+  {
+    name: 'long-tsc-errors',
+    text: many(900, (i) => `src/f${i % 60}.ts(${i + 1},5): error TS2339: Property 'old' does not exist on type 'T'.`),
+    gold: Array.from({ length: 900 }, (_, i) => `src/f${i % 60}.ts:${i + 1}`),
+  },
+  {
+    name: 'long-vitest-suite',
+    text: `${passed(2500)}\n FAIL  src/pay.test.ts > charges once\nAssertionError: expected 2 to be 1\n ❯ src/pay.test.ts:41:9\n Test Files  1 failed | 2500 passed (2501)`,
+    gold: ['src/pay.test.ts:41', 'expected 2 to be 1', 'charges once', '1 failed'],
+  },
+  {
+    name: 'dependency-audit',
+    text: `# npm audit report\n\n${many(60, (i) => `lib-${i}  <${i + 1}.0.0\nSeverity: ${i % 9 ? 'moderate' : 'critical'}\nProblem ${i} in lib-${i} - https://github.com/advisories/GHSA-${i}\nfix available via \`npm audit fix\`\nnode_modules/lib-${i}\n`)}\n60 vulnerabilities (53 moderate, 7 critical)`,
+    gold: Array.from({ length: 60 }, (_, i) => `GHSA-${i}`).concat('60 vulnerabilities (53 moderate, 7 critical)'),
+  },
+  {
+    name: 'migration-with-errors',
+    text: `${many(200, (i) => `2026_01_${i} create_table_${i} .......... ${i}ms DONE`)}\n${many(9, (i) => `2026_02_${i} alter_table_${i} .......... FAIL\n  SQLSTATE[42S22]: Column not found: 1054 Unknown column 'c${i}'`)}`,
+    gold: Array.from({ length: 9 }, (_, i) => `Unknown column 'c${i}'`),
+  },
+  {
+    name: 'unknown-format-failures',
+    text: `${many(3000, (i) => `[worker ${i % 8}] step ${i} finished`)}\n[worker 3] step 3000 gave up after 5 tries\nla copia quedó a medias`,
+    gold: ['gave up after 5 tries', 'la copia quedó a medias'],
+    untouched: true,
+  },
+  {
+    name: 'mixed-log-odd-failure',
+    text: `${passed(1500)}\nthe queue went away and nobody answered\nla copia quedó a medias\n${passed(1500)}`,
+    gold: ['the queue went away and nobody answered', 'la copia quedó a medias'],
+  },
+  {
+    name: 'short-failure',
+    text: `${passed(3)}\nError: broken`,
+    gold: ['Error: broken'],
+    untouched: true,
+  },
   { name: 'document', text: readFileSync(join(repo, 'docs/cli.md'), 'utf8'), gold: [], untouched: true },
 ];
 
@@ -126,7 +181,7 @@ for (const c of cases) {
     row['before'] = r.estimated_tokens.before;
     row[mode] = { after: r.estimated_tokens.after, method: r.method };
     if (external) row[`${mode}_rejected`] = r.external_rejected ?? null;
-    if (file) row[`${mode}_ms`] = r.duration_ms;
+    if (external || file) row[`${mode}_ms`] = r.duration_ms;
   }
   rows.push(row);
 }

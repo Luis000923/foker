@@ -37,6 +37,9 @@ still answers you in your language and normal style. A host without that hook ch
 
 ## Caveman, if you have it
 
+**Experimental, and with no benefit shown**: in the benchmark of Foker it never beat the native filter, and it takes longer.
+It may be withdrawn.
+
 [Caveman](https://github.com/JuliusBrussee/caveman) is a separate project by Julius Brussee. Foker does not install,
 download or need it. If its `caveman-engine` is in your PATH:
 
@@ -48,6 +51,12 @@ foker compact caveman off
 Its answer is used only when it keeps every diagnostic and is shorter than the one of Foker. Foker passes it redacted text,
 hides the variables of your session and deletes the folder where it keeps originals. It does not check who made the program
 and does not isolate it from the network. Its skills and plugins work beside Foker, with their own settings.
+
+## What is stored
+
+What `foker compact` leaves out is in `.foker/logs`, on your computer, redacted before it is written and readable only by your
+user. Foker keeps the last 200 logs, up to 200 MB, and does not delete them by age. To delete them all: `rm -r .foker/logs`.
+Redaction knows keys and tokens by their shape. A loose piece of a secret may pass: do not take it as a guarantee.
 
 ## What the numbers mean
 
