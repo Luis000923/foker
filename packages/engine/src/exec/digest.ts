@@ -7,7 +7,9 @@
  * con señal de error entra en una ventana acotada que se comprime con `shrinkPayload`.
  */
 import { estimateTokens } from '@foker/core';
-import { shrinkPayload } from '../compressor/shrink.js';
+import { CRITICAL_MARKERS, shrinkPayload } from '../compressor/shrink.js';
+
+export { CRITICAL_MARKERS };
 
 export type DiagnosticKind = 'critical' | 'fail' | 'error' | 'warning';
 export type OutputStream = 'stdout' | 'stderr';
@@ -50,6 +52,8 @@ const MAX_GROUPS = 1000;
 const MAX_SIGNAL_LINES = 300;
 const MAX_SUMMARY_LINES = 12;
 const TAIL_LINES = 15;
+/** For a digest that has to show where every diagnostic is. */
+export const ALL_LOCATIONS = 500;
 const MESSAGE_CHARS = 160;
 
 // Formatos de herramientas: todas ancladas, sin cuantificadores anidados.
@@ -65,6 +69,11 @@ const RUST_PANIC = /^thread '([^']*)'(?: \(\d+\))? panicked at (\S+?):(\d+):(\d+
 const BIOME = /^(\S+?)(?::(\d+):(\d+))? ((?:lint|assist)\/\S+|format|parse)(?: |$)/;
 const VITEST_FAIL = /^(?:FAIL|×) +(\S+) > (.+)$/;
 const VITEST_FRAME = /^❯ (\S+?):(\d+):(\d+)/;
+/** `node --test`: TAP (`not ok 2 - name`) and the list of failures of the spec reporter. */
+const TAP_FAIL = /^not ok \d+ - (.+)$/;
+const TAP_FIELD = /^(location|error|expected|actual): (.+)$/;
+const NODE_AT = /^test at (.+?):(\d+):(\d+)$/;
+const NODE_FAIL = /^✖ (.+) \(\d[\d.]*ms\)$/;
 /** Hallazgo de un check integrado de Foker: `error regla archivo:línea mensaje`. */
 const FOKER_FINDING = /^(error|warning) ([a-z][\w./-]*) (\S+?):(\d+) (.+)$/;
 const RUNNER_SUMMARY =
@@ -78,23 +87,6 @@ const EXPLICIT = /^(?:(?:npm|pnpm)\s+)?(ERR!|ERROR|FATAL|WARN(?:ING)?|[A-Za-z]*E
 function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
-/** Lista cerrada y versionada de avisos que nunca se omiten (subcadenas en minúsculas, sin regex). */
-export const CRITICAL_MARKERS = [
-  'cve-',
-  'ghsa-',
-  'vulnerab',
-  'critical',
-  'high severity',
-  'severity: high',
-  '[redacted',
-  'elifecycle',
-  'out of memory',
-  'heap limit',
-  'segmentation fault',
-  'core dumped',
-  'killed',
-  'permission denied',
-] as const;
 /** Línea de un code frame (`12 │ código`, `  |`, `   ^^^`): es código citado, no un aviso. */
 function isCodeFrame(line: string): boolean {
   let i = 0;
@@ -131,7 +123,7 @@ interface Pending {
   location: DiagnosticLocation;
   /** Líneas restantes en las que aún puede llegar la ubicación o el código (rustc, Biome, Vitest). */
   window: number;
-  awaiting: 'rust' | 'biome' | 'vitest' | 'panic';
+  awaiting: 'rust' | 'biome' | 'vitest' | 'panic' | 'tap' | 'node';
 }
 
 export class OutputDigest {
@@ -147,11 +139,17 @@ export class OutputDigest {
   private signalDropped = 0;
   private readonly tail: { text: string; log_line: number }[] = [];
   private pending: Pending | undefined;
+  /** `test at file:line:col`, which the spec reporter of Node prints before the name of the test. */
+  private nodeAt: DiagnosticLocation | undefined;
   private readonly failedTests = new Map<string, DiagnosticGroup>();
   /** rustc anota `#[warn(lint)]` solo en la primera aparición: el resto hereda el lint por mensaje. */
   private readonly lintByMessage = new Map<string, string>();
 
-  constructor(private readonly detail: 'groups' | 'occurrences' = 'groups') {}
+  constructor(
+    /** `exact` joins only what is said with the same words: two messages with other numbers are two errors. */
+    private readonly detail: 'groups' | 'exact' | 'occurrences' = 'groups',
+    private readonly maxLocations = MAX_LOCATIONS,
+  ) {}
 
   /** Añade una línea ya redactada. Devuelve su número de línea en el log. */
   push(stream: OutputStream, raw: string): number {
@@ -281,6 +279,30 @@ export class OutputDigest {
       }
       return false;
     }
+    if (pending.awaiting === 'tap') {
+      const field = line.match(TAP_FIELD);
+      if (field) {
+        const value = (field[2] ?? '').replace(/^'(.*)'$/, '$1');
+        const at = field[1] === 'location' ? value.match(/^(.+):(\d+):(\d+)$/) : null;
+        if (at) {
+          pending.location.file = at[1];
+          pending.location.line = Number(at[2]);
+          pending.location.col = Number(at[3]);
+        } else if (field[1] !== 'location')
+          pending.group.message = clip(
+            `${pending.group.message}${field[1] === 'error' ? ` — ${value}` : `; ${field[1]} ${value}`}`,
+          );
+        return true;
+      }
+      if (line === '...') this.pending = undefined;
+      return line !== '...' && !line.startsWith('not ok ');
+    }
+    if (pending.awaiting === 'node') {
+      if (!/^(?:\w*Error|expected)\b/.test(line)) return false;
+      pending.group.message = clip(`${pending.group.message} — ${line}`);
+      this.pending = undefined;
+      return true;
+    }
     if (pending.awaiting === 'vitest') {
       const frame = line.match(VITEST_FRAME);
       if (frame && !pending.location.line) {
@@ -390,6 +412,40 @@ export class OutputDigest {
         return true;
       }
     }
+    if (line.startsWith('not ok ')) {
+      const tap = line.match(TAP_FAIL);
+      if (tap) {
+        const location: DiagnosticLocation = { log_line: logLine };
+        const group = this.add('fail', 'node-test/fail', tap[1] ?? line, location);
+        if (group) this.pending = { group, location, window: 12, awaiting: 'tap' };
+        return true;
+      }
+    }
+    if (line.startsWith('test at ')) {
+      const at = line.match(NODE_AT);
+      if (at) {
+        this.nodeAt = { file: at[1], line: Number(at[2]), col: Number(at[3]), log_line: logLine };
+        return true;
+      }
+    }
+    if (line.startsWith('✖ ')) {
+      const name = line.match(NODE_FAIL)?.[1];
+      if (name) {
+        // Each failure is listed twice: when it happens, and at the end with its place and its reason.
+        const at = this.nodeAt;
+        this.nodeAt = undefined;
+        const seen = at ? this.failedTests.get(name) : undefined;
+        const empty = seen?.locations.find((l) => !l.file);
+        const location = empty ?? at ?? { log_line: logLine };
+        if (empty && at) Object.assign(empty, at);
+        const group = empty && seen ? seen : this.add('fail', 'node-test/fail', name, location);
+        if (group) {
+          this.failedTests.set(name, group);
+          this.pending = { group, location, window: 4, awaiting: 'node' };
+        }
+        return true;
+      }
+    }
     if (line.startsWith('FAIL') || line.startsWith('×')) {
       const fail = line.match(VITEST_FAIL);
       if (fail) {
@@ -424,10 +480,10 @@ export class OutputDigest {
     const key =
       this.detail === 'occurrences'
         ? String(location.log_line)
-        : `${kind}\u0000${code}\u0000${kind === 'fail' ? text : normalizeKey(text)}`;
+        : `${kind}\u0000${code}\u0000${this.detail === 'exact' ? message : kind === 'fail' ? text : normalizeKey(text)}`;
     let group = this.groups.get(key);
     if (!group) {
-      if (this.detail === 'groups' && this.groups.size >= MAX_GROUPS) {
+      if (this.detail !== 'occurrences' && this.groups.size >= MAX_GROUPS) {
         this.overflow.diagnostics++;
         if (!this.overflowKeys.has(key) && this.overflowKeys.size < 100_000) {
           this.overflowKeys.add(key);
@@ -439,7 +495,7 @@ export class OutputDigest {
       this.groups.set(key, group);
     }
     group.count++;
-    if (group.locations.length < MAX_LOCATIONS) group.locations.push(location);
+    if (group.locations.length < this.maxLocations) group.locations.push(location);
     return group;
   }
   private recode(pending: Pending, code: string) {
@@ -484,11 +540,13 @@ export type ExecMode = 'compact' | 'standard' | 'adaptive';
 export interface RenderInput {
   ref: string;
   check: string;
-  status: 'pass' | 'fail' | 'timeout' | 'killed' | 'skipped';
+  /** `unknown`: the text came through a pipe, which does not tell how the program ended. */
+  status: 'pass' | 'fail' | 'timeout' | 'killed' | 'skipped' | 'unknown';
   exitCode: number | null;
   signal: string | null;
   budgetTokens: number;
-  mode: ExecMode;
+  /** `full-locations` prints every location that the digest holds. */
+  mode: ExecMode | 'full-locations';
   digest: DigestSnapshot;
   logTruncated?: boolean;
 }
@@ -534,8 +592,10 @@ export function renderDigest(input: RenderInput): Rendered {
     .map((k) => `${counts[k]} ${KIND_LABEL[k]}${counts[k] === 1 ? '' : k === 'error' ? 'es' : 's'}`);
   if (digest.overflow.diagnostics) parts.push(`${digest.overflow.diagnostics} más sin agrupar`);
   const exit =
-    input.status === 'timeout'
-      ? 'timeout'
+    input.status === 'timeout' || input.status === 'unknown'
+      ? input.status === 'unknown'
+        ? 'exit=?'
+        : 'timeout'
       : input.signal
         ? `signal=${input.signal}`
         : `exit=${input.exitCode ?? 'null'}`;
@@ -559,7 +619,7 @@ export function renderDigest(input: RenderInput): Rendered {
   let shownDiagnostics = 0;
   let hiddenLocations = 0;
   const hiddenCodes: string[] = [];
-  const maxLocations = input.mode === 'compact' ? 2 : 5;
+  const maxLocations = input.mode === 'full-locations' ? ALL_LOCATIONS : input.mode === 'compact' ? 2 : 5;
   for (const g of digest.groups) {
     // En éxito los avisos solo entran si sobra presupuesto; los críticos siempre se intentan.
     const shownLocs = g.locations.slice(0, maxLocations).map(location);

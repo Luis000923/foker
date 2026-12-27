@@ -215,3 +215,36 @@ test('ubicaciones ocultas de un grupo mostrado declaran la referencia al log', (
   assert.equal(r.omitted.locations, 48);
   assert.match(r.text, /48 ubicaciones más \(TS2322\), omitidos por presupuesto: foker log LOG-0001 --grep TS2322/);
 });
+
+test('node --test: name, place, expected and actual, with both reporters', () => {
+  const tap = [
+    'ok 1 - good',
+    'not ok 2 - bad sum',
+    '  ---',
+    '  duration_ms: 1.06',
+    "  location: '/p/x.test.mjs:3:1'",
+    "  error: '1 == 2'",
+    '  expected: 2',
+    '  actual: 1',
+    '  stack: |-',
+    '    TestContext.<anonymous> (file:///p/x.test.mjs:3:22)',
+    '  ...',
+  ].join('\n');
+  const spec = [
+    '✔ good (1.2ms)',
+    '✖ bad sum (2.2ms)',
+    'ℹ fail 1',
+    '✖ failing tests:',
+    'test at /p/x.test.mjs:3:1',
+    '✖ bad sum (2.2ms)',
+    '  AssertionError [ERR_ASSERTION]: 1 == 2',
+  ].join('\n');
+  for (const text of [tap, spec]) {
+    const { groups } = digestOf(text);
+    assert.equal(groups.length, 1);
+    assert.equal(groups[0]?.count, 1);
+    assert.match(groups[0]?.message ?? '', /^bad sum — .*1 == 2/);
+    assert.equal(`${groups[0]?.locations[0]?.file}:${groups[0]?.locations[0]?.line}`, '/p/x.test.mjs:3');
+  }
+  assert.match(digestOf(tap).groups[0]?.message ?? '', /expected 2; actual 1/);
+});
