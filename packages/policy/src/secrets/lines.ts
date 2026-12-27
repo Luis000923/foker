@@ -13,6 +13,15 @@ const GCP_KEY = /("private_key"\s*:\s*")([^"]{16,})/g;
 // biome-ignore lint/suspicious/noControlCharactersInRegex: colors that a tool adds inside or around the key.
 const ANSI = /\u001b\[[0-9;?]*[A-Za-z]/g;
 const LONG = /[A-Za-z0-9+/]{32,}/;
+/** A commit or a digest. No line of a key has only these. */
+const HEX = /(?<![A-Za-z0-9+/])[0-9a-f]{7,128}(?![A-Za-z0-9+/=])/g;
+const TOKEN = /[A-Za-z0-9+/]{2,}(?:={1,2}(?![\w=]))?/g;
+/** The end of a key with more text after it: with padding, or long and mixed as no word is. */
+const keyEnd = (line: string) =>
+  (line.match(TOKEN) ?? []).some(
+    (t) =>
+      t.endsWith('=') || (t.length >= 12 && !t.includes('/') && /\d/.test(t) && /[a-z]/.test(t) && /[A-Z]/.test(t)),
+  );
 
 /** The base64 that ends the line, after whatever a log, `grep -n` or a quote put before or after it. */
 function ending(line: string): string {
@@ -66,14 +75,16 @@ export function lineRedactor(redactLine: (line: string) => string = redactSecret
       return `${MARK}${open(line.slice(end.index + end[0].length))}`;
     }
     if (BEGIN.test(line)) return open(line);
-    const run = ending(line);
-    const alone = seen && run !== '' && /^[^A-Za-z0-9]*$/.test(line.trimEnd().slice(0, -run.length || undefined));
-    if (LONG.test(line) || mixed(run) || alone || run.endsWith('=') || PEM_HEADER.test(line)) {
-      seen ||= LONG.test(line) || (run.length >= 16 && !run.includes('/'));
+    const text = line.replace(HEX, ' ');
+    const run = ending(text);
+    const alone = seen && run !== '' && /^[^A-Za-z0-9]*$/.test(text.trimEnd().slice(0, -run.length || undefined));
+    const digest = seen && /^[0-9a-f]+$/.test(line.trim());
+    if (LONG.test(text) || mixed(run) || alone || digest || run.endsWith('=') || PEM_HEADER.test(line)) {
+      seen ||= LONG.test(text) || (run.length >= 16 && !run.includes('/'));
       quiet = 0;
       return MARK;
     }
     if (++quiet > PATIENCE) left = 0;
-    return single(raw);
+    return seen && keyEnd(text) ? MARK : single(raw);
   };
 }

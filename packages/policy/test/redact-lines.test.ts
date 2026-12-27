@@ -82,3 +82,11 @@ test('PGP and SSH2 blocks are hidden, and a key without an end does not hide the
   const out = run([mark('BEGIN'), body(1), ...Array.from({ length: 30 }, (_, i) => `Error: step ${i} failed`)]);
   assert.equal(out.filter((l) => l.startsWith('Error: step')).length, 30);
 });
+
+test('the end of a key is hidden with text after it, and a commit is not a key', () => {
+  const tail = 'Secr3tTail9xQ==';
+  for (const line of [`${tail} 3ms`, `${tail}<br>`, `{"msg":"${tail}"}`, `  "${tail}\\n" +`, 'Secr3tTail9xQabc done'])
+    assert.doesNotMatch(run([mark('BEGIN'), body(1), body(2), line, mark('END')]).join('\n'), /Secr3tTail/, line);
+  const commit = `commit ${'9fceb02d0ae598e95dc970b74767f19372d61af8'}`;
+  assert.equal(run([`Error: expected "${mark('BEGIN')}" in key.pem`, commit])[1], commit);
+});

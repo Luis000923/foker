@@ -73,6 +73,12 @@ const VITEST_FRAME = /^❯ (\S+?):(\d+):(\d+)/;
 const TAP_FAIL = /^not ok \d+ - (?!.*# (?:TODO|SKIP)\b)(.+)$/;
 const TAP_FIELD = /^(location|error|expected|actual): (.+)$/;
 const NODE_AT = /^test at (.+?):(\d+):(\d+)$/;
+/**
+ * What `node --test` prints around a failure and says nothing about it: only these exact shapes are left out. An unusual
+ * code, kind of failure or frame of the project is not among them.
+ */
+const NODE_ROUTINE =
+  /^(?:---|[{}]|duration_ms: [\d.]+|type: '(?:test|suite)'|failureType: '(?:testCodeFailure|subtestsFailed)'|(?:error|stack): \|-|generatedMessage: (?:true|false),?|code: '(?:ERR_ASSERTION|ERR_TEST_FAILURE)',?|name: 'AssertionError'|operator: '\w+',?|diff: '(?:simple|full)',?|(?:at )?[^()]{0,200}\((?:node:|[^()]{0,400}\/node_modules\/)[^()]{1,400}:\d+:\d+\)(?: \{)?|at node:\S{1,400}:\d+:\d+(?: \{)?)$/;
 const NODE_FAIL = /^✖ (.+) \(\d[\d.]*ms\)$/;
 /** Hallazgo de un check integrado de Foker: `error regla archivo:línea mensaje`. */
 const FOKER_FINDING = /^(error|warning) ([a-z][\w./-]*) (\S+?):(\d+) (.+)$/;
@@ -125,6 +131,8 @@ interface Pending {
   window: number;
   /** Inside the lines of a message that takes several. */
   block?: boolean;
+  /** Its block of details has begun. */
+  open?: boolean;
   told?: boolean;
   awaiting: 'rust' | 'biome' | 'vitest' | 'panic' | 'tap' | 'node';
 }
@@ -150,6 +158,8 @@ export class OutputDigest {
 
   /** The last line that was given to `push` is told whole by a group or a summary line. */
   told = false;
+  /** The last line has a shape of {@link NODE_ROUTINE}: no group tells it. */
+  routine = false;
   constructor(
     /** `exact` joins only what is said with the same words: two messages with other numbers are two errors. */
     private readonly detail: 'groups' | 'exact' | 'occurrences' = 'groups',
@@ -159,6 +169,7 @@ export class OutputDigest {
   /** Añade una línea ya redactada. Devuelve su número de línea en el log. */
   push(stream: OutputStream, raw: string): number {
     this.told = false;
+    this.routine = false;
     const logLine = ++this.lineCount;
     this.byStream[stream]++;
     this.byteCount += Buffer.byteLength(raw) + 1;
@@ -178,13 +189,13 @@ export class OutputDigest {
     }
     if (PASS_OR_NAME.test(trimmed) || INFO.test(trimmed)) return logLine;
     if (this.attachPending(trimmed) || this.detect(trimmed, logLine)) {
-      this.told = raw.length <= MAX_ANALYZED;
+      this.told = !this.routine && raw.length <= MAX_ANALYZED;
       return logLine;
     }
     if (RUNNER_SUMMARY.test(trimmed)) {
       if (this.summary.length < MAX_SUMMARY_LINES) {
         this.summary.push({ text: clip(trimmed, 200), log_line: logLine });
-        this.told = true;
+        this.told = trimmed.length <= 200;
       }
       return logLine;
     }
@@ -296,6 +307,12 @@ export class OutputDigest {
       return false;
     }
     if (pending.awaiting === 'tap') {
+      // Other producers of TAP give no details, and what follows is not about this test.
+      if (!pending.open && line !== '---') {
+        this.pending = undefined;
+        return false;
+      }
+      pending.open = true;
       const field = line.match(TAP_FIELD);
       if (field) {
         const value = (field[2] ?? '').replace(/^'(.*)'$/, '$1');
@@ -304,8 +321,11 @@ export class OutputDigest {
           pending.location.file = at[1];
           pending.location.line = Number(at[2]);
           pending.location.col = Number(at[3]);
-        } else if (field[1] === 'error' && value === '|-') pending.block = true;
-        else if (field[1] !== 'location')
+        } else if (field[1] === 'location') return false;
+        else if (field[1] === 'error' && value === '|-') {
+          pending.block = true;
+          this.routine = true;
+        } else
           pending.group.message = this.cut(
             `${pending.group.message}${field[1] === 'error' ? ` — ${value}` : `; ${field[1]} ${value}`}`,
           );
@@ -313,28 +333,34 @@ export class OutputDigest {
       }
       if (line === '...' || line.startsWith('not ok ')) {
         this.pending = undefined;
-        return line === '...';
+        this.routine = line === '...';
+        return this.routine;
       }
-      if (/^[a-z]\w*: ?/i.test(line)) pending.block = false;
-      else if (pending.block) this.explain(pending, line);
-      return true;
+      if (NODE_ROUTINE.test(line)) {
+        pending.block = false;
+        this.routine = true;
+        return true;
+      }
+      return pending.block === true && this.explain(pending, line);
     }
     if (pending.awaiting === 'node') {
       if (/^(?:✖|ℹ|test at) /.test(line)) {
         this.pending = undefined;
         return false;
       }
-      if (/^(?:generatedMessage|code|operator|diff): |^at |^[{}]+$/.test(line)) {
+      if (NODE_ROUTINE.test(line)) {
         pending.block = false;
+        this.routine = true;
         return true;
       }
       const value = line.match(/^(actual|expected): (.+?),?$/);
       if (value) pending.group.message = this.cut(`${pending.group.message}; ${value[1]} ${value[2]}`);
-      else if (/^\w*Error\b/.test(line)) {
-        pending.block = true;
-        this.explain(pending, line);
-      } else if (pending.block) this.explain(pending, line);
-      else return false;
+      else {
+        if (/^\w*Error\b/.test(line)) pending.block = true;
+        // A frame of the project ends the message, and is worth its line.
+        else if (/^at /.test(line)) pending.block = false;
+        return pending.block === true && this.explain(pending, line);
+      }
       return true;
     }
     if (pending.awaiting === 'vitest') {
@@ -358,9 +384,12 @@ export class OutputDigest {
   private cut(text: string): string {
     return clip(text, this.detail === 'exact' ? MAX_ANALYZED * 2 : MESSAGE_CHARS);
   }
-  private explain(pending: Pending, line: string) {
+  /** Adds a line to the message. False if all of it does not fit where every word matters. */
+  private explain(pending: Pending, line: string): boolean {
+    if (this.detail === 'exact' && pending.group.message.length + line.length + 3 > MAX_ANALYZED * 2) return false;
     pending.group.message = this.cut(`${pending.group.message}${pending.told ? ' ' : ' — '}${line}`);
     pending.told = true;
+    return true;
   }
 
   private detect(line: string, logLine: number): boolean {

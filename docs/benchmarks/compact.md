@@ -9,12 +9,12 @@ The cases were chosen by hand, so the total does not say what a session saves.
 | --- | --- | --- | --- | --- |
 | biome-fail | 1153 | as it came | as it came | as it came |
 | biome-pass-repo | 20 | as it came | as it came | as it came |
-| cargo-check-fail | 503 | as it came | 295 (digest) | as it came |
+| cargo-check-fail | 503 | as it came | 355 (digest) | as it came |
 | cargo-check-pass-repo | 23 | as it came | as it came | as it came |
 | cargo-test-fail | 383 | as it came | 322 (digest) | as it came |
 | cargo-test-pass-repo | 1126 | 716 (noise) | 716 (noise) | 716 (noise) |
 | clippy-pass-repo | 23 | as it came | as it came | as it came |
-| clippy-repetitive | 8008 | as it came | 640 (digest) | as it came |
+| clippy-repetitive | 8008 | as it came | 2366 (digest) | as it came |
 | dependency-security-repo | 95 | as it came | as it came | as it came |
 | killed-loop | 579 | as it came | as it came | as it came |
 | secret-scan-fail | 60 | as it came | as it came | as it came |
@@ -33,8 +33,8 @@ The cases were chosen by hand, so the total does not say what a session saves.
 | git-status | 20 | as it came | as it came | as it came |
 | git-diff | 2318 | as it came | as it came | as it came |
 | git-log | 828 | as it came | as it came | as it came |
-| source-file | 10132 | as it came | as it came | as it came |
+| source-file | 10614 | as it came | as it came | as it came |
 | document | 18217 | as it came | as it came | as it came |
-| **Total** | 75636 | 57979 (-23 %) | 41931 (-45 %) | 49568 (-34 %) |
+| **Total** | 76118 | 58461 (-23 %) | 44199 (-42 %) | 50050 (-34 %) |
 
 Diagnostics lost: 0. Texts that must stay as they are and changed: 0.

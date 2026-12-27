@@ -211,13 +211,22 @@ function digestOf(
   const others = new Map<string, number>();
   let excerpts = 0;
   let grouped = 0;
+  let routine = 0;
+  // Source is quoted next to its diagnostic. Elsewhere, `1 | 2 files` is a line like any other.
+  let near = false;
   for (const entry of raw) {
     digest.push('stdout', entry);
     const line = cleanLine(entry).replace(STAMP, '$3');
     if (!line.trim() || (!isSignal(line) && noiseOf(line))) continue;
     if (digest.told) grouped++;
-    else if (isCodeFrame(line.trim()) || /^\s*\d+ [-+] /.test(line)) excerpts++;
-    else others.set(line, (others.get(line) ?? 0) + 1);
+    else if (digest.routine) routine++;
+    else if (near && (isCodeFrame(line.trim()) || /^\s*\d+ [-+] /.test(line))) excerpts++;
+    else {
+      others.set(line, (others.get(line) ?? 0) + 1);
+      near = false;
+      continue;
+    }
+    near = true;
   }
   const snapshot = digest.snapshot();
   // With warnings only, a digest may hide the answer that was asked for: that is for who chose `aggressive`.
@@ -245,7 +254,11 @@ function digestOf(
       const whole = text(ref, budget).text;
       return rest.length ? `${whole.slice(0, -close.length)}${escapeTag(rest.join('\n'))}\n${close}` : whole;
     },
-    omitted: { 'lines joined in groups': grouped, ...(excerpts ? { 'source excerpts': excerpts } : {}) },
+    omitted: {
+      'lines joined in groups': grouped,
+      ...(excerpts ? { 'source excerpts': excerpts } : {}),
+      ...(routine ? { 'routine lines of the test runner': routine } : {}),
+    },
   };
 }
 

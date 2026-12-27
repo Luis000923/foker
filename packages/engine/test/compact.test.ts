@@ -283,3 +283,34 @@ test('a failure with the shape of progress is kept, and long lines take no time'
     await compact(`${passed(5).join('\n')}\n${c.repeat(200_000 / c.length)}`, 'aggressive');
   assert.ok(performance.now() - started < 8000);
 });
+
+test('what follows a failed test is printed, unless it is an exact routine line of node --test', async () => {
+  const ts = Array.from({ length: 30 }, (_, i) => `src/a.ts(${i + 1},1): error TS2322: Type 'x' is not assignable.`);
+  const after = [
+    'Warning: migration failed',
+    'Error: database unreachable',
+    'DB_HOST: unset',
+    'Deploy: rolled back',
+    'server is down',
+    'code: the database is on host seven',
+    "code: 'ECONNREFUSED'",
+    'at thing went wrong here',
+    'diff: rows differ',
+    "failureType: 'testTimeoutFailure'",
+    '1 | 2 files were deleted',
+    '7 - production database',
+  ];
+  for (const head of [
+    ['not ok 1 - deploy'],
+    ['not ok 1 - deploy', '  ---', '  duration_ms: 1.2'],
+    ['✖ deploy (1.1ms)'],
+  ])
+    for (const mode of ON) {
+      const r = await compactText(await project(), [...ts, ...head, ...after].join('\n'), {
+        mode,
+        env,
+        adaptiveLimit: 1,
+      });
+      for (const line of after) assert.ok(r.text.includes(line), `${mode} ${head[0]}: ${line}`);
+    }
+});

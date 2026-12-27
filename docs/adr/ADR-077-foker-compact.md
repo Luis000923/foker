@@ -42,6 +42,8 @@ JSON answers, handoffs by reference, output rules in the roles and a tool catalo
 
 - Two old defects are corrected. `foker exec` left the body of a private key in its log, because it redacted line by line.
   `shrinkPayload` lost notices such as `process killed`, and changed long numbers and repeated keys in JSON.
+- Known limits of the redaction: a piece of a key without its BEGIN line, and a part of a key that comes more than 400 lines
+  after it, are not recognized. While a key is open, a line that looks like a part of it is hidden even if it is not.
 - **In the recorded benchmark sessions it would have saved almost nothing**: 0.2 % and 0.0 % of the estimated tokens of tool
   results, replayed without a model, because small projects print few long logs. One downloaded CI log of this repository
   went from 556,008 to 293,325 estimated tokens. So the use is long logs, and not every session.

@@ -42,7 +42,7 @@
       "method": "none"
     },
     "aggressive": {
-      "after": 295,
+      "after": 355,
       "method": "digest"
     },
     "adaptive": {
@@ -127,7 +127,7 @@
       "method": "none"
     },
     "aggressive": {
-      "after": 640,
+      "after": 2366,
       "method": "digest"
     },
     "adaptive": {
@@ -443,18 +443,18 @@
   },
   {
     "name": "source-file",
-    "chars": 32322,
-    "before": 10132,
+    "chars": 33864,
+    "before": 10614,
     "balanced": {
-      "after": 10132,
+      "after": 10614,
       "method": "none"
     },
     "aggressive": {
-      "after": 10132,
+      "after": 10614,
       "method": "none"
     },
     "adaptive": {
-      "after": 10132,
+      "after": 10614,
       "method": "none"
     }
   },
