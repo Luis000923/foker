@@ -103,7 +103,7 @@ Cada bug corregido añade un caso de regresión.
 | Workflow | Disparador | Qué hace |
 |---|---|---|
 | `ci.yml` | PR y push a `main` | `lint` (fmt, clippy, deny, biome, tsc, regla de dependencias) → `migrations` y `test` en 4 sistemas (build, `cargo test` y `vitest`, repartido por duración en macOS y Windows) |
-| `nightly.yml` | Cada noche y manual | Suite completa en las 6 plataformas nativas, sin cachés de compilación ni reparto y con el directorio temporal predeterminado |
+| `nightly.yml` | Cada noche y manual | Todas las pruebas de Rust y Vitest en las 6 plataformas nativas (y el instalador, salvo en Windows ARM64), sin cachés de compilación ni reparto y con el directorio temporal predeterminado |
 | `release.yml` | Manual y PR que toca el addon | `build` del addon en 6 targets → `smoke` de cada artefacto empaquetado en su runner nativo. Todavía no publica (FKR-080) |
 | `release-beta.yml` | Manual | `build` en las 5 plataformas soportadas → `smoke` nativo → `pack`: tarballs npm de `@foker/core` y los paquetes de plataforma como artefacto. No publica |
 

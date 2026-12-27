@@ -203,6 +203,8 @@ autorización.
 Ruleset sobre `main`:
 - Checks obligatorios con estos nombres exactos: `lint`, `test (ubuntu-24.04)`,
   `test (ubuntu-24.04-arm)`, `test (macos-15)`, `test (windows-2025)`.
+  Desde diciembre de 2026 los jobs de `test` llevan también su parte (`test (windows-2025, 1/4)`): usa los
+  nombres de la matriz de `ci.yml`.
 - No exigir los jobs de `release.yml`: su filtro de rutas los dejaría pendientes para siempre en los PR
   que no lo tocan.
 - Exigir PR para integrar y bloquear force-push. «Rama actualizada antes de integrar» es opcional (más

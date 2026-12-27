@@ -1,7 +1,7 @@
 name: Nightly
 
-# The whole suite on the six platforms that Foker builds for, each on its own processor, and what the shortcuts of
-# `ci.yml` could hide: no compilation cache, no shards, and the default temporary directory of the system (on Windows
+# Every Rust and Vitest test on the six platforms that Foker builds for, each on its own processor, and what the
+# shortcuts of `ci.yml` could hide: no compilation cache, no shards, and the default temporary directory of the system (on Windows
 # another volume than the checkout, with a short 8.3 name in its path).
 on:
   schedule:
@@ -25,13 +25,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # Two workers where processes start slowly: with three, a test ran out of time on macOS Intel and another on
+        # Windows ARM64.
         include:
-          - { os: ubuntu-24.04, target: x86_64-unknown-linux-gnu }
-          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu }
-          - { os: macos-15-intel, target: x86_64-apple-darwin }
-          - { os: macos-15, target: aarch64-apple-darwin }
-          - { os: windows-2025, target: x86_64-pc-windows-msvc }
-          - { os: windows-11-arm, target: aarch64-pc-windows-msvc }
+          - { os: ubuntu-24.04, target: x86_64-unknown-linux-gnu, workers: 3 }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu, workers: 3 }
+          - { os: macos-15-intel, target: x86_64-apple-darwin, workers: 2 }
+          - { os: macos-15, target: aarch64-apple-darwin, workers: 2 }
+          - { os: windows-2025, target: x86_64-pc-windows-msvc, workers: 2 }
+          - { os: windows-11-arm, target: aarch64-pc-windows-msvc, workers: 2 }
     runs-on: ${{ matrix.os }}
     container: ${{ startsWith(matrix.os, 'ubuntu') && 'rust:1.98.0-bookworm' || '' }}
     timeout-minutes: 90
@@ -62,7 +64,7 @@ jobs:
       - run: pnpm build
       - run: node packages/cli/dist/bin.js check-deps --offline
       - run: pnpm test:rust
-      - run: pnpm test:ts
+      - run: pnpm test:ts --maxWorkers=${{ matrix.workers }}
       # Windows ARM64 is not a published platform yet (ADR-014): there is no package to install.
       - name: Packed zero-config installer
         if: matrix.os != 'windows-11-arm'

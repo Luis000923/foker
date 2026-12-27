@@ -6,9 +6,10 @@ import { weightsFromLogs } from '../../../scripts/test-weights.mjs';
 
 const packagesDir = fileURLToPath(new URL('../../', import.meta.url));
 const inventory = readdirSync(packagesDir).flatMap((name) =>
-  readdirSync(`${packagesDir}${name}/test`, { recursive: true, encoding: 'utf8' })
-    .filter((file) => file.endsWith('.test.ts'))
-    .map((file) => `packages/${name}/test/${file.replaceAll('\\', '/')}`),
+  readdirSync(`${packagesDir}${name}`, { recursive: true, encoding: 'utf8' })
+    .map((file) => file.replaceAll('\\', '/'))
+    .filter((file) => /^(?:src|test)\/.*\.test\.ts$/.test(file))
+    .map((file) => `packages/${name}/${file}`),
 );
 
 describe('test shards', () => {
