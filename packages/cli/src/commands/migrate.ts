@@ -651,7 +651,8 @@ export const migrateCommand: Command = {
         id: migration.id,
         overall,
         passed: found.passed,
-        ...(atOnce ? { concurrency: atOnce } : {}),
+        // With a failure, `problems` has what matters now.
+        ...(atOnce && !found.failed ? { concurrency: atOnce } : {}),
         ...(found.failed
           ? { failed: found.failed, components: found.components, problems: found.problems }
           : { undecided }),
