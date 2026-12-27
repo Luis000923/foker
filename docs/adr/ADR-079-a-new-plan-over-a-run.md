@@ -34,17 +34,17 @@ to be proven. The stored state only gives what was done, stopped or asked for ap
    verified, the condition is met. If it left without that, the task is paused with the reason, and a person decides.
    Nothing is dropped in silence.
 4. A plan that changes or drops a unit with a live task is refused before anything is written, also if that unit is
-   paused. The exception is a paused unit that the new plan does not have: it stays with its task (rule 6). The person
-   finishes or cancels the unit and plans again. The next rule
-   says what a cancelled unit does.
+   paused. The exception is a paused unit that the new plan does not have: it stays with its task (rule 6). If
+   other work takes its files, the plan is refused too. The person finishes or cancels the unit and plans again. The
+   next rule says what a cancelled unit does.
 5. **A cancellation is never permission to run.** Foker cancels tasks by itself, never units, so each cancelled unit is
    somebody's decision. The same work stays cancelled, whatever its id. If the plan changes that work, what a quality,
    security or delivery unit covers, or brings the work back after a plan without it, Foker cannot know if it is wanted
    again: the unit waits in a pause that only a person lifts (ADR-070), with the cause and author of the cancellation.
    The plan lists those units in `to_confirm`. A cancelled or paused unit that the plan does not name stays, also when
    other work takes its files. The same holds outside the plan: a task that a person cancelled and somebody asks for
-   again (`--tasks`) waits for a person, and the performance gate does not queue a cancelled area again. The performance
-   gate stays cancelled always.
+   again (`--tasks`, an analysis of performance, a check of a migration) waits for a person. The performance gate does
+   not queue a cancelled area again, and stays cancelled always.
 6. A pause goes with the work when its id changes. A paused unit that the new plan does not have stays paused, under a
    free id if other work has its own.
 7. A claim never takes a finished or failed task, nor one of other work. A unit that starts from zero does not get the

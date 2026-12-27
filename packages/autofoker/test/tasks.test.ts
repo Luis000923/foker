@@ -5,6 +5,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { stringify } from 'yaml';
 import {
+  addPerformanceTasks,
   addTasks,
   analyzeTaskText,
   cancelItem,
@@ -346,6 +347,42 @@ describe('item lifecycle', () => {
     await expect(claimItem(root, 'U02')).rejects.toThrow();
     await personResumes(root, 'U02');
     expect((await load(root)).items[1]?.status).toBe('pending');
+  }, 60_000);
+
+  it.each(['cancelled', 'paused'] as const)(
+    'a %s fix does not come back with one finding more',
+    async (status) => {
+      const { root } = await project();
+      const report = (...ids: string[]) =>
+        ({
+          areas: ['frontend'],
+          findings: ids.map((id) => ({ id, area: 'frontend', severity: 'warning', path: 'public/a.png' })),
+          thresholds: { pass: true, failures: [] },
+        }) as never;
+      await addPerformanceTasks(root, report('PERF-FE-001'));
+      const stop = status === 'paused' ? pauseItem : cancelItem;
+      await stop(root, 'U01', { actor: 'cli:ana', origin: { kind: 'terminal' } });
+      const again = await addPerformanceTasks(root, report('PERF-FE-001', 'PERF-FE-002'));
+      expect(again).toMatchObject({ added: [{ id: 'U02' }], to_confirm: ['U02'] });
+      expect((await load(root)).items[1]?.status).toBe('paused');
+    },
+    60_000,
+  );
+
+  it('the step of a person that is separated from cancelled work has no trace of the cancellation', async () => {
+    const { root } = await project();
+    const options = { defaultScope: ['src/**'], protectedPaths: ['infra/**'] };
+    const add = () => addTasks(root, [{ title: 'Ship CI', scope: ['api/**', 'infra/**'] }], options);
+    await add();
+    await cancelItem(root, 'U01', { actor: 'cli:ana', origin: { kind: 'terminal' } });
+    await cancelItem(root, 'U02', { actor: 'cli:ana', origin: { kind: 'terminal' } });
+    const { added, person } = await add();
+    const items = (await load(root)).items;
+    expect(items.find((i) => i.id === added[0]?.id)?.status).toBe('paused');
+    const step = items.find((i) => i.id === person[0]?.id);
+    expect(step?.status).toBe('blocked');
+    expect(step?.stop).toBeUndefined();
+    expect(step?.paused_from).toBeUndefined();
   }, 60_000);
 
   it('a task that an agent cancelled can be asked for again', async () => {

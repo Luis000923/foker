@@ -437,6 +437,17 @@ export async function addTasks(root: string, inputs: TaskInput[], options: AddTa
   });
 }
 
+/**
+ * What a task asks for. The titles that Foker writes for its own corrections also hold what changes from one time to the
+ * next (findings, number of the attempt, checkpoint), so that part does not count.
+ */
+export const requestOf = (title: string): string =>
+  taskKey(
+    /^(?:Performance \([a-z]+\)|Performance thresholds|MIG-\d{4} fix \S+|MIG-\d{4} redo \S+)(?=[ :])/.exec(
+      title,
+    )?.[0] ?? title,
+  );
+
 /** Validates the list against `state` and appends it in memory. Throws before any change on invalid input. */
 export function applyTasks(state: AutofokerState, inputs: TaskInput[], options: AddTasksOptions): AddTasksResult {
   if (options.objective && !state.objective) state.objective = sanitizeText(options.objective, 500);
@@ -519,10 +530,12 @@ export function applyTasks(state: AutofokerState, inputs: TaskInput[], options: 
     };
     if (!writable.length) personStep(item);
     // Asking for it again, maybe from an agent or a script, does not undo what the person decided.
-    const refused = state.items.findLast(
-      (i) => i.status === 'cancelled' && i.stop?.cause === 'person_request' && taskKey(i.title) === key,
-    );
-    if (refused?.stop && writable.length) {
+    const refused = state.items.findLast((i) => requestOf(i.title) === requestOf(title));
+    if (
+      refused?.stop?.cause === 'person_request' &&
+      ['cancelled', 'paused'].includes(refused.status) &&
+      writable.length
+    ) {
       Object.assign(item, {
         status: 'paused',
         paused_from: 'pending',
@@ -603,6 +616,8 @@ export function applyTasks(state: AutofokerState, inputs: TaskInput[], options: 
 /** Marks an item as work that no agent can do: it waits, with its reason and the way on, from the moment it exists. */
 function personStep(item: AutofokerItem): void {
   item.status = 'blocked';
+  delete item.paused_from;
+  delete item.stop;
   item.blocked_reason = msg('tasks.personReason', { paths: item.scope.join(', ') }).slice(0, 500);
   item.next_action = `foker autofoker confirm ${item.id}`;
 }
