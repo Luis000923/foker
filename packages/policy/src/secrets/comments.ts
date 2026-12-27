@@ -72,9 +72,9 @@ function valueLike(word: string, name: string, how: { quoted: boolean; told: boo
   // `pin` and `pass` are verbs and nouns of other things: `pin v4`, `Max pass 1000`.
   if (
     !how.told &&
-    (/^(?:pin|pw|otp)$/i.test(name)
-      ? !/^[A-Z]+$/.test(name) || !/^\d{4,8}$/.test(word)
-      : /^pass$/i.test(name) && /^\d+$/.test(word))
+    (/^pin$/i.test(name)
+      ? name !== 'PIN' || !/^\d{4,8}$/.test(word)
+      : /^(?:pass|pw)$/i.test(name) && /^\d+$/.test(word))
   )
     return false;
   // A place where it is kept: a path, an address, the name of a variable or of a file.

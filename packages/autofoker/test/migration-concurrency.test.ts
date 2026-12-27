@@ -245,6 +245,12 @@ describe('requests at once, from the plan to the verdict', () => {
     });
     write(`  - id: at-once\n    concurrent: ${NAMES}\n`);
     expect((await verify('safe', 'safe'))?.overall).toBe('VERIFIED');
+    // Another burst: what the original did with the first one says nothing about it.
+    write(`  - id: at-once\n    concurrent: ${NAMES.replace('times: 8', 'times: 9')}\n`);
+    await expect(verifyMigration(work, undefined, { targetUrl: (await app('safe')).origin })).rejects.toThrow(
+      /cambiaron/,
+    );
+    write(`  - id: at-once\n    concurrent: ${NAMES}\n`);
     expect(await verify('loses', 'loses')).toMatchObject({
       overall: 'REQUIRES_HUMAN_REVIEW',
       concurrency: { classification: 'EXISTING_DEFECT', integrity: { migrated: 'VIOLATED' } },

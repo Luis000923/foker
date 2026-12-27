@@ -848,6 +848,8 @@ const scenariosHash = (file: ScenarioFile) =>
       file.scenarios.map((s) => [
         s.id,
         s.steps.map(({ target_path: _t, compare: _c, redirects: _r, without_form: _w, ...step }) => step),
+        // Another burst needs another one of the original. The address in the new application does not.
+        ...(s.concurrent ? [JSON.stringify(s.concurrent, (k, v) => (k === 'target_path' ? undefined : v))] : []),
       ]),
     ]),
   );

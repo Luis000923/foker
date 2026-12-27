@@ -16,6 +16,7 @@ const SECRETS = [
   'password => Winter!Storm',
   'see postgres://app:s3cr3t@db.internal/app',
   'OTP 993311',
+  'root pw S3cr3t!9',
 ];
 const PROSE = [
   'password: required',
