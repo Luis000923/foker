@@ -25,6 +25,15 @@ El detalle de cada versión, con evidencias y límites, está en [docs/versions/
 
 ### Corregido
 
+- Repetir `foker autofoker --plan` sobre una ejecución empezada ([ADR-079](docs/adr/ADR-079-a-new-plan-over-a-run.md)):
+  - una página que pasa a privada espera a la autenticación, y deja de estar terminada si lo estaba;
+  - calidad y seguridad ya no dependen de tareas que no existen, y se abren otra vez cuando cambia lo que revisaron;
+  - una tarea que vuelve al plan ya no queda hecha con la evidencia de la primera vez, y otra puede usar su id;
+  - las tareas que pidió la persona ya no desaparecen;
+  - un plan que cambia trabajo en curso se rechaza (`FKR-TSK-002`) sin escribir nada.
+  - lo cancelado sigue cancelado aunque cambie su id; si el plan cambia ese trabajo o lo vuelve a pedir, espera en pausa a
+    que una persona lo reanude, y `--plan` dice cuáles son. Lo mismo si se pide otra vez con `--tasks`;
+  - un estado que esta versión no puede leer se rechaza antes de cambiar ningún documento.
 - `foker exec` dejaba en su log el cuerpo de una clave privada que ocupa varias líneas.
 - El resumen de salidas perdía avisos como `process killed` o un CVE, y cambiaba los números largos y las claves repetidas
   de un JSON.

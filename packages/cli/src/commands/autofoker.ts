@@ -94,6 +94,7 @@ import { lifecycleAttribution } from './attribution.js';
 import { decisionOrigin, signedAuthorization } from './decision-origin.js';
 import { renderPerformance } from './optimize.js';
 import { interview, readAnswersFile, specTarget, writeSpec } from './spec.js';
+import { toConfirm } from './to-confirm.js';
 import { applyUiLanguage } from './ui-language.js';
 
 const MODES = ['full', 'plan', 'design', 'resume', 'audit', 'fix', 'status', 'cost'] as const;
@@ -338,6 +339,9 @@ async function plan(ctx: Context, root: string, mode: Mode) {
       exitCode: 0,
       human: `Se escribirían ${planned.files.length} archivos y ${planned.items.length} tareas.\n`,
     };
+  // A state that this version cannot read is refused before any document changes.
+  const store = new StateStore(root);
+  if (await store.exists()) await store.load();
   // Proyecto previo (README o package.json ajenos y sin .foker/project.json): la atribución no se asume.
   const existing =
     !existsSync(join(root, ATTRIBUTION_PROJECT_FILE)) &&
@@ -345,6 +349,10 @@ async function plan(ctx: Context, root: string, mode: Mode) {
   // Copia de seguridad de lo que cambia (mismo mecanismo que foker spec) y escritura atómica.
   await writeSpec(root, planned.files);
   const result = await applyPlan(root, planned, { mode });
+  const back = result.replanned?.to_confirm ?? [];
+  const toConfirm = back.length
+    ? `Se cancelaron y el plan las cambia o las vuelve a pedir: ${back.join(', ')}. No se ejecutan hasta que una persona use foker autofoker unpause <id>.\n`
+    : '';
   const warnings: Message[] = [];
   // Foker Attribution (ADR-046): Autofoker crea el proyecto, así que aplica la atribución configurada.
   const attribution = ctx.flags['skip-attribution']
@@ -368,7 +376,7 @@ async function plan(ctx: Context, root: string, mode: Mode) {
     },
     warnings,
     exitCode: 0,
-    human: `Plan ${result.replanned ? 'actualizado' : 'creado'} (${mode}) desde ${source}: ${result.items.length} tareas.\nRevisa ${PATHS.project}, ${PATHS.plan} y ${PATHS.backlog}.\n${attribution?.human ?? ''}Siguiente: foker autofoker next\n`,
+    human: `Plan ${result.replanned ? 'actualizado' : 'creado'} (${mode}) desde ${source}: ${result.items.length} tareas.\nRevisa ${PATHS.project}, ${PATHS.plan} y ${PATHS.backlog}.\n${attribution?.human ?? ''}${toConfirm}Siguiente: foker autofoker next\n`,
   };
 }
 
@@ -1162,6 +1170,7 @@ async function runAutofoker(ctx: Context): Promise<Result> {
                 ? msg('cli.tasks.duplicate', { title: s.title, of: s.duplicate_of ?? '' })
                 : msg('cli.tasks.empty'),
           })),
+          ...toConfirm(result.to_confirm),
           ...(vetted.dropped.length
             ? [{ code: 'FKR-INP-001', message: msg('tasks.skillsDropped', { names: vetted.dropped.join(', ') }) }]
             : []),
@@ -1390,7 +1399,10 @@ async function optimizeProject(ctx: Context, root: string): Promise<Result> {
   }
   if (!previous) await saveBaseline(root, report);
   const tasks = await addPerformanceTasks(root, report);
-  const warnings = tasks?.added.length ? await checkpointAfter(ctx, root, 'tasks.added') : [];
+  const warnings = [
+    ...toConfirm(tasks?.to_confirm),
+    ...(tasks?.added.length ? await checkpointAfter(ctx, root, 'tasks.added') : []),
+  ];
   return {
     data: { report, tasks, baseline: previous ? 'kept' : 'saved' },
     warnings,

@@ -19,7 +19,7 @@ import type { AutofokerState } from '@foker/schemas';
 import { msg } from './messages.js';
 import { PERFORMANCE_ITEM } from './performance-item.js';
 import { readInside } from './store.js';
-import { type AddTasksResult, addTasks, applyTasks, type TaskInput } from './tasks.js';
+import { type AddTasksResult, addTasks, applyTasks, requestOf, type TaskInput } from './tasks.js';
 
 export { PERFORMANCE_ITEM };
 
@@ -270,8 +270,12 @@ export function queueGateFixes(state: AutofokerState, gate: GateResult, protecte
     findings: gate.findings,
     thresholds: { pass: gate.pass, failures: gate.failures },
   });
-  if (!item || !tasks.length) return false;
-  const { added } = applyTasks(state, tasks, { defaultScope: ['**'], protectedPaths });
+  // An area whose fix somebody cancelled is not queued again, also with one finding more: the gate stays blocked, and a
+  // person decides.
+  const cancelled = new Set(state.items.filter((i) => i.status === 'cancelled').map((i) => requestOf(i.title)));
+  const wanted = tasks.filter((t) => !cancelled.has(requestOf(t.title)));
+  if (!item || !wanted.length) return false;
+  const { added } = applyTasks(state, wanted, { defaultScope: ['**'], protectedPaths });
   if (!added.length) return false;
   item.deps = [...new Set([...item.deps, ...added.map((a) => a.id)])];
   return true;

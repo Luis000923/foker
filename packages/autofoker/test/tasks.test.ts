@@ -2,9 +2,12 @@
  * Issue #19 (ADR-054) · user task lists: parsing, validation, dependencies, parallelism and lifecycle.
  * Real git repos in temp dirs; synthetic data only.
  */
+
+import type { AutofokerItem } from '@foker/schemas';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { stringify } from 'yaml';
 import {
+  addPerformanceTasks,
   addTasks,
   analyzeTaskText,
   cancelItem,
@@ -15,6 +18,7 @@ import {
   parseTaskFile,
   parseTaskText,
   pauseItem,
+  requestOf,
   StateStore,
   taskKey,
 } from '../src/index.js';
@@ -333,6 +337,100 @@ describe('item lifecycle', () => {
     await addTasks(root, [scoped('Build api', 'api/**')], { defaultScope: ['src/**'] });
     await claimItem(root, 'U01');
     expect(await cancelItem(root, 'U01')).toMatchObject({ status: 'cancelled', task_cancelled: true });
+  }, 60_000);
+
+  it('a task that a person cancelled waits for a person when somebody asks for it again', async () => {
+    const { root } = await project();
+    const task = scoped('Build api', 'api/**');
+    const add = () => addTasks(root, [task], { defaultScope: ['src/**'] });
+    await add();
+    await cancelItem(root, 'U01', { actor: 'cli:ana', origin: { kind: 'terminal' } });
+    expect((await add()).to_confirm).toEqual(['U02']);
+    expect((await load(root)).items[1]).toMatchObject({ status: 'paused', stop: { cause: 'person_request' } });
+    await expect(claimItem(root, 'U02')).rejects.toThrow();
+    await personResumes(root, 'U02');
+    expect((await load(root)).items[1]?.status).toBe('pending');
+  }, 60_000);
+
+  it.each(['cancelled', 'paused'] as const)(
+    'a %s fix does not come back with one finding more',
+    async (status) => {
+      const { root } = await project();
+      const report = (...ids: string[]) =>
+        ({
+          areas: ['frontend'],
+          findings: ids.map((id) => ({ id, area: 'frontend', severity: 'warning', path: 'public/a.png' })),
+          thresholds: { pass: true, failures: [] },
+        }) as never;
+      await addPerformanceTasks(root, report('PERF-FE-001'));
+      const stop = status === 'paused' ? pauseItem : cancelItem;
+      await stop(root, 'U01', { actor: 'cli:ana', origin: { kind: 'terminal' } });
+      const again = await addPerformanceTasks(root, report('PERF-FE-001', 'PERF-FE-002'));
+      expect(again).toMatchObject({ added: [{ id: 'U02' }], to_confirm: ['U02'] });
+      expect((await load(root)).items[1]?.status).toBe('paused');
+    },
+    60_000,
+  );
+
+  it.each(['pending', 'done'] as const)(
+    'a later fix that is %s does not hide the cancelled one',
+    async (status) => {
+      const { root } = await project();
+      const report = (...ids: string[]) =>
+        ({
+          areas: ['frontend'],
+          findings: ids.map((id) => ({ id, area: 'frontend', severity: 'warning', path: 'public/a.png' })),
+          thresholds: { pass: true, failures: [] },
+        }) as never;
+      await addPerformanceTasks(root, report('PERF-FE-001'));
+      await addPerformanceTasks(root, report('PERF-FE-001', 'PERF-FE-002'));
+      await cancelItem(root, 'U01', { actor: 'cli:ana', origin: { kind: 'terminal' } });
+      await new StateStore(root).update(async (state) => {
+        Object.assign(state.items[1] as AutofokerItem, { status });
+      });
+      expect(await addPerformanceTasks(root, report('PERF-FE-001'))).toMatchObject({ to_confirm: ['U03'] });
+    },
+    60_000,
+  );
+
+  it.each([
+    ['MIG-0001 fix the login page', 'MIG-0001 fix the logout page'],
+    ['Performance (frontend) of charts', 'Performance (frontend): PERF-FE-001'],
+  ])('%s and %s are two requests', (one, other) => {
+    expect(requestOf(one)).not.toBe(requestOf(other));
+  });
+
+  it.each([
+    ['MIG-0001 redo M02 after CP-003: Move orders', 'MIG-0001 redo M02 after CP-005: Move orders'],
+    ['MIG-0001 fix C01 (1): orders', 'MIG-0001 fix C01 (2): orders'],
+    ['Performance thresholds: max_js', 'Performance thresholds: max_js, max_css'],
+  ])('%s and %s are one request', (one, other) => {
+    expect(requestOf(one)).toBe(requestOf(other));
+  });
+
+  it('the step of a person that is separated from cancelled work has no trace of the cancellation', async () => {
+    const { root } = await project();
+    const options = { defaultScope: ['src/**'], protectedPaths: ['infra/**'] };
+    const add = () => addTasks(root, [{ title: 'Ship CI', scope: ['api/**', 'infra/**'] }], options);
+    await add();
+    await cancelItem(root, 'U01', { actor: 'cli:ana', origin: { kind: 'terminal' } });
+    await cancelItem(root, 'U02', { actor: 'cli:ana', origin: { kind: 'terminal' } });
+    const { added, person } = await add();
+    const items = (await load(root)).items;
+    expect(items.find((i) => i.id === added[0]?.id)?.status).toBe('paused');
+    const step = items.find((i) => i.id === person[0]?.id);
+    expect(step?.status).toBe('blocked');
+    expect(step?.stop).toBeUndefined();
+    expect(step?.paused_from).toBeUndefined();
+  }, 60_000);
+
+  it('a task that an agent cancelled can be asked for again', async () => {
+    const { root } = await project();
+    const add = () => addTasks(root, [scoped('Build api', 'api/**')], { defaultScope: ['src/**'] });
+    await add();
+    await cancelItem(root, 'U01', { origin: { kind: 'agent', host: 'claude-code' } });
+    expect(await add()).toMatchObject({ added: [{ id: 'U02' }], to_confirm: [] });
+    expect((await load(root)).items[1]?.status).toBe('pending');
   }, 60_000);
 
   it('S29 done items are never claimed, paused or cancelled again', async () => {

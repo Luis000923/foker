@@ -361,6 +361,8 @@ export interface AddTasksOptions {
    * with a scope that `claim` would refuse.
    */
   protectedPaths?: readonly string[];
+  /** Title of a new task and id of the unit whose work it corrects: if a person stopped that one, the task waits. */
+  corrects?: ReadonlyMap<string, string>;
   objective?: string;
   provider?: string;
   clock?: () => number;
@@ -373,6 +375,8 @@ export interface AddTasksResult {
   order: string[];
   /** Steps that were separated from a task because only a person may change their paths. */
   person: { id: string; for: string; paths: string[] }[];
+  /** Tasks that a person had cancelled before: they wait in a pause until a person resumes them. */
+  to_confirm: string[];
 }
 
 const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -435,10 +439,21 @@ export async function addTasks(root: string, inputs: TaskInput[], options: AddTa
   });
 }
 
+/**
+ * What a task asks for. The titles that Foker writes for its own corrections also hold what changes from one time to the
+ * next (findings, number of the attempt, checkpoint), so that part does not count.
+ */
+export const requestOf = (title: string): string =>
+  taskKey(
+    /^(?:Performance \([a-z]+\)(?=:)|Performance thresholds(?=:)|MIG-\d{4} (?:fix C|redo M)\d+(?= ))/.exec(
+      title,
+    )?.[0] ?? title,
+  );
+
 /** Validates the list against `state` and appends it in memory. Throws before any change on invalid input. */
 export function applyTasks(state: AutofokerState, inputs: TaskInput[], options: AddTasksOptions): AddTasksResult {
   if (options.objective && !state.objective) state.objective = sanitizeText(options.objective, 500);
-  const result: AddTasksResult = { added: [], skipped: [], inferred_deps: [], order: [], person: [] };
+  const result: AddTasksResult = { added: [], skipped: [], inferred_deps: [], order: [], person: [], to_confirm: [] };
   const keys = new Map<string, string>();
   for (const item of state.items) if (item.status !== 'cancelled') keys.set(taskKey(item.title), item.id);
   // Titles of this call that were cut to 200 characters are told apart by their whole text, and only those.
@@ -516,6 +531,23 @@ export function applyTasks(state: AutofokerState, inputs: TaskInput[], options: 
       next_action: null,
     };
     if (!writable.length) personStep(item);
+    // Asking for it again, maybe from an agent or a script, does not undo what the person decided.
+    const refused = state.items.findLast(
+      (i) =>
+        i.stop?.cause === 'person_request' &&
+        ['cancelled', 'paused'].includes(i.status) &&
+        (requestOf(i.title) === requestOf(title) || i.id === options.corrects?.get(input.title)),
+    );
+    if (refused?.stop && writable.length) {
+      Object.assign(item, {
+        status: 'paused',
+        paused_from: 'pending',
+        blocked_reason: msg('tasks.cancelledBefore', { id: refused.id }),
+        next_action: `foker autofoker unpause ${id}`,
+        stop: refused.stop,
+      });
+      result.to_confirm.push(id);
+    }
     fresh.push({ item, rawDeps: input.deps ?? [], explicit: input.deps !== undefined });
     if (!person.length) continue;
     if (!writable.length) {
@@ -587,6 +619,8 @@ export function applyTasks(state: AutofokerState, inputs: TaskInput[], options: 
 /** Marks an item as work that no agent can do: it waits, with its reason and the way on, from the moment it exists. */
 function personStep(item: AutofokerItem): void {
   item.status = 'blocked';
+  delete item.paused_from;
+  delete item.stop;
   item.blocked_reason = msg('tasks.personReason', { paths: item.scope.join(', ') }).slice(0, 500);
   item.next_action = `foker autofoker confirm ${item.id}`;
 }

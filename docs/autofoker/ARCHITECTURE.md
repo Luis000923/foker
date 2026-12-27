@@ -209,6 +209,8 @@ brief indica el modelo recomendado y la persona u orquestador decide.
 - **Reanudación** (`--resume`): `reconcile` lee el ledger: `COMPLETED` → `done` (guarda hash de
   evidencia); `FAILED` → reintento escalado o `blocked`; `AWAITING_APPROVAL`/`BLOCKED` → `blocked`;
   `CANCELLED` → vuelve a `pending`. Lo hecho no se repite.
+- **Plan nuevo** (`--plan` otra vez): el plan nuevo decide dependencias y pruebas; el estado solo aporta lo hecho, lo
+  pausado y lo que pidió la persona ([ADR-079](../adr/ADR-079-a-new-plan-over-a-run.md)).
 - **Gate de diseño**: las tareas de interfaz dependen de `D02` (aprobación). En modo guiado aprueba la
   persona (`foker autofoker approve-design`, TTY); en `--full` aprueba el gate determinista: prototipo
   presente, una página por ruta y contraste WCAG AA de los tokens.

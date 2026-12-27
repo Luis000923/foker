@@ -8,6 +8,7 @@ import {
   baselineMigration,
   beyond,
   buildRequest,
+  cancelItem,
   characterize,
   createPlan,
   dependencyOrder,
@@ -303,6 +304,24 @@ describe('trace and corrections', () => {
     const store = new StateStore(work);
     const item = (await store.load()).items.find((i) => i.id === first[0]);
     expect(item?.title).toMatch(/^MIG-0001 fix C\d\d \(1\)/);
+    // The number of the attempt changes the title, not what a person decided about it.
+    await cancelItem(work, first[0] as string, { actor: 'cli:ana', origin: { kind: 'terminal' } });
+    const [second] = await repairTasks(failed);
+    const next = (await store.load()).items.find((i) => i.id === second);
+    expect(next?.title).toMatch(/ \(2\)/);
+    expect(next).toMatchObject({ status: 'paused', stop: { cause: 'person_request', actor: 'cli:ana' } });
+    expect(await repairTasks(failed)).toEqual([]);
+
+    // The same when the person cancelled the unit of the plan and not its correction.
+    await store.update(async (state) => {
+      state.items = state.items.filter((i) => !i.title.includes(' fix '));
+      for (const i of state.items) Object.assign(i, { status: 'cancelled', stop: next?.stop });
+    });
+    const [instead] = await repairTasks(failed);
+    expect((await store.load()).items.find((i) => i.id === instead)).toMatchObject({
+      status: 'paused',
+      stop: { cause: 'person_request' },
+    });
   });
 });
 

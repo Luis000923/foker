@@ -85,6 +85,7 @@ import {
 import { type AgentFloors, DEFAULT_FLOORS, planItems, renderBacklog, renderPlan, topoOrder } from './planner.js';
 import { PROJECT_MARKER, projectSections, renderArchitecture, renderProject, resolveProject } from './project.js';
 import { sanitizeText } from './protect.js';
+import { type Reconciled, reconcilePlan } from './replan.js';
 import {
   cheaperModel,
   classifyTask,
@@ -125,7 +126,9 @@ export function computePhase(items: AutofokerItem[]): AutofokerPhase {
   if (!done(items, 'P01')) return 'planning';
   if (!done(items, 'A01') || !done(items, 'D01')) return 'design';
   if (!done(items, 'D02')) return 'design_review';
-  if (!all((i) => /^T\d+$/.test(i.id))) return 'development';
+  // A cancelled unit that nothing waits for is a record of work that left the plan (ADR-079).
+  const record = (i: AutofokerItem) => i.status === 'cancelled' && !items.some((x) => x.deps.includes(i.id));
+  if (!all((i) => /^T\d+$/.test(i.id) && !record(i))) return 'development';
   if (!items.filter((i) => i.origin === 'user').every(settled)) return 'development';
   // `O01` exists only in runs planned with the performance phase; older runs finish as before.
   // A cancelled `O01` is a person's decision (`cancelItem` refuses anyone else) and settles the gate.
@@ -176,7 +179,8 @@ export interface PlannedFile {
 export interface PlanResult {
   files: PlannedFile[];
   items: AutofokerItem[];
-  replanned: { kept: string[]; added: string[]; removed: string[] } | null;
+  /** `added` holds every unit that starts from zero; `reopened`, those of them that were done. */
+  replanned: { kept: string[]; added: string[]; reopened: string[]; removed: string[]; to_confirm: string[] } | null;
 }
 
 /** Calcula documentos, prototipo y backlog sin escribir nada. */
@@ -189,6 +193,7 @@ export async function planProject(
   const resolved = resolveProject(project, options.target);
   const items = planItems(resolved, options.floors ?? (await agentFloors()));
   topoOrder(items);
+  await reconciled(root, items);
   const contents: [string, string][] = [
     [PATHS.answers, canonicalAnswers(project)],
     [PATHS.project, renderProject(resolved)],
@@ -209,71 +214,50 @@ export async function planProject(
   return { files, items, replanned: null, project };
 }
 
+/** The plan over the current run, or null without one. Refused before anything is written if it breaks live work. */
+async function reconciled(root: string, items: AutofokerItem[], loaded?: AutofokerState): Promise<Reconciled | null> {
+  const store = new StateStore(root);
+  // `applyPlan` is what refuses a state that cannot be read: a plan that writes nothing goes on.
+  const state = loaded ?? (await store.load().catch(() => null));
+  if (!state) return null;
+  const { protected_paths } = (await loadConfig(root)).policy;
+  const ended = ['COMPLETED', 'FAILED', 'CANCELLED'];
+  const live = new Set((await new TaskStore(root).list()).flatMap((t) => (ended.includes(t.state) ? [] : [t.task_id])));
+  const result = reconcilePlan(state, items, protected_paths, store.now(), live);
+  if (result.busy.length)
+    throw new FokerError('FKR-TSK-002', msg('replan.busy', { ids: result.busy.join(', '), id: result.busy[0] ?? '' }));
+  return result;
+}
+
 /** Escribe el plan y crea o actualiza el estado. Replanificar conserva lo ya hecho si la tarea no cambió. */
 export async function applyPlan(
   root: string,
   plan: PlanResult,
   options: { mode: Mode; clock?: () => number },
 ): Promise<PlanResult> {
-  for (const file of plan.files) await writeFileAtomic(root, file.path, file.content);
+  const write = async () => {
+    for (const file of plan.files) await writeFileAtomic(root, file.path, file.content);
+  };
   const store = new StateStore(root, options.clock);
   const projectHash = hashCanonicalJson(
     JSON.stringify(plan.files.find((f) => f.path === PATHS.answers)?.content ?? ''),
   );
   if (await store.exists()) {
-    const { protected_paths } = (await loadConfig(root)).policy;
-    // A claim takes the protected paths out of an older scope: that is still the same work.
-    const reach = (i: AutofokerItem) => JSON.stringify(splitScope(i.scope, protected_paths));
     return store.update(async (state) => {
-      const previous = new Map(state.items.map((i) => [i.id, i]));
-      const same = (a: AutofokerItem, b: AutofokerItem) =>
-        a.title === b.title && reach(a) === reach(b) && a.agent === b.agent;
-      const kept: string[] = [];
-      const added: string[] = [];
-      const next = plan.items.map((item) => {
-        const old = previous.get(item.id);
-        if (old && same(old, item)) {
-          kept.push(item.id);
-          return old;
-        }
-        added.push(item.id);
-        // A new plan changes the work, not the decision to stop it.
-        if (old?.status === 'paused')
-          return {
-            ...item,
-            status: 'paused' as const,
-            paused_from: 'pending' as const,
-            next_action: old.next_action ?? null,
-            ...(old.stop ? { stop: old.stop } : {}),
-          };
-        return item;
-      });
-      // A paused item that the new plan drops stays: a later plan could bring it back as pending. What a paused item
-      // waits for stays too, dropped or not: without it the item would be ready too soon, or never.
-      const planned = new Map(next.map((i) => [i.id, i]));
-      const dropped = state.items.filter((i) => i.origin !== 'audit' && !planned.has(i.id));
-      const stays = new Set([...next, ...dropped].filter((i) => i.status === 'paused').map((i) => i.id));
-      // A Set also visits what is added while it is walked.
-      for (const id of stays) for (const dep of (planned.get(id) ?? previous.get(id))?.deps ?? []) stays.add(dep);
-      const held = dropped.filter((i) => stays.has(i.id));
-      kept.push(...held.map((i) => i.id));
-      // Las tareas de auditoría no las genera el plan: se conservan.
-      const audits = state.items.filter((i) => i.origin === 'audit');
-      const removed = dropped.filter((i) => !stays.has(i.id)).map((i) => i.id);
-      // A run that is already done is not reopened just to add the performance gate.
-      const reopens = !(state.phase === 'done' && added.length === 1 && added[0] === PERFORMANCE_ITEM);
-      if (!reopens) added.length = 0;
-      state.items = [...(reopens ? next : next.filter((i) => i.id !== PERFORMANCE_ITEM)), ...held, ...audits];
+      const { items, busy: _none, ...replanned } = (await reconciled(root, plan.items, state)) as Reconciled;
+      await write();
+      state.items = items;
       // An existing record is kept: replanning must not absorb the errors introduced meanwhile.
-      if (added.includes(PERFORMANCE_ITEM)) state.performance_gate ??= await recordPerformanceState(root);
+      if (replanned.added.includes(PERFORMANCE_ITEM)) state.performance_gate ??= await recordPerformanceState(root);
       state.mode = options.mode;
       state.project_hash = projectHash;
       state.phase = computePhase(state.items);
-      await store.event('run.replanned', { kept, added, removed });
-      for (const ref of added) await activityHook(root, { agent: 'foker' })({ kind: 'task_created', ref });
-      return { ...plan, items: state.items, replanned: { kept, added, removed } };
+      await store.event('run.replanned', replanned);
+      for (const ref of replanned.added) await activityHook(root, { agent: 'foker' })({ kind: 'task_created', ref });
+      return { ...plan, items: state.items, replanned };
     });
   }
+  await write();
   const now = store.now();
   const state: AutofokerState = {
     schema_version: 1,
@@ -300,7 +284,12 @@ export function scopesOverlap(a: readonly string[], b: readonly string[]): boole
   return protectedPathsInScope([...a], [...b]).length > 0 || protectedPathsInScope([...b], [...a]).length > 0;
 }
 
-export type WaitingReason = 'depends_on_blocked' | 'depends_on_paused' | 'depends_on_failed';
+export type WaitingReason =
+  | 'depends_on_blocked'
+  | 'depends_on_paused'
+  | 'depends_on_failed'
+  | 'depends_on_missing'
+  | 'depends_on_cancelled';
 
 export interface WaitingEntry {
   id: string;
@@ -321,7 +310,9 @@ export function waitingItems(items: AutofokerItem[], stopped: Set<string>): Wait
     seen.add(id);
     const item = byId.get(id);
     if (!item) return [];
-    return item.deps.flatMap((d) => (stopped.has(d) ? [d] : roots(d, seen)));
+    return item.deps.flatMap((d) =>
+      stopped.has(d) || !byId.has(d) || byId.get(d)?.status === 'cancelled' ? [d] : roots(d, seen),
+    );
   };
   const out: WaitingEntry[] = [];
   for (const item of items) {
@@ -329,12 +320,15 @@ export function waitingItems(items: AutofokerItem[], stopped: Set<string>): Wait
     const waitsOn = [...new Set(roots(item.id, new Set()))].sort();
     if (!waitsOn.length) continue;
     const first = byId.get(waitsOn[0] as string);
-    const reason: WaitingReason =
-      first?.status === 'paused'
+    const reason: WaitingReason = !first
+      ? 'depends_on_missing'
+      : first.status === 'paused'
         ? 'depends_on_paused'
-        : first?.status === 'failed'
+        : first.status === 'failed'
           ? 'depends_on_failed'
-          : 'depends_on_blocked';
+          : first.status === 'cancelled'
+            ? 'depends_on_cancelled'
+            : 'depends_on_blocked';
     out.push({ id: item.id, title: shortTitle(item.title), reason, waits_on: waitsOn });
   }
   return out.sort((a, b) => a.id.localeCompare(b.id));
@@ -912,6 +906,24 @@ export async function claimItem(root: string, id: string, options: ClaimOptions 
       item.budget_requeues = (item.budget_requeues ?? 0) + 1;
       return begin();
     };
+    // Ids come back when a plan changes, and their tokens with them. A task that ended, or that was for other work,
+    // proves nothing about this one. The cut claim above left a live task of this same work.
+    const ledger = await tasks.list();
+    for (;;) {
+      const other = ledger.find((t) => t.client_token === claimToken(item));
+      if (!other) break;
+      const ended = other.state === 'COMPLETED' || other.state === 'FAILED';
+      const foreign =
+        other.description !== taskDescription(item) || JSON.stringify(other.scope.paths) !== JSON.stringify(item.scope);
+      if (!ended && !foreign) break;
+      // A task that no item names would hold a place among the active ones for ever.
+      const named = state.items.some((i) => i.task_id === other.task_id);
+      if (!ended && !named && other.state !== 'CANCELLED') {
+        await new TaskStore(root, { actor: 'foker' }).cancel(other.task_id, 'cancel:claim');
+        await settleClaim(root, other.task_id, options.clock);
+      }
+      item.budget_requeues = (item.budget_requeues ?? 0) + 1;
+    }
     let task = await begin();
     while (task.state === 'CANCELLED' && OWN_CANCEL.has((await tasks.cancellation(task.task_id))?.reason ?? ''))
       task = await nextToken();

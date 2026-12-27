@@ -14,6 +14,7 @@ import {
   saveBaseline,
 } from '@foker/engine';
 import { type Command, type Context, flag, type Result } from '../types.js';
+import { toConfirm } from './to-confirm.js';
 import { applyUiLanguage } from './ui-language.js';
 
 const MAX_SHOWN = 40;
@@ -210,7 +211,10 @@ async function run(ctx: Context): Promise<Result> {
       ...(change ? { fix_comparison: change } : {}),
       ...(tasks ? { tasks } : {}),
     },
-    warnings: report.truncated.map((message) => ({ code: 'FKR-INP-001', message })),
+    warnings: [
+      ...report.truncated.map((message) => ({ code: 'FKR-INP-001', message })),
+      ...toConfirm(tasks?.to_confirm),
+    ],
     exitCode: report.thresholds.pass ? 0 : 1,
     human: `${human.join('\n')}\n`,
   };
