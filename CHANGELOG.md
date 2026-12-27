@@ -10,6 +10,8 @@ El detalle de cada versión, con evidencias y límites, está en [docs/versions/
 
 ### Añadido
 
+- `foker --help` muestra un índice breve (unos 800 tokens estimados en lugar de 12.200). La referencia completa sale con
+  `foker --help --verbose` y sigue en `docs/cli.md`; la ayuda de cada comando no cambia.
 - `foker migrate` compara qué pasa cuando llegan varias peticiones a la vez
   ([ADR-076](docs/adr/ADR-076-requests-at-once.md)). Un escenario con `concurrent` se envía igual a las dos
   aplicaciones; el resultado separa si se comportan igual de si los datos quedan bien, así que una pérdida heredada del

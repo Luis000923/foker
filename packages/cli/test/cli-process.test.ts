@@ -123,6 +123,14 @@ describe('ayuda y errores accionables (FST-004)', () => {
     expect(run.code).toBe(0);
     expect(run.stdout).toContain('task begin');
     expect(run.stdout).toContain('foker task <subcomando> --help');
+    // The index is short and names every command; the whole reference is one flag away.
+    const index = foker(root, ['--help']).stdout;
+    const all = foker(root, ['--help', '--verbose']).stdout;
+    expect(Buffer.byteLength(index)).toBeLessThan(4000);
+    expect(index).toContain('foker --help --verbose');
+    expect(all).toContain('  --input-tokens: ');
+    for (const line of all.split('\n').filter((l) => /^[a-z][\w-]*(?: [\w-]+)?: /.test(l)))
+      expect(index).toContain(`  ${line.split(/[ :]/)[0]} `);
   });
 
   it('un comando mal escrito sugiere el correcto en stderr y en JSON', () => {

@@ -136,7 +136,7 @@ export function overview(version: string): string {
     '  foker doctor               comprueba el entorno y dice qué falta',
     '  foker context "objetivo"   contexto mínimo para una tarea',
     '',
-    'Más: foker <comando> --help; flags globales: --json --quiet --verbose --debug --no-color --ci',
+    'Más: foker <comando> --help; todo junto: foker --help --verbose; flags globales: --json --quiet --verbose --debug --no-color --ci',
     '',
   ].join('\n');
 }
