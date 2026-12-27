@@ -81,7 +81,7 @@ function summary(text: string, width = 64): string {
 const SECTIONS: [string, string[]][] = [
   ['Primeros pasos', ['init', 'doctor', 'trust', 'sync', 'detect', 'language', 'models']],
   ['Contexto para agentes', ['map', 'context', 'vision', 'skill']],
-  ['Tareas y validación', ['task', 'validate', 'exec', 'log', 'recover', 'snapshot', 'commit', 'autonomy']],
+  ['Tareas y validación', ['task', 'validate', 'exec', 'log', 'compact', 'recover', 'snapshot', 'commit', 'autonomy']],
   ['Seguridad', ['check-security', 'check-deps', 'policy', 'auth', 'approvals', 'env', 'git-sanitizer']],
   [
     'Integraciones',

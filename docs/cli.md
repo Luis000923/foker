@@ -980,6 +980,14 @@ Recupera un log de foker exec (rango, subcadena o stream)
 | --stream | string | "" | stdout o stderr |
 | --limit | string | "" | Máximo de líneas (defecto 200) |
 
+## foker compact
+
+Acorta la salida de otro programa que llega por stdin (status, mode, keep); apagado por defecto
+
+| Flag | Tipo | Default | Descripción |
+|---|---|---|---|
+| --mode | string | "" | Solo para esta vez: off, balanced, aggressive o adaptive |
+
 ## foker snapshot
 
 Captura el árbol candidato y su manifiesto SHA-256 (FTIE-1)

@@ -1,7 +1,15 @@
 import { lstat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { FokerError } from '@foker/core';
-import { type ExecMode, escapeTag, execCheck, execExitCode, readLog, readLogMeta } from '@foker/engine/exec';
+import {
+  type ExecMode,
+  escapeTag,
+  execCheck,
+  execExitCode,
+  readLog,
+  readLogMeta,
+  recordRetrieval,
+} from '@foker/engine/exec';
 import { type Command, flag } from '../types.js';
 
 const MODES = ['compact', 'adaptive', 'standard', 'full'] as const;
@@ -15,7 +23,7 @@ const BUDGET_STATE = join('.foker', 'budget', 'state.json');
  * always returns null because the default state is in `observe` mode (pinned by test/exec-budget-gate.test.ts).
  * Any other lstat outcome, including errors other than "missing", takes the full path.
  */
-async function adaptivePlan(root: string) {
+export async function adaptivePlan(root: string) {
   try {
     await lstat(join(root, BUDGET_STATE));
   } catch (error) {
@@ -157,6 +165,7 @@ export const logCommand: Command = {
       limit,
     });
     const body = read.lines.map((l) => `${l.n}\t${l.text}`).join('\n');
+    if (meta?.['check'] === 'compact') await recordRetrieval(ctx.cwd, id, body);
     const more = read.truncated ? `\n… ${read.matched - read.lines.length} líneas más: usa --lines o --limit` : '';
     return {
       data: { id, meta, lines: read.lines, matched: read.matched, truncated: read.truncated },

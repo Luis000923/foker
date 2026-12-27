@@ -3,7 +3,7 @@ import Module, { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { approveLegacyTrust, loadConfig, processStartTime, savePersonalLanguage } from '@foker/engine';
+import { approveLegacyTrust, loadConfig, processStartTime, saveCompactMode, savePersonalLanguage } from '@foker/engine';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   acquireLock,
@@ -189,6 +189,12 @@ describe('setup / session / uninstall', () => {
     await savePersonalLanguage(root, 'en');
     expect(await context()).toContain('Talk to the developer in English');
     expect(await context()).not.toContain('migration');
+    const quiet = await context();
+    expect(quiet).not.toContain('foker compact');
+    await saveCompactMode(root, 'balanced');
+    expect(await context()).toContain('| npx foker compact`');
+    await saveCompactMode(root, 'off');
+    expect(await context()).toBe(quiet);
     const backlog = (status: string) => {
       mkdirSync(join(root, '.foker/autofoker'), { recursive: true });
       writeFileSync(
