@@ -10,6 +10,8 @@ El detalle de cada versión, con evidencias y límites, está en [docs/versions/
 
 ### Añadido
 
+- `foker --help` muestra un índice breve (unos 800 tokens estimados en lugar de 12.200). La referencia completa sale con
+  `foker --help --verbose` y sigue en `docs/cli.md`; la ayuda de cada comando no cambia.
 - `foker compact` acorta la salida larga de otro programa que llega por stdin
   ([ADR-077](docs/adr/ADR-077-foker-compact.md), [guía](docs/compact.md)). Apagado por defecto, no ejecuta comandos y lo
   que omite se recupera con `foker log`. Con `foker compact keep DÍAS` los logs caducan; sin eso, no. El

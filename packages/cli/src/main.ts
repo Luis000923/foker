@@ -155,7 +155,7 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv, io: IO): Prom
     } else if (parsed.values['help'] || !command) {
       human = groupOnly
         ? groupHelp(commandName)
-        : parsed.values['help'] || command
+        : command || (parsed.values['help'] && parsed.values['verbose'])
           ? help(command?.name)
           : overview(version);
       result.data = { help: human };
