@@ -1,4 +1,5 @@
 import type { Finding } from '@foker/schemas';
+import { scanConfigComments } from './comments.js';
 
 /** What {@link matches} needs from a rule: a global `RegExp`, or a linear scanner with the same shape. */
 interface Pattern {
@@ -160,7 +161,7 @@ function matches(text: string): Match[] {
 export function scanText(text: string, { file }: { file?: string } = {}): Finding[] {
   const starts = [0];
   for (let i = 0; i < text.length; i++) if (text[i] === '\n') starts.push(i + 1);
-  return matches(text).map((m) => {
+  const known: Finding[] = matches(text).map((m) => {
     let lo = 0;
     let hi = starts.length;
     while (lo + 1 < hi) {
@@ -177,6 +178,10 @@ export function scanText(text: string, { file }: { file?: string } = {}): Findin
       message: `Secreto detectado (${m.rule}).`,
     };
   });
+  if (!file) return known;
+  // One finding for a line is enough: the rule of a known key says more.
+  const lines = new Set(known.map((f) => f.line));
+  return [...known, ...scanConfigComments(text, file).filter((f) => !lines.has(f.line))];
 }
 export function scanAddedLines(diff: { file: string; lines: { line: number; text: string }[] }[]): Finding[] {
   return diff.flatMap(({ file, lines }) => {

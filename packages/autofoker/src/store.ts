@@ -136,6 +136,7 @@ export type EventType =
   | 'item.done'
   | 'item.committed'
   | 'item.uncommitted'
+  | 'item.unchanged'
   | 'item.failed'
   | 'item.blocked'
   | 'item.reopened'
