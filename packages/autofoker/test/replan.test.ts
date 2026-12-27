@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   addTasks,
   applyPlan,
+  cancelItem,
   claimItem,
   nextItems,
   planItems,
@@ -166,6 +167,106 @@ it('a pause goes with the work when its id changes, and does not stop other work
   expect(items.filter((i) => i.status === 'paused').map((i) => i.title)).toEqual(['Ruta /: x']);
 });
 
+describe('units that share files', () => {
+  const list: Needs = { entities: ['A', 'B'], routes: [page('/'), page('/p'), page('/p/[id]')] };
+  const less = { ...list, entities: ['A'] };
+
+  it('keep each one its pause and what waits for it', () => {
+    const before = planOf(list);
+    const detail = named(before, 'Ruta /p/[id]');
+    Object.assign(detail, { status: 'paused', paused_from: 'pending' });
+    const { items } = replan([...before, asked({ deps: [detail.id] })], less);
+    expect(items.filter((i) => i.status === 'paused').map((i) => i.title)).toEqual(['Ruta /p/[id]: x']);
+    expect(items.find((i) => i.id === 'U01')?.deps).toEqual([named(items, 'Ruta /p/[id]').id]);
+  });
+
+  it('do not stop the authentication with the login page', () => {
+    const needs = { ...list, routes: [page('/'), page('/login')] };
+    const before = planOf(needs);
+    Object.assign(named(before, 'Ruta /login'), { status: 'paused', paused_from: 'pending' });
+    const { items } = replan(before, { ...needs, entities: ['A'] });
+    expect(items.filter((i) => i.status === 'paused').map((i) => i.title)).toEqual(['Ruta /login: x']);
+  });
+});
+
+describe('work cancelled to change the plan', () => {
+  const small: Needs = { entities: ['A'], routes: [page('/')] };
+  const more = { ...small, routes: [page('/'), page('/x')] };
+  const cancelled = (id: string) =>
+    finished(small).map((i): AutofokerItem => (i.id === id ? { ...i, status: 'cancelled', task_id: 'tsk_1' } : i));
+
+  it.each(['Q01', 'S01', 'L01'])('opens %s again when what it covers changes, and only then', (id) => {
+    expect(replan(cancelled(id), more).items.find((i) => i.id === id)?.status).toBe('pending');
+    expect(replan(cancelled(id), small).items.find((i) => i.id === id)?.status).toBe('cancelled');
+  });
+
+  it('does not open the performance gate again', () => {
+    expect(replan(cancelled('O01'), more).items.find((i) => i.id === 'O01')?.status).toBe('cancelled');
+  });
+
+  it('asks for another task than the cancelled one', () => {
+    expect(replan(cancelled('Q01'), more).items.find((i) => i.id === 'Q01')).toMatchObject({ budget_requeues: 1 });
+  });
+});
+
+describe('a paused unit that the new plan does not have', () => {
+  const two: Needs = { entities: ['A', 'B'], routes: [page('/')] };
+
+  it('stays under a free id when other work takes its own, and gets its place back', () => {
+    const before = planOf(two);
+    const b = named(before, 'Modelo B');
+    Object.assign(b, { status: 'paused', paused_from: 'pending', next_action: `foker autofoker unpause ${b.id}` });
+    const { items } = replan([...before, asked({ deps: [b.id] })], { ...two, entities: ['A', 'C'] });
+    expect(named(items, 'Modelo C')).toMatchObject({ id: b.id, status: 'pending' });
+    const held = named(items, 'Modelo B');
+    expect(held).toMatchObject({ status: 'paused', next_action: `foker autofoker unpause ${held.id}` });
+    expect(items.find((i) => i.id === 'U01')?.deps).toEqual([held.id]);
+    const back = replan(items, two).items.filter((i) => i.title === 'Modelo B');
+    expect(back).toMatchObject([{ id: b.id, status: 'paused' }]);
+  });
+
+  it('does not open quality again each time the same plan is made', () => {
+    const before = finished(two);
+    Object.assign(named(before, 'Modelo B'), { status: 'paused', paused_from: 'pending' });
+    const less = { ...two, entities: ['A'] };
+    const { items } = replan(before, less);
+    for (const i of items) if (i.status === 'pending') i.status = 'done';
+    expect(replan(items, less).added).toEqual([]);
+  });
+
+  it('does not keep a second copy of work that only changed its id', () => {
+    const before = planOf(two);
+    const seo = named(before, 'SEO');
+    const { items } = replan([...before, asked({ status: 'paused', paused_from: 'pending', deps: [seo.id] })], {
+      ...two,
+      entities: ['A'],
+    });
+    const now = items.filter((i) => i.title === seo.title);
+    expect(now).toHaveLength(1);
+    expect(items.find((i) => i.id === 'U01')?.deps).toEqual([now[0]?.id]);
+  });
+
+  it('is refused when its task is alive and the plan changes the work', () => {
+    const before = planOf(two);
+    const b = named(before, 'Modelo B');
+    Object.assign(b, { status: 'paused', paused_from: 'blocked', task_id: 'tsk_live' });
+    const next = planOf({ ...two, fields: ['id', 'other'] });
+    const run = (live: string[]) => reconcilePlan(stateOf(before), next, [], AT, new Set(live)).busy;
+    expect(run(['tsk_live'])).toEqual([b.id]);
+    expect(run([])).toEqual([]);
+  });
+});
+
+it('opens quality again when an older version left it done without seeing a page', () => {
+  const needs: Needs = { entities: ['A'], routes: [page('/'), page('/x')] };
+  const before = finished(needs);
+  const q = before.find((i) => i.id === 'Q01') as AutofokerItem;
+  q.deps = q.deps.filter((d) => d !== named(before, 'Ruta /x').id);
+  const { items, reopened } = replan(before, needs);
+  expect(reopened).toEqual(['Q01', 'O01', 'L01']);
+  expect(replan(items, needs).reopened).toEqual([]);
+});
+
 it('says what is missing in a state written by a version that left loose dependencies', () => {
   const items = [asked({ deps: ['T09'] })];
   expect(waitingItems(items, new Set())).toMatchObject([
@@ -254,6 +355,26 @@ describe('over real tasks', () => {
     expect((await run.get('Modelo B')).status).toBe('claimed');
   }, 60_000);
 
+  it('after cancelling and planning again the unit can be claimed', async () => {
+    const run = await start({ ...both, fields: ['id'] });
+    const { id } = await run.get('Modelo B');
+    await claimItem(run.env.root, id);
+    const next = { ...both, fields: ['id', 'name'] };
+    await expect(run.plan(next)).rejects.toMatchObject({ code: 'FKR-TSK-002' });
+    await cancelItem(run.env.root, id);
+    await run.plan(next);
+    await claimItem(run.env.root, id);
+    expect((await run.get('Modelo B')).status).toBe('claimed');
+  }, 60_000);
+
+  it('a plan that writes nothing does not need a state that can be read', async () => {
+    const run = await start(both);
+    run.env.write('.foker/autofoker/state.json', '{broken');
+    const plan = await planProject(run.env.root, answers(both), { mode: 'full', target: TARGET });
+    expect(plan.items.length).toBeGreaterThan(0);
+    await expect(applyPlan(run.env.root, plan, { mode: 'full' })).rejects.toThrow();
+  }, 60_000);
+
   it('the tasks of the person are still there', async () => {
     const run = await start(both);
     await addTasks(run.env.root, [{ title: 'Export to CSV' }], { defaultScope: ['src/**'] });
@@ -292,7 +413,7 @@ describe('sequences of changes', () => {
       const what = pick(6);
       if (what === 0) flip(needs.entities, ['A', 'B', 'C', 'User'][pick(4)] as string);
       if (what === 1) {
-        const path = ['/a', '/b', '/c'][pick(3)] as string;
+        const path = ['/a', '/a/[id]', '/login'][pick(3)] as string;
         const at = needs.routes.findIndex((r) => r.path === path);
         if (at >= 0) needs.routes.splice(at, 1);
         else needs.routes.splice(pick(needs.routes.length + 1), 0, page(path, pick(2) === 1));
@@ -383,12 +504,12 @@ describe('sequences of changes', () => {
               result.items.some((x) => x.id === i.id),
               `${i.id} lost, ${where}`,
             ).toBe(true);
-          const paused = new Set(
-            items.filter((i) => i.status === 'paused' && i.origin === 'plan').map((i) => i.scope[0]),
-          );
-          for (const i of result.items)
-            if (i.origin === 'plan' && paused.has(i.scope[0]))
-              expect(i.status, `${i.id} released, ${where}`).toBe('paused');
+          // The way to sign in is part of a title.
+          const work = (i: AutofokerItem) => i.title.replace(/ \(.*\)/, '');
+          const paused = new Set(items.filter((i) => i.status === 'paused' && i.origin === 'plan').map(work));
+          const now = result.items.filter((i) => i.origin === 'plan');
+          expect(new Set(now.filter((i) => i.status === 'paused').map(work)), `pauses, ${where}`).toEqual(paused);
+          expect(new Set(now.map((i) => i.title)).size, `one unit for each work, ${where}`).toBe(now.length);
           for (const i of result.items)
             if (i.status === 'done') expect(items.find((x) => x.id === i.id)?.status, where).toBe('done');
           state = { ...state, items: result.items };

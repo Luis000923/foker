@@ -215,10 +215,13 @@ export async function planProject(
 /** The plan over the current run, or null without one. Refused before anything is written if it breaks live work. */
 async function reconciled(root: string, items: AutofokerItem[], loaded?: AutofokerState): Promise<Reconciled | null> {
   const store = new StateStore(root);
-  if (!loaded && !(await store.exists())) return null;
-  const state = loaded ?? (await store.load());
+  // `applyPlan` is what refuses a state that cannot be read: a plan that writes nothing goes on.
+  const state = loaded ?? (await store.load().catch(() => null));
+  if (!state) return null;
   const { protected_paths } = (await loadConfig(root)).policy;
-  const result = reconcilePlan(state, items, protected_paths, store.now());
+  const ended = ['COMPLETED', 'FAILED', 'CANCELLED'];
+  const live = new Set((await new TaskStore(root).list()).flatMap((t) => (ended.includes(t.state) ? [] : [t.task_id])));
+  const result = reconcilePlan(state, items, protected_paths, store.now(), live);
   if (result.busy.length)
     throw new FokerError('FKR-TSK-002', msg('replan.busy', { ids: result.busy.join(', '), id: result.busy[0] ?? '' }));
   return result;

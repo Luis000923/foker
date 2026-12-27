@@ -26,13 +26,19 @@ to be proven. The stored state only gives what was done, stopped or asked for ap
 1. A stored unit is the same work only if its title, agent, kind, scope and checks are the same. If not, it starts from
    zero. Dependencies always come from the new plan.
 2. A finished unit opens again when something that it waits for directly starts from zero. Quality, security,
-   performance and delivery open again when any unit changes or leaves, because they speak about all of them.
-3. Tasks of the person and findings of the audit stay. Their dependencies follow the files of the unit to its new id.
-   If the unit left the plan verified, the condition is met. If it left without that, the task is paused with the
-   reason, and a person decides. Nothing is dropped in silence.
-4. A plan that changes or drops a unit with a live task is refused before anything is written.
-5. A pause goes with the work when its id changes.
-6. A claim never takes a task that ended or that was for other work.
+   performance and delivery open again when a unit that they waited for changes or leaves, or when there is one that they
+   never waited for.
+3. Tasks of the person and findings of the audit stay. Their dependencies follow the unit to its new id. A unit is found
+   by its title, and by its files only if its title is new, because two pages can share files. If the unit left the plan
+   verified, the condition is met. If it left without that, the task is paused with the reason, and a person decides.
+   Nothing is dropped in silence.
+4. A plan that changes or drops a unit with a live task is refused before anything is written, also if that unit is
+   paused. The person finishes or cancels it and plans again. A cancelled unit opens again when the plan changes it or
+   what it covers. The performance gate does not: cancelling it is a decision about the run.
+5. A pause goes with the work when its id changes. A paused unit that the new plan does not have stays paused, under a
+   free id if other work has its own.
+6. A claim never takes a finished or failed task, nor one of other work. A unit that starts from zero does not get the
+   cancelled task of the unit before it.
 7. A stored state with loose dependencies, from an older version, says so (`depends_on_missing`). Planning again repairs
    it.
 
