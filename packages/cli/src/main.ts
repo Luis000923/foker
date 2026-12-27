@@ -30,6 +30,25 @@ function systemHint(error: unknown): string | undefined {
 /** Comandos que crean un proyecto o fijan su raíz explícitamente: usan el directorio actual tal cual. */
 const ROOTLESS = new Set(['init', 'spec', 'mcp']);
 /**
+ * Keeps the last whole answer of a command in the local state of Foker, for whoever got the compact one. Only where that
+ * state already exists, one file for each command and subject, and never as a reason to fail.
+ */
+async function keepWhole(result: Result, command: string, root: string): Promise<string | undefined> {
+  try {
+    const { lstat, mkdir } = await import('node:fs/promises');
+    const { join } = await import('node:path');
+    if (!(await lstat(join(root, '.foker'))).isDirectory()) return undefined;
+    await mkdir(join(root, '.foker', 'out'), { recursive: true, mode: 0o700 });
+    const { atomicJson } = await import('@foker/engine');
+    const path = `.foker/out/${command.replace(/[^A-Za-z0-9]+/g, '-').slice(0, 80)}.json`;
+    if (!(await lstat(join(root, '.foker', 'out'))).isDirectory()) return undefined;
+    await atomicJson(join(root, path), { data: result.data, warnings: result.warnings });
+    return path;
+  } catch {
+    return undefined;
+  }
+}
+/**
  * Git warnings live in a light engine entry point (no engine barrel): it loads only when a command is about to
  * run; the schema catalogue loads only when an error needs its exit code. Never for --version or --help.
  */
@@ -67,6 +86,7 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv, io: IO): Prom
   let result: Result = { data: null, warnings: [], exitCode: 0 };
   const errors: Message[] = [];
   let human: string | undefined;
+  let workingRoot = process.cwd();
   let drainGitWarnings: (() => string[]) | undefined;
   try {
     if (danglingSeparator)
@@ -156,6 +176,7 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv, io: IO): Prom
           : command.name === 'autofoker'
             ? findAutofokerRoot(here, args, flags)
             : findProjectRoot(here);
+      workingRoot = cwd;
       // Autofoker writes plans and tasks: say which project they go to when it is not the current directory.
       if (command.name === 'autofoker' && !quiet && !flags['cwd'] && relative(here, cwd))
         io.stderr(`foker autofoker: ${cwd} (--cwd)\n`);
@@ -200,7 +221,34 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv, io: IO): Prom
       );
     return result.exitCode;
   }
-  if (json || result.json || (ci && errors.length > 0))
+  if (argv.includes('--compact') && !mcpMode) {
+    const { compact } = await import('./compact.js');
+    const small = compact(result.compact ?? result.data);
+    const message = ({ code, message, hint }: Message) => ({ code, message, ...(hint ? { hint } : {}) });
+    // What the command chose to leave out counts too: the whole answer stays one read away.
+    const ref =
+      (small.lossy || result.compact !== undefined) && !argv.includes('--dry-run')
+        ? await keepWhole(
+            result,
+            [commandName, ...argv.slice(1, 3).filter((a) => !a.startsWith('-'))].join(' '),
+            workingRoot,
+          )
+        : undefined;
+    io.stdout(
+      `${JSON.stringify({
+        ok: result.exitCode === 0,
+        ...(result.exitCode ? { exit: result.exitCode } : {}),
+        ...(small.data === undefined
+          ? {}
+          : typeof small.data === 'object' && !Array.isArray(small.data)
+            ? (small.data as Record<string, unknown>)
+            : { data: small.data }),
+        ...(result.warnings.length ? { warnings: result.warnings.map(message) } : {}),
+        ...(errors.length ? { errors: errors.map(message) } : {}),
+        ...(ref ? { ref } : {}),
+      })}\n`,
+    );
+  } else if (json || result.json || (ci && errors.length > 0))
     io.stdout(
       `${JSON.stringify({ schema: 'foker.cli/v1', command: commandName, ok: result.exitCode === 0, exit_code: result.exitCode, data: result.data, warnings: result.warnings, errors, duration_ms: duration })}\n`,
     );

@@ -10,6 +10,10 @@ El detalle de cada versión, con evidencias y límites, está en [docs/versions/
 
 ### Corregido
 
+- El enrutador contaba el alcance por defecto como una tarea amplia y elegía el modelo más caro.
+- Una caché de herramienta que Git ignora ya no invalida una equivalencia demostrada.
+- Una migración ya no puede parecer terminada con correcciones abiertas, y una corrección que sobra se cierra sola.
+- Las referencias del brief a archivos que no existen ya no se envían.
 - Creación de tareas: otro comando podía cerrar el diario de una tarea a medio crear, y una creación cortada tras su
   evento no aparecía, así que repetirla con el mismo token creaba otra tarea.
 - Aprobaciones firmadas: si la transición fallaba después de confirmarse, la autorización quedaba marcada como abortada
@@ -37,6 +41,15 @@ El detalle de cada versión, con evidencias y límites, está en [docs/versions/
 - Una captura que falta ya no cuenta como fallo ni como prueba: es `NOT_TESTED`.
 
 ### Añadido
+
+- Ejecución proporcionada ([ADR-073](docs/adr/ADR-073-proportionate-execution.md)): los modos `direct`, `light`,
+  `standard`, `advanced` y `auto` deciden en cuántas tareas se parte el trabajo y si conviene otro agente. Los controles de
+  seguridad son los mismos. `foker migrate --mode` y `execution.policy` lo fijan.
+- `foker autofoker finish`: envía la tarea, hace el commit, sincroniza y reclama la siguiente en una orden.
+- `--compact`: una línea con lo necesario para decidir, sin recortar errores ni bloqueos; el resto queda en `.foker/out/`.
+- `foker autofoker --cost --transcript`: reparto local del gasto de una sesión de Claude Code.
+- `foker migrate --verify --rehearsal`: comprueba que un fallo se detecta sin guardar nada.
+- Un gancho rechaza una delegación que pide un modelo distinto del asignado.
 
 - `foker validate --discover`, `validation.alternatives` y `foker autofoker confirm`
   ([configuración](docs/config-trust-exec.md)). `foker migrate --start` dice qué debe preparar una persona antes de empezar.

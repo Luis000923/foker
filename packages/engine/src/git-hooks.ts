@@ -207,6 +207,13 @@ async function writeHook(path: string, content: string, mode: number): Promise<v
   }
 }
 
+/** Hooks of Foker and nothing else, byte for byte: no line of anybody else runs with them. */
+export async function onlyFokerHooks(root: string): Promise<string[]> {
+  const location = await hooksLocation(root);
+  const found = await Promise.all(SANITIZER_HOOKS.map((hook) => inspect(location, hook)));
+  return found.filter((i) => i.content === `#!/bin/sh\n${MANAGED}\n${hookBlock(i.hook)}\n`).map((i) => i.hook);
+}
+
 /** Instala (o actualiza) el bloque de Foker en prepare-commit-msg y commit-msg. */
 export async function installHooks(root: string, options: { dryRun?: boolean } = {}) {
   const location = await hooksLocation(root);

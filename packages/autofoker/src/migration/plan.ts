@@ -1,4 +1,13 @@
 import {
+  chooseMode,
+  EXECUTION_POLICY,
+  type ExecutionChoice,
+  type ExecutionMode,
+  LIGHT_SOURCE_TOKENS,
+  type RequestedMode,
+  type WorkSignals,
+} from '../execution-policy.js';
+import {
   routeName,
   type TechnologyProfile,
   technologyIds,
@@ -50,9 +59,18 @@ export interface Increment {
   deps: string[];
   components: string[];
   acceptance: string[];
+  /** Its work includes the comparison with the original. Plans made before 0.1.6-beta.6 only have the title. */
+  verifies?: boolean;
+  /** Steps that were joined in this one, because apart they cost more than they give. */
+  steps?: string[];
 }
 
+export const verifies = (i: Pick<Increment, 'title' | 'verifies'>): boolean =>
+  i.verifies ?? i.title === 'Verify equivalence';
+
 export interface MigrationPlan {
+  /** How much process this migration gets, and why (ADR-073). Absent in older plans, which are `advanced`. */
+  execution?: ExecutionChoice & { signals: WorkSignals };
   scope: 'full' | 'partial' | 'upgrade';
   /** Layers that change. The others stay as they are. */
   layers: Layer[];
@@ -332,6 +350,9 @@ function mapComponent(
   }
 }
 
+/** A step of the whole pipeline, before a mode joins some of them. */
+type StepRole = 'record' | 'base' | 'data' | 'access' | 'work' | 'close';
+
 const chunk = <T>(list: readonly T[], size: number): T[][] =>
   Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, i * size + size));
 
@@ -340,13 +361,16 @@ function incrementsOf(
   inv: Inventory,
   layers: readonly Layer[],
   request: MigrationRequest,
+  execution: ExecutionMode,
+  tokensOf: (components: readonly string[]) => number,
 ): Increment[] {
   const kinds = new Map(inv.components.map((c) => [c.id, c]));
   const active = rows.filter((r) => r.target !== 'unchanged' && r.strategy !== 'obsolete');
   const of = (...wanted: Component['kind'][]) =>
     active.filter((r) => wanted.includes(kinds.get(r.component)?.kind ?? 'unknown')).map((r) => r.component);
-  const list: Increment[] = [];
+  const list: (Increment & { role: StepRole })[] = [];
   const push = (
+    role: StepRole,
     title: string,
     agent: string,
     skills: string[],
@@ -355,7 +379,7 @@ function incrementsOf(
     acceptance: string[],
   ): string => {
     const id = `M${String(list.length + 1).padStart(2, '0')}`;
-    list.push({ id, title, agent, skills, deps, components, acceptance });
+    list.push({ role, id, title, agent, skills, deps, components, acceptance });
     return id;
   };
   const target = layers
@@ -364,6 +388,7 @@ function incrementsOf(
     .join(' + ');
   const server = layers.includes('backend') || layers.includes('language');
   const base = push(
+    'record',
     'Record how the original behaves',
     'foker-qa',
     ['technology-migration', 'regression-testing'],
@@ -375,6 +400,7 @@ function incrementsOf(
     ],
   );
   const skeleton = push(
+    'base',
     `Create the ${target} base in the isolated copy`,
     server ? 'foker-backend' : 'foker-frontend',
     ['technology-migration'],
@@ -386,6 +412,7 @@ function incrementsOf(
   const data =
     tables.length && (server || layers.includes('database'))
       ? push(
+          'data',
           layers.includes('database')
             ? 'Prepare the schema and its reviewable scripts'
             : 'Read the current schema from the new code',
@@ -399,6 +426,7 @@ function incrementsOf(
   const auth = of('auth');
   const access = auth.length
     ? push(
+        'access',
         'Move login, sessions and permissions',
         'foker-backend',
         ['technology-migration', 'secure-coding'],
@@ -433,6 +461,7 @@ function incrementsOf(
         links.filter((l) => part.includes(l.from) && l.kind !== 'form').flatMap((l) => placed.get(l.to) ?? []),
       );
       const id = push(
+        'work',
         `Move ${what}${all.length > 1 ? ` (${i + 1} of ${all.length})` : ''}`,
         agent,
         skills,
@@ -444,6 +473,7 @@ function incrementsOf(
       groups.push(id);
     });
   const seo = push(
+    'close',
     'Keep addresses, metadata and static files',
     'foker-frontend',
     ['technology-migration'],
@@ -452,6 +482,7 @@ function incrementsOf(
     ['Every old address answers or redirects permanently', 'Title, description and canonical address match'],
   );
   const verify = push(
+    'close',
     'Verify equivalence',
     'foker-qa',
     ['technology-migration', 'code-review'],
@@ -460,6 +491,7 @@ function incrementsOf(
     ['`foker migrate --verify` reports no FAILED component', 'What is NOT_TESTED or needs a person is listed'],
   );
   push(
+    'close',
     'Review and hand over',
     'foker-architect',
     ['technology-migration', 'technical-writing'],
@@ -467,7 +499,83 @@ function incrementsOf(
     [],
     ['Differences, limits, irreversible steps and the way back are written', 'Nothing is deployed'],
   );
-  return list;
+  return joinSteps(list, execution, target, tokensOf);
+}
+
+/**
+ * Joins consecutive steps as the mode asks. Each unit has a claim, a submission, a commit and a check of its own: that
+ * is worth it to separate what is risky or what does not fit in one context, and pure cost otherwise. The order of the
+ * steps is an order of their dependencies, so joining neighbours never makes a cycle.
+ */
+function joinSteps(
+  list: readonly (Increment & { role: StepRole })[],
+  mode: ExecutionMode,
+  target: string,
+  tokensOf: (components: readonly string[]) => number,
+): Increment[] {
+  type Step = (typeof list)[number];
+  const plain = ({ role: _role, ...step }: Step): Increment => step;
+  const { split } = EXECUTION_POLICY[mode];
+  if (split === 'layer') return list.map(plain);
+  const first = (role: StepRole) => role === 'record' || role === 'base' || role === 'data';
+  const together = (group: readonly Step[], next: Step): boolean => {
+    if (split === 'none') return true;
+    const last = group.at(-1) as Step;
+    // Login and permissions stay alone, so that they can be reviewed, repeated and restored alone.
+    if (last.role === 'access' || next.role === 'access') return false;
+    if (first(last.role) || first(next.role)) return first(last.role) && first(next.role);
+    if (split === 'risk') return true;
+    if (last.role !== next.role) return false;
+    return (
+      next.role === 'close' ||
+      (last.agent === next.agent &&
+        tokensOf([...group.flatMap((s) => s.components), ...next.components]) <= LIGHT_SOURCE_TOKENS)
+    );
+  };
+  const groups: Step[][] = [];
+  for (const step of list) {
+    const group = groups.at(-1);
+    if (group && together(group, step)) group.push(step);
+    else groups.push([step]);
+  }
+  const place = new Map(
+    groups.flatMap((g, n) => g.map((s) => [s.id, `M${String(n + 1).padStart(2, '0')}`] as [string, string])),
+  );
+  return groups.map((group) => {
+    const id = place.get((group[0] as Step).id) as string;
+    const roles = new Set(group.map((s) => s.role));
+    const builder = group.find((s) => s.role === 'work') ?? group.find((s) => s.role === 'base') ?? (group[0] as Step);
+    const checks = group.some(verifies);
+    const title =
+      group.length === 1
+        ? (group[0] as Step).title
+        : split === 'none'
+          ? `Move the application to ${target} and prove it`
+          : roles.has('record')
+            ? `Record the original and create the ${target} base`
+            : roles.has('work')
+              ? checks
+                ? 'Move the code and prove it'
+                : `Move ${group.map((s) => s.title.replace(/^Move /, '')).join(', ')}`
+              : 'Close: addresses, equivalence and hand-over';
+    const unique = <T>(values: T[]) => [...new Set(values)];
+    return {
+      id,
+      title: title.slice(0, 160),
+      agent: roles.has('close') && !roles.has('work') ? 'foker-qa' : builder.agent,
+      // One skill explains the work. Another one only where a mistake is expensive.
+      skills: unique(
+        group.length === 1
+          ? (group[0] as Step).skills
+          : ['technology-migration', ...group.flatMap((s) => s.skills.filter((k) => k === 'secure-coding'))],
+      ),
+      deps: unique(group.flatMap((s) => s.deps.map((d) => place.get(d) as string))).filter((d) => d !== id),
+      components: group.flatMap((s) => s.components),
+      acceptance: unique(group.flatMap((s) => s.acceptance)),
+      ...(checks ? { verifies: true } : {}),
+      ...(group.length > 1 ? { steps: group.map((s) => s.title) } : {}),
+    };
+  });
 }
 
 /** A proven route counts only when it covers everything that changes: jQuery to React says nothing of a new back end. */
@@ -488,6 +596,7 @@ export function planMigration(
   request: MigrationRequest,
   profile: TechnologyProfile,
   inventory: Inventory,
+  options: { mode?: RequestedMode /** Tokens of each source file. */; tokens?: ReadonlyMap<string, number> } = {},
 ): MigrationPlan {
   const layers = changedLayers(request, profile);
   const present = technologyIds(profile);
@@ -495,12 +604,33 @@ export function planMigration(
   const mapping = inventory.components.map((c) => mapComponent(c, request, layers, profile));
   const serverChanges = layers.includes('backend') || layers.includes('language');
   const verified = layers.length ? provenRoute(request, layers) : undefined;
+  const kinds = new Map(inventory.components.map((c) => [c.id, c]));
+  // A file may hold several components: it is read once.
+  const tokensOf = (components: readonly string[]) =>
+    [...new Set(components.flatMap((id) => kinds.get(id)?.sources.map((s) => s.replace(/:\d+$/, '')) ?? []))].reduce(
+      (sum, file) => sum + (options.tokens?.get(file) ?? 0),
+      0,
+    );
+  const changing = mapping.filter((r) => r.target !== 'unchanged' && kinds.get(r.component)?.kind !== 'assets');
+  const kindsIn = (...wanted: Component['kind'][]) =>
+    wanted.filter((k) => changing.some((r) => kinds.get(r.component)?.kind === k));
+  const signals: WorkSignals = {
+    source_tokens: options.tokens ? tokensOf(changing.map((r) => r.component)) : null,
+    layers: layers.length,
+    risk: [
+      ...kindsIn('auth', 'payment', 'upload'),
+      ...(layers.includes('database') && kindsIn('table').length ? ['data'] : []),
+    ],
+    uncertain: changing.filter((r) => r.strategy === 'human_decision').length,
+  };
+  const execution = { ...chooseMode(signals, options.mode ?? 'advanced'), signals };
   return {
+    execution,
     scope: upgrade ? 'upgrade' : serverChanges ? 'full' : 'partial',
     layers,
     verified_route: verified ? routeName(verified) : null,
     issues: issuesOf(request, profile, layers, inventory),
     mapping,
-    increments: layers.length ? incrementsOf(mapping, inventory, layers, request) : [],
+    increments: layers.length ? incrementsOf(mapping, inventory, layers, request, execution.mode, tokensOf) : [],
   };
 }

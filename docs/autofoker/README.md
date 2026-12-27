@@ -14,6 +14,7 @@ git add -A && git commit -m plan  # commitea el plan antes de reclamar
 foker autofoker next             # tareas listas sin solape de archivos
 foker autofoker claim P01        # elige modelo, crea la tarea Foker y devuelve el brief
 foker autofoker reconcile        # sincroniza con el ledger: COMPLETED con evidencia → hecho
+foker autofoker finish P01 --message "feat: …" --next   # envía, hace el commit, sincroniza y reclama la siguiente
 ```
 
 `claim` exige que no haya cambios sin commitear fuera del alcance de la tarea. El Baseline Integrity
@@ -40,6 +41,7 @@ el comando sale con código 6 y `needs_answers: true`.
 | `--fix` | Reconcilia y prioriza las correcciones pendientes |
 | `--status` | Fase, progreso, listas, retenidas, bloqueadas |
 | `--cost` | Tokens y costes registrados por agente, tarea y modelo |
+| `--cost --transcript last` | Reparto del gasto de la última sesión de Claude Code: agentes, modelos, trabajo administrativo. Lee en tu equipo la transcripción que ya guarda el cliente y solo devuelve números |
 
 ## Paso a paso con `/autofoker --full`
 
@@ -109,7 +111,7 @@ mano ni lo versiones.
 | `foker/project/PROJECT.md` | Requisitos en 16 secciones; los briefs citan solo las que necesita cada tarea |
 | `foker/project/PLAN.md`, `BACKLOG.md` | Oleadas, ruta crítica y tareas con agente, alcance y pruebas |
 | `foker/project/design/` | `DESIGN.md`, `tokens.css` y una página HTML estática por ruta (sin JS) |
-| `foker/config/models.yaml` | Catálogo de modelos de la persona; ruta protegida: los agentes no la editan |
+| `foker/config/models.yaml` | Catálogo de modelos de la persona; ruta protegida: los agentes no la editan. `execution: { policy: auto }` fija cuánto proceso se usa: `direct`, `light`, `standard`, `advanced` o `auto` ([ADR-073](../adr/ADR-073-proportionate-execution.md)) |
 | `.foker/autofoker/` | Estado, eventos, decisiones del router, consumo y auditorías (no versionar) |
 | `.foker/project.json`, `FOKER.md` | [Foker Attribution](../attribution.md): se aplica al crear el plan si está activada; en un directorio con README o package.json previos pregunta (sin TTY, no la aplica). `--skip-attribution` la omite |
 

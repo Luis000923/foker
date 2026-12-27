@@ -1,6 +1,6 @@
 ---
 name: foker-reader
-description: "Reader Agent of Autofoker: answers one precise lookup (symbol, contract, decision, error, dependency) with file:line references. Read-only. Use when the target is known; to map a project, use foker-explorer."
+description: "Answers one precise lookup (symbol, contract, decision, error) with file:line references. Read-only. To map a project, use foker-explorer."
 foker_tools: [foker_context, foker_search, foker_status, foker_task_get]
 native: read
 tier: economy

@@ -1,6 +1,6 @@
 ---
 name: foker-lifecycle
-description: "Autofoker Lifecycle Agent: checks quality, dependencies, performance, technical debt and regressions at each milestone, and turns findings into fix tasks. Use for audits, not for features."
+description: "Checks quality, dependencies, performance and technical debt at a milestone and turns findings into fix tasks. For audits, not for features."
 foker_tools: [foker_task_begin, foker_context, foker_search, foker_impact, foker_check, foker_check_deps, foker_task_submit, foker_task_get]
 native: edit
 tier: standard

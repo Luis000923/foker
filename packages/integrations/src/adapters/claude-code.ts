@@ -68,7 +68,11 @@ export const claudeCode: HostAdapter = {
           { pointer: ['permissions', 'deny'], values: claudeDenyRules(input) },
           {
             pointer: ['hooks', 'PreToolUse'],
-            values: [{ matcher: 'Edit|MultiEdit|Write|Bash', hooks: [{ type: 'command', command: HOOK }] }],
+            values: [
+              { matcher: 'Edit|MultiEdit|Write|Bash', hooks: [{ type: 'command', command: HOOK }] },
+              // A delegation that asks for another model than the assigned one (ADR-073).
+              { matcher: 'Agent', hooks: [{ type: 'command', command: HOOK }] },
+            ],
           },
           { pointer: ['hooks', 'Stop'], values: [{ hooks: [{ type: 'command', command: `${HOOK} --event stop` }] }] },
         ],

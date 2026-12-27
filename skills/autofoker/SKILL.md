@@ -1,9 +1,9 @@
 ---
 name: autofoker
-description: "Orchestrates Autofoker from idea to MVP, or on an existing project, with specialized agents. Use with /autofoker and its modes --full, --plan, --design, --tasks, --resume, --legacy, --migrate, --optimize, --audit, --fix, --status and --cost."
+description: "Takes an idea or an existing project to finished tasks with Autofoker. Use with /autofoker and its modes (--full, --plan, --tasks, --resume, --migrate, --legacy, --audit, --status)."
 license: MIT
 metadata:
-  foker-skill-version: "1.5.0"
+  foker-skill-version: "1.6.0"
   foker-contract: "foker.skill.yaml"
   foker-category: "management"
 ---
@@ -13,7 +13,7 @@ metadata:
 Take the work to COMPLETED tasks in the Foker ledger. Nothing is done without that evidence.
 
 ## Procedure
-1. Run `npx foker autofoker --status --json`, then read only the file your case needs:
+1. Run `npx foker autofoker --status --compact`, then read only the file your case needs:
    - No run and no code yet, or `--full`, `--plan`, `--design`: [references/new-project.md](references/new-project.md).
    - Existing project, `--tasks`, `--resume`, or an interrupted run: [references/existing-project.md](references/existing-project.md).
 
@@ -23,15 +23,15 @@ Take the work to COMPLETED tasks in the Foker ledger. Nothing is done without th
    If you cannot open it, run `npx foker skill show autofoker references/<file>.md`.
    A person who does not know Foker: pass their sentence, `npx foker autofoker "<sentence>"`. It chooses the work and says what it understood.
    For a vague or non-technical request, run `npx foker prompt "<request>"` first: it returns tasks, skills, criteria and the questions that block. Ask the person only those, then add the tasks with `--tasks`.
-2. Commit the plan before the first `claim`, and each COMPLETED task before the next: validation compares against the task's initial commit. Review `git status` first; never commit secrets.
-3. Loop until `next` returns no items:
-   1. `npx foker autofoker next --json`. Run in parallel only items that it returned together.
-   2. `npx foker autofoker claim <id> --ref --host <host> --json`.
-   3. Delegate to the `agent` subagent.
-   4. `npx foker autofoker reconcile`.
-4. Model: in Claude Code, pass `delegation.model` as the call's `model` only when it has a value (the agent file already pins the rest). In other hosts, use `decision.host_model` if present.
-5. Hand over by reference: send only `id`, `task_id`, the `handoff` command (it prints the full brief) and any `trust_preflight` notice. Do not copy the brief. If the agent has no shell, claim without `--ref` and pass the brief.
-6. Do an item yourself, in the main session, when its brief costs more than the work. Never let the author of a change validate it.
+2. Commit the plan before the first `claim`: validation compares against the task's initial commit. Review `git status` first; never commit secrets.
+3. Loop until `next` returns no items. `--compact` gives one line with what you need; `ref` names the file with the rest.
+   1. `npx foker autofoker next --compact`. Run in parallel only items that it returned together.
+   2. `npx foker autofoker claim <id> --host <host> --compact`.
+   3. With `run: self`, do it here. With `run: delegate`, launch its `agent` by reference: send only `id`, `task_id`, the `handoff` command (it prints the full brief) and any `notice`. If the agent has no shell, pass the brief.
+   4. `npx foker autofoker finish <id> --message "<what changes>" --compact` submits, commits and reconciles. After a subagent that submitted its task, the same command commits and closes it.
+4. Model: in Claude Code, pass `model.pass` as the call's `model` only when it has a value (the agent file already pins the rest). Another model than the assigned one is refused. In other hosts, use the expected model if the host can select it.
+5. `mode` says how much process the unit deserves. Do not add agents, plans or reviews to a `direct` or `light` one.
+6. Never let the author of a change be its only validation: the gates run always, and `advanced` work also gets `foker-qa`.
 7. If a model fails on a limit or is unavailable: `npx foker autofoker model-error <model> --reason <text>` and claim again. The router only moves to an equal or stronger authorized model; if it blocks, ask the human.
 8. For a conflict or a repeated failure, ask `foker-orchestrator` for a decision with the evidence. It advises; you run the commands.
 9. Never delegate the design approval `D02`: run `npx foker autofoker approve-design --gate` yourself. In guided mode a person approves in a terminal; with `--full` the gate is enough. Visual work waits for it.

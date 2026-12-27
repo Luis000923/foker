@@ -1,6 +1,6 @@
 ---
 name: foker-explorer
-description: "Explorer Agent of Autofoker: maps an existing project (modules, entry points, tests) and the impact of a task before planning. Read-only. Use for broad questions; for one precise fact, use foker-reader."
+description: "Maps an existing project and the impact of a task before planning. Read-only. For one precise fact, use foker-reader."
 foker_tools: [foker_context, foker_search, foker_impact, foker_status]
 native: read
 tier: economy

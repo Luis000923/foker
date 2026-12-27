@@ -43,7 +43,7 @@ function project(files: Record<string, string>): string {
   return root;
 }
 const plan = (files: Record<string, string>, request = 'PHP a Laravel') =>
-  createPlan(project(files), buildRequest(request, {}), { dryRun: true });
+  createPlan(project(files), buildRequest(request, {}), { dryRun: true, mode: 'advanced' });
 const id = (m: Migration, name: string) => m.inventory.components.find((c) => c.name === name)?.id;
 
 /** Rental of tools: written for these tests, unlike any project used to develop the rules. */
@@ -292,6 +292,11 @@ describe('trace and corrections', () => {
     );
     await baselineMigration(work, m.id, original);
     const failed = await verifyMigration(work, m.id, { targetUrl: wrong });
+    // While its unit is open, making it work is that unit: no second task for the same work.
+    expect(await repairTasks(failed)).toEqual([]);
+    await new StateStore(work).update(async (state) => {
+      for (const i of state.items) i.status = 'done';
+    });
     const first = await repairTasks(failed);
     expect(first).toHaveLength(1);
     expect(await repairTasks(failed)).toEqual([]);

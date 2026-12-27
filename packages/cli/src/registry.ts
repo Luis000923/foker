@@ -26,6 +26,7 @@ export const globalFlags = [
   flag('dry-run', 'boolean', 'Previsualiza archivos sin escribir'),
   flag('cwd', 'string', 'Raíz del proyecto; por defecto, el directorio más cercano hacia arriba con foker.config.yaml'),
   flag('config', 'string', 'Ruta de configuración'),
+  flag('compact', 'boolean', 'Una línea de JSON con lo necesario para decidir; el resto queda en el archivo de `ref`'),
   ...['json', 'quiet', 'debug', 'no-color', 'ci', 'non-interactive', 'version', 'help'].map((name) =>
     flag(
       name,

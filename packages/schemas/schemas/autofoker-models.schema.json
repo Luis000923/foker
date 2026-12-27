@@ -103,7 +103,12 @@
       "additionalProperties": false,
       "properties": {
         "mode": { "enum": ["single", "multi"], "default": "multi" },
-        "max_parallel": { "type": "integer", "minimum": 1, "maximum": 16, "default": 4 }
+        "max_parallel": { "type": "integer", "minimum": 1, "maximum": 16, "default": 4 },
+        "policy": {
+          "description": "ADR-073. How much process a task gets. `auto` decides from its size, its risk and what is not known.",
+          "enum": ["auto", "direct", "light", "standard", "advanced"],
+          "default": "auto"
+        }
       }
     },
     "checkpoints": {
