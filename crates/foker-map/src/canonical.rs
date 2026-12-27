@@ -9,38 +9,90 @@ use serde_json::Value;
 
 /// Escribe `value` en JSON canónico.
 pub fn to_canonical_string(value: &Value) -> String {
-    let mut out = String::new();
+    let mut out = Vec::new();
     write(value, &mut out);
-    out
+    into_string(out)
 }
 
-fn write(value: &Value, out: &mut String) {
+/// Canonical JSON of an object with long lists, without holding them as `Value`: each element of `lists` is made,
+/// written and dropped. `head` holds the other keys. Same bytes as [`to_canonical_string`] over the whole document.
+pub(crate) fn object_with_lists(head: &Value, lists: Vec<(&str, List<'_>)>) -> String {
+    enum Part<'a> {
+        Whole(&'a Value),
+        Stream(List<'a>),
+    }
+    let mut parts: std::collections::BTreeMap<&str, Part<'_>> = std::collections::BTreeMap::new();
+    for (key, value) in head.as_object().into_iter().flatten() {
+        parts.insert(key, Part::Whole(value));
+    }
+    for (key, list) in lists {
+        parts.insert(key, Part::Stream(list));
+    }
+    let mut out = Vec::new();
+    out.push(b'{');
+    for (i, (key, part)) in parts.into_iter().enumerate() {
+        if i > 0 {
+            out.push(b',');
+        }
+        scalar(key, &mut out);
+        out.push(b':');
+        match part {
+            Part::Whole(value) => write(value, &mut out),
+            Part::Stream(items) => {
+                out.push(b'[');
+                for (i, item) in items.enumerate() {
+                    if i > 0 {
+                        out.push(b',');
+                    }
+                    write(&item, &mut out);
+                }
+                out.push(b']');
+            }
+        }
+    }
+    out.push(b'}');
+    into_string(out)
+}
+
+/// Elements of a list, made one at a time.
+pub(crate) type List<'a> = Box<dyn Iterator<Item = Value> + 'a>;
+
+fn into_string(out: Vec<u8>) -> String {
+    // An empty document instead of a panic would give every map the same hash.
+    String::from_utf8(out).expect("serde_json writes UTF-8")
+}
+
+fn scalar<T: serde::Serialize + ?Sized>(value: &T, out: &mut Vec<u8>) {
+    serde_json::to_writer(out, value).expect("a scalar always fits in memory");
+}
+
+fn write(value: &Value, out: &mut Vec<u8>) {
     match value {
         Value::Object(map) => {
-            out.push('{');
-            let mut keys: Vec<&String> = map.keys().collect();
-            keys.sort();
-            for (i, key) in keys.into_iter().enumerate() {
+            out.push(b'{');
+            let mut entries: Vec<(&String, &Value)> = map.iter().collect();
+            entries.sort_unstable_by_key(|(key, _)| *key);
+            for (i, (key, value)) in entries.into_iter().enumerate() {
                 if i > 0 {
-                    out.push(',');
+                    out.push(b',');
                 }
-                out.push_str(&serde_json::to_string(key).unwrap_or_default());
-                out.push(':');
-                write(&map[key], out);
+                scalar(key, out);
+                out.push(b':');
+                write(value, out);
             }
-            out.push('}');
+            out.push(b'}');
         }
         Value::Array(items) => {
-            out.push('[');
+            out.push(b'[');
             for (i, item) in items.iter().enumerate() {
                 if i > 0 {
-                    out.push(',');
+                    out.push(b',');
                 }
                 write(item, out);
             }
-            out.push(']');
+            out.push(b']');
         }
-        other => out.push_str(&serde_json::to_string(other).unwrap_or_default()),
+        other => scalar(other, out),
     }
 }
 

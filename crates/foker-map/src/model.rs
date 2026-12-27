@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{Map, Value, json};
 
-use crate::canonical::{hash_bytes, to_canonical_string};
+use crate::canonical::{List, hash_bytes, object_with_lists, to_canonical_string};
 use crate::discover::Language;
 use crate::parse::{Exported, ParseStatus, Position, Range, SymbolKind};
 
@@ -297,65 +297,77 @@ fn range_json(range: &Range) -> Value {
     })
 }
 
+fn file_json(f: &MapFile, for_hash: bool) -> Value {
+    let mut v = json!({
+        "id": f.id,
+        "package": f.package,
+        "language": f.language.as_str(),
+        "kind": f.kind.as_str(),
+        "hash": f.hash,
+        "size_bytes": f.size_bytes,
+        "lines": f.lines,
+        "parse_status": f.parse_status.as_str(),
+        "rank": { "global": f.rank_global },
+        "exports": f.exports,
+    });
+    if !for_hash {
+        v["mtime_ns"] = json!(f.mtime_ns);
+    }
+    v
+}
+
+fn symbol_json(s: &MapSymbol) -> Value {
+    json!({
+        "id": s.id,
+        "name": s.name,
+        "kind": s.kind.as_str(),
+        "tags": s.tags,
+        "exported": s.exported.as_str(),
+        "signature": s.signature,
+        "doc": s.doc,
+        "range": range_json(&s.range),
+        "parent": s.parent,
+    })
+}
+
+fn edge_json(e: &MapEdge) -> Value {
+    let mut v = json!({
+        "kind": e.kind.as_str(),
+        "from": e.from,
+        "to": e.to,
+        "confidence": e.confidence.as_str(),
+    });
+    if let Some(weight) = e.weight {
+        v["weight"] = json!(weight);
+    }
+    v
+}
+
 impl ProjectMap {
     /// Documento JSON conforme al esquema. Con `for_hash` omite los campos excluidos de
     /// `content_hash` (`generated_at`, `content_hash`, `stats.duration_ms`, `files[].mtime_ns`).
     pub fn to_value(&self, for_hash: bool) -> Value {
-        let files: Vec<Value> = self
-            .files
-            .iter()
-            .map(|f| {
-                let mut v = json!({
-                    "id": f.id,
-                    "package": f.package,
-                    "language": f.language.as_str(),
-                    "kind": f.kind.as_str(),
-                    "hash": f.hash,
-                    "size_bytes": f.size_bytes,
-                    "lines": f.lines,
-                    "parse_status": f.parse_status.as_str(),
-                    "rank": { "global": f.rank_global },
-                    "exports": f.exports,
-                });
-                if !for_hash {
-                    v["mtime_ns"] = json!(f.mtime_ns);
-                }
-                v
-            })
-            .collect();
-        let symbols: Vec<Value> = self
-            .symbols
-            .iter()
-            .map(|s| {
-                json!({
-                    "id": s.id,
-                    "name": s.name,
-                    "kind": s.kind.as_str(),
-                    "tags": s.tags,
-                    "exported": s.exported.as_str(),
-                    "signature": s.signature,
-                    "doc": s.doc,
-                    "range": range_json(&s.range),
-                    "parent": s.parent,
-                })
-            })
-            .collect();
-        let edges: Vec<Value> = self
-            .edges
-            .iter()
-            .map(|e| {
-                let mut v = json!({
-                    "kind": e.kind.as_str(),
-                    "from": e.from,
-                    "to": e.to,
-                    "confidence": e.confidence.as_str(),
-                });
-                if let Some(weight) = e.weight {
-                    v["weight"] = json!(weight);
-                }
-                v
-            })
-            .collect();
+        let mut doc = self.head_value(for_hash);
+        for (key, list) in self.lists(for_hash) {
+            doc[key] = Value::Array(list.collect());
+        }
+        doc
+    }
+
+    /// The long lists of the document, one element at a time.
+    fn lists(&self, for_hash: bool) -> Vec<(&'static str, List<'_>)> {
+        vec![
+            (
+                "files",
+                Box::new(self.files.iter().map(move |f| file_json(f, for_hash))),
+            ),
+            ("symbols", Box::new(self.symbols.iter().map(symbol_json))),
+            ("edges", Box::new(self.edges.iter().map(edge_json))),
+        ]
+    }
+
+    /// The document without its long lists.
+    fn head_value(&self, for_hash: bool) -> Value {
         let diagnostics: Vec<Value> = self
             .diagnostics
             .iter()
@@ -399,9 +411,6 @@ impl ProjectMap {
                 "workspace_kind": self.workspace_kind,
                 "packages": packages,
             },
-            "files": files,
-            "symbols": symbols,
-            "edges": edges,
             "external_modules": self.external_modules,
             "diagnostics": diagnostics,
         });
@@ -416,12 +425,17 @@ impl ProjectMap {
 
     /// Calcula `content_hash` sobre el JSON canónico sin los campos volátiles.
     pub fn compute_content_hash(&self) -> String {
-        hash_bytes(to_canonical_string(&self.to_value(true)).as_bytes())
+        hash_bytes(self.canonical(true).as_bytes())
     }
 
     /// JSON canónico completo (lo que se persiste y lo que devuelve `exportMapJson`).
     pub fn to_canonical_json(&self) -> String {
-        to_canonical_string(&self.to_value(false))
+        self.canonical(false)
+    }
+
+    /// A map can have hundreds of thousands of symbols: the whole document as `Value` takes many times its text.
+    fn canonical(&self, for_hash: bool) -> String {
+        object_with_lists(&self.head_value(for_hash), self.lists(for_hash))
     }
 }
 
