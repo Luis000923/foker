@@ -32,7 +32,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash, randomUUID } from 'node:crypto';
 import { constants, readFileSync, realpathSync } from 'node:fs';
-import { link, mkdir, open, rename, unlink } from 'node:fs/promises';
+import { copyFile, link, lstat, mkdir, open, readdir, rename, unlink } from 'node:fs/promises';
 import { hostname } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
@@ -349,7 +349,7 @@ export async function reclaim(path: string, stale: LockOwner, seen: Seen = new M
     await writeOwner(temporary, mine);
     for (let attempt = 0; ; attempt++) {
       try {
-        await link(temporary, right);
+        await publishLock(temporary, right);
         break;
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== 'EEXIST' && !isSharingError(error)) throw error;
@@ -418,6 +418,66 @@ async function writeOwner(path: string, owner: LockOwner): Promise<void> {
   }
 }
 
+/** Errors of `link` that mean "no hard links here". Windows uses EPERM and EACCES for sharing violations as well. */
+const noHardLinks = (error: unknown, platform: NodeJS.Platform = process.platform) =>
+  ['ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', ...(platform === 'win32' ? ['EISDIR', 'UNKNOWN'] : ['EPERM'])].includes(
+    (error as NodeJS.ErrnoException).code ?? '',
+  );
+
+/**
+ * Gives a complete lock file its name, only if the name is free (EEXIST otherwise). Without hard links (FAT, some
+ * network mounts) an exclusive copy does it: a reader may then see the file incomplete for a moment, and an owner that
+ * cannot be read is respected.
+ */
+export async function publishLock(
+  temporary: string,
+  path: string,
+  doLink: (from: string, to: string) => Promise<void> = link,
+): Promise<void> {
+  try {
+    await doLink(temporary, path);
+  } catch (error) {
+    if (!noHardLinks(error)) throw error;
+    await copyFile(temporary, path, constants.COPYFILE_EXCL);
+  }
+}
+
+/** An unreadable temporary is "being written" until it is this old. */
+const TEMPORARY_WRITING_MS = 30_000;
+
+/**
+ * Deletes what processes that ended left next to the lock `path`: temporaries, and rights to remove a lock. Files of a
+ * live process are never touched: a contender whose temporary disappears fails with an error that says nothing about
+ * the lock.
+ */
+export async function removeAbandonedLockFiles(path: string): Promise<void> {
+  const dir = dirname(path);
+  const uuid = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
+  const shape = new RegExp(`^(?:\\.reclaim\\.[0-9a-f]{32})?(\\.${uuid}\\.tmp)?$`);
+  for (const name of await readdir(dir).catch(() => [])) {
+    const match = name.startsWith(`${basename(path)}.`) ? shape.exec(name.slice(basename(path).length)) : null;
+    if (!match) continue;
+    const file = join(dir, name);
+    const owner = await readLockOwner(file);
+    if (owner ? lockVerdict(owner) !== 'stale' : !match[1] || !(await olderThan(file, TEMPORARY_WRITING_MS))) continue;
+    // A temporary has one owner and its name is never used again. A right is a lock: it is removed as one.
+    if (match[1]) await unlink(file).catch(() => {});
+    else if (owner) await reclaim(file, owner).catch(() => {});
+  }
+}
+
+const released = (path: string) =>
+  lstat(path).then(
+    () => false,
+    (error) => (error as NodeJS.ErrnoException).code === 'ENOENT',
+  );
+
+const olderThan = (path: string, ms: number) =>
+  lstat(path).then(
+    (info) => info.isFile() && Date.now() - info.mtimeMs >= ms,
+    () => false,
+  );
+
 export interface HeldLock {
   owner: LockOwner;
   recovered: boolean;
@@ -444,7 +504,7 @@ export async function acquireLock(path: string, options: LockOptions = {}): Prom
   try {
     for (let attempt = 0; ; attempt++) {
       try {
-        await link(temporary, path);
+        await publishLock(temporary, path);
         await fsyncDir(dirname(path)).catch(() => {});
         faultPoint('lock.acquired');
         return {
@@ -459,6 +519,8 @@ export async function acquireLock(path: string, options: LockOptions = {}): Prom
         if ((error as NodeJS.ErrnoException).code !== 'EEXIST' && !isSharingError(error)) throw error;
       }
       const holder = await readLockOwner(path);
+      // Released between the two steps: nobody has it, so the deadline does not count yet.
+      if (!holder && attempt < 100 && (await released(path))) continue;
       const expired = Date.now() >= deadline;
       const verdict = await verdictOf(holder, seen, expired);
       last = { owner: holder, verdict };
@@ -474,7 +536,7 @@ export async function acquireLock(path: string, options: LockOptions = {}): Prom
   }
   const detail =
     last?.verdict === 'foreign_host'
-      ? ` (propietario en otro host: ${last.owner?.host}; no se rompe automáticamente)`
+      ? ` (propietario en otro host: ${last.owner?.host}; no se rompe automáticamente; si allí no hay procesos de Foker activos, elimina ${path} manualmente)`
       : last?.verdict === 'unknown'
         ? ` (propietario desconocido: formato anterior o escritura ajena; si no hay procesos de Foker activos, elimina ${path} manualmente)`
         : last?.owner && last.verdict === 'stale'

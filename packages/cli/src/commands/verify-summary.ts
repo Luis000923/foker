@@ -1,4 +1,4 @@
-import type { ScenarioResult } from '@foker/autofoker';
+import type { ConcurrencyResult, ScenarioResult } from '@foker/autofoker';
 
 /**
  * What an agent needs of a comparison that failed. One fault makes every step that passes through it differ, and each of
@@ -13,11 +13,22 @@ type Difference = ScenarioResult['differences'][number];
 const short = (text: string) => (text.length > EXCERPT ? `${text.slice(0, EXCERPT - 1)}…` : text);
 /** Both values from a little before the place where they part: two texts with the same beginning are told apart. */
 function change(d: Difference): string {
+  // Counts, already short.
+  if (d.field === 'concurrency') return `at once «${d.original}» → «${d.migrated}»`;
   let same = 0;
   while (same < d.original.length && d.original[same] === d.migrated[same]) same++;
   const from = same > 12 ? same - 12 : 0;
   const cut = (text: string) => `${from ? '…' : ''}${short(text.slice(from))}`;
   return `${d.field} «${cut(d.original)}» → «${cut(d.migrated)}»`;
+}
+
+/** One line about requests at once, or nothing when the application writes nothing that two visitors share. */
+export function concurrencyLine(c: ConcurrencyResult | undefined): string | undefined {
+  if (!c || c.classification === 'NOT_APPLICABLE') return undefined;
+  if (!c.scenarios.length) return `${c.classification}: ${c.reason}`;
+  if (c.classification === 'EQUIVALENT' && c.integrity.migrated === 'MET') return 'EQUIVALENT, data right';
+  const why = c.classification === 'INCONCLUSIVE' && c.scenarios.find((s) => s.classification === 'INCONCLUSIVE');
+  return `${c.classification}; data: original ${c.integrity.original}, migrated ${c.integrity.migrated}${why ? `; ${why.id}: ${why.original}` : ''}`;
 }
 
 export interface FailureSummary {

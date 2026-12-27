@@ -1,4 +1,5 @@
 export * from './characterize.js';
+export * from './concurrency.js';
 export * from './discovery.js';
 export * from './equivalence.js';
 export { visibleText } from './html.js';

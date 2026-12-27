@@ -393,6 +393,33 @@ describe('finish', () => {
     const no = await k.run(k.place, ['autofoker', 'finish', unit, '--compact']);
     expect(no.code).toBe(1);
     expect(no.json().not_committed).toContain('Git was told not to look at .env.example');
+
+    // A person hides a template from Git and nobody changes it: there is nothing to say about it.
+    const m = await started('advanced', { '.env.sample': 'APP_KEY=\n' });
+    const mine = m.items[0] as string;
+    git(m.place, 'update-index', '--skip-worktree', '.env.sample');
+    expect((await m.run(m.place, ['autofoker', 'claim', mine, '--compact'])).code).toBe(0);
+    write(m.place, { 'src/a.ts': 'export const a = 1;\n' });
+    const same = await m.run(m.place, ['autofoker', 'finish', mine, '--compact']);
+    expect(same.code, same.out).toBe(0);
+    expect(same.json().commit).toMatch(/^[0-9a-f]{40}/);
+  }, 120_000);
+  it('does not take a template that appears after its unit was closed', async () => {
+    for (const work of [{}, { 'src/a.ts': 'export const a = 1;\n' }]) {
+      const j = await open();
+      write(j.place, work);
+      const done = await j.run(j.place, ['autofoker', 'finish', j.first, '--compact']);
+      expect(done.code, done.out).toBe(0);
+      const head = git(j.place, 'rev-parse', 'HEAD');
+      write(j.place, { '.env.example': 'APP_KEY=\n' });
+      for (let i = 0; i < 2; i++) {
+        const again = await j.run(j.place, ['autofoker', 'finish', j.first, '--compact']);
+        expect(again.json().commit ?? null, again.out).toBeNull();
+        expect(again.json().not_committed).toMatch(/claim (?:another|a) unit for (?:them|it)/);
+      }
+      expect(git(j.place, 'rev-parse', 'HEAD')).toBe(head);
+      expect(git(j.place, 'diff', '--cached', '--name-only')).toBe('');
+    }
   }, 120_000);
   it('leaves a real environment file, and a template that the project protects, to a person', async () => {
     const j = await open();

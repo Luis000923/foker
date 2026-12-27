@@ -39,7 +39,7 @@ import { textFor } from '@foker/integrations';
 import { type Command, type Context, flag, type Message, type Result } from '../types.js';
 import { decisionOrigin } from './decision-origin.js';
 import { applyUiLanguage } from './ui-language.js';
-import { everyDifference, summarizeFailures } from './verify-summary.js';
+import { concurrencyLine, everyDifference, summarizeFailures } from './verify-summary.js';
 
 type Lang = 'es' | 'en';
 // biome-ignore lint/suspicious/noControlCharactersInRegex: names come from the project; control characters are removed.
@@ -260,6 +260,17 @@ function renderVerification(m: Migration, lang: Lang): string {
     lines.push(
       `  ! ${lang === 'es' ? `${untested} de ${v.rules?.length} reglas del código sin escenario: foker migrate --trace` : `${untested} of ${v.rules?.length} rules of the code without a scenario: foker migrate --trace`}`,
     );
+  if (v.concurrency) {
+    const { classification, integrity, scenarios, reason } = v.concurrency;
+    lines.push(
+      `  ${lang === 'es' ? 'Peticiones simultáneas' : 'Requests at once'}: ${classification}${reason ? ` (${reason})` : ''}`,
+    );
+    for (const s of scenarios) lines.push(`    ${s.id} ${s.classification}: «${s.original}» → «${s.migrated}»`);
+    if (integrity.migrated === 'VIOLATED')
+      lines.push(
+        `  ! ${lang === 'es' ? 'Los datos quedan mal con peticiones simultáneas' : 'Requests at once leave wrong data'}${integrity.original === 'VIOLATED' ? (lang === 'es' ? ', como en el original' : ', as in the original') : ''}`,
+      );
+  }
   for (const i of v.ignored) lines.push(`  ~ ${i.pattern}: ${i.reason}`);
   return `${lines.map(clean).join('\n')}\n`;
 }
@@ -633,10 +644,15 @@ export const migrateCommand: Command = {
       const found = summarizeFailures(scenarios);
       const untested = migration.verification?.rules?.filter((r) => r.verdict === 'NOT_TESTED').length ?? 0;
       // Only what the next step depends on. Each difference is one line of the whole answer, to look for and not to read.
+      const atOnce = concurrencyLine(migration.verification?.concurrency);
+      // Only what stands between this answer and the end.
+      const ask = migration.asks_concurrency && migration.verification?.concurrency?.classification === 'INCONCLUSIVE';
       const view = {
         id: migration.id,
         overall,
         passed: found.passed,
+        // With a failure, `problems` has what matters now.
+        ...(atOnce && !found.failed ? { concurrency: atOnce } : {}),
         ...(found.failed
           ? { failed: found.failed, components: found.components, problems: found.problems }
           : { undecided }),
@@ -645,7 +661,13 @@ export const migrateCommand: Command = {
         ...(untested ? { rules_untested: untested } : {}),
         ...(found.failed
           ? { next: es ? 'corrige el código y repite --verify' : 'correct the code and repeat --verify' }
-          : {}),
+          : ask
+            ? {
+                next: es
+                  ? 'escribe un escenario con concurrent, o no_concurrency con el motivo, en scenarios.yaml y repite --verify con --source-url'
+                  : 'write a scenario with concurrent, or no_concurrency with the reason, in scenarios.yaml and repeat --verify with --source-url',
+              }
+            : {}),
       };
       const problems = everyDifference(scenarios);
       if (rehearsal)

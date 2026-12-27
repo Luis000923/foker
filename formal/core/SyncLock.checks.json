@@ -1,0 +1,133 @@
+{
+  "module": "SyncLock.tla",
+  "source": ["packages/cli/src/sync-transaction.ts", "packages/engine/src/tasks/storage.ts"],
+  "configs": [
+    {
+      "cfg": "SyncLockFast.cfg",
+      "profiles": ["fast", "standard", "deep", "release"],
+      "coverage": true
+    },
+    {
+      "cfg": "SyncLockStandard.cfg",
+      "profiles": ["standard", "deep", "release"]
+    },
+    {
+      "cfg": "SyncLockLive.cfg",
+      "profiles": ["fast", "standard", "deep", "release"]
+    }
+  ],
+  "mutant_only_actions": [],
+  "mutants": [
+    {
+      "name": "sweeplive",
+      "base": "SyncLockFast.cfg",
+      "set": {
+        "Variant": "\"sweeplive\""
+      },
+      "violates": "NoUnknownError",
+      "defect": "The holder deletes the temporary file of a live contender (fixed)."
+    },
+    {
+      "name": "noretry",
+      "base": "SyncLockFast.cfg",
+      "set": {
+        "Variant": "\"noretry\""
+      },
+      "violates": "NoUnknownError",
+      "defect": "A contender whose folder was removed reports the error of the system (fixed)."
+    },
+    {
+      "name": "forced",
+      "base": "SyncLockFast.cfg",
+      "set": {
+        "Variant": "\"forced\""
+      },
+      "violates": "HolderKeepsLock",
+      "defect": "A finishing sync removes the folder with the lock of another one."
+    },
+    {
+      "name": "forcedtwo",
+      "base": "SyncLockFast.cfg",
+      "set": {
+        "Variant": "\"forced\""
+      },
+      "violates": "MutualExclusion",
+      "defect": "After that removal a second sync enters while the first one still writes."
+    },
+    {
+      "name": "untidy",
+      "base": "SyncLockFast.cfg",
+      "set": {
+        "Variant": "\"untidy\""
+      },
+      "violates": "NothingLeft",
+      "defect": "A refused sync leaves the folder that it kept from being removed."
+    }
+  ],
+  "witnesses": [
+    {
+      "name": "WitnessFolderGone",
+      "base": "SyncLockFast.cfg",
+      "shows": "The folder disappears between two steps of a contender."
+    },
+    {
+      "name": "WitnessRefused",
+      "base": "SyncLockFast.cfg",
+      "shows": "A contender finds a live holder."
+    },
+    {
+      "name": "WitnessAbandonedCleaned",
+      "base": "SyncLockFast.cfg",
+      "shows": "The holder finds what a killed process left."
+    }
+  ],
+  "trace": [
+    {
+      "property": "MutualExclusion",
+      "requirement": "Two syncs never write in one project at the same time.",
+      "code": ["packages/cli/src/sync-transaction.ts#async function acquireLock"],
+      "tests": [
+        "packages/cli/test/sync-transaction.test.ts#processes that sync the same project at once never overlap, fail with an unknown error or leave a lock"
+      ]
+    },
+    {
+      "property": "HolderKeepsLock",
+      "requirement": "Nobody removes the lock of a sync that works, or its folder.",
+      "code": ["packages/cli/src/sync-transaction.ts#async function removeEmptyFolders"],
+      "tests": [
+        "packages/cli/test/sync-transaction.test.ts#processes that sync the same project at once never overlap, fail with an unknown error or leave a lock",
+        "packages/cli/test/sync-transaction.test.ts#22: a takeover of an old lock directory never displaces a lock that became live after the staleness decision"
+      ]
+    },
+    {
+      "property": "NoUnknownError",
+      "requirement": "A sync that meets another one says so; an error of the system is reported only when it is one.",
+      "code": [
+        "packages/cli/src/sync-transaction.ts#async function whileFolder",
+        "packages/engine/src/tasks/storage.ts#async function removeAbandonedLockFiles"
+      ],
+      "tests": [
+        "packages/cli/test/sync-transaction.test.ts#a folder that another sync removes meanwhile is made again, whatever the system answers",
+        "packages/cli/test/sync-transaction.test.ts#the cleanup of one sync leaves the files of a live contender alone",
+        "packages/cli/test/sync-transaction.test.ts#an error of the system in a folder that did not change is not taken for another sync"
+      ]
+    },
+    {
+      "property": "NothingLeft",
+      "requirement": "Syncs that end leave nothing of the lock in the project.",
+      "code": ["packages/cli/src/sync-transaction.ts#async function releaseLock"],
+      "tests": [
+        "packages/cli/test/sync-transaction.test.ts#processes that sync the same project at once never overlap, fail with an unknown error or leave a lock"
+      ]
+    },
+    {
+      "property": "ContenderFinishes",
+      "requirement": "A sync that asks for the lock gets it or an answer.",
+      "no_mutant": "Liveness: the variants stop with an error or go on, and none of them waits; the retry of the code has a limit.",
+      "code": ["packages/cli/src/sync-transaction.ts#async function acquireLock"],
+      "tests": [
+        "packages/cli/test/sync-transaction.test.ts#processes that sync the same project at once never overlap, fail with an unknown error or leave a lock"
+      ]
+    }
+  ]
+}

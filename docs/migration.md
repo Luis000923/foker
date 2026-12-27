@@ -122,6 +122,39 @@ alguno, que después necesita a una persona aunque la aplicación nueva responda
 Para lo que pasa después de un clic, escribe un guion de navegador, ejecútalo contra las dos aplicaciones y compara sus
 resultados con `snapshot: { original: a.json, migrated: b.json }`.
 
+### Peticiones simultáneas
+
+Si la aplicación escribe datos, un escenario con `concurrent` envía varias peticiones a la vez a las dos aplicaciones y
+lee después los datos:
+
+```yaml
+  - id: a-la-vez
+    covers: [C04]
+    concurrent:
+      times: 10    # visitantes a la vez (máximo 50)
+      rounds: 10   # repeticiones (máximo 20)
+      send: { path: /pedir.php, form: { nombre: "Ana {id}", dia: "2030-01-{n}" } }
+      read: { path: /lista.php }
+      each: "Ana {id}"   # cada petición aceptada aparece una vez
+```
+
+`{id}` es distinto en cada petición; `{n}` y `{round}` son números. Para un recurso limitado, `statuses: { 201: 1, 409: 9 }`
+con `rounds: 1`. Cada visitante hace antes los `steps` del escenario: ahí van el inicio de sesión o la página del
+formulario con token CSRF. Arranca las dos aplicaciones con varios procesos (`PHP_CLI_SERVER_WORKERS=8` en PHP): si no, nada
+coincide. Solo se admiten direcciones de este equipo.
+
+| Clasificación | Significa | Efecto |
+|---|---|---|
+| `EQUIVALENT` | Ninguna de las dos falla | Pasa |
+| `IMPROVED_BEHAVIOR` | Fallaba el original y la nueva no | Pasa |
+| `EXISTING_DEFECT` | Fallan las dos: equivalente, pero incorrecto | Lo decide una persona |
+| `INTRODUCED_REGRESSION` | La nueva tiene un fallo que no se vio en el original | `FAILED` |
+| `INCONCLUSIVE` | No se pudo comprobar, o falta el escenario | `PARTIALLY_VERIFIED` |
+| `NOT_APPLICABLE` | No escribe datos, o `no_concurrency: "motivo"` | Ninguno |
+
+`integrity` dice aparte si los datos de cada aplicación quedan bien. Una carrera depende de la suerte: no verla no
+demuestra que no exista.
+
 ### Resultado
 
 | Estado | Significa |

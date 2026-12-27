@@ -1799,6 +1799,21 @@ async function adviseHolds(root: string, plan: AdaptiveDecision, state: BudgetSt
   return true;
 }
 
+/** What says whose the uncommitted files are, in the order in which it happened. */
+const WORK_EVENTS = ['item.claimed', 'item.committed', 'item.uncommitted', 'item.unchanged', 'item.reopened'];
+
+/**
+ * Whether files that no gate saw can be work of this unit: it is still open to them. Once it was committed, or closed
+ * with nothing to commit, what appears later is of somebody else; and so it may be while another unit is in progress.
+ */
+export async function mayOwnWork(root: string, id: string, closed: boolean): Promise<boolean> {
+  const store = new StateStore(root);
+  const events = await store.readLog<{ type: string; id?: string }>(PATHS.events);
+  const last = events.findLast((e) => e.id === id && WORK_EVENTS.includes(e.type));
+  if (!last || ['item.committed', 'item.unchanged'].includes(last.type)) return false;
+  return !closed || !(await store.load()).items.some((i) => i.id !== id && i.status === 'claimed');
+}
+
 /**
  * Opens again a unit whose accepted work was edited before anybody committed it, with a new task over the same scope and
  * the same starting commit. Null when that is not the case: the work is committed already (`HEAD` moved), or another
@@ -1817,7 +1832,7 @@ export async function revalidateItem(
     if (item?.status !== 'done' || item.task_id !== accepted.task_id) return null;
     // The uncommitted work is of this unit only if it left some and nothing was claimed or committed after it.
     const last = (await store.readLog<{ type: string; task_id?: string; accepted?: string }>(PATHS.events)).findLast(
-      (e) => ['item.claimed', 'item.committed', 'item.uncommitted', 'item.reopened'].includes(e.type),
+      (e) => WORK_EVENTS.includes(e.type),
     );
     const pending = last?.type === 'item.uncommitted' && last.task_id === accepted.task_id;
     // Cut between the event and the state: the same token finds the same task.

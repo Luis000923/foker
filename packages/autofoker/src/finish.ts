@@ -21,6 +21,7 @@ import {
   type Brief,
   type ClaimOptions,
   claimItem,
+  mayOwnWork,
   nextItems,
   reconcile,
   revalidateItem,
@@ -101,6 +102,7 @@ interface Committed {
 async function commitWork(
   root: string,
   intact: () => Promise<boolean>,
+  mayOwn: () => Promise<boolean>,
   scope: string[],
   message: string,
   configPath?: string,
@@ -109,11 +111,18 @@ async function commitWork(
   const { policy } = await loadConfig(root, configPath ? { configPath } : {});
   const git = (...args: string[]) => run('git', args, { cwd: root, maxBuffer: 64 * 1024 * 1024 });
   // `migrate --start` leaves a template with real values out, and Git does not look at what is written in its place.
-  const unseen = (await git('ls-files', '-v', '-z')).stdout
+  // A person can set that mark too: a file that is still the one of the index has nothing to commit.
+  const marked = (await git('ls-files', '-v', '-z')).stdout
     .split('\0')
     .filter((l) => l.startsWith('S '))
     .map((l) => l.slice(2))
     .filter((p) => isTemplate(p, policy.secret_globs) && existsSync(join(root, p)));
+  const unseen: string[] = [];
+  for (const path of marked) {
+    const listed = (await git('ls-files', '-s', '--', `:(literal)${path}`)).stdout.split(/\s/)[1];
+    const now = await git('hash-object', '--', path).catch(() => null);
+    if (!listed || now?.stdout.trim() !== listed) unseen.push(path);
+  }
   if (unseen.length)
     return {
       commit: null,
@@ -126,6 +135,12 @@ async function commitWork(
   const templates = secret.filter((p) => isTemplate(p, policy.secret_globs));
   const person = secret.filter((p) => !templates.includes(p));
   if (person.length) return { commit: null, reason: `a person commits secret files: ${person.slice(0, 5).join(', ')}` };
+  // The gates do not see a template, so nothing else says whose it is.
+  if (templates.length && !(await mayOwn()))
+    return {
+      commit: null,
+      reason: `${templates.slice(0, 5).join(', ')} changed after this unit was closed, or while another one is in progress: commit it yourself or claim a unit for it`,
+    };
   const real = (await Promise.all(templates.map((p) => templateProblem(root, p)))).filter((p) => p !== null);
   if (real.length)
     return {
@@ -217,6 +232,7 @@ export async function finishItem(root: string, id: string, options: FinishOption
     } else foreign = (await uncommittedPaths(root)).length > 0;
   }
   const taskId = item.task_id as string;
+  const closed = item.status === 'done';
   // Repeating a finish that was cut goes on from what the ledger already says.
   if (['RUNNING', 'REJECTED', 'VALIDATING'].includes(task.state)) {
     await submitTask(root, taskId, {
@@ -240,7 +256,14 @@ export async function finishItem(root: string, id: string, options: FinishOption
           'the files are not the ones that were accepted for this unit, and they are not known to be its work: claim another unit for them or commit them yourself',
       }
     : done && !options.noCommit
-      ? await commitWork(root, intact, item.scope, (options.message || item.title).slice(0, 2000), options.configPath)
+      ? await commitWork(
+          root,
+          intact,
+          () => mayOwnWork(root, id, closed),
+          item.scope,
+          (options.message || item.title).slice(0, 2000),
+          options.configPath,
+        )
       : { commit: null, reason: null };
   if (saved.commit)
     await store.event('item.committed', {
@@ -250,8 +273,11 @@ export async function finishItem(root: string, id: string, options: FinishOption
       ...(saved.templates ? { templates: saved.templates } : {}),
     });
   // What this unit leaves for later: only after this may an edit be checked again as its own.
-  else if (done && !foreign && (await uncommittedPaths(root)).length)
-    await store.event('item.uncommitted', { id, task_id: taskId });
+  else if (done && !foreign && (!closed || (await mayOwnWork(root, id, closed))))
+    await store.event((await uncommittedPaths(root)).length ? 'item.uncommitted' : 'item.unchanged', {
+      id,
+      task_id: taskId,
+    });
   const state = await store.load();
   const ready = nextItems(state, Number.POSITIVE_INFINITY).ready.map((i) => i.id);
   const following = ready[0];

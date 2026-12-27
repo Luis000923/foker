@@ -1,3 +1,4 @@
+import { commentTellsSecret } from '../secrets/comments.js';
 import { scanText } from '../secrets/index.js';
 
 /**
@@ -58,7 +59,9 @@ function tells(comment: string): boolean {
       return !(/:\/\/|@/.test(word) && harmless('', word));
     return false;
   };
-  if (comment.split(/[\s()[\],;"'`]+/).some(odd)) return true;
+  if (comment.split(/[\s()[\],;"'`]+/).some(odd) || commentTellsSecret(comment)) return true;
+  // `Summer(2024)`: the same with a bracket or a comma as the symbol. `crypt(3)` is a page of a manual.
+  if (/\p{L}[()[\]{},;]{1,3}\d{3}/u.test(comment)) return true;
   const words = comment
     .replace(/[:=]/g, ' $& ')
     .split(' ')
