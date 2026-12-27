@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -67,6 +68,15 @@ describe('addon restored from the cache of CI', () => {
       'another processor',
       (s) => edit(join(s.places.copy, 'seal.json'), (v) => (v['platform'] = 'linux-riscv64')),
       'saved for "linux-riscv64"',
+    ],
+    [
+      'the loader would not find the name',
+      (s) => {
+        const name = addon.replace('foker-core', 'other');
+        renameSync(s.file, join(s.places.copy, name));
+        edit(join(s.places.copy, 'seal.json'), (v) => (v['file'] = name));
+      },
+      'unexpected files',
     ],
     ['a second addon', (s) => writeFileSync(join(s.places.copy, 'other.node'), ''), 'unexpected files'],
   ];

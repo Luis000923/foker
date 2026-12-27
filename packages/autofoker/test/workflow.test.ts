@@ -112,7 +112,12 @@ describe('Escenario 2: desarrollo autónomo con evidencia', () => {
     const env = await project();
     const wholePlan = await planProject(env.root, ANSWERS, { mode: 'full', target: TARGET });
     const plan = await planned(env.root, 'full', undefined, SMALL_ANSWERS);
-    const cases = (items: readonly AutofokerItem[]) => [...new Set(items.map((i) => `${i.kind} ${i.agent}`))].sort();
+    // Kind, agent and the kinds it waits for.
+    const cases = (items: readonly AutofokerItem[]) => {
+      const kinds = new Map(items.map((i) => [i.id, i.kind]));
+      const waits = (i: AutofokerItem) => [...new Set(i.deps.map((d) => kinds.get(d)))].sort().join('+');
+      return [...new Set(items.map((i) => `${i.kind} ${i.agent} ${waits(i)}`))].sort();
+    };
     expect(cases(plan.items)).toEqual(cases(wholePlan.items));
     for (let guard = 0; guard < 60; guard++) {
       const s = await state(env.root);

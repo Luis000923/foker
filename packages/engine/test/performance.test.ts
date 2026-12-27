@@ -740,11 +740,7 @@ describe('speed (review 9, 10)', () => {
   it('handles 5000 files and 150 dependencies under 10 seconds', async () => {
     const dependencies = Object.fromEntries(Array.from({ length: 150 }, (_, i) => [`dep-${i}`, '1']));
     const p = project({ 'package.json': JSON.stringify({ dependencies }) });
-    // 40 lines with 10 symbols, about what real code has. All 40 exporting the same name was not valid TypeScript and
-    // made a map of 200,000 symbols: on macOS Intel its memory, and not the files, took most of the time.
-    const body = Array.from({ length: 40 }, (_, i) =>
-      i % 4 ? `check(value${i - (i % 4)}, ${i});\n` : `export const value${i} = ${i};\n`,
-    ).join('');
+    const body = 'export const value = 1;\n'.repeat(40);
     for (let i = 0; i < 5000; i++) p.write(`src/m${i}.ts`, body);
     const start = Date.now();
     const report = await analyzePerformance(p.root, { secretGlobs: [], areas: ['dependencies'] });

@@ -6,7 +6,7 @@
 // The copy is target/ci-addon/: the addon and seal.json (key, platform, size and sha256). `open` uses it only when
 // everything matches this computer and the key asked for, and the addon loads in another process with the version of
 // the package. Otherwise it removes the copy and any addon already in place, says why, and answers `valid=false` in
-// $GITHUB_OUTPUT: the workflow compiles, as without a cache. It never fails the job.
+// $GITHUB_OUTPUT: the workflow compiles, as without a cache. It only fails if a rejected addon stays in the package.
 //
 // The digest finds damage, not an attack: whoever can write the cache can write both files. What keeps the copy
 // trustworthy is that only a push to main saves it (.github/workflows/ci.yml).
@@ -15,6 +15,7 @@ import { createHash } from 'node:crypto';
 import { appendFileSync, copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { BUILD_PLATFORMS } from './native-pack.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 
@@ -25,6 +26,11 @@ const addons = (dir) => readdirSync(dir).filter((name) => name.endsWith('.node')
 /** @param {Uint8Array} bytes */
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const HOST = `${process.platform}-${process.arch}`;
+/** Names that the loader of the package looks for. @param {string} platform */
+const names = (platform) =>
+  Object.values(BUILD_PLATFORMS)
+    .filter((p) => p === platform || p.startsWith(`${platform}-`))
+    .map((p) => `foker-core.${p}.node`);
 
 /** @param {string} key @param {Places} places */
 export function seal(key, { copy, core, platform = HOST }) {
@@ -65,7 +71,7 @@ export function open(key, { copy, core, platform = HOST, version }) {
       if (saved.platform !== platform) return `saved for ${JSON.stringify(saved.platform)}`;
       const [file, ...others] = addons(copy);
       // The name comes from the directory, never from the seal: it cannot point outside the copy.
-      if (!file || others.length || file !== saved.file || !file.includes(`.${platform}`)) return 'unexpected files';
+      if (!file || others.length || file !== saved.file || !names(platform).includes(file)) return 'unexpected files';
       const bytes = readFileSync(join(copy, file));
       if (bytes.length !== saved.size || sha256(bytes) !== saved.sha256) return 'damaged addon';
       const expected = version ?? JSON.parse(readFileSync(join(core, 'package.json'), 'utf8')).version;
@@ -78,8 +84,14 @@ export function open(key, { copy, core, platform = HOST, version }) {
     }
   })();
   if (reason) {
-    rmSync(copy, { recursive: true, force: true });
-    for (const old of addons(core)) rmSync(join(core, old));
+    // Windows can hold for a moment a library that was just loaded.
+    const retry = { force: true, maxRetries: 5, retryDelay: 200 };
+    for (const old of addons(core)) rmSync(join(core, old), retry);
+    try {
+      rmSync(copy, { recursive: true, ...retry });
+    } catch {
+      // Nothing reads the copy again, and `seal` starts from an empty one.
+    }
   }
   return reason;
 }

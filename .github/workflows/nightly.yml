@@ -2,7 +2,7 @@ name: Nightly
 
 # Every Rust and Vitest test on the six platforms that Foker builds for, each on its own processor, and what the
 # shortcuts of `ci.yml` could hide: no compilation cache, no shards, and the default temporary directory of the system (on Windows
-# another volume than the checkout, with a short 8.3 name in its path).
+# x64 another volume than the checkout, with a short 8.3 name in its path).
 on:
   schedule:
     - cron: '17 7 * * *'
@@ -40,6 +40,13 @@ jobs:
       - name: LF line endings on Windows
         if: runner.os == 'Windows'
         run: git config --global core.autocrlf false
+      # Files are created about four times faster there than on C:. Windows x64 keeps the default directory.
+      - name: Temporary files on the volume of the workspace (Windows ARM64)
+        if: matrix.os == 'windows-11-arm'
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/tmp"
+          printf 'TEMP=%s\\tmp\nTMP=%s\\tmp\n' "$RUNNER_TEMP" "$RUNNER_TEMP" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -63,18 +70,7 @@ jobs:
       - run: pnpm build
       - run: node packages/cli/dist/bin.js check-deps --offline
       - run: pnpm test:rust
-      - name: TypeScript tests
-        if: runner.os != 'Windows'
-        run: pnpm test:ts --maxWorkers=${{ matrix.workers }}
-      # `git` is a launcher on Windows that starts the real program: two processes for each call, a third of its time, and
-      # these tests make thousands. The steps outside this one keep the launcher, as a person has it.
-      - name: TypeScript tests (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $env:PATH = "$(Resolve-Path "$(git --exec-path)/../../bin");$env:PATH"
-          (Get-Command git).Source
-          pnpm test:ts --maxWorkers=${{ matrix.workers }}
+      - run: pnpm test:ts --maxWorkers=${{ matrix.workers }}
       # Windows ARM64 is not a published platform yet (ADR-014): there is no package to install.
       - name: Packed zero-config installer
         if: matrix.os != 'windows-11-arm'
