@@ -154,10 +154,12 @@ describe('configuration', () => {
     ];
     for (const value of [...written.map((v) => ` = ${v}`), '']) {
       writeFileSync(join(base, 'global'), `[core]\n\texcludesfile${value}\n`);
-      // Without a value, Git itself refuses to list the files.
       const captured = await captureCandidate(root).catch(() => null);
-      if (value === '') expect(captured).toBeNull();
-      else
+      // Git itself refuses to list the files without a value and, on Windows, with a space at the end of the path.
+      const listed = ask('ls-files', '--others', '--exclude-standard') !== null;
+      expect(captured !== null, value).toBe(listed);
+      if (value === '') expect(listed).toBe(false);
+      if (listed)
         expect(captured?.inputs.ignore_sources[1], value).toEqual({
           source: 'core.excludesfile',
           sha256: separateConfig().excludes,
