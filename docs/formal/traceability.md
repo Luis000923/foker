@@ -129,6 +129,16 @@ that the code was proved.
 | `UncertainHoldsKept` | No command frees a hold whose use is unknown. | `release` | autofoker/src/workflow.ts: async function settleClaim | autofoker/test/claim-formal.test.ts: is not refused for ever when the estimate changed |
 | `QueueAnswers` | A cut claim never blocks the queue for ever. | `sticky` | autofoker/src/workflow.ts: export async function claimItem | autofoker/test/claim-formal.test.ts: is not refused for ever when the estimate changed |
 
+## SyncLock
+
+| Property | Requirement | Mutants detected | Code | Tests |
+| --- | --- | --- | --- | --- |
+| `MutualExclusion` | Two syncs never write in one project at the same time. | - | cli/src/sync-transaction.ts: async function acquireLock | cli/test/sync-transaction.test.ts: processes that sync the same project at once never overlap, fail with an unknown error or leave a lock |
+| `HolderKeepsLock` | Nobody removes the lock of a sync that works, or its folder. | `forced` | cli/src/sync-transaction.ts: async function removeEmptyFolders | cli/test/sync-transaction.test.ts: processes that sync the same project at once never overlap, fail with an unknown error or leave a lock<br>cli/test/sync-transaction.test.ts: 22: a takeover of an old lock directory never displaces a lock that became live after the staleness decision |
+| `NoUnknownError` | A sync that meets another one says so; an error of the system is reported only when it is one. | `sweeplive`, `noretry` | cli/src/sync-transaction.ts: async function whileFolder<br>engine/src/tasks/storage.ts: async function removeAbandonedLockFiles | cli/test/sync-transaction.test.ts: a folder that another sync removes meanwhile is made again, whatever the system answers<br>cli/test/sync-transaction.test.ts: the cleanup of one sync leaves the files of a live contender alone<br>cli/test/sync-transaction.test.ts: an error of the system in a folder that did not change is not taken for another sync |
+| `NothingLeft` | Syncs that end leave nothing of the lock in the project. | `untidy` | cli/src/sync-transaction.ts: async function releaseLock | cli/test/sync-transaction.test.ts: processes that sync the same project at once never overlap, fail with an unknown error or leave a lock |
+| `ContenderFinishes` | A sync that asks for the lock gets it or an answer. | - | cli/src/sync-transaction.ts: async function acquireLock | cli/test/sync-transaction.test.ts: processes that sync the same project at once never overlap, fail with an unknown error or leave a lock |
+
 ## SyncTx
 
 | Property | Requirement | Mutants detected | Code | Tests |
