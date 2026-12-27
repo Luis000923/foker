@@ -9,15 +9,16 @@ import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { TaskStore } from '@foker/engine';
 import type { AutofokerItem } from '@foker/schemas';
 import { expect, it } from 'vitest';
+import { builtPath } from '../../../scripts/lib/built.mjs';
 import { isolatedEnv } from '../../../scripts/lib/isolation.mjs';
 import { approveDesign, claimItem, nextItems, reconcile, runStatus, StateStore } from '../src/index.js';
 import { planned, project, TARGET, work } from './helpers.js';
 
 const WHOLE = process.platform === 'linux' || process.env['FOKER_TEST_WHOLE_PLAN'] === '1';
-const ENGINE = new URL('../../engine/dist/index.js', import.meta.url).href;
 
 /** Submits in another process that dies right after its first ledger event is on disk, before the task record. */
 async function killedSubmit(root: string, trustBaseDir: string, taskId: string): Promise<string> {
@@ -31,10 +32,14 @@ process.stdout.write('finished');
 `,
   );
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [script, ENGINE, root, taskId, trustBaseDir], {
-      env: { ...process.env, FOKER_FAULT_INJECT: 'task.after-append' },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
+    const child = spawn(
+      process.execPath,
+      [script, pathToFileURL(builtPath('engine')).href, root, taskId, trustBaseDir],
+      {
+        env: { ...process.env, FOKER_FAULT_INJECT: 'task.after-append' },
+        stdio: ['ignore', 'pipe', 'pipe'],
+      },
+    );
     let out = '';
     child.stdout.on('data', (d) => {
       out += d;
