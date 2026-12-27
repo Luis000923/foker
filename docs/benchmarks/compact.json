@@ -42,8 +42,8 @@
       "method": "none"
     },
     "aggressive": {
-      "after": 503,
-      "method": "none"
+      "after": 295,
+      "method": "digest"
     },
     "adaptive": {
       "after": 503,
@@ -76,7 +76,7 @@
       "method": "none"
     },
     "aggressive": {
-      "after": 152,
+      "after": 322,
       "method": "digest"
     },
     "adaptive": {
@@ -89,15 +89,15 @@
     "chars": 3601,
     "before": 1126,
     "balanced": {
-      "after": 681,
+      "after": 716,
       "method": "noise"
     },
     "aggressive": {
-      "after": 681,
+      "after": 716,
       "method": "noise"
     },
     "adaptive": {
-      "after": 681,
+      "after": 716,
       "method": "noise"
     }
   },
@@ -127,7 +127,7 @@
       "method": "none"
     },
     "aggressive": {
-      "after": 456,
+      "after": 640,
       "method": "digest"
     },
     "adaptive": {
@@ -263,11 +263,11 @@
       "method": "none"
     },
     "aggressive": {
-      "after": 1530,
+      "after": 1556,
       "method": "digest"
     },
     "adaptive": {
-      "after": 1530,
+      "after": 1556,
       "method": "digest"
     }
   },
@@ -310,15 +310,15 @@
     "chars": 16672,
     "before": 5324,
     "balanced": {
-      "after": 2349,
+      "after": 2444,
       "method": "noise"
     },
     "aggressive": {
-      "after": 2349,
+      "after": 2444,
       "method": "noise"
     },
     "adaptive": {
-      "after": 2349,
+      "after": 2444,
       "method": "noise"
     }
   },
@@ -382,8 +382,8 @@
       "method": "noise"
     },
     "aggressive": {
-      "after": 671,
-      "method": "digest"
+      "after": 705,
+      "method": "noise"
     },
     "adaptive": {
       "after": 705,
@@ -443,18 +443,18 @@
   },
   {
     "name": "source-file",
-    "chars": 30850,
-    "before": 9671,
+    "chars": 32322,
+    "before": 10132,
     "balanced": {
-      "after": 9671,
+      "after": 10132,
       "method": "none"
     },
     "aggressive": {
-      "after": 9671,
+      "after": 10132,
       "method": "none"
     },
     "adaptive": {
-      "after": 9671,
+      "after": 10132,
       "method": "none"
     }
   },

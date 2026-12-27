@@ -24,22 +24,27 @@ JSON answers, handoffs by reference, output rules in the roles and a tool catalo
 3. **Only what is recognized as a log.** Source, patches, documents and unknown text pass whole. JSON loses white space
    only, or takes the table form when no value changes.
    - `balanced` leaves out lines of closed kinds: progress, passed tests, repetitions, the time of each line in Actions.
-   - `aggressive` also uses the digest of `foker exec`, or keeps both ends, the diagnostics, their places and their context.
+   - `aggressive` also joins equal diagnostics in groups and prints every other line once. If that does not fit, it keeps both
+     ends, the diagnostics, their places and their context, and counts the rest.
    - `adaptive` is `balanced` until the result passes a limit (4000 estimated tokens, or that of the token budget), and
-     then the digest, only if there are errors and all of them fit. No model takes part.
+     then the groups, only if there are errors and all of them fit. No model takes part.
 4. **Everything can be read back.** The redacted text goes to `.foker/logs` first. If it cannot be saved whole, nothing is
    left out. If the answer is not at least 40 estimated tokens shorter, the text passes whole.
 5. **Redaction comes first**, with memory of open private keys between lines.
 6. **Caveman is optional and external.** If `caveman-engine` is in the PATH, a person can accept it with
    `foker compact caveman on`. Foker records its path and SHA-256; another file is not used until they accept it. It gets
-   redacted text, no variables of the session and a folder that is deleted. Its answer is used only if every diagnostic,
-   place and expected value is still there, and if it is shorter than the one of Foker.
+   redacted text, no variables of the session and a folder that is deleted. Its answer can only choose lines of the
+   original, in their order. It is used only if every diagnostic, place and expected value is there, and if it is shorter
+   than the one of Foker.
 7. **Canonical data does not change.** Evidence, ledger, trust, approvals, gates and MCP contracts do not use this filter.
 
 ## Consequences
 
 - Two old defects are corrected. `foker exec` left the body of a private key in its log, because it redacted line by line.
   `shrinkPayload` lost notices such as `process killed`, and changed long numbers and repeated keys in JSON.
+- **In the recorded benchmark sessions it would have saved almost nothing**: 0.2 % and 0.0 % of the estimated tokens of tool
+  results, replayed without a model, because small projects print few long logs. One downloaded CI log of this repository
+  went from 556,008 to 293,325 estimated tokens. So the use is long logs, and not every session.
 - [The benchmark](../benchmarks/compact.md) gives estimates. No run with a model has shown a saving in money. The past
   runs suggest that it is small in short tasks: one more turn to read a log back costs what some 1500 tokens cost.
 - The real Caveman engine (built from the reviewed commit, run without network) gave no better answer than the native filter

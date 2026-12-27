@@ -50,3 +50,35 @@ test('the key of a service account is hidden without its other fields', () => {
   const out = run(['{', `  "private_key": "${mark('BEGIN')}\\nMIIEfakefakefake\\n${mark('END')}\\n",`, '}']);
   assert.doesNotMatch(out.join('\n'), /MIIE/);
 });
+
+test('no prefix, color, width or mixed line leaves a part of the key', () => {
+  const short = ['MIIEpAIBAAKCAQEAxF', 'AKEfakeFAKEfakeFAK', 'EfakeFAKEfakeFAKE1', 'VEFJTFNFQ1JFVA=='];
+  const long = [body(1), body(2), 'VEFJTFNFQ1JFVA=='];
+  const shapes: ((l: string, i: number) => string)[] = [
+    (l) => `\u001b[32m${l}\u001b[0m`,
+    (l) => `k.pem:${l}`,
+    (l, i) => `${i + 1}:${l}`,
+    (l) => `2026-01-01 INFO ${l}`,
+    (l) => `${l}\r`,
+    (l) => `"${l}\\n" +`.replace(' +', ','),
+    (l, i) => (i === 0 ? `job: ${l}` : l),
+  ];
+  for (const lines of [short, long])
+    for (const [n, shape] of shapes.entries()) {
+      const text = [mark('BEGIN', 'RSA '), ...lines, mark('END', 'RSA ')].map(shape);
+      text.splice(3, 0, 'progress 40%');
+      const out = run(text).join('\n');
+      for (const l of lines) assert.ok(!out.includes(l.replace(/=+$/, '')), `${n}: ${l}`);
+      assert.match(out, /progress 40%/);
+    }
+});
+
+test('PGP and SSH2 blocks are hidden, and a key without an end does not hide the log', () => {
+  for (const [begin, end] of [
+    [`-----BEGIN PGP ${'PRIVATE'} KEY BLOCK-----`, `-----END PGP ${'PRIVATE'} KEY BLOCK-----`],
+    [`---- BEGIN SSH2 ENCRYPTED ${'PRIVATE'} KEY ----`, `---- END SSH2 ENCRYPTED ${'PRIVATE'} KEY ----`],
+  ] as const)
+    assert.doesNotMatch(run([begin, '', body(1), body(2), '=aB3d', end]).join('\n'), /MIIE|aB3d/);
+  const out = run([mark('BEGIN'), body(1), ...Array.from({ length: 30 }, (_, i) => `Error: step ${i} failed`)]);
+  assert.equal(out.filter((l) => l.startsWith('Error: step')).length, 30);
+});

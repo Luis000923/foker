@@ -47,7 +47,7 @@ export const CRITICAL_MARKERS = [
   'permission denied',
 ] as const;
 const SIGNAL =
-  /error|warn|fail|✗|✖|×|panic|exception|fatal|denied|refused|abort|conflict|deprecat|not |never|no |TS\d{3,5}|fallo|falló|fallid|aviso|advertencia|excepci|denegad|rechazad|conflicto|crític/i;
+  /error|warn|fail|✗|✖|×|panic|exception|traceback|fatal|denied|refused|abort|conflict|deprecat|not |never|no |n't |cannot|unable|timed? ?out|missing|mismatch|crash|invalid|unexpected|undefined|unknown|lost|exit(?:ed)? (?:with )?(?:code |status )?[1-9]|TS\d{3,5}|no se pudo|imposible|fallo|falló|fallid|aviso|advertencia|excepci|denegad|rechazad|conflicto|crític/i;
 /** A line that no summary may drop without showing it: a diagnostic, a warning or a critical notice. */
 export function isSignal(line: string): boolean {
   if (SIGNAL.test(line)) return true;
@@ -73,7 +73,21 @@ function detect(text: string, path: string | undefined): ShrinkFormat {
 
 /** Removes the white space between the tokens of a JSON text. Every token stays as it was written. */
 function minifyJson(text: string): string {
-  return text.replace(/"(?:[^"\\]|\\.)*"|[ \t\r\n]+/g, (token) => (token[0] === '"' ? token : ''));
+  let out = '';
+  let from = 0;
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i] as string;
+    if (quoted) {
+      if (c === '\\') i++;
+      else if (c === '"') quoted = false;
+    } else if (c === '"') quoted = true;
+    else if (c === ' ' || c === '\n' || c === '\t' || c === '\r') {
+      out += text.slice(from, i);
+      from = i + 1;
+    }
+  }
+  return out + text.slice(from);
 }
 
 /**

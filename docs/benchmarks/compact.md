@@ -9,12 +9,12 @@ The cases were chosen by hand, so the total does not say what a session saves.
 | --- | --- | --- | --- | --- |
 | biome-fail | 1153 | as it came | as it came | as it came |
 | biome-pass-repo | 20 | as it came | as it came | as it came |
-| cargo-check-fail | 503 | as it came | as it came | as it came |
+| cargo-check-fail | 503 | as it came | 295 (digest) | as it came |
 | cargo-check-pass-repo | 23 | as it came | as it came | as it came |
-| cargo-test-fail | 383 | as it came | 152 (digest) | as it came |
-| cargo-test-pass-repo | 1126 | 681 (noise) | 681 (noise) | 681 (noise) |
+| cargo-test-fail | 383 | as it came | 322 (digest) | as it came |
+| cargo-test-pass-repo | 1126 | 716 (noise) | 716 (noise) | 716 (noise) |
 | clippy-pass-repo | 23 | as it came | as it came | as it came |
-| clippy-repetitive | 8008 | as it came | 456 (digest) | as it came |
+| clippy-repetitive | 8008 | as it came | 640 (digest) | as it came |
 | dependency-security-repo | 95 | as it came | as it came | as it came |
 | killed-loop | 579 | as it came | as it came | as it came |
 | secret-scan-fail | 60 | as it came | as it came | as it came |
@@ -22,19 +22,19 @@ The cases were chosen by hand, so the total does not say what a session saves.
 | static-security-repo | 333 | as it came | as it came | as it came |
 | tsc-fail | 169 | as it came | as it came | as it came |
 | tsc-pass-repo | 70 | as it came | as it came | as it came |
-| tsc-repetitive | 9967 | as it came | 1530 (digest) | 1530 (digest) |
+| tsc-repetitive | 9967 | as it came | 1556 (digest) | 1556 (digest) |
 | vitest-fail | 796 | as it came | as it came | as it came |
 | vitest-interrupted | 10 | as it came | as it came | as it came |
-| vitest-pass-repo-verbose | 5324 | 2349 (noise) | 2349 (noise) | 2349 (noise) |
+| vitest-pass-repo-verbose | 5324 | 2444 (noise) | 2444 (noise) | 2444 (noise) |
 | npm-install-conflict | 2829 | 78 (noise) | 78 (noise) | 78 (noise) |
 | actions-late-failure | 8048 | 75 (noise) | 75 (noise) | 75 (noise) |
 | spanish-and-neutral-words | 2747 | 72 (noise) | 72 (noise) | 72 (noise) |
-| errors-that-differ-in-a-number | 1673 | 705 (noise) | 671 (digest) | 705 (noise) |
+| errors-that-differ-in-a-number | 1673 | 705 (noise) | 705 (noise) | 705 (noise) |
 | git-status | 20 | as it came | as it came | as it came |
 | git-diff | 2318 | as it came | as it came | as it came |
 | git-log | 828 | as it came | as it came | as it came |
-| source-file | 9671 | as it came | as it came | as it came |
+| source-file | 10132 | as it came | as it came | as it came |
 | document | 18217 | as it came | as it came | as it came |
-| **Total** | 75175 | 57388 (-24 %) | 41134 (-45 %) | 48951 (-35 %) |
+| **Total** | 75636 | 57979 (-23 %) | 41931 (-45 %) | 49568 (-34 %) |
 
 Diagnostics lost: 0. Texts that must stay as they are and changed: 0.

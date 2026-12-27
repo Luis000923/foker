@@ -1,51 +1,64 @@
 import { redactSecrets } from './index.js';
 
-const BEGIN = /-----BEGIN (?:[A-Z0-9]+ )?PRIVATE KEY-----/;
-const END = /-----END (?:[A-Z0-9]+ )?PRIVATE KEY-----/;
+const BEGIN = /-{4,5} ?BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)? ?-{4,5}/;
+const END = /-{4,5} ?END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)? ?-{4,5}/;
 const MARK = '[REDACTED:private-key-pem]';
 /** Lines that may still belong to a key after its BEGIN: a 16384-bit RSA key has fewer than 200. */
 const KEY_LINES = 400;
-const PEM_HEADER = /\b(?:Proc-Type|DEK-Info):/;
+/** With nothing like a key in this many lines, it was only named in a message, or its end is missing. */
+const PATIENCE = 12;
+const PEM_HEADER = /\b(?:Proc-Type|DEK-Info|Comment|Version|Subject):/;
 /** One field of a service account, whatever line its other fields are on. */
 const GCP_KEY = /("private_key"\s*:\s*")([^"]{16,})/g;
+// biome-ignore lint/suspicious/noControlCharactersInRegex: colors that a tool adds inside or around the key.
+const ANSI = /\u001b\[[0-9;?]*[A-Za-z]/g;
+const LONG = /[A-Za-z0-9+/]{32,}/;
 
-/** What a log puts around a line of a key: quotes, a diff sign, a gutter, an escaped line end. */
-const bare = (word: string) => word.replace(/^[+\-"'`|>]+/, '').replace(/(?:\\[nr]|["'`,;])+$/, '');
-const words = (text: string) => text.split(/\s+/).map(bare).filter(Boolean);
-const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
+/** The base64 that ends the line, after whatever a log, `grep -n` or a quote put before or after it. */
+function ending(line: string): string {
+  const text = line.trimEnd();
+  let end = text.length;
+  for (;;) {
+    if (/["'`,;]/.test(text[end - 1] ?? '')) end--;
+    else if (text[end - 2] === '\\' && /[nr]/.test(text[end - 1] ?? '')) end -= 2;
+    else break;
+  }
+  const close = end;
+  while (end > 0 && text[end - 1] === '=') end--;
+  let start = end;
+  while (start > 0 && /[A-Za-z0-9+/]/.test(text[start - 1] as string)) start--;
+  return text.slice(start, close);
+}
+/** Letters that mix as those of a key do, and not as those of a word. */
+const mixed = (run: string) => run.length >= 8 && (/[0-9+/=]/.test(run) || /[a-z][A-Z]|[A-Z]{2}[a-z]/.test(run));
 
 /**
  * Redacts a stream line by line. {@link redactSecrets} needs the BEGIN and END marks of a private key in the same text;
  * this one remembers that a key is open, so its body never reaches a log or a summary. Use one for each stream.
  *
- * A BEGIN mark without a key after it (a message that names it) hides nothing else: only lines with the shape of a key
- * body are replaced, and only for a bounded number of lines.
+ * While a key is open it prefers to hide too much. A BEGIN mark without a key after it closes soon, so that a message that
+ * only names it does not hide the errors that follow.
  */
 export function lineRedactor(redactLine: (line: string) => string = redactSecrets): (line: string) => string {
   let left = 0;
-  let before = 0;
-  /** The line before this one was a full line of the key. */
-  let inside = false;
+  let seen = false;
+  let quiet = 0;
   const single = (line: string) => redactLine(line).replace(GCP_KEY, '$1[REDACTED:gcp-service-account]');
   const open = (line: string): string => {
-    // Keys that begin and end in this line are for the rules of one text.
-    let from = 0;
-    for (;;) {
-      const begin = BEGIN.exec(line.slice(from));
-      if (!begin) return single(line);
-      const at = from + begin.index;
-      const end = END.exec(line.slice(at));
-      if (!end) {
-        left = KEY_LINES;
-        inside = false;
-        before = words(line.slice(0, at)).length;
-        return `${single(line.slice(0, at))}${MARK}`;
-      }
-      from = at + end.index + end[0].length;
-    }
+    const begin = BEGIN.exec(line);
+    if (!begin) return single(line);
+    const before = single(line.slice(0, begin.index));
+    const rest = line.slice(begin.index + begin[0].length);
+    const end = END.exec(rest);
+    if (end) return `${before}${MARK}${open(rest.slice(end.index + end[0].length))}`;
+    left = KEY_LINES;
+    seen = false;
+    quiet = 0;
+    return `${before}${MARK}`;
   };
-  return (line) => {
-    if (left <= 0) return open(line);
+  return (raw) => {
+    const line = raw.includes('\u001b') ? raw.replace(ANSI, '') : raw;
+    if (left <= 0) return BEGIN.test(line) ? open(line) : single(raw);
     left--;
     const end = END.exec(line);
     if (end) {
@@ -53,12 +66,14 @@ export function lineRedactor(redactLine: (line: string) => string = redactSecret
       return `${MARK}${open(line.slice(end.index + end[0].length))}`;
     }
     if (BEGIN.test(line)) return open(line);
-    const all = words(line);
-    const full = all.some((w) => w.length >= 32 && BASE64.test(w));
-    // The last line of a key is short: it comes after a full one, with the same prefix that BEGIN had.
-    const tail = inside && all.length === before + 1 && BASE64.test(all.at(-1) ?? '');
-    const body = full || tail || PEM_HEADER.test(line);
-    inside = full;
-    return body ? MARK : single(line);
+    const run = ending(line);
+    const alone = seen && run !== '' && /^[^A-Za-z0-9]*$/.test(line.trimEnd().slice(0, -run.length || undefined));
+    if (LONG.test(line) || mixed(run) || alone || run.endsWith('=') || PEM_HEADER.test(line)) {
+      seen ||= LONG.test(line) || (run.length >= 16 && !run.includes('/'));
+      quiet = 0;
+      return MARK;
+    }
+    if (++quiet > PATIENCE) left = 0;
+    return single(raw);
   };
 }

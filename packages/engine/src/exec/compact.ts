@@ -9,7 +9,7 @@
 import { estimateTokens } from '@foker/core';
 import { DEFAULT_POLICY, lineRedactor, redact } from '@foker/policy';
 import { isSignal, shrinkPayload } from '../compressor/shrink.js';
-import { ALL_LOCATIONS, cleanLine, escapeTag, OutputDigest, renderDigest } from './digest.js';
+import { ALL_LOCATIONS, cleanLine, escapeTag, isCodeFrame, OutputDigest, renderDigest } from './digest.js';
 import { LOG_LIMITS, type LogLimits, LogWriter, pruneLogs } from './store.js';
 
 export const COMPACT_MODES = ['off', 'balanced', 'aggressive', 'adaptive'] as const;
@@ -24,23 +24,23 @@ const MIN_SAVED = 40;
 /** `aggressive`: lines kept at each end of a long text in which nothing was recognized. */
 const EDGE = 40;
 
-// Closed list. Each expression is anchored; a line that also reads as a diagnostic is always kept. A check mark needs its
-// time, because a list in a document has check marks too.
+// Closed list, with the exact shape that each tool prints. A line that also reads as a diagnostic is always kept.
 const NOISE: [string, RegExp][] = [
   [
     'passed tests',
-    /^\s*(?:[✓✔] .*\d ?m?s\)?$|PASS\s+\S+\.\w+|ok \d+\s+-|test \S.* \.\.\. (?:ok|ignored)$|\S+::\S+ PASSED\b)/,
+    /^\s*(?:[✓✔] .*\d ?m?s\)?$|PASS\s+\S+\.\w+(?: \([\d.]+ m?s\))?$|ok \d+\s+-|test \S.* \.\.\. (?:ok|ignored)$|[^\s:]+(?:::[^\s:]+)+ PASSED\b)/,
   ],
   [
     'progress lines',
-    /^\s*(?:(?:Compiling|Checking|Downloaded|Fresh) \S+ v\d|Updating (?:crates\.io|git repository) |Progress: resolved |npm http |(?:Collecting|Downloading|Using cached) \S+|Requirement already satisfied|remote: (?:Counting|Compressing|Enumerating) objects|(?:Receiving objects|Resolving deltas|Counting objects|Compressing objects|Writing objects|Enumerating objects):|##\[(?:group|endgroup|debug)\]|\[\d+\/\d+\] (?:Building|Compiling|Linking|Generating|Resolving|Fetching|Copying) )/,
+    /^\s*(?:(?:Compiling|Checking|Downloaded|Fresh) \S+ v\d\S*(?: \(\S+\))?$|Updating (?:crates\.io|git repository) |Progress: resolved \d|npm http fetch \w+ (?:2\d\d|304) |Collecting [\w.[\]-]+(?:[<>=!~]\S*)?(?: \(from [^()]*\))?$|(?:Downloading|Using cached) \S+\.(?:whl|tar\.gz|zip)(?:\.metadata)?(?: \([\d.]+ \w?B\))?$|Requirement already satisfied: |(?:remote: )?(?:Receiving objects|Resolving deltas|Counting objects|Compressing objects|Writing objects|Enumerating objects):\s+\d|##\[(?:group|endgroup|debug)\]|\[\d+\/\d+\] (?:Building|Compiling|Linking|Generating|Fetching|Copying) \S+$)/,
   ],
 ];
-/** Fewer noisy lines than this do not make a log: any document can quote one. */
-const NOISY = 3;
-/** `gh run view --log`: job, step, time and text. Actions prints the time in the logs that are downloaded too. */
+/** Lines of a log are its own. Documents quote some, so a few among many do not make a log. */
+const LOG_LINES = 3;
+const LOG_SHARE = 0.05;
+/** The time that GitHub Actions puts before each line, after the job and the step in `gh run view --log`. */
 const STAMP =
-  /^(?:\uFEFF)?(?:([^\t]{1,200})\t([^\t]{1,200})\t)?(?:\uFEFF)?\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z ?(.*)$/;
+  /^(?:\uFEFF)?(?:([^\t]{1,200})\t([^\t]{1,200})\t)?(?:\uFEFF)?\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{7}Z(?: (.*))?$/;
 
 export interface CompactOptions {
   mode: CompactMode;
@@ -82,16 +82,22 @@ export function detectKind(lines: readonly string[]): CompactKind {
     }
   }
   if (lines.some((l) => /^(?:diff --git |@@ -\d|@@@ -\d|Index: |\*\*\* Begin Patch)/.test(l))) return 'diff';
-  if (lines.filter((l) => noiseOf(cleanLine(l)) || STAMP.test(l)).length >= NOISY) return 'log';
-  if (lines.some((l, i) => l.trim().length > 20 && l === lines[i + 1] && l === lines[i + 2])) return 'log';
+  // A document with a quoted log.
+  if (lines.some((l) => /^\s*(?:```|~~~)/.test(l))) return 'text';
+  const digest = new OutputDigest('exact', 0);
+  let own = 0;
+  for (const raw of lines) {
+    const line = cleanLine(raw);
+    digest.push('stdout', line);
+    if (noiseOf(line) || STAMP.test(line)) own++;
+  }
   // A diagnostic with the format of a known tool. A generic one is not enough: source code speaks of errors too.
-  const digest = new OutputDigest();
-  for (const line of lines) digest.push('stdout', line);
-  return digest.snapshot().groups.some((g) => !g.code.startsWith('generic/') && KNOWN.test(g.code)) ? 'log' : 'text';
+  for (const g of digest.snapshot().groups) if (KNOWN.test(g.code)) own += g.count;
+  return own >= LOG_LINES && own >= lines.length * LOG_SHARE ? 'log' : 'text';
 }
 const KNOWN = /^(?:TS\d|E\d{4}|clippy::|cargo|vitest\/|node-test\/|rust\/|lint\/|assist\/)/;
 function noiseOf(line: string): string | undefined {
-  return NOISE.find(([, re]) => re.test(line))?.[0];
+  return line.length > 1000 ? undefined : NOISE.find(([, re]) => re.test(line))?.[0];
 }
 
 interface Filtered {
@@ -174,25 +180,73 @@ function edges(lines: readonly string[]): Filtered | undefined {
   return hidden ? { lines: kept, omitted: { 'other lines': hidden } } : undefined;
 }
 
-// biome-ignore lint/suspicious/noControlCharactersInRegex: an answer of another program must not drive a terminal.
-const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/;
+/** Lines that Caveman adds to say what it left out. Foker says it in its own way. */
+const EXTERNAL_MARK = /^\s*(?:…|\.\.\. |<<ccr:|\[?ccr:\/\/)/;
 /**
- * An answer of another program is data that nobody checked. It is good only if every line that matters is still there as
- * it was, and if it brings no control characters. Otherwise the reason is returned.
+ * An answer of another program is data that nobody checked, so it can only choose: every line has to be one of the original,
+ * in the same order, and those that matter have to be there. Gives those lines, or the reason to refuse it.
  */
-export function rejectExternal(original: readonly string[], answer: string): string | undefined {
-  if (!answer.trim()) return 'empty';
-  if (CONTROL.test(answer)) return 'control characters';
-  const have = new Map<string, number>();
-  for (const line of answer.split('\n')) have.set(line.trim(), (have.get(line.trim()) ?? 0) + 1);
-  for (const line of original) {
-    const text = cleanLine(line).trim();
-    if (!text || (!isSignal(text) && !DETAIL.test(text))) continue;
-    const left = have.get(text) ?? 0;
-    if (!left) return 'a diagnostic is missing or changed';
-    have.set(text, left - 1);
+export function acceptExternal(original: readonly string[], answer: string): { lines: string[] } | { reason: string } {
+  const lines = answer.split('\n').filter((l) => l.trim() && !EXTERNAL_MARK.test(l));
+  if (!lines.length) return { reason: 'empty' };
+  let next = 0;
+  for (const entry of original) {
+    const line = cleanLine(entry);
+    if (next < lines.length && lines[next]?.trim() === line.trim()) next++;
+    else if (line.trim() && (isSignal(line) || DETAIL.test(line)))
+      return { reason: 'a diagnostic is missing or changed' };
   }
-  return undefined;
+  return next === lines.length ? { lines } : { reason: 'it has lines that the output did not have' };
+}
+
+/**
+ * Groups the diagnostics of known tools and prints every other line once, as it was. Only repetitions, noise and excerpts of
+ * source are left out, and they are counted. Nothing if the groups do not fit whole.
+ */
+function digestOf(
+  raw: readonly string[],
+  warningsToo: boolean,
+): { render: (ref: string) => string; omitted: Record<string, number> } | undefined {
+  const digest = new OutputDigest('exact', ALL_LOCATIONS);
+  const others = new Map<string, number>();
+  let excerpts = 0;
+  let grouped = 0;
+  for (const entry of raw) {
+    digest.push('stdout', entry);
+    const line = cleanLine(entry).replace(STAMP, '$3');
+    if (!line.trim() || (!isSignal(line) && noiseOf(line))) continue;
+    if (digest.told) grouped++;
+    else if (isCodeFrame(line.trim()) || /^\s*\d+ [-+] /.test(line)) excerpts++;
+    else others.set(line, (others.get(line) ?? 0) + 1);
+  }
+  const snapshot = digest.snapshot();
+  // With warnings only, a digest may hide the answer that was asked for: that is for who chose `aggressive`.
+  if (!snapshot.groups.some((g) => warningsToo || g.kind !== 'warning')) return undefined;
+  const text = (ref: string, budgetTokens: number) =>
+    renderDigest({
+      ref,
+      check: 'compact',
+      status: 'unknown',
+      exitCode: null,
+      signal: null,
+      budgetTokens,
+      mode: 'full-locations',
+      digest: snapshot,
+    });
+  const budget = [DIGEST_BUDGET, DIGEST_BUDGET * 4].find((b) => {
+    const { groups, locations } = text('LOG-0000', b).omitted;
+    return groups === 0 && locations === 0;
+  });
+  if (!budget) return undefined;
+  const rest = [...others].map(([line, n]) => (n > 1 ? `${line} (×${n})` : line));
+  const close = '</foker:output>\n';
+  return {
+    render: (ref) => {
+      const whole = text(ref, budget).text;
+      return rest.length ? `${whole.slice(0, -close.length)}${escapeTag(rest.join('\n'))}\n${close}` : whole;
+    },
+    omitted: { 'lines joined in groups': grouped, ...(excerpts ? { 'source excerpts': excerpts } : {}) },
+  };
 }
 
 export async function compactText(root: string, input: string, options: CompactOptions): Promise<CompactResult> {
@@ -234,31 +288,11 @@ export async function compactText(root: string, input: string, options: CompactO
   let digested: ((ref: string) => string) | undefined;
   const limit = options.mode === 'aggressive' ? 0 : (options.adaptiveLimit ?? ADAPTIVE_LIMIT);
   if (options.mode !== 'balanced' && estimateTokens(lines.join('\n')) > limit) {
-    const digest = new OutputDigest('exact', ALL_LOCATIONS);
-    for (const line of raw) digest.push('stdout', line);
-    const snapshot = digest.snapshot();
-    const render = (ref: string, budgetTokens: number) =>
-      renderDigest({
-        ref,
-        check: 'compact',
-        status: 'unknown',
-        exitCode: null,
-        signal: null,
-        budgetTokens,
-        mode: 'full-locations',
-        digest: snapshot,
-      });
-    // An error that does not fit is not left out: the digest grows, or it is not used.
-    const important = snapshot.groups.some((g) => options.mode === 'aggressive' || g.kind !== 'warning');
-    const budget = [DIGEST_BUDGET, DIGEST_BUDGET * 4].find((b) => {
-      const { groups, locations } = render('LOG-0000', b).omitted;
-      return groups === 0 && locations === 0;
-    });
-    // With warnings only, a digest may hide the answer that was asked for: that is for who chose `aggressive`.
-    if (important && budget && snapshot.signal_lines.length === 0) {
+    const grouped = digestOf(raw, options.mode === 'aggressive');
+    if (grouped && estimateTokens(grouped.render('LOG-0000')) < estimateTokens(lines.join('\n'))) {
       method = 'digest';
-      omitted = { 'lines behind the digest': snapshot.lines };
-      digested = (ref) => render(ref, budget).text;
+      omitted = { ...omitted, ...grouped.omitted };
+      digested = grouped.render;
     } else if (options.mode === 'aggressive') {
       const cut = edges(lines);
       if (cut) {
@@ -270,21 +304,20 @@ export async function compactText(root: string, input: string, options: CompactO
   }
 
   const body = (ref: string) => {
-    if (digested) return digested(ref);
     const what = Object.entries(omitted).map(([name, n]) => `${n} ${name}`);
+    if (digested) return `${digested(ref)}Left out: ${what.join(', ')}. All of it: foker log ${ref}\n`;
     return `<foker:output ref="${ref}" trust="tool-output">\n${escapeTag(lines.join('\n'))}\n</foker:output>\nLeft out: ${what.join(', ')}. All of it: foker log ${ref}\n`;
   };
   let rejected: string | undefined;
   if (options.external) {
     const own = { method, lines, omitted, digested, tokens: estimateTokens(body('LOG-0000')) };
     try {
-      const answer = (await options.external.run(safe)).replace(/\r\n/g, '\n').replace(/\n+$/, '');
-      rejected = rejectExternal(raw, answer);
-      if (!rejected) {
+      const answer = acceptExternal(raw, await options.external.run(safe));
+      if ('reason' in answer) rejected = answer.reason;
+      else {
         method = 'external';
         digested = undefined;
-        // Its marks may name a store that is already gone, so the reference of Foker is the one that counts.
-        lines = answer.split('\n').map(lineRedactor((line) => redact(line, env, allowlist)));
+        lines = answer.lines;
         omitted = { [`lines by ${options.external.name}`]: Math.max(0, raw.length - lines.length) };
         if (estimateTokens(body('LOG-0000')) >= own.tokens) {
           ({ method, lines, omitted, digested } = own);

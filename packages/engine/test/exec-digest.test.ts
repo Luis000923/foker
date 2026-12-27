@@ -248,3 +248,19 @@ test('node --test: name, place, expected and actual, with both reporters', () =>
   }
   assert.match(digestOf(tap).groups[0]?.message ?? '', /expected 2; actual 1/);
 });
+
+test('node --test: a message in several lines keeps its values, and a TODO is not a failure', () => {
+  const tap =
+    "not ok 1 - bad\n  ---\n  location: '/p/x.mjs:2:1'\n  error: |-\n    Expected values to be strictly equal:\n    \n    1 !== 2\n    \n  code: 'ERR_ASSERTION'\n  expected: 2\n  actual: 1\n  ...\nnot ok 2 - later # TODO\n  ---\n  ...";
+  const spec =
+    '✖ bad (1.1ms)\n✖ later (0.1ms) # TODO\nℹ fail 1\n✖ failing tests:\ntest at /p/x.mjs:2:1\n✖ bad (1.1ms)\n  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n  \n  1 !== 2\n  \n    generatedMessage: true,\n    actual: 1,\n    expected: 2,\n  }\ntest at /p/x.mjs:3:1\n✖ later (0.1ms) # TODO';
+  for (const text of [tap, spec]) {
+    const { groups } = digestOf(text);
+    assert.deepEqual(
+      groups.map((g) => [g.kind, g.count, g.locations[0]?.line]),
+      [['fail', 1, 2]],
+    );
+    assert.match(groups[0]?.message ?? '', /1 !== 2/);
+    assert.match(groups[0]?.message ?? '', /expected 2/);
+  }
+});

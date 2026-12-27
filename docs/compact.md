@@ -15,10 +15,11 @@ foker compact mode off                          # as before
 | --- | --- |
 | `off` | The same bytes come out. Nothing is saved |
 | `balanced` | Leaves out progress, passed tests, repeated lines and the time of each line in Actions |
-| `aggressive` | Also groups diagnostics, or keeps the ends, the diagnostics, their places and their context |
+| `aggressive` | Also joins equal diagnostics, or keeps the ends, the diagnostics, their places and their context. A failure told in words that Foker does not know may be among the lines that it counts and leaves out |
 | `adaptive` | `balanced`; if the result is still long and has errors, groups them |
 
-Source code, patches and text that is not recognized as a log always pass whole. In JSON only the form changes. Secrets are
+Source code, patches and text that is not recognized as a log pass whole. A program decides that from the shape of the lines,
+so use the pipe for logs, not to read files. In JSON only the form changes. Secrets are
 redacted. What is left out is counted, and `foker log LOG-NNNN` gives it back.
 
 Without `set -o pipefail` (Bash, Zsh), the exit code of the pipe is that of `foker compact`, not that of your command.
@@ -49,6 +50,9 @@ hides the variables of your session and deletes the folder where it keeps origin
 and does not isolate it from the network. Its skills and plugins work beside Foker, with their own settings.
 
 ## What the numbers mean
+
+Expect little in small projects: over recorded sessions it would have saved 0.2 % or nothing. It helps with long logs, such as
+those of CI or a repeated compiler warning.
 
 `status` counts **estimated** tokens, from bytes, less what was read back with `foker log`. They are not the tokens that your
 provider counted, and they are not money. [The benchmark](benchmarks/compact.md) uses the same estimate:

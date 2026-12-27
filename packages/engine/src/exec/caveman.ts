@@ -74,6 +74,17 @@ export async function cavemanState(root: string, env: NodeJS.ProcessEnv, baseDir
     : { state: 'changed', path: found.path };
 }
 
+/** The program to use now, or nothing. Who never accepted one pays for no search and no digest. */
+export async function acceptedCaveman(
+  root: string,
+  env: NodeJS.ProcessEnv,
+  baseDir?: string,
+): Promise<CavemanApproval | undefined> {
+  if (!(await approval(baseDir))) return undefined;
+  const now = await cavemanState(root, env, baseDir);
+  return now.state === 'ready' ? now.approval : undefined;
+}
+
 /** Records the program that the person has just accepted. Another file in its place needs their answer again. */
 export async function enableCaveman(
   found: { path: string; sha256: string },
@@ -116,6 +127,8 @@ async function start(path: string, args: readonly string[], input: string, timeo
       const child = spawn(path, [...args], {
         cwd: home,
         shell: false,
+        // Its own group, so that what it starts ends with it.
+        detached: process.platform !== 'win32',
         windowsHide: true,
         stdio: ['pipe', 'pipe', 'ignore'],
         env: {
@@ -135,8 +148,17 @@ async function start(path: string, args: readonly string[], input: string, timeo
       let size = 0;
       let problem: string | undefined;
       const stop = (why: string) => {
-        problem ??= why;
-        child.kill('SIGKILL');
+        if (problem) return;
+        problem = why;
+        try {
+          if (process.platform !== 'win32' && child.pid) process.kill(-child.pid, 'SIGKILL');
+          else child.kill('SIGKILL');
+        } catch {
+          // Already gone.
+        }
+        // `close` waits for whoever holds the pipe, so it is not waited for.
+        child.stdout.destroy();
+        fail(new Error(why));
       };
       const timer = setTimeout(() => stop('timeout'), timeoutMs);
       child.stdout.on('data', (chunk: Buffer) => {

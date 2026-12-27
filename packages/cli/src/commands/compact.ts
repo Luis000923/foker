@@ -1,5 +1,6 @@
 import { FokerError } from '@foker/core';
 import {
+  acceptedCaveman,
   CAVEMAN_BINARY,
   COMPACT_MODES,
   type CompactMode,
@@ -44,14 +45,12 @@ async function filter(ctx: Context): Promise<Result> {
 
   const plan = mode === 'adaptive' ? (await adaptivePlan(ctx.cwd))?.plan : undefined;
   const cap = plan?.mode === 'adaptive' ? plan.adjustments.max_tool_result_tokens : null;
-  const caveman = mode === 'off' ? undefined : await cavemanState(ctx.cwd, ctx.env, ctx.trustBaseDir);
+  const caveman = mode === 'off' ? undefined : await acceptedCaveman(ctx.cwd, ctx.env, ctx.trustBaseDir);
   const result = await compactText(ctx.cwd, text, {
     mode,
     env: ctx.env,
     ...(cap ? { adaptiveLimit: cap } : {}),
-    ...(caveman?.state === 'ready'
-      ? { external: { name: 'caveman', run: (safe: string) => runCaveman(caveman.approval, safe) } }
-      : {}),
+    ...(caveman ? { external: { name: 'caveman', run: (safe: string) => runCaveman(caveman, safe) } } : {}),
   });
   if (mode !== 'off') await recordCompaction(ctx.cwd, result);
   return { data: result, human: result.text, warnings: [], exitCode: 0 };

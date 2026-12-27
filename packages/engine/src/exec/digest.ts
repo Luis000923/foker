@@ -70,7 +70,7 @@ const BIOME = /^(\S+?)(?::(\d+):(\d+))? ((?:lint|assist)\/\S+|format|parse)(?: |
 const VITEST_FAIL = /^(?:FAIL|×) +(\S+) > (.+)$/;
 const VITEST_FRAME = /^❯ (\S+?):(\d+):(\d+)/;
 /** `node --test`: TAP (`not ok 2 - name`) and the list of failures of the spec reporter. */
-const TAP_FAIL = /^not ok \d+ - (.+)$/;
+const TAP_FAIL = /^not ok \d+ - (?!.*# (?:TODO|SKIP)\b)(.+)$/;
 const TAP_FIELD = /^(location|error|expected|actual): (.+)$/;
 const NODE_AT = /^test at (.+?):(\d+):(\d+)$/;
 const NODE_FAIL = /^✖ (.+) \(\d[\d.]*ms\)$/;
@@ -88,7 +88,7 @@ function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 /** Línea de un code frame (`12 │ código`, `  |`, `   ^^^`): es código citado, no un aviso. */
-function isCodeFrame(line: string): boolean {
+export function isCodeFrame(line: string): boolean {
   let i = 0;
   // Prefijo de números de línea (uno o dos, como en los diffs de Biome) y espacios.
   while (i < line.length && (line[i] === ' ' || ((line[i] ?? '') >= '0' && (line[i] ?? '') <= '9'))) i++;
@@ -123,6 +123,9 @@ interface Pending {
   location: DiagnosticLocation;
   /** Líneas restantes en las que aún puede llegar la ubicación o el código (rustc, Biome, Vitest). */
   window: number;
+  /** Inside the lines of a message that takes several. */
+  block?: boolean;
+  told?: boolean;
   awaiting: 'rust' | 'biome' | 'vitest' | 'panic' | 'tap' | 'node';
 }
 
@@ -145,6 +148,8 @@ export class OutputDigest {
   /** rustc anota `#[warn(lint)]` solo en la primera aparición: el resto hereda el lint por mensaje. */
   private readonly lintByMessage = new Map<string, string>();
 
+  /** The last line that was given to `push` is told whole by a group or a summary line. */
+  told = false;
   constructor(
     /** `exact` joins only what is said with the same words: two messages with other numbers are two errors. */
     private readonly detail: 'groups' | 'exact' | 'occurrences' = 'groups',
@@ -153,6 +158,7 @@ export class OutputDigest {
 
   /** Añade una línea ya redactada. Devuelve su número de línea en el log. */
   push(stream: OutputStream, raw: string): number {
+    this.told = false;
     const logLine = ++this.lineCount;
     this.byStream[stream]++;
     this.byteCount += Buffer.byteLength(raw) + 1;
@@ -166,12 +172,20 @@ export class OutputDigest {
     if (!trimmed) return logLine;
     this.tail.push({ text: clip(line, 300), log_line: logLine });
     if (this.tail.length > TAIL_LINES) this.tail.shift();
-    if (trimmed.startsWith('{') && raw.length <= 1024 * 1024 && this.structured(raw, logLine)) return logLine;
+    if (trimmed.startsWith('{') && raw.length <= 1024 * 1024 && this.structured(raw, logLine)) {
+      this.told = true;
+      return logLine;
+    }
     if (PASS_OR_NAME.test(trimmed) || INFO.test(trimmed)) return logLine;
-    if (this.attachPending(trimmed)) return logLine;
-    if (this.detect(trimmed, logLine)) return logLine;
+    if (this.attachPending(trimmed) || this.detect(trimmed, logLine)) {
+      this.told = raw.length <= MAX_ANALYZED;
+      return logLine;
+    }
     if (RUNNER_SUMMARY.test(trimmed)) {
-      if (this.summary.length < MAX_SUMMARY_LINES) this.summary.push({ text: clip(trimmed, 200), log_line: logLine });
+      if (this.summary.length < MAX_SUMMARY_LINES) {
+        this.summary.push({ text: clip(trimmed, 200), log_line: logLine });
+        this.told = true;
+      }
       return logLine;
     }
     const lower = trimmed.toLowerCase();
@@ -183,6 +197,7 @@ export class OutputDigest {
         )
       ) {
         this.add('critical', critical, trimmed, { log_line: logLine });
+        this.told = true;
         return logLine;
       }
     }
@@ -190,6 +205,7 @@ export class OutputDigest {
     if (explicit) {
       const kind = /^warn/i.test(explicit[1] ?? '') ? 'warning' : 'error';
       this.add(kind, `generic/${kind}`, trimmed, { log_line: logLine });
+      this.told = true;
     } else if (critical || GENERIC_ERROR.test(trimmed) || GENERIC_WARNING.test(trimmed) || lower.includes('error')) {
       if (this.signal.length < MAX_SIGNAL_LINES) this.signal.push({ text: clip(trimmed, 300), log_line: logLine });
       else this.signalDropped++;
@@ -288,19 +304,37 @@ export class OutputDigest {
           pending.location.file = at[1];
           pending.location.line = Number(at[2]);
           pending.location.col = Number(at[3]);
-        } else if (field[1] !== 'location')
-          pending.group.message = clip(
+        } else if (field[1] === 'error' && value === '|-') pending.block = true;
+        else if (field[1] !== 'location')
+          pending.group.message = this.cut(
             `${pending.group.message}${field[1] === 'error' ? ` — ${value}` : `; ${field[1]} ${value}`}`,
           );
         return true;
       }
-      if (line === '...') this.pending = undefined;
-      return line !== '...' && !line.startsWith('not ok ');
+      if (line === '...' || line.startsWith('not ok ')) {
+        this.pending = undefined;
+        return line === '...';
+      }
+      if (/^[a-z]\w*: ?/i.test(line)) pending.block = false;
+      else if (pending.block) this.explain(pending, line);
+      return true;
     }
     if (pending.awaiting === 'node') {
-      if (!/^(?:\w*Error|expected)\b/.test(line)) return false;
-      pending.group.message = clip(`${pending.group.message} — ${line}`);
-      this.pending = undefined;
+      if (/^(?:✖|ℹ|test at) /.test(line)) {
+        this.pending = undefined;
+        return false;
+      }
+      if (/^(?:generatedMessage|code|operator|diff): |^at |^[{}]+$/.test(line)) {
+        pending.block = false;
+        return true;
+      }
+      const value = line.match(/^(actual|expected): (.+?),?$/);
+      if (value) pending.group.message = this.cut(`${pending.group.message}; ${value[1]} ${value[2]}`);
+      else if (/^\w*Error\b/.test(line)) {
+        pending.block = true;
+        this.explain(pending, line);
+      } else if (pending.block) this.explain(pending, line);
+      else return false;
       return true;
     }
     if (pending.awaiting === 'vitest') {
@@ -313,12 +347,20 @@ export class OutputDigest {
         return true;
       }
       if (/^(?:AssertionError|Error|TypeError|ReferenceError|expected)\b/.test(line)) {
-        pending.group.message = clip(`${pending.group.message} — ${line}`);
+        pending.group.message = this.cut(`${pending.group.message} — ${line}`);
         return true;
       }
       return false;
     }
     return false;
+  }
+
+  private cut(text: string): string {
+    return clip(text, this.detail === 'exact' ? MAX_ANALYZED * 2 : MESSAGE_CHARS);
+  }
+  private explain(pending: Pending, line: string) {
+    pending.group.message = this.cut(`${pending.group.message}${pending.told ? ' ' : ' — '}${line}`);
+    pending.told = true;
   }
 
   private detect(line: string, logLine: number): boolean {
@@ -417,7 +459,7 @@ export class OutputDigest {
       if (tap) {
         const location: DiagnosticLocation = { log_line: logLine };
         const group = this.add('fail', 'node-test/fail', tap[1] ?? line, location);
-        if (group) this.pending = { group, location, window: 12, awaiting: 'tap' };
+        if (group) this.pending = { group, location, window: 60, awaiting: 'tap' };
         return true;
       }
     }
@@ -430,6 +472,7 @@ export class OutputDigest {
     }
     if (line.startsWith('✖ ')) {
       const name = line.match(NODE_FAIL)?.[1];
+      if (!name) this.nodeAt = undefined;
       if (name) {
         // Each failure is listed twice: when it happens, and at the end with its place and its reason.
         const at = this.nodeAt;
@@ -441,7 +484,7 @@ export class OutputDigest {
         const group = empty && seen ? seen : this.add('fail', 'node-test/fail', name, location);
         if (group) {
           this.failedTests.set(name, group);
-          this.pending = { group, location, window: 4, awaiting: 'node' };
+          this.pending = { group, location, window: 60, awaiting: 'node' };
         }
         return true;
       }
@@ -475,7 +518,7 @@ export class OutputDigest {
     message: string,
     location: DiagnosticLocation,
   ): DiagnosticGroup | undefined {
-    const text = clip(message.trim() || code);
+    const text = this.cut(message.trim() || code);
     // Un test fallido es único: su nombre no se normaliza (`caso 4` y `caso 8` son dos fallos).
     const key =
       this.detail === 'occurrences'

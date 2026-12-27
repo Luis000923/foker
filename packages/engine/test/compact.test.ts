@@ -3,6 +3,7 @@ import { mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  acceptExternal,
   COMPACT_MODES,
   type CompactMode,
   compactMode,
@@ -12,7 +13,6 @@ import {
   readLog,
   recordCompaction,
   recordRetrieval,
-  rejectExternal,
   saveCompactMode,
   savePersonalLanguage,
   shrinkPayload,
@@ -199,9 +199,14 @@ test('an external answer is used only when it keeps every diagnostic', async () 
     assert.equal(r.method, 'noise', String(bad));
     assert.ok(r.external_rejected);
   }
-  assert.equal(rejectExternal(['ok'], 'ok'), undefined);
-  for (const line of ['  --> src/lib.rs:3:4', '  expected 2', '- 1'])
-    assert.ok(rejectExternal(['error: a', line], 'error: a'), line);
+  assert.deepEqual(acceptExternal(['ok', 'b'], 'ok\n… 1 line'), { lines: ['ok'] });
+  for (const [original, answer] of [
+    [['error: a', '  --> src/lib.rs:3:4'], 'error: a'],
+    [['error: a', '  expected 2'], 'error: a'],
+    [['error: a', 'x'], 'error: a\nall passed'],
+    [['b', 'a'], 'a\nb'],
+  ] as const)
+    assert.ok('reason' in acceptExternal(original, answer), answer);
 });
 
 test('the choice is personal, can be undone and does not touch the language', async () => {
@@ -227,4 +232,54 @@ test('reading back counts against the saving', async () => {
   const u = await compactUsage(root);
   assert.equal(u.runs, 1);
   assert.equal(u.tokens_net, r.estimated_tokens.before - r.estimated_tokens.after - 100);
+});
+
+test('a digest prints every line that it does not explain, in any language', async () => {
+  const ts = Array.from(
+    { length: 30 },
+    (_, i) => `src/a.ts(${i + 1},1): error TS2322: Type 'x' is not assignable.\n  Property 'id${i}' is needed.`,
+  );
+  const others = [
+    'Migration 0007 did not apply',
+    'No se pudo abrir /srv/data.db',
+    'timed out after 30s',
+    'Command exited with code 137',
+    'Build FAILED in 3s',
+    'npm ERR! code ERESOLVE',
+    'Traceback (most recent call last):',
+    'la suma da 3',
+  ];
+  const text = [...ts, ...others].join('\n');
+  for (const mode of ON) {
+    const r = await compactText(await project(), text, { mode, env, adaptiveLimit: 1 });
+    for (const line of [...others, "Property 'id29' is needed."]) assert.ok(r.text.includes(line), `${mode} ${line}`);
+    if (r.ref) assert.match(r.text, /Left out: \d+ /);
+  }
+});
+
+test('data, code and documents that look like a log pass whole', async () => {
+  const csv = Array.from(
+    { length: 80 },
+    (_, i) => `2026-12-27T10:00:${String(i % 60).padStart(2, '0')}Z,user${i},login`,
+  );
+  const python = ['rows = []', '', ...Array(12).fill('rows.append(make_a_new_row())'), '', 'print(rows)'];
+  const guide = ['# Install', '```', ...Array.from({ length: 40 }, (_, i) => `Collecting package${i}`), '```'];
+  const fixture = await readFile(new URL('./exec-digest.test.ts', import.meta.url), 'utf8');
+  for (const mode of ON)
+    for (const text of [csv.join('\n'), python.join('\n'), guide.join('\n'), fixture])
+      assert.equal((await compact(text, mode)).text, text);
+});
+
+test('a failure with the shape of progress is kept, and long lines take no time', async () => {
+  const bad = [
+    'Collecting coverage from 3 workers: 2 crashed',
+    'Downloading artifact 7: checksum mismatch',
+    '[3/9] Linking app: bad symbol',
+  ];
+  const text = [...passed(60), ...bad].join('\n');
+  for (const mode of ON) for (const l of bad) assert.ok((await compact(text, mode)).text.includes(l), l);
+  const started = performance.now();
+  for (const c of [':', 'a::', ' ', '-', '=', 'A'])
+    await compact(`${passed(5).join('\n')}\n${c.repeat(200_000 / c.length)}`, 'aggressive');
+  assert.ok(performance.now() - started < 8000);
 });
