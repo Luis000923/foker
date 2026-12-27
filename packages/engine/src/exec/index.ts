@@ -108,7 +108,9 @@ export class LineSplitter {
     }
     this.pending = this.pending.slice(start);
     if (this.pending.length > MAX_PENDING_LINE) {
-      const at = this.cut();
+      let at = this.cut();
+      // Not between the two halves of a character.
+      if (/[\uD800-\uDBFF]/.test(this.pending[at - 1] ?? '')) at--;
       this.emit(this.pending.slice(0, at));
       this.pending = this.pending.slice(at);
     }

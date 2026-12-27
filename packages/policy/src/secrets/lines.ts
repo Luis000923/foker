@@ -10,11 +10,16 @@ const PATIENCE = 12;
 /** Environment variables and headers, as a program prints them. For output only: in source they are mostly names. */
 const NAMED =
   /\b([A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_KEY|ACCESS_KEY|PRIVATE_KEY) {0,3}= {0,3}["']?|(?:Bearer|Basic) {1,3})([^\s"'$<>*[\]{}()]{12,})/g;
+/** Not a path, a reference to a variable or words with a number. */
+const random = (v: string) =>
+  /\d/.test(v) &&
+  !/^(?:\.{0,2}\/|process\.env\.)/.test(v) &&
+  !/^[A-Za-z]?[a-z]+(?:[-_.][a-z]+)*[-_.]?v?\d{1,4}$/.test(v);
 /** The rules for one line of the output of a program, over those that `text` already went through. */
 export function redactOutputLine(text: string): string {
   return text
     .replace(GCP_KEY, '$1[REDACTED:gcp-service-account]')
-    .replace(NAMED, (all, name, value) => (/\d/.test(value) ? `${name}[REDACTED:named-secret]` : all));
+    .replace(NAMED, (all, name, value) => (random(value) ? `${name}[REDACTED:named-secret]` : all));
 }
 /**
  * How the DER or OpenSSH body of a private key begins, for the output that lost the BEGIN line: PKCS#1, PKCS#8, SEC 1 and

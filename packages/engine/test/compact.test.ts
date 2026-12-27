@@ -362,3 +362,13 @@ test('a very long line is not parted inside a secret, wherever the pieces arrive
         assert.ok(!out.map(hide).join('').includes(secret), `${name} ${back}`);
       }
 });
+
+test('a long line is not parted in the middle of a character', () => {
+  const out: string[] = [];
+  const text = `${'\u{1F600}'.repeat(600_000)}z`;
+  const splitter = new LineSplitter((l) => out.push(l), redactSecrets);
+  splitter.write(Buffer.from(text));
+  splitter.end();
+  assert.ok(out.every((l) => Buffer.from(l).toString() === l));
+  assert.equal(out.join(''), text);
+});

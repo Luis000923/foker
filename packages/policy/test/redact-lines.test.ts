@@ -165,6 +165,14 @@ test('named secrets of the environment and of headers are hidden in output', () 
   const v = `aB3dE5fG7hJ9${'kL2mN4pQ'}`;
   for (const l of [`DB_PASSWORD=${v}`, `export NPM_TOKEN="${v}"`, `Authorization: Bearer ${v}`])
     assert.ok(!(run([l])[0] as string).includes(v), l);
-  const plain = ['INPUT_TOKENS=1234567890123', 'Basic authentication is needed', 'TOKEN=***'];
+  const plain = [
+    'Basic configuration2 done',
+    'Bearer authentication-v2 failed',
+    'MY_TOKEN=/usr/lib/node18/token',
+    'JWT_SECRET= process.env.JWT_SECRET_V2',
+    'INPUT_TOKENS=1234567890123',
+    'Basic authentication is needed',
+    'TOKEN=***',
+  ];
   assert.deepEqual(run(plain), plain);
 });
