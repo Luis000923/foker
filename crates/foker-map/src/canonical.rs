@@ -58,13 +58,12 @@ pub(crate) fn object_with_lists(head: &Value, lists: Vec<(&str, List<'_>)>) -> S
 pub(crate) type List<'a> = Box<dyn Iterator<Item = Value> + 'a>;
 
 fn into_string(out: Vec<u8>) -> String {
-    // `serde_json` only writes UTF-8.
-    String::from_utf8(out).unwrap_or_default()
+    // An empty document instead of a panic would give every map the same hash.
+    String::from_utf8(out).expect("serde_json writes UTF-8")
 }
 
 fn scalar<T: serde::Serialize + ?Sized>(value: &T, out: &mut Vec<u8>) {
-    // Writing to memory does not fail, and neither does a scalar.
-    let _ = serde_json::to_writer(out, value);
+    serde_json::to_writer(out, value).expect("a scalar always fits in memory");
 }
 
 fn write(value: &Value, out: &mut Vec<u8>) {
