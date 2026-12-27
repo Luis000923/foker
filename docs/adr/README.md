@@ -83,3 +83,4 @@ Copia de `spec/adr/`. Una decisión nueva o modificada exige un ADR nuevo con n�
 | [ADR-077](ADR-077-foker-compact.md) | Foker Compact: salida larga más corta, opcional y sin otros programas | Propuesta |
 | [ADR-078](ADR-078-smallest-change.md) | El cambio más pequeño que resuelve la tarea (experimental, desactivado) | Propuesta |
 | [ADR-079](ADR-079-a-new-plan-over-a-run.md) | Un plan nuevo sobre una ejecución empezada | Propuesta |
+| [ADR-080](ADR-080-stable-unit-ids.md) | Una unidad conserva su id cuando cambia el plan (sin implementar) | Propuesta |
