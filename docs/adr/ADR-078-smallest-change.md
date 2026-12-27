@@ -47,15 +47,17 @@ are theirs, on Claude Code without Foker, and were not repeated here.
      `constraints`, `non_functional`, `acceptance`), no unit is joined, because Foker cannot tell which ones they speak
      about. This is most products. `idea`, `problem`, `goals`, `audience` and `future` are not read: every product has an
      idea and a problem, and they give no check of a unit;
-   - an entity is plain when it declares its fields and all are in a closed list of content fields. An owner, a
-     reference to other data, money, or a field that Foker does not know keeps it apart;
+   - an entity is plain when every word of its name is in a closed list of published content (`Post`, `Topic`), it
+     declares its fields, and all are in a closed list of content fields. `Patient`, `Employee` or `Transaction` stay
+     apart, and so does any name, owner, reference, amount or field that Foker does not know;
    - a page is plain when every entity of the product is, it is declared public, and every word of its path and purpose
      is in a closed list of words of reading.
 
-   What Foker adds by default is not a declaration. A word missing from those lists costs a unit. The name of an entity
-   is the one thing read with an open list, together with the risks of the router: a delicate name with only content
-   fields and no rule in the product can be joined. Even then its scope and its checks stay whole. Preparation, approval,
-   quality, security and delivery stay as they are.
+   What Foker adds by default is not a declaration. The three lists only say what may be joined, so a missing word costs a
+   unit and never a check. A joined unit has one task whose scope is the union of its parts: the same agent, tier and
+   role would have written each of them. Scopes, checks, approvals and protected paths are those of the parts, and no
+   data is shared, because each part keeps its own file. Preparation, approval, quality, security and delivery stay as
+   they are.
 4. **A run keeps its cut.** Each joined unit stores the ids it took in (`joined`), and a new plan joins those and no
    others. Changing the setting, or adding a page at the end, does not open finished units again. If a requirement makes
    a part delicate, the unit is cut and its parts start from zero (ADR-079). They keep its pause, and the tasks of the
@@ -79,14 +81,26 @@ without it.
 
 ## Evidence
 
-`node scripts/bench-simplicity.ts` runs no model. In thirteen scenarios the units go from 77 to 67 (−13 %), and every
+`node scripts/bench-simplicity.ts` runs no model. In thirteen scenarios the units go from 77 to 70 (−9 %), and every
 title, scope and check is still there. The two applications, with an administrator by default and no declared fields, join
-nothing. Before these rules they went from 42 to 32 units: that saving was given up. A content site that declares its
-data goes from 18 to 13. The scenarios were written by the author of the change, so the percentages describe them and not
-real projects.
+nothing. Before these rules the units went down by 25 %: most of that saving was given up. The scenarios were written by
+the author of the change, so the percentages describe them and not real projects.
 
-The rule adds 18,555 characters to all the briefs of code of the thirteen scenarios, about 4,640 tokens at four
-characters each. A brief is read again in the calls that follow it, so the real cost is higher and depends on the host.
+The rule adds 19,800 characters to all the briefs of code of the thirteen scenarios, about 4,950 tokens at four
+characters each. Net characters of all the briefs of a run, as `buildBrief` returns them:
+
+| Project | Briefs | Characters, off | Characters, balanced | Rule |
+| --- | --- | --- | --- | --- |
+| Four content entities and four public pages | 17 to 12 | 34,249 | 26,994 (−21 %) | 5 times, 2,152 |
+| Application with orders, invoices and sessions | 14 to 14 | 28,090 | 31,324 (+12 %) | 7 times, 3,213 |
+
+So the setting costs context in a project that joins nothing, which is most of them. A brief is also read again in the
+calls that follow it, and that depends on the host.
+
+Sending the rule once for each session was studied and not done. A delegated unit has an agent with a context of its own,
+which does not know what its orchestrator read. In a unit that the session does itself the rule is repeated, but no host
+tells Foker that an earlier brief is still in its context after a compaction. No other instruction of Foker says the same.
+Documents, tests, security, design and approval units do not get the rule.
 
 `packages/autofoker/test/replan.test.ts` runs its seeded sequences with the setting off and on, and
 checks that those with the setting on do have joined units.

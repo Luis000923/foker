@@ -117,6 +117,18 @@ const PLAIN_FIELDS = new Set(
   ).split(' '),
 );
 
+/**
+ * Words of an entity that is published content. A name cannot show that data is about a person, their health or their
+ * money (`Patient`, `Employee`, `Beneficiary`), and nothing else in the requirements says it either. So this list is
+ * closed too: an entity that is not here stays apart.
+ */
+const CONTENT = new Set(
+  (
+    'post article topic tag category series gallery page news faq product entrada articulo tema etiqueta categoria ' +
+    'serie galeria pagina noticia producto'
+  ).split(' '),
+);
+
 /** Words of a page that only shows content, for its path and its purpose. Closed for the same reason. */
 const READING = new Set(
   (
@@ -131,6 +143,10 @@ const wordsOf = (text: string): string[] =>
   fold(text)
     .replace(/\[[^\]]*\]/g, ' ')
     .match(/[\p{L}\p{N}]+/gu) ?? [];
+const isContent = (name: string) => {
+  const all = wordsOf(name.replace(/([\p{Ll}\d])(\p{Lu})/gu, '$1 $2'));
+  return all.length > 0 && all.every((word) => CONTENT.has(word));
+};
 const onlyReads = (path: string, purpose: string) =>
   wordsOf(purpose).length > 0 && [...wordsOf(path), ...wordsOf(purpose)].every((word) => READING.has(word));
 
@@ -139,7 +155,8 @@ const onlyReads = (path: string, purpose: string) =>
  * counts as delicate, also when Foker has a default for it, so with doubt a unit stays apart:
  * - a rule of the product (integration, notification, role, permission, security, or any requirement in free text) may
  *   speak about any unit: none is plain;
- * - an entity is plain when it declares its fields and all of them are;
+ * - an entity is plain when its name only has words of published content, it declares its fields and all of them are
+ *   plain;
  * - a page is plain when the product has only plain entities, it is declared public, and its path and purpose only have
  *   words of reading.
  */
@@ -162,7 +179,7 @@ export function plainUnits(project: AutofokerProject, resolved: ResolvedProject)
   const entities = new Map((asked?.entities ?? []).map((e) => [e.name, e.fields ?? []]));
   const isPlain = ({ name }: { name: string }) => {
     const fields = entities.get(name);
-    return !!fields?.length && fields.every((f) => PLAIN_FIELDS.has(f));
+    return isContent(name) && !!fields?.length && fields.every((f) => PLAIN_FIELDS.has(f));
   };
   const plain = new Set(architecture.entities.filter(isPlain).map((e) => `Modelo ${e.name}`));
   if (!architecture.entities.every(isPlain)) return plain;

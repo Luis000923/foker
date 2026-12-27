@@ -175,6 +175,24 @@ describe('plainUnits', () => {
     expect(plain({ architecture: { entities } })).toEqual(['Modelo Post']);
   });
 
+  it.each([
+    'Patient',
+    'Employee',
+    'Customer',
+    'Student',
+    'Account',
+    'Beneficiary',
+    'MedicalRecord',
+    'Transaction',
+    'PatientPost',
+    'Paciente',
+    'Salary',
+    'Quote',
+  ])('leave out %s, whose fields say nothing of what it holds, and every page with it', (name) => {
+    const entities = [base.entities[0], { name, fields: FIELDS }];
+    expect(plain({ architecture: { entities } })).toEqual(['Modelo Post']);
+  });
+
   it('leave out a page that is private, has no purpose, does not say that it is public or does more than show content', () => {
     const routes = [
       { path: '/', purpose: 'Home', auth: false },

@@ -450,7 +450,7 @@ describe('sequences of changes', () => {
     const many = simplicity === 'balanced';
     // A run joins only when it begins, so it has to begin with something to join.
     const needs: Needs = {
-      entities: many ? ['A', 'B', 'C'] : ['A'],
+      entities: many ? ['Post', 'Tag', 'Topic'] : ['A'],
       routes: many ? [page('/'), page('/a'), page('/a/[id]')] : [page('/')],
       integrations: [],
       fields: ['id', 'name'],
@@ -470,7 +470,8 @@ describe('sequences of changes', () => {
     };
     const change = () => {
       const what = pick(6);
-      if (what === 0) flip(needs.entities, ['A', 'B', 'C', 'User'][pick(4)] as string);
+      if (what === 0)
+        flip(needs.entities, (many ? ['Post', 'Tag', 'Topic', 'User'] : ['A', 'B', 'C', 'User'])[pick(4)] as string);
       if (what === 1) {
         const path = ['/a', '/a/[id]', '/login'][pick(3)] as string;
         const at = needs.routes.findIndex((r) => r.path === path);
