@@ -9,10 +9,12 @@
  * - La lectura valida el id contra un patrón cerrado: no hay rutas controladas por el usuario.
  */
 import { constants } from 'node:fs';
-import { lstat, mkdir, open, readdir, realpath, rename, unlink } from 'node:fs/promises';
+import { lstat, mkdir, open, readdir, realpath, rename, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { FokerError } from '@foker/core';
+import { lineRedactor } from '@foker/policy';
+import { personal } from '../personal-file.js';
 
 export const LOG_ID = /^LOG-\d{4,9}$/;
 const LOG_FILE = /^LOG-(\d{4,9})\.log$/;
@@ -30,6 +32,17 @@ export interface LogLimits {
   maxLogs: number;
   maxTotalBytes: number;
   maxLogBytes: number;
+  /** Logs older than this are deleted when another one is saved. Without it, age does not count. */
+  maxDays?: number;
+}
+
+export const MAX_LOG_DAYS = 3650;
+/** The limits, with the days that this person chose. A value that is not valid deletes nothing. */
+export async function logLimits(root: string): Promise<LogLimits> {
+  const { log_days: days } = await personal(root);
+  return Number.isInteger(days) && (days as number) >= 1 && (days as number) <= MAX_LOG_DAYS
+    ? { ...LOG_LIMITS, maxDays: days as number }
+    : LOG_LIMITS;
 }
 
 async function realDir(path: string, root: string): Promise<boolean> {
@@ -96,6 +109,10 @@ export class LogWriter {
   static async create(projectRoot: string, limits: LogLimits = LOG_LIMITS): Promise<LogWriter> {
     const dir = await logDir(projectRoot, true);
     if (!dir) throw new FokerError('FKR-INT-001', 'No se pudo crear .foker/logs');
+    // Whatever the project ignores, its logs are not for the repository.
+    await writeFile(join(dir, '.gitignore'), '*\n', { flag: 'wx', mode: 0o600 }).catch((e: NodeJS.ErrnoException) => {
+      if (e.code !== 'EEXIST') throw e;
+    });
     let next = ((await logNumbers(dir)).at(-1) ?? 0) + 1;
     for (let attempt = 0; attempt < 64; attempt++, next++) {
       const id = formatLogId(next);
@@ -164,19 +181,20 @@ export async function pruneLogs(projectRoot: string, keep: string, limits: LogLi
   if (!dir) return [];
   const numbers = await logNumbers(dir);
   const sizes = new Map<number, number>();
+  const old = new Set<number>();
+  const oldest = limits.maxDays ? Date.now() - limits.maxDays * 86_400_000 : Number.NEGATIVE_INFINITY;
   let total = 0;
   for (const n of numbers) {
-    const size = await lstat(join(dir, `${formatLogId(n)}.log`)).then(
-      (s) => s.size,
-      () => 0,
-    );
+    const info = await lstat(join(dir, `${formatLogId(n)}.log`)).catch(() => undefined);
+    const size = info?.size ?? 0;
+    if (info && info.mtimeMs < oldest) old.add(n);
     sizes.set(n, size);
     total += size;
   }
   const removed: string[] = [];
   let count = numbers.length;
   for (const n of numbers) {
-    if (count <= limits.maxLogs && total <= limits.maxTotalBytes) break;
+    if (!old.has(n) && count <= limits.maxLogs && total <= limits.maxTotalBytes) continue;
     const id = formatLogId(n);
     if (id === keep) continue;
     for (const ext of ['.log', '.json'])
@@ -275,12 +293,16 @@ export async function readLog(
   const limit = options.limit ?? Number.POSITIVE_INFINITY;
   let n = 0;
   let matched = 0;
+  // What is stored was redacted when it was written, but an older version may have left there what this one hides.
+  const clean = { stdout: lineRedactor(), stderr: lineRedactor() };
   try {
     for await (const raw of { [Symbol.asyncIterator]: () => lines }) {
       n++;
-      if (options.from !== undefined && n < options.from) continue;
       if (options.to !== undefined && n > options.to) break;
-      const line: LogLine = { n, stream: raw.startsWith('e│') ? 'stderr' : 'stdout', text: raw.slice(2) };
+      const stream = raw.startsWith('e│') ? 'stderr' : 'stdout';
+      // Also the lines before the range: a key may be open there.
+      const line: LogLine = { n, stream, text: clean[stream](raw.slice(2)) };
+      if (options.from !== undefined && n < options.from) continue;
       if (options.stream && line.stream !== options.stream) continue;
       if (options.grep !== undefined && !line.text.includes(options.grep)) continue;
       matched++;

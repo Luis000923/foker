@@ -80,3 +80,4 @@ Copia de `spec/adr/`. Una decisión nueva o modificada exige un ADR nuevo con n�
 | [ADR-074](ADR-074-progressive-start-context.md) | Un inicio pequeño y el resto cuando hace falta | Propuesta |
 | [ADR-075](ADR-075-answers-that-do-not-create-work.md) | Respuestas que no crean trabajo | Propuesta |
 | [ADR-076](ADR-076-requests-at-once.md) | Peticiones simultáneas en una migración | Propuesta |
+| [ADR-077](ADR-077-foker-compact.md) | Foker Compact: salida larga más corta, opcional y sin otros programas | Propuesta |

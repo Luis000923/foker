@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { main, parseChoice, runSync } from '@foker/cli';
 import {
   trustStatus as classifyTrust,
+  compactMode,
   hasRunChecks,
   loadConfig,
   personalLanguage,
@@ -503,6 +504,8 @@ export async function session(options: Options): Promise<{ context: string; ran:
     lines.push(
       'Framework language is not set: answer in the language that the user writes, without asking. `npx foker language es|en` keeps their choice, and changes no file of the project.',
     );
+  if ((await compactMode(options.root)) !== 'off')
+    lines.push('Long logs only (install, build, CI): `set -o pipefail; COMMAND 2>&1 | npx foker compact`.');
   if (openMigration(options.root))
     lines.push(
       'A migration is open here. `npx foker migrate --status --compact` gives the next command, and the answers of those commands the procedure: load a skill or an MCP tool of Foker for it only if one of them names it.',

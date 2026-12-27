@@ -31,6 +31,7 @@
     "bench:selfdev": "node scripts/bench-selfdev.ts",
     "bench:charts": "node scripts/bench-charts.ts",
     "bench:exec": "node scripts/bench-exec.ts",
+    "bench:compact": "node scripts/bench-compact.ts",
     "bench:exec:corpus": "node scripts/exec-corpus.ts",
     "bench:budget": "node scripts/bench-token-budget.ts",
     "bench:vision": "node scripts/bench-vision.ts",

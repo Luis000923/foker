@@ -18,6 +18,8 @@ export interface Context {
   trustBaseDir?: string;
   /** Lee stdin completo (hooks de anfitriones). */
   stdin?: () => Promise<string>;
+  /** Standard input and output without decoding, for a filter that must not change what it does not understand. */
+  bytes?: { read(): Promise<Buffer>; write(data: Uint8Array): void };
   display(message: string): void;
   cwd: string;
   flags: Record<string, boolean | string | string[]>;

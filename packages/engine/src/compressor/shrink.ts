@@ -29,7 +29,31 @@ export function isBypassed(path: string | undefined): boolean {
 
 // biome-ignore lint/suspicious/noControlCharactersInRegex: coincide con secuencias ANSI.
 const ANSI = /\u001b\[[0-9;?]*[ -/]*[@-~]/g;
-const SIGNAL = /error|warn|fail|✗|✖|×|panic|exception|fatal|denied|not |never|no |TS\d{3,5}|ELIFECYCLE/i;
+/** Lista cerrada y versionada de avisos que nunca se omiten (subcadenas en minúsculas, sin regex). */
+export const CRITICAL_MARKERS = [
+  'cve-',
+  'ghsa-',
+  'vulnerab',
+  'critical',
+  'high severity',
+  'severity: high',
+  '[redacted',
+  'elifecycle',
+  'out of memory',
+  'heap limit',
+  'segmentation fault',
+  'core dumped',
+  'killed',
+  'permission denied',
+] as const;
+const SIGNAL =
+  /error|warn|fail|✗|✖|×|panic|exception|traceback|fatal|denied|refused|abort|conflict|deprecat|not |never|no |n't |cannot|unable|timed? ?out|missing|mismatch|crash|invalid|unexpected|undefined|unknown|lost|exit(?:ed)? (?:with )?(?:code |status )?[1-9]|TS\d{3,5}|no se pudo|imposible|fallo|falló|fallid|aviso|advertencia|excepci|denegad|rechazad|conflicto|crític/i;
+/** A line that no summary may drop without showing it: a diagnostic, a warning or a critical notice. */
+export function isSignal(line: string): boolean {
+  if (SIGNAL.test(line)) return true;
+  const lower = line.toLowerCase();
+  return CRITICAL_MARKERS.some((marker) => lower.includes(marker));
+}
 const PASS = /^\s*(?:✓|✔|PASS\b|ok\b)/;
 
 function detect(text: string, path: string | undefined): ShrinkFormat {
@@ -47,9 +71,33 @@ function detect(text: string, path: string | undefined): ShrinkFormat {
   return 'log';
 }
 
-/** JSON mínimo; las listas de ≥ 3 objetos con las mismas claves pasan a forma tabular. */
+/** Removes the white space between the tokens of a JSON text. Every token stays as it was written. */
+function minifyJson(text: string): string {
+  let out = '';
+  let from = 0;
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i] as string;
+    if (quoted) {
+      if (c === '\\') i++;
+      else if (c === '"') quoted = false;
+    } else if (c === '"') quoted = true;
+    else if (c === ' ' || c === '\n' || c === '\t' || c === '\r') {
+      out += text.slice(from, i);
+      from = i + 1;
+    }
+  }
+  return out + text.slice(from);
+}
+
+/**
+ * JSON mínimo; las listas de ≥ 3 objetos con las mismas claves pasan a forma tabular. Parsing loses what JavaScript
+ * cannot hold (long numbers, `1.0`, a repeated key): then only the white space goes.
+ */
 function shrinkJson(text: string): string {
   const value: unknown = JSON.parse(text);
+  const minimal = minifyJson(text);
+  if (JSON.stringify(value) !== minimal) return minimal;
   const tabular = (node: unknown): unknown => {
     if (Array.isArray(node)) {
       const rows = node.map(tabular);
@@ -78,7 +126,8 @@ function shrinkJson(text: string): string {
       return Object.fromEntries(Object.entries(node).map(([k, v]) => [k, tabular(v)]));
     return node;
   };
-  return JSON.stringify(tabular(value));
+  const table = JSON.stringify(tabular(value));
+  return table.length < minimal.length ? table : minimal;
 }
 
 /** Quita comentarios completos, líneas vacías y espacios finales; respeta los bloques `|` y `>`. */
@@ -135,8 +184,7 @@ function shrinkLog(text: string, tailLines: number): string {
   const keep = new Set<number>();
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i] as string;
-    if (PASS.test(line) && !SIGNAL.test(line)) continue;
-    if (SIGNAL.test(line)) for (let j = Math.max(0, i - 1); j <= Math.min(lines.length - 1, i + 2); j++) keep.add(j);
+    if (isSignal(line)) for (let j = Math.max(0, i - 1); j <= Math.min(lines.length - 1, i + 2); j++) keep.add(j);
   }
   for (let i = Math.max(0, lines.length - tailLines); i < lines.length; i++) keep.add(i);
   const out: string[] = [];

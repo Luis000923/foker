@@ -29,6 +29,7 @@
 | [Git Commit Sanitizer](git-sanitizer.md) y [Attribution](attribution.md) | Hooks de commit y badge «Built with Foker» |
 | [Integraciones](integrations/README.md) | Matriz por anfitrión |
 | [Idioma del proyecto](language.md) | `foker init --language`, selector y `foker language es\|en` |
+| [Foker Compact](compact.md) | `foker compact`: salida de herramientas más corta, opcional y apagada por defecto |
 | [Vision Engine](vision.md) | `foker vision`: imágenes como texto compacto, notas y comparación |
 
 ## Funcionamiento interno

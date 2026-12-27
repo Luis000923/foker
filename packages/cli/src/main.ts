@@ -15,6 +15,7 @@ export interface IO {
   prompt?: (message: string) => Promise<string>;
   trustBaseDir?: string;
   stdin?: () => Promise<string>;
+  bytes?: { read(): Promise<Buffer>; write(data: Uint8Array): void };
 }
 const withHint = (error: FokerError, hint: string) => Object.assign(error, { hint });
 /** Errores del sistema de archivos: no son fallos de Foker, así que el hint dice qué revisar. */
@@ -186,6 +187,7 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv, io: IO): Prom
         ...(io.prompt ? { prompt: io.prompt } : {}),
         ...(io.trustBaseDir ? { trustBaseDir: io.trustBaseDir } : {}),
         ...(io.stdin ? { stdin: io.stdin } : {}),
+        ...(io.bytes ? { bytes: io.bytes } : {}),
         display: io.stderr,
         cwd,
         flags,

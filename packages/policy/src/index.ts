@@ -8,5 +8,7 @@ export * from './exec.js';
 export * from './policy.js';
 export * from './secrets/free-text.js';
 export * from './secrets/index.js';
+export * from './secrets/lines.js';
+export { redactOutputLine } from './secrets/lines.js';
 export * from './security/index.js';
 export * from './trust.js';
