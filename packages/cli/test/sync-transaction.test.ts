@@ -650,8 +650,8 @@ describe('runSync transaction', () => {
     await writeFile(join(staged, 'owner.json'), JSON.stringify({ pid: process.pid, txid: 'a', startedAt: 1 }));
     await writeFile(temporary, JSON.stringify(owner(process.pid)));
     await runSync(root, { targets: 'codex' });
-    expect(existsSync(temporary)).toBe(true);
-    expect(existsSync(join(staged, 'owner.json'))).toBe(true);
+    expect(JSON.parse(await readFile(temporary, 'utf8'))).toMatchObject({ pid: process.pid });
+    expect(JSON.parse(await readFile(join(staged, 'owner.json'), 'utf8'))).toMatchObject({ pid: process.pid });
     // The same files of a process that ended are removed.
     await writeFile(temporary, JSON.stringify(owner(dead)));
     await writeFile(join(staged, 'owner.json'), JSON.stringify({ pid: dead, txid: 'a', startedAt: 1 }));
