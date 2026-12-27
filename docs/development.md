@@ -132,8 +132,8 @@ Measured in December 2026 on the runners of GitHub, before and while changing `c
   program: 26 ms a call instead of 18 in a loop. Without it, one nightly run of Windows x64 took 1412 s of Vitest,
   against 1952 and 2204 s with it; the shards of `ci.yml` did not get faster (+9 %), and Windows ARM64 varies more
   between equal runs (1665 to 2434 s) than the difference. The tests keep the `git` that a person has.
-- **The speed test of 5000 files needs memory.** Its map has 200,000 symbols. On macOS Intel, writing that map took most
-  of the time, not reading the files. Its limit is 30 s: 19 to 25 s in three full runs with the streamed map writer.
+- **The speed test of 5000 files needs memory.** Its map has 200,000 symbols. On macOS Intel, building
+  its whole document in memory took about 40 % of the time (27 s, 16 without it, the test alone). Its limit is 30 s: 19 to 25 s in three full runs with the streamed map writer.
 - **More Vitest workers are not used**: with 4 and 6 workers on Windows, a different test ran out of time in each run.
 
 What follows from it:
