@@ -63,7 +63,18 @@ jobs:
       - run: pnpm build
       - run: node packages/cli/dist/bin.js check-deps --offline
       - run: pnpm test:rust
-      - run: pnpm test:ts --maxWorkers=${{ matrix.workers }}
+      - name: TypeScript tests
+        if: runner.os != 'Windows'
+        run: pnpm test:ts --maxWorkers=${{ matrix.workers }}
+      # `git` is a launcher on Windows that starts the real program: two processes for each call, a third of its time, and
+      # these tests make thousands. The steps outside this one keep the launcher, as a person has it.
+      - name: TypeScript tests (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:PATH = "$(Resolve-Path "$(git --exec-path)/../../bin");$env:PATH"
+          (Get-Command git).Source
+          pnpm test:ts --maxWorkers=${{ matrix.workers }}
       # Windows ARM64 is not a published platform yet (ADR-014): there is no package to install.
       - name: Packed zero-config installer
         if: matrix.os != 'windows-11-arm'

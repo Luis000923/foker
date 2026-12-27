@@ -196,7 +196,17 @@ jobs:
         if: matrix.extra
         run: pnpm test:rust
       - name: Tests de TypeScript
+        if: runner.os != 'Windows'
         run: pnpm test:ts --shard=${{ matrix.shard }}
+      # `git` is a launcher on Windows that starts the real program: two processes for each call, a third of its time, and
+      # these tests make thousands. The steps outside this one keep the launcher, as a person has it.
+      - name: Tests de TypeScript (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:PATH = "$(Resolve-Path "$(git --exec-path)/../../bin");$env:PATH"
+          (Get-Command git).Source
+          pnpm test:ts --shard=${{ matrix.shard }}
       # FST-003: el paquete real (pack-local) se instala con npm fuera del monorepo y se ejecuta.
       - name: Instalación limpia del CLI empaquetado
         if: matrix.os == 'ubuntu-24.04'

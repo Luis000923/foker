@@ -75,6 +75,9 @@ jobs:
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
           key: ${{ matrix.target }}
+          # Every branch starts from the cache of main. A copy per branch (about 950 MB) is hardly ever read again and
+          # pushes useful caches out of the 10 GB of the repository.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: pnpm install --frozen-lockfile
       - name: Compilar addon
         if: runner.os != 'Windows'
