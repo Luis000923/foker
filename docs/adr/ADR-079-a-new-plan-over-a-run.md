@@ -43,7 +43,8 @@ to be proven. The stored state only gives what was done, stopped or asked for ap
    again: the unit waits in a pause that only a person lifts (ADR-070), with the cause and author of the cancellation.
    The plan lists those units in `to_confirm`. A cancelled or paused unit that the plan does not name stays, also when
    other work takes its files. The same holds outside the plan: a task that a person cancelled and somebody asks for
-   again (`--tasks`, an analysis of performance, a check of a migration) waits for a person. The performance gate does
+   again (`--tasks`, an analysis of performance, a check of a migration) waits for a person, each time, also if a person resumed
+   it once: the record of the cancellation is still there. The performance gate does
    not queue a cancelled area again, and stays cancelled always.
 6. A pause goes with the work when its id changes. A paused unit that the new plan does not have stays paused, under a
    free id if other work has its own.

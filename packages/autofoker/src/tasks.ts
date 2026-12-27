@@ -361,6 +361,8 @@ export interface AddTasksOptions {
    * with a scope that `claim` would refuse.
    */
   protectedPaths?: readonly string[];
+  /** Title of a new task and id of the unit whose work it corrects: if a person stopped that one, the task waits. */
+  corrects?: ReadonlyMap<string, string>;
   objective?: string;
   provider?: string;
   clock?: () => number;
@@ -443,7 +445,7 @@ export async function addTasks(root: string, inputs: TaskInput[], options: AddTa
  */
 export const requestOf = (title: string): string =>
   taskKey(
-    /^(?:Performance \([a-z]+\)|Performance thresholds|MIG-\d{4} fix \S+|MIG-\d{4} redo \S+)(?=[ :])/.exec(
+    /^(?:Performance \([a-z]+\)(?=:)|Performance thresholds(?=:)|MIG-\d{4} (?:fix C|redo I)\d+(?= ))/.exec(
       title,
     )?.[0] ?? title,
   );
@@ -530,12 +532,13 @@ export function applyTasks(state: AutofokerState, inputs: TaskInput[], options: 
     };
     if (!writable.length) personStep(item);
     // Asking for it again, maybe from an agent or a script, does not undo what the person decided.
-    const refused = state.items.findLast((i) => requestOf(i.title) === requestOf(title));
-    if (
-      refused?.stop?.cause === 'person_request' &&
-      ['cancelled', 'paused'].includes(refused.status) &&
-      writable.length
-    ) {
+    const refused = state.items.findLast(
+      (i) =>
+        i.stop?.cause === 'person_request' &&
+        ['cancelled', 'paused'].includes(i.status) &&
+        (requestOf(i.title) === requestOf(title) || i.id === options.corrects?.get(input.title)),
+    );
+    if (refused?.stop && writable.length) {
       Object.assign(item, {
         status: 'paused',
         paused_from: 'pending',
