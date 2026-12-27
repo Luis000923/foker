@@ -15,7 +15,7 @@ foker compact mode off                          # as before
 | --- | --- |
 | `off` | The same bytes come out. Nothing is saved |
 | `balanced` | Leaves out progress, passed tests, repeated lines and the time of each line in Actions |
-| `aggressive` | Also joins equal diagnostics, or keeps the ends, the diagnostics, their places and their context. A failure told in words that Foker does not know may be among the lines that it counts and leaves out |
+| `aggressive` | Also joins equal diagnostics, or leaves out the lines that look like five or more others. A failure that repeats that often, in words that Foker does not know, is counted and left out |
 | `adaptive` | `balanced`; if the result is still long and has errors, groups them |
 
 Source code, patches and text that is not recognized as a log pass whole. A program decides that from the shape of the lines,

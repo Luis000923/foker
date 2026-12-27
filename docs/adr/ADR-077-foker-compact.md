@@ -26,7 +26,7 @@ JSON answers, handoffs by reference, output rules in the roles and a tool catalo
    only, or takes the table form when no value changes.
    - `balanced` leaves out lines of closed kinds: progress, passed tests, repetitions, the time of each line in Actions.
    - `aggressive` also joins equal diagnostics in groups and prints every other line once. If that does not fit, it keeps both
-     ends, the diagnostics, their places and their context, and counts the rest.
+     ends, the diagnostics, their places, their context and every line that is not like five others, and counts the rest.
    - `adaptive` is `balanced` until the result passes a limit (4000 estimated tokens, or that of the token budget), and
      then the groups, only if there are errors and all of them fit. No model takes part.
 4. **Everything can be read back.** The redacted text goes to `.foker/logs` first. If it cannot be saved whole, nothing is
@@ -53,8 +53,9 @@ JSON answers, handoffs by reference, output rules in the roles and a tool catalo
   have the permissions of the folder of the project. At most 200 logs and 200 MB are kept. They do not expire by age unless
   the person says so with `foker compact keep DAYS`.
 - **In the recorded benchmark sessions it would have saved almost nothing**: 0.2 % and 0.0 % of the estimated tokens of tool
-  results, replayed without a model, because small projects print few long logs. One downloaded CI log of this repository
-  went from 556,008 to 293,325 estimated tokens. So the use is long logs, and not every session.
+  results, replayed without a model, because small projects print few long logs. Four long CI logs of this repository, 1,527,762
+  estimated tokens, went down 37 % with `balanced` and 52 % with `aggressive`, in less than a second each. A script with
+  other expressions than the filter looked for their errors, warnings, places and exit codes: all were still there. So the use is long logs, and not every session.
 - [The benchmark](../benchmarks/compact.md) gives estimates. No run with a model has shown a saving in money. The past
   runs suggest that it is small in short tasks: one more turn to read a log back costs what some 1500 tokens cost.
 

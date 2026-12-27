@@ -329,3 +329,19 @@ test('a long line is not parted in the middle of a character', () => {
   assert.ok(out.every((l) => Buffer.from(l).toString() === l));
   assert.equal(out.join(''), text);
 });
+
+test('aggressive keeps a failure told in words that no list has, far from any known sign', async () => {
+  const odd = [
+    'the queue went away and nobody answered',
+    'la copia quedó a medias',
+    'disk is full',
+    'the lease ran out',
+  ];
+  const lines = Array.from({ length: 4000 }, (_, i) => `copied item ${i} to the store`);
+  for (const [i, line] of odd.entries()) lines.splice(500 + i * 700, 0, line);
+  const text = ['##[group]Run copy', ...lines].map((l) => `job\tstep\t2026-12-27T10:00:00.1234567Z ${l}`).join('\n');
+  const r = await compactText(await project(), text, { mode: 'aggressive', env });
+  assert.equal(r.method, 'edges');
+  assert.ok(r.estimated_tokens.after < r.estimated_tokens.before / 10);
+  for (const line of odd) assert.ok(r.text.includes(line), line);
+});

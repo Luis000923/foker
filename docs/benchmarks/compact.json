@@ -613,18 +613,18 @@
   },
   {
     "name": "document",
-    "chars": 57781,
-    "before": 18217,
+    "chars": 57778,
+    "before": 18216,
     "balanced": {
-      "after": 18217,
+      "after": 18216,
       "method": "none"
     },
     "aggressive": {
-      "after": 18217,
+      "after": 18216,
       "method": "none"
     },
     "adaptive": {
-      "after": 18217,
+      "after": 18216,
       "method": "none"
     }
   }

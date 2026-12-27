@@ -152,12 +152,24 @@ function withoutNoise(raw: readonly string[]): Filtered {
   return { lines, omitted };
 }
 
+/** A line like this many others is routine. A rarer one may tell of a failure in words that no list has. */
+const COMMON = 5;
+/** What stays of a line without its numbers, paths, versions and names of packages. */
+const shapeOf = (line: string) =>
+  cleanLine(line)
+    .replace(STAMP, '$3')
+    .replace(/[^\s]*[\d/@._-][^\s]*/g, '#')
+    .replace(/(?:# ?)+/g, '# ')
+    .trim();
+
 /** Where something is, and what was expected of it: without them an error cannot be fixed. */
 const DETAIL = /[\w)\]]\.\w{1,8}[:(]\d+|^\s*(?:[-+]\s|(?:expected|actual|received)\b)/i;
 /** Lines after a diagnostic that explain it: the start of a stack, a hint. */
 const CONTEXT = 3;
 function edges(lines: readonly string[]): Filtered | undefined {
   if (lines.length <= EDGE * 3) return undefined;
+  const shapes = new Map<string, number>();
+  for (const line of lines) shapes.set(shapeOf(line), (shapes.get(shapeOf(line)) ?? 0) + 1);
   const kept: string[] = [];
   let hidden = 0;
   let gap = false;
@@ -165,10 +177,17 @@ function edges(lines: readonly string[]): Filtered | undefined {
   for (const [i, line] of lines.entries()) {
     const signal = isSignal(line);
     if (signal) context = CONTEXT;
-    if (i < EDGE || i >= lines.length - EDGE || signal || context > 0 || DETAIL.test(line)) {
+    if (
+      i < EDGE ||
+      i >= lines.length - EDGE ||
+      signal ||
+      context > 0 ||
+      DETAIL.test(line) ||
+      (shapes.get(shapeOf(line)) ?? 0) < COMMON
+    ) {
       kept.push(line);
       gap = false;
-      if (!signal) context--;
+      if (!signal && context > 0) context--;
       continue;
     }
     if (!gap) kept.push('…');

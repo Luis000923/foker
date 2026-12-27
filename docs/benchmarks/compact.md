@@ -43,7 +43,7 @@ The cases were chosen by hand, so the total does not say what a session saves.
 | unknown-format-failures | 27800 | as it came | as it came | as it came |
 | mixed-log-odd-failure | 36135 | 60 (noise) | 60 (noise) | 60 (noise) |
 | short-failure | 36 | as it came | as it came | as it came |
-| document | 18217 | as it came | as it came | as it came |
-| **Total** | 240469 | 114676 (-52 %) | 100343 (-58 %) | 106265 (-56 %) |
+| document | 18216 | as it came | as it came | as it came |
+| **Total** | 240468 | 114675 (-52 %) | 100342 (-58 %) | 106264 (-56 %) |
 
 Diagnostics lost: 0. Texts that must stay as they are and changed: 0.
