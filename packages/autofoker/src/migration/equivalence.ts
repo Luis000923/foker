@@ -1,6 +1,7 @@
 import { FokerError } from '@foker/engine';
 import { parse } from 'yaml';
 import { redact } from '../protect.js';
+import type { Classification } from './concurrency.js';
 import { elements, type FormSeen, formsIn, type Piece, readHtml, squash, textOf } from './html.js';
 
 /**
@@ -41,6 +42,23 @@ export interface Scenario {
    * project wrote against each application. The report says that the evidence is a file.
    */
   snapshot?: { original: string; migrated: string };
+  /**
+   * Several visitors that send the same request at the same moment, after `steps`. `{id}` is a text of its own in each
+   * request, `{n}` its number and `{round}` the round.
+   */
+  concurrent?: {
+    times: number;
+    rounds: number;
+    send: Step;
+    /** What shows the data afterwards. */
+    read?: Step;
+    /** Text that `read` shows for each accepted request, as many times as after one request alone. */
+    each?: string;
+    /** Exact answers of one round: `{ 201: 1, 409: 9 }` for a last unit in stock. */
+    statuses?: Record<string, number>;
+    /** Texts that `read` has to show after each round. */
+    shows?: string[];
+  };
   /** Known differences that a person has to accept. They never count as verified. */
   differences?: { step: number; field: Field; reason: string }[];
 }
@@ -51,6 +69,8 @@ export interface ScenarioFile {
   paths: { from: string; to: string }[];
   /** Values that change on every run (dates, tokens). They are listed in the report. */
   ignore: { pattern: string; reason: string }[];
+  /** Why no scenario sends requests at once, when the application writes nothing that two visitors share. */
+  no_concurrency?: string;
   scenarios: Scenario[];
 }
 
@@ -70,7 +90,7 @@ export type Verdict = 'VERIFIED' | 'PARTIALLY_VERIFIED' | 'FAILED' | 'NOT_TESTED
 export interface Difference {
   step: number;
   request: string;
-  field: Field | 'redirect' | 'connection';
+  field: Field | 'redirect' | 'connection' | 'concurrency';
   original: string;
   migrated: string;
   accepted: string | null;
@@ -81,6 +101,8 @@ export interface ScenarioResult {
   verdict: 'VERIFIED' | 'FAILED' | 'NOT_TESTED' | 'REQUIRES_HUMAN_REVIEW';
   steps: number;
   evidence: 'requests' | 'files';
+  /** Only of a scenario that sends requests at once: how it compares with the original. */
+  concurrency?: Classification;
   differences: Difference[];
 }
 
@@ -94,6 +116,64 @@ const strings = (v: unknown, where: string): Record<string, string> => {
   if (!isRecord(v)) throw bad(`${where}: se esperaba un objeto`);
   return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, String(x)]));
 };
+
+/** One request, as it is written in the file. `at` says where, for the errors. */
+function parseStep(x: unknown, at: string): Step {
+  if (!isRecord(x) || typeof x['path'] !== 'string' || !x['path'].startsWith('/') || x['path'].startsWith('//'))
+    throw bad(`${at}: path debe empezar por una sola /`);
+  const target = x['target_path'];
+  if (target !== undefined && (typeof target !== 'string' || !target.startsWith('/') || target.startsWith('//')))
+    throw bad(`${at}: target_path debe empezar por una sola /`);
+  const compare = x['compare'];
+  if (compare !== undefined && (!Array.isArray(compare) || compare.some((f) => !FIELDS.includes(f as Field))))
+    throw bad(`${at}: compare admite ${FIELDS.join(', ')}`);
+  const method = String(x['method'] ?? (x['form'] || x['json'] !== undefined ? 'POST' : 'GET')).toUpperCase();
+  if (!/^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)$/.test(method)) throw bad(`${at}: método ${method.slice(0, 20)}`);
+  return {
+    method,
+    path: x['path'],
+    ...(target !== undefined ? { target_path: target as string } : {}),
+    ...(x['form'] !== undefined ? { form: strings(x['form'], `${at}: form`) } : {}),
+    ...(x['json'] !== undefined ? { json: x['json'] } : {}),
+    ...(x['headers'] !== undefined ? { headers: strings(x['headers'], `${at}: headers`) } : {}),
+    ...(compare ? { compare: compare as Field[] } : {}),
+    ...(x['without_form'] === true ? { without_form: true } : {}),
+    ...(x['redirects'] === true ? { redirects: true } : {}),
+  };
+}
+
+const BURST = { times: 50, rounds: 5 };
+
+function parseConcurrent(x: unknown, at: string): NonNullable<Scenario['concurrent']> {
+  if (!isRecord(x)) throw bad(`${at}: se esperaba un objeto`);
+  const whole = (key: 'times' | 'rounds', usual: number, least: number) => {
+    const n = x[key] === undefined ? usual : Number(x[key]);
+    if (!Number.isInteger(n) || n < least || n > BURST[key]) throw bad(`${at}: ${key} va de ${least} a ${BURST[key]}`);
+    return n;
+  };
+  const read = x['read'] === undefined ? undefined : parseStep(x['read'], `${at}, read`);
+  if (read && !/^(GET|HEAD)$/.test(read.method)) throw bad(`${at}: read solo consulta (GET)`);
+  const each = typeof x['each'] === 'string' ? x['each'] : undefined;
+  const shows = Array.isArray(x['shows']) ? x['shows'].map(String) : undefined;
+  const statuses = isRecord(x['statuses'])
+    ? Object.fromEntries(Object.entries(x['statuses']).map(([k, v]) => [k, Number(v)]))
+    : undefined;
+  if (!each && !shows?.length && !statuses)
+    throw bad(`${at}: di cómo se sabe que los datos están bien: each, shows o statuses`);
+  if ((each || shows?.length) && !read) throw bad(`${at}: each y shows necesitan read`);
+  if (each && !each.includes('{id}')) throw bad(`${at}: each tiene que contener {id}`);
+  const send = parseStep(x['send'], `${at}, send`);
+  if (each && !JSON.stringify(send).includes('{id}')) throw bad(`${at}: send tiene que contener {id}, que each busca`);
+  return {
+    times: whole('times', 10, 2),
+    rounds: whole('rounds', 3, 1),
+    send,
+    ...(read ? { read } : {}),
+    ...(each ? { each } : {}),
+    ...(statuses ? { statuses } : {}),
+    ...(shows?.length ? { shows } : {}),
+  };
+}
 
 export function parseScenarios(text: string): ScenarioFile {
   let raw: unknown;
@@ -115,34 +195,15 @@ export function parseScenarios(text: string): ScenarioFile {
         ? { original: files['original'], migrated: files['migrated'] }
         : undefined;
     const raw = Array.isArray(s['steps']) ? (s['steps'] as unknown[]) : [];
-    if (Boolean(snapshot) === raw.length > 0) throw bad(`${s['id']}: necesita steps o snapshot (original y migrated)`);
+    const requests = raw.length > 0 || s['concurrent'] !== undefined;
+    if (Boolean(snapshot) === requests)
+      throw bad(`${s['id']}: necesita steps, concurrent o snapshot (original y migrated)`);
     if (ids.has(s['id'])) throw bad(`${where}: id repetido ${s['id']}`);
     ids.add(s['id']);
     if (raw.length > LIMITS.steps) throw bad(`${s['id']}: más de ${LIMITS.steps} pasos`);
-    const steps = raw.map((x: unknown, i): Step => {
-      const at = `${s['id']}, paso ${i + 1}`;
-      if (!isRecord(x) || typeof x['path'] !== 'string' || !x['path'].startsWith('/') || x['path'].startsWith('//'))
-        throw bad(`${at}: path debe empezar por una sola /`);
-      const target = x['target_path'];
-      if (target !== undefined && (typeof target !== 'string' || !target.startsWith('/') || target.startsWith('//')))
-        throw bad(`${at}: target_path debe empezar por una sola /`);
-      const compare = x['compare'];
-      if (compare !== undefined && (!Array.isArray(compare) || compare.some((f) => !FIELDS.includes(f as Field))))
-        throw bad(`${at}: compare admite ${FIELDS.join(', ')}`);
-      const method = String(x['method'] ?? (x['form'] || x['json'] !== undefined ? 'POST' : 'GET')).toUpperCase();
-      if (!/^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)$/.test(method)) throw bad(`${at}: método ${method.slice(0, 20)}`);
-      return {
-        method,
-        path: x['path'],
-        ...(target !== undefined ? { target_path: target as string } : {}),
-        ...(x['form'] !== undefined ? { form: strings(x['form'], `${at}: form`) } : {}),
-        ...(x['json'] !== undefined ? { json: x['json'] } : {}),
-        ...(x['headers'] !== undefined ? { headers: strings(x['headers'], `${at}: headers`) } : {}),
-        ...(compare ? { compare: compare as Field[] } : {}),
-        ...(x['without_form'] === true ? { without_form: true } : {}),
-        ...(x['redirects'] === true ? { redirects: true } : {}),
-      };
-    });
+    const steps = raw.map((x: unknown, i) => parseStep(x, `${s['id']}, paso ${i + 1}`));
+    const concurrent =
+      s['concurrent'] === undefined ? undefined : parseConcurrent(s['concurrent'], `${s['id']}, concurrent`);
     const differences = (Array.isArray(s['differences']) ? s['differences'] : []).map((x: unknown) => {
       if (
         !isRecord(x) ||
@@ -159,6 +220,7 @@ export function parseScenarios(text: string): ScenarioFile {
       covers: (Array.isArray(s['covers']) ? s['covers'] : []).map(String),
       steps,
       ...(snapshot ? { snapshot } : {}),
+      ...(concurrent ? { concurrent } : {}),
       ...(differences.length ? { differences } : {}),
     };
   });
@@ -166,6 +228,9 @@ export function parseScenarios(text: string): ScenarioFile {
   return {
     schema_version: 1,
     migration: String(raw['migration'] ?? ''),
+    ...(typeof raw['no_concurrency'] === 'string' && raw['no_concurrency'].trim()
+      ? { no_concurrency: raw['no_concurrency'].trim() }
+      : {}),
     paths: list('paths').map((p) => ({ from: String(p['from']), to: String(p['to']) })),
     ignore: list('ignore').map((p) => {
       const pattern = String(p['pattern'] ?? '');
@@ -202,7 +267,7 @@ export function localBase(value: string, side: string): URL {
 
 type Rule = { match: RegExp; names: string[]; to: string };
 const quote = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-function rulesOf(paths: ScenarioFile['paths']): Rule[] {
+export function rulesOf(paths: ScenarioFile['paths']): Rule[] {
   return paths.map(({ from, to }) => {
     const names: string[] = [];
     const source = from
@@ -254,7 +319,7 @@ const TOKEN_FIELD =
   /^(_token|_csrf_token|_csrf|csrf_token|csrfmiddlewaretoken|authenticity_token|__RequestVerificationToken)$/;
 
 /** One visitor of one application: its own cookies and the last page it saw. */
-class Visitor {
+export class Visitor {
   private readonly cookies = new Map<string, string>();
   private forms: FormSeen[] = [];
   /** Hidden field with the token of the session, from the last page that had one. */
@@ -431,7 +496,8 @@ export async function recordBaseline(file: ScenarioFile, source: URL): Promise<B
   const ignore = file.ignore.map((i) => new RegExp(i.pattern, 'g'));
   const baseline: Baseline = {};
   for (const scenario of file.scenarios) {
-    if (scenario.snapshot) continue;
+    // Requests at once are sent after everything else, because they change the data.
+    if (scenario.snapshot || scenario.concurrent) continue;
     const visitor = new Visitor(source, (p) => mapPath(p, rules), ignore);
     const seen: Observed[] = [];
     for (const step of scenario.steps) seen.push(await visitor.go(step, step.path));
@@ -477,6 +543,7 @@ export async function compareWith(
   const ignore = file.ignore.map((i) => new RegExp(i.pattern, 'g'));
   const results: ScenarioResult[] = [];
   for (const scenario of file.scenarios) {
+    if (scenario.concurrent) continue;
     const original = baseline[scenario.id];
     const differences: Difference[] = [];
     let missing = !original;

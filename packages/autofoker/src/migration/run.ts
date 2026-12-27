@@ -36,6 +36,7 @@ import { addTasks } from '../tasks.js';
 import { technologyProfile } from '../technology/index.js';
 import { isTemplate, templateProblem } from '../templates.js';
 import { characterize } from './characterize.js';
+import { type Bursts, type ConcurrencyResult, compareBursts, concurrencyOf, sendBursts } from './concurrency.js';
 import {
   type Baseline,
   compareWith,
@@ -79,6 +80,8 @@ export interface Verification {
   /** What a scenario says about each rule of the plan that some scenario names. The others are not tested. */
   rules?: { id: string; verdict: Verdict }[];
   ignored: ScenarioFile['ignore'];
+  /** Several requests at once. Without one, versions before 0.1.6-beta.8 or a migration that they planned. */
+  concurrency?: ConcurrencyResult;
   /** The files of the workspace when it was verified: a later change makes the result old. */
   workspace_hash: string;
 }
@@ -104,6 +107,8 @@ export interface Migration {
   } | null;
   baseline: { at: string; scenarios_hash: string } | null;
   verification: Verification | null;
+  /** Planned by a version that asks for requests at once when the application writes. The older ones go on as they were. */
+  asks_concurrency?: boolean;
 }
 
 const bad = (message: string) => new FokerError('FKR-INP-001', message);
@@ -268,6 +273,7 @@ export async function createPlan(
     workspace: null,
     baseline: null,
     verification: null,
+    asks_concurrency: true,
   });
   const real = await realpath(root);
   const commit = await gitOptional(root, ['rev-parse', '--verify', '-q', 'HEAD']).catch(() => null);
@@ -333,6 +339,16 @@ export function scenarioTemplate(m: Migration): string {
         (step) => `      - { path: ${yamlText(step.path)}${step.form ? `, form: ${JSON.stringify(step.form)}` : ''} }`,
       ),
     ]),
+    ...(m.inventory.components.some((c) => c.kind === 'endpoint' && /^(POST|PUT|PATCH|DELETE|ANY) /.test(c.name)) ||
+    (m.inventory.forms ?? []).some((f) => f.method !== 'GET')
+      ? [
+          '# It may write data: send several requests at once in one scenario, or say why not in `no_concurrency: "…"`.',
+          '#   - id: at-once',
+          '#     covers: [C01]',
+          '#     concurrent: { times: 10, send: { path: /orders, form: { name: "Ana {id}" } }, read: { path: /orders }, each: "Ana {id}" }',
+          '#   `{id}` is different in each request. Limited stock: `statuses: { 201: 1, 409: 9 }`, `rounds: 1`, `shows: [text]`.',
+        ]
+      : []),
     ...(rest.length ? ['# Still without a scenario:'] : []),
     ...rest.map((c) => `#   ${c.id} ${c.kind}: ${c.name.replace(/[\r\n]/g, ' ')}`),
     '',
@@ -616,6 +632,8 @@ export async function startMigration(
     // The state goes last: with it the workspace holds the current copy, and everything it needs is there.
     await mkdir(join(target, dirOf(migration.id)), { recursive: true, mode: 0o700 });
     if (baseline) await atomicJson(join(target, dirOf(migration.id), 'baseline.json'), baseline);
+    const bursts = await readJson<Bursts>(home, `${dirOf(migration.id)}/concurrency.json`);
+    if (bursts) await atomicJson(join(target, dirOf(migration.id), 'concurrency.json'), bursts);
     await atomicJson(join(target, MIGRATIONS, 'index.json'), [migration.id]);
     await save(target, migration, options.clock);
     await save(root, migration, options.clock);
@@ -840,6 +858,7 @@ export async function baselineMigration(cwd: string, id: string | undefined, sou
     if (error instanceof FokerError) throw error;
     throw bad(`La aplicación original no responde en ${url.origin} (${(error as Error).name})`);
   });
+  const bursts = await sendBursts(file, url, 'original');
   const { failed, total } = crashes(baseline);
   if (total && failed.length === total)
     throw bad(
@@ -847,6 +866,7 @@ export async function baselineMigration(cwd: string, id: string | undefined, sou
     );
   return withCurrent(cwd, found.migration.id, async ({ migration, home }) => {
     await atomicJson(join(home, dirOf(migration.id), 'baseline.json'), baseline);
+    await atomicJson(join(home, dirOf(migration.id), 'concurrency.json'), bursts);
     migration.baseline = { at: now(clock), scenarios_hash: scenariosHash(file) };
     await save(home, migration, clock);
     return { migration, baseline, failed };
@@ -977,17 +997,25 @@ export async function verifyMigration(
   );
   const wrong = file.scenarios.flatMap((s) => s.covers).filter((c) => !known.has(c));
   if (wrong.length) throw bad(`Componentes desconocidos en covers: ${[...new Set(wrong)].slice(0, 5).join(', ')}`);
-  const scenarios = await compareWith(file, baseline, target, (path) => readInside(found.home, path, 16 * 1024 * 1024));
+  const single = await compareWith(file, baseline, target, (path) => readInside(found.home, path, 16 * 1024 * 1024));
+  const before = (await readJson<Bursts>(found.home, `${dirOf(found.migration.id)}/concurrency.json`)) ?? {};
+  const after = await sendBursts(file, target, 'migrated');
+  const scenarios = [...single, ...compareBursts(file, before, after)];
+  const concurrency = concurrencyOf(file, baseline, before, after);
   const { hash, files } = await workspaceHash(place.path);
   const judge = (migration: Migration): Verification => {
     const components = componentVerdicts(migration, scenarios, files);
+    const overall = overallVerdict(components, scenarios);
+    // Behaviour that nobody looked at is not proven.
+    const unseen = migration.asks_concurrency && concurrency.classification === 'INCONCLUSIVE';
     return {
       at: now(options.clock),
-      overall: overallVerdict(components, scenarios),
+      overall: unseen && overall === 'VERIFIED' ? 'PARTIALLY_VERIFIED' : overall,
       components,
       scenarios,
       rules: ruleVerdicts(migration, scenarios),
       ignored: file.ignore,
+      concurrency,
       workspace_hash: hash,
     };
   };
