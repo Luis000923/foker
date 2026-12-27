@@ -75,9 +75,9 @@ configurations that must pass. The times change by some 5 % with the temperature
 
 | Profile | Checks | Configurations | Mutants and witnesses | Distinct states | Wall time | Largest TLC process |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| FAST | 266 | 39 | 227 | 3,605,249 | 84 s | 1,732 MiB |
-| STANDARD | 286 | 59 | 227 | 27,792,992 | 255 s | 2,155 MiB |
-| RELEASE | 296 | 69 | 227 | 140,099,228 | 896 s | 2,960 MiB |
+| FAST | 283 | 41 | 242 | 3,649,739 | 89 s | 1,706 MiB |
+| STANDARD | 304 | 62 | 242 | 28,036,408 | 269 s | 2,149 MiB |
+| RELEASE | 315 | 73 | 242 | 148,314,756 | 978 s | 2,641 MiB |
 | DEEP (Actions, 4 vCPU, `f3429cd`) | 270 | 66 | 204 | 440,889,496 | 6,896 s and 6,089 s, in two jobs | 3,256 MiB |
 | DEEP (Actions, 4 vCPU, `e7e4958`, with #105) | 298 | 71 | 227 | 446,816,137 | 10,036 s and 8,447 s, in two jobs | 3,284 MiB |
 
@@ -108,75 +108,79 @@ Every check of the table passed. Outside it:
 
 | Configuration | Generated | Distinct | Depth | Time | Peak RSS |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| `AutonomyEnforced.cfg` | 5,198,829 | 887,320 | 26 | 13.3 s | 1,713 MiB |
-| `AutonomyFast.cfg` | 5,259,465 | 903,280 | 26 | 18.0 s | 1,714 MiB |
-| `AutonomyGrantsFast.cfg` | 1,367,759 | 142,497 | 17 | 5.2 s | 767 MiB |
-| `AutonomyGrantsLive.cfg` | 24 | 20 | 7 | 1.1 s | 101 MiB |
-| `AutonomyGrantsStandard.cfg` | 2,309,231 | 236,929 | 18 | 4.8 s | 1,021 MiB |
-| `AutonomyLive.cfg` | 545 | 289 | 11 | 1.4 s | 109 MiB |
-| `AutonomyStandard.cfg` | 43,131,281 | 7,162,864 | 33 | 80.9 s | 2,161 MiB |
-| `BudgetFast.cfg` | 1,127,792 | 28,992 | 17 | 7.0 s | 1,603 MiB |
-| `BudgetFeasible.cfg` | 7,708,149 | 1,666,129 | 9 | 79.7 s | 1,162 MiB |
-| `BudgetFeasibleFast.cfg` | 20,747 | 6,302 | 7 | 1.8 s | 116 MiB |
-| `BudgetFeasibleLive.cfg` | 2,927 | 949 | 7 | 1.5 s | 113 MiB |
-| `BudgetFeasibleWide.cfg` | 15,906,158 | 2,852,473 | 11 | 174.3 s | 1,160 MiB |
-| `BudgetImport.cfg` | 19,041,856 | 1,357,120 | 12 | 216.4 s | 1,163 MiB |
-| `BudgetImportFast.cfg` | 334,592 | 29,408 | 9 | 8.9 s | 274 MiB |
-| `BudgetLive.cfg` | 605,350 | 17,833 | 14 | 18.8 s | 644 MiB |
-| `BudgetMulti.cfg` | 21,353,940 | 2,287,532 | 16 | 153.5 s | 1,163 MiB |
-| `BudgetMultiAdaptive.cfg` | 14,454,483 | 1,746,768 | 15 | 106.4 s | 1,115 MiB |
-| `BudgetShares.cfg` | 380 | 20 | 1 | 1.1 s | 99 MiB |
-| `BudgetStandard.cfg` | 9,243,545 | 189,998 | 16 | 28.3 s | 1,657 MiB |
-| `BudgetUpgrade.cfg` | 89,047,144 | 2,373,888 | 19 | 667.9 s | 2,960 MiB |
-| `BudgetUpgradeFast.cfg` | 1,901,951 | 59,792 | 17 | 7.9 s | 1,598 MiB |
-| `CheckpointFast.cfg` | 129,013 | 80,151 | 19 | 8.2 s | 474 MiB |
-| `CheckpointStandard.cfg` | 4,723,529 | 2,400,544 | 24 | 97.0 s | 899 MiB |
-| `FileLockFast.cfg` | 27,561 | 8,190 | 22 | 1.8 s | 119 MiB |
-| `FileLockForeign.cfg` | 707 | 179 | 9 | 1.2 s | 108 MiB |
-| `FileLockLive.cfg` | 78,772 | 24,505 | 21 | 16.1 s | 520 MiB |
-| `FileLockLiveBoot.cfg` | 9,827 | 3,239 | 13 | 3.6 s | 143 MiB |
-| `FileLockLiveSharing.cfg` | 7,705 | 2,671 | 16 | 2.9 s | 197 MiB |
-| `FileLockSharing.cfg` | 47,934 | 13,347 | 29 | 2.8 s | 162 MiB |
-| `FileLockStandard.cfg` | 362,836 | 90,418 | 32 | 27.3 s | 519 MiB |
-| `InstallLockFast.cfg` | 986,005 | 282,999 | 43 | 8.1 s | 514 MiB |
-| `InstallLockLive.cfg` | 61,861 | 21,215 | 35 | 8.4 s | 422 MiB |
-| `InstallLockStandard.cfg` | 1,139,053 | 329,783 | 51 | 8.1 s | 516 MiB |
-| `LockOrderDeep.cfg` | 271,720 | 56,059 | 18 | 2.2 s | 435 MiB |
-| `LockOrderFast.cfg` | 32,888 | 9,001 | 15 | 1.5 s | 112 MiB |
-| `LockOrderLive.cfg` | 4,980 | 2,034 | 12 | 1.7 s | 104 MiB |
-| `MigrationCloseDeep.cfg` | 856,632 | 242,636 | 35 | 7.3 s | 445 MiB |
-| `MigrationCloseFast.cfg` | 6,545 | 2,090 | 16 | 1.3 s | 107 MiB |
-| `MigrationCloseLive.cfg` | 6,545 | 2,090 | 16 | 1.3 s | 113 MiB |
-| `MigrationCloseStandard.cfg` | 79,284 | 23,450 | 23 | 1.7 s | 114 MiB |
-| `MigrationRestoreDeep.cfg` | 21,515,019 | 10,922,775 | 60 | 68.1 s | 2,180 MiB |
-| `MigrationRestoreFast.cfg` | 249,944 | 136,740 | 45 | 8.3 s | 547 MiB |
-| `MigrationRestoreLive.cfg` | 34,206 | 20,561 | 42 | 3.1 s | 188 MiB |
-| `MigrationRestoreStandard.cfg` | 2,897,808 | 1,415,329 | 46 | 35.7 s | 727 MiB |
-| `MigrationRunDeep.cfg` | 112,057,485 | 25,882,565 | 51 | 163.2 s | 2,157 MiB |
-| `MigrationRunFast.cfg` | 198,155 | 78,444 | 35 | 5.5 s | 266 MiB |
-| `MigrationRunLive.cfg` | 391,252 | 155,272 | 35 | 38.3 s | 795 MiB |
-| `MigrationRunStandard.cfg` | 2,178,966 | 709,641 | 43 | 16.9 s | 587 MiB |
-| `ResumeFast.cfg` | 428,299 | 112,614 | 27 | 6.3 s | 518 MiB |
-| `ResumeSigned.cfg` | 20,326 | 7,187 | 21 | 1.2 s | 116 MiB |
-| `ResumeStandard.cfg` | 10,087,663 | 2,549,996 | 40 | 57.1 s | 730 MiB |
-| `RunControlFast.cfg` | 45,514 | 17,126 | 40 | 2.2 s | 145 MiB |
-| `RunControlLive.cfg` | 4,064 | 1,856 | 37 | 1.4 s | 117 MiB |
-| `RunControlStandard.cfg` | 512,322 | 169,222 | 47 | 8.0 s | 567 MiB |
-| `SyncTxDeep.cfg` | 98,505,628 | 38,182,008 | 118 | 450.0 s | 2,247 MiB |
-| `SyncTxFast.cfg` | 137,673 | 61,873 | 58 | 5.9 s | 315 MiB |
-| `SyncTxLive.cfg` | 274,975 | 123,587 | 58 | 21.0 s | 648 MiB |
-| `SyncTxStandard.cfg` | 1,358,765 | 538,036 | 84 | 17.7 s | 684 MiB |
-| `TaskBeginFast.cfg` | 2,613 | 1,182 | 31 | 1.3 s | 108 MiB |
-| `TaskBeginLive.cfg` | 4,787 | 2,300 | 31 | 1.5 s | 118 MiB |
-| `TaskBeginStandard.cfg` | 13,220 | 4,867 | 36 | 1.3 s | 129 MiB |
-| `TaskTxnDeep.cfg` | 104,457,164 | 25,283,658 | 59 | 228.4 s | 2,203 MiB |
-| `TaskTxnFast.cfg` | 670,067 | 218,732 | 38 | 9.4 s | 562 MiB |
-| `TaskTxnLive.cfg` | 199,800 | 76,682 | 42 | 22.8 s | 832 MiB |
-| `TaskTxnStandard.cfg` | 4,480,112 | 1,296,054 | 49 | 40.8 s | 772 MiB |
-| `TrustDeep.cfg` | 26,001,312 | 5,153,054 | 27 | 35.4 s | 1,946 MiB |
-| `TrustFast.cfg` | 354,251 | 96,573 | 17 | 3.3 s | 281 MiB |
-| `TrustLive.cfg` | 27,846 | 8,445 | 14 | 1.9 s | 110 MiB |
-| `TrustStandard.cfg` | 5,941,042 | 1,327,845 | 23 | 24.6 s | 606 MiB |
+| `AutonomyEnforced.cfg` | 5,198,829 | 887,320 | 26 | 12.6 s | 1,698 MiB |
+| `AutonomyFast.cfg` | 5,259,465 | 903,280 | 26 | 17.2 s | 1,696 MiB |
+| `AutonomyGrantsFast.cfg` | 1,367,759 | 142,497 | 17 | 4.6 s | 773 MiB |
+| `AutonomyGrantsLive.cfg` | 24 | 20 | 7 | 1.1 s | 100 MiB |
+| `AutonomyGrantsStandard.cfg` | 2,309,231 | 236,929 | 18 | 5.4 s | 1,199 MiB |
+| `AutonomyLive.cfg` | 545 | 289 | 11 | 1.3 s | 107 MiB |
+| `AutonomyStandard.cfg` | 43,131,281 | 7,162,864 | 34 | 81.8 s | 2,139 MiB |
+| `BudgetFast.cfg` | 1,127,792 | 28,992 | 17 | 9.2 s | 1,179 MiB |
+| `BudgetFeasible.cfg` | 7,708,149 | 1,666,129 | 9 | 139.8 s | 1,064 MiB |
+| `BudgetFeasibleFast.cfg` | 20,747 | 6,302 | 7 | 1.8 s | 109 MiB |
+| `BudgetFeasibleLive.cfg` | 2,927 | 949 | 7 | 1.4 s | 122 MiB |
+| `BudgetFeasibleWide.cfg` | 15,906,158 | 2,852,473 | 11 | 254.6 s | 1,155 MiB |
+| `BudgetImport.cfg` | 19,041,856 | 1,357,120 | 12 | 300.8 s | 1,046 MiB |
+| `BudgetImportFast.cfg` | 334,592 | 29,408 | 9 | 9.3 s | 348 MiB |
+| `BudgetLive.cfg` | 605,350 | 17,833 | 14 | 17.0 s | 571 MiB |
+| `BudgetMulti.cfg` | 21,353,940 | 2,287,532 | 16 | 213.4 s | 1,008 MiB |
+| `BudgetMultiAdaptive.cfg` | 14,454,483 | 1,746,768 | 15 | 112.5 s | 1,009 MiB |
+| `BudgetShares.cfg` | 380 | 20 | 1 | 1.1 s | 98 MiB |
+| `BudgetStandard.cfg` | 9,243,545 | 189,998 | 17 | 26.2 s | 1,673 MiB |
+| `BudgetUpgrade.cfg` | 89,047,144 | 2,373,888 | 18 | 750.6 s | 2,641 MiB |
+| `BudgetUpgradeFast.cfg` | 1,901,951 | 59,792 | 17 | 7.3 s | 1,571 MiB |
+| `CheckpointFast.cfg` | 129,013 | 80,151 | 19 | 11.3 s | 323 MiB |
+| `CheckpointStandard.cfg` | 4,723,529 | 2,400,544 | 24 | 101.6 s | 863 MiB |
+| `FileLockFast.cfg` | 27,561 | 8,190 | 22 | 1.7 s | 131 MiB |
+| `FileLockForeign.cfg` | 707 | 179 | 8 | 1.2 s | 109 MiB |
+| `FileLockLive.cfg` | 78,772 | 24,505 | 21 | 17.9 s | 563 MiB |
+| `FileLockLiveBoot.cfg` | 9,827 | 3,239 | 13 | 5.5 s | 260 MiB |
+| `FileLockLiveSharing.cfg` | 7,705 | 2,671 | 16 | 3.4 s | 204 MiB |
+| `FileLockSharing.cfg` | 47,934 | 13,347 | 29 | 2.8 s | 159 MiB |
+| `FileLockStandard.cfg` | 362,836 | 90,418 | 32 | 29.5 s | 519 MiB |
+| `InstallLockFast.cfg` | 986,005 | 282,999 | 43 | 8.9 s | 451 MiB |
+| `InstallLockLive.cfg` | 61,861 | 21,215 | 35 | 8.6 s | 237 MiB |
+| `InstallLockStandard.cfg` | 1,139,053 | 329,783 | 51 | 11.8 s | 472 MiB |
+| `LockOrderDeep.cfg` | 271,720 | 56,059 | 18 | 2.1 s | 409 MiB |
+| `LockOrderFast.cfg` | 32,888 | 9,001 | 15 | 1.4 s | 116 MiB |
+| `LockOrderLive.cfg` | 4,980 | 2,034 | 12 | 1.6 s | 105 MiB |
+| `MigrationCloseDeep.cfg` | 856,632 | 242,636 | 35 | 7.1 s | 456 MiB |
+| `MigrationCloseFast.cfg` | 6,545 | 2,090 | 16 | 1.3 s | 108 MiB |
+| `MigrationCloseLive.cfg` | 6,545 | 2,090 | 16 | 1.3 s | 115 MiB |
+| `MigrationCloseStandard.cfg` | 79,284 | 23,450 | 23 | 1.6 s | 115 MiB |
+| `MigrationFinishDeep.cfg` | 37,487,624 | 7,972,112 | 59 | 163.8 s | 544 MiB |
+| `MigrationFinishFast.cfg` | 81,549 | 22,245 | 27 | 1.7 s | 117 MiB |
+| `MigrationFinishLive.cfg` | 81,549 | 22,245 | 27 | 4.3 s | 155 MiB |
+| `MigrationFinishStandard.cfg` | 820,771 | 198,926 | 35 | 10.0 s | 320 MiB |
+| `MigrationRestoreDeep.cfg` | 21,515,019 | 10,922,775 | 60 | 65.8 s | 2,120 MiB |
+| `MigrationRestoreFast.cfg` | 249,944 | 136,740 | 45 | 10.0 s | 445 MiB |
+| `MigrationRestoreLive.cfg` | 34,206 | 20,561 | 42 | 3.4 s | 181 MiB |
+| `MigrationRestoreStandard.cfg` | 2,897,808 | 1,415,329 | 46 | 40.0 s | 758 MiB |
+| `MigrationRunDeep.cfg` | 112,057,485 | 25,882,565 | 51 | 146.2 s | 2,221 MiB |
+| `MigrationRunFast.cfg` | 198,155 | 78,444 | 35 | 6.0 s | 270 MiB |
+| `MigrationRunLive.cfg` | 391,252 | 155,272 | 35 | 38.2 s | 768 MiB |
+| `MigrationRunStandard.cfg` | 2,178,966 | 709,641 | 43 | 16.3 s | 590 MiB |
+| `ResumeFast.cfg` | 428,299 | 112,614 | 27 | 10.6 s | 439 MiB |
+| `ResumeSigned.cfg` | 20,326 | 7,187 | 21 | 1.3 s | 115 MiB |
+| `ResumeStandard.cfg` | 10,087,663 | 2,549,996 | 40 | 76.2 s | 704 MiB |
+| `RunControlFast.cfg` | 45,514 | 17,126 | 40 | 2.4 s | 155 MiB |
+| `RunControlLive.cfg` | 4,064 | 1,856 | 37 | 1.4 s | 125 MiB |
+| `RunControlStandard.cfg` | 512,322 | 169,222 | 47 | 7.5 s | 456 MiB |
+| `SyncTxDeep.cfg` | 98,505,628 | 38,182,008 | 118 | 558.5 s | 2,057 MiB |
+| `SyncTxFast.cfg` | 137,673 | 61,873 | 58 | 6.6 s | 329 MiB |
+| `SyncTxLive.cfg` | 274,975 | 123,587 | 58 | 20.5 s | 624 MiB |
+| `SyncTxStandard.cfg` | 1,358,765 | 538,036 | 84 | 16.3 s | 673 MiB |
+| `TaskBeginFast.cfg` | 2,613 | 1,182 | 31 | 1.2 s | 107 MiB |
+| `TaskBeginLive.cfg` | 4,787 | 2,300 | 31 | 1.5 s | 121 MiB |
+| `TaskBeginStandard.cfg` | 13,220 | 4,867 | 36 | 1.4 s | 119 MiB |
+| `TaskTxnDeep.cfg` | 104,457,164 | 25,283,658 | 59 | 227.2 s | 2,200 MiB |
+| `TaskTxnFast.cfg` | 670,067 | 218,732 | 38 | 10.5 s | 452 MiB |
+| `TaskTxnLive.cfg` | 199,800 | 76,682 | 42 | 23.2 s | 871 MiB |
+| `TaskTxnStandard.cfg` | 4,480,112 | 1,296,054 | 49 | 44.6 s | 761 MiB |
+| `TrustDeep.cfg` | 26,001,312 | 5,153,054 | 27 | 32.5 s | 1,943 MiB |
+| `TrustFast.cfg` | 354,251 | 96,573 | 17 | 3.7 s | 262 MiB |
+| `TrustLive.cfg` | 27,846 | 8,445 | 14 | 2.0 s | 101 MiB |
+| `TrustStandard.cfg` | 5,941,042 | 1,327,845 | 23 | 24.2 s | 592 MiB |
 
 The time is the one of the largest profile that has the check, with others running beside it.
 

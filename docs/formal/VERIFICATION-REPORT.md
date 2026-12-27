@@ -1,7 +1,7 @@
 # Formal verification report: 0.1.6-beta.4.1
 
 State of the TLA+ models of Foker at the end of the consolidation of `0.1.6-beta.4.1` (`f3429cd`), with the changes that this
-report comes with and the pull request #105 (`37ea034`), which was merged meanwhile. The guide for daily work is
+report comes with and the pull requests #105 (`37ea034`) and #107 (`9128100`), which were merged meanwhile. The guide for daily work is
 [README.md](README.md); the join between each property and the code is in [traceability.md](traceability.md).
 
 **What this shows.** TLC visited every state of small models of the critical mechanisms, and no property failed.
@@ -21,6 +21,7 @@ domain and without symmetry. Both are temporal formulas.
 | [`InstallLock`](../../formal/core/InstallLock.tla) | lock of the installer | `install/src/state.ts` | 3 | 0 | 1 | 3 | 5 | 3 |
 | [`LockOrder`](../../formal/core/LockOrder.tla) | order in which commands nest their locks | `engine/src/tasks/storage.ts` | 2 | 0 | 1 | 3 | 2 | 1 |
 | [`MigrationClose`](../../formal/core/MigrationClose.tla) | from an increment to a closed task: scope, absent checks, status | `autofoker/src/tasks.ts` | 14 | 0 | 1 | 4 | 17 | 6 |
+| [`MigrationFinish`](../../formal/core/MigrationFinish.tla) | comparison, correction, rehearsal and `autofoker finish` | `autofoker/src/finish.ts` | 9 | 0 | 1 | 4 | 11 | 4 |
 | [`MigrationRestore`](../../formal/core/MigrationRestore.tla) | saved states of a migration | `autofoker/src/migration/recover.ts` | 6 | 2 | 1 | 4 | 11 | 5 |
 | [`MigrationRun`](../../formal/core/MigrationRun.tla) | start, decisions and rollback of a migration | `autofoker/src/migration/run.ts` | 6 | 1 | 1 | 4 | 11 | 5 |
 | [`Resume`](../../formal/core/Resume.tla) | who takes an item out of a pause | `autofoker/src/resume.ts` | 7 | 0 | 0 | 4 | 12 | 5 |
@@ -35,14 +36,14 @@ domain and without symmetry. Both are temporal formulas.
 | [`BudgetFeasible`](../../formal/budget/BudgetFeasible.tla) | policy that defers claims | `autofoker/src/budget/adaptive.ts` | 6 | 4 | 2 | 4 | 2 | 0 |
 | [`BudgetImport`](../../formal/budget/BudgetImport.tla) | import of usage | `autofoker/src/budget/ledger.ts` | 5 | 4 | 0 | 2 | 1 | 0 |
 | [`BudgetMulti`](../../formal/budget/BudgetMulti.tla) | several reservations and adaptive plans | `autofoker/src/budget/adaptive.ts` | 9 | 5 | 0 | 2 | 1 | 0 |
-| **19 models** | | | **126** | **41** | **20** | **80** | **163** | **64** |
+| **20 models** | | | **135** | **41** | **21** | **84** | **174** | **68** |
 
-- **Invariants:** 126.
-- **Temporal properties:** 61 (41 action properties and 20 liveness properties).
-- **Mutants:** 163. Each is a known defect that must violate exactly the property that its manifest names.
-- **Witnesses:** 64 interesting states that must be reachable, so that a green model is not an empty one.
+- **Invariants:** 135.
+- **Temporal properties:** 62 (41 action properties and 21 liveness properties).
+- **Mutants:** 174. Each is a known defect that must violate exactly the property that its manifest names.
+- **Witnesses:** 68 interesting states that must be reachable, so that a green model is not an empty one.
 
-`MigrationClose` came with the pull request #105 and is not in `0.1.6-beta.4.1`.
+`MigrationClose` came with the pull request #105 and `MigrationFinish` with #107. They are not in `0.1.6-beta.4.1`.
 
 ## Performance and states explored
 
@@ -51,9 +52,9 @@ that must pass. Every check gave the verdict that was expected.
 
 | Profile | Checks | Configurations | Mutants and witnesses | Distinct states | Wall time | Largest TLC process |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| FAST | 266 | 39 | 227 | 3,605,249 | 84 s | 1,732 MiB |
-| STANDARD | 286 | 59 | 227 | 27,792,992 | 255 s | 2,155 MiB |
-| RELEASE | 296 | 69 | 227 | 140,099,228 | 896 s | 2,960 MiB |
+| FAST | 283 | 41 | 242 | 3,649,739 | 89 s | 1,706 MiB |
+| STANDARD | 304 | 62 | 242 | 28,036,408 | 269 s | 2,149 MiB |
+| RELEASE | 315 | 73 | 242 | 148,314,756 | 978 s | 2,641 MiB |
 | DEEP (Actions, 4 vCPU, `f3429cd`) | 270 | 66 | 204 | 440,889,496 | 6,896 s and 6,089 s, in two jobs | 3,256 MiB |
 | DEEP (Actions, 4 vCPU, `e7e4958`, with #105) | 298 | 71 | 227 | 446,816,137 | 10,036 s and 8,447 s, in two jobs | 3,284 MiB |
 
@@ -93,8 +94,9 @@ TLC, or the review that a model started, found these defects in the code. Each h
 and the old behaviour stays as a mutant.
 
 - 22 in the core mechanisms: [table with mutant and test](README.md#real-defects-found).
-- 5 in the closing of a migration, with the pull request #105: the mutants marked as fixed in
-  [`MigrationClose.checks.json`](../../formal/core/MigrationClose.checks.json).
+- 10 in the closing of a migration, with the pull requests #105 and #107: the five mutants marked as fixed in each of
+  [`MigrationClose.checks.json`](../../formal/core/MigrationClose.checks.json) and
+  [`MigrationFinish.checks.json`](../../formal/core/MigrationFinish.checks.json).
 - 2 in the token budget: usage with unknown counts that was forgotten after a compaction, and states compacted by an
   older version that had no tally for each operation ([counterexamples](../budget/formal-verification.md#counterexamples)).
 
@@ -129,8 +131,8 @@ tests that the row cites were run. All 47 are now detected. The first pass left 
 | `FileLock.HolderKeepsLock`, `RightIsExclusive` | The tests of a blind release and of the right of a living process existed and were not cited |
 | `SyncTx.EditKept`, `StagingIsHarmless`, `JournalCoversChanges` | The row named a test or a place that was too general |
 
-The 47 were repeated, with the same result, on the code that the pull request #105 changed. The other models, `MigrationClose`
-among them, have the same table, and their mutants were not repeated in the code. `MigrationRun.CommandsEnd` cites no
+The 47 were repeated, with the same result, on the code that the pull requests #105 and #107 changed. The other models,
+`MigrationClose` and `MigrationFinish` among them, have the same table, and their mutants were not repeated in the code. `MigrationRun.CommandsEnd` cites no
 test: that every command of a migration ends is shown only in the model.
 
 ## Assumptions
@@ -187,13 +189,13 @@ is not lifted without a person, that a damaged checkpoint is skipped, that `sync
 with checkpoint, restore and rollback, and the uninstall. The native package of `linux-x64` was built on the computer of the
 maintainer, so that run does not compare it. The same script passed there. `linux-arm64` was compared and not installed.
 
-## Effect of the pull request #105
+## Effect of the pull requests #105 and #107
 
-It added the model `MigrationClose` and changed sources that are modelled here, so earlier results did not cover them:
+They added the models `MigrationClose` and `MigrationFinish` and changed sources that are modelled here, so earlier results did not cover them:
 
 | Changed source | Models concerned |
 | --- | --- |
-| `autofoker/src/migration/`, `autofoker/src/tasks.ts`, `engine/src/capabilities.ts` | `MigrationClose`, `MigrationRun`, `MigrationRestore` |
+| `autofoker/src/migration/`, `tasks.ts`, `finish.ts`, `engine/src/capabilities.ts` | `MigrationClose`, `MigrationFinish`, `MigrationRun`, `MigrationRestore` |
 | `autofoker/src/workflow.ts`, `store.ts`, `continuity.ts`, `evidence.ts` | `RunControl`, `Resume`, `Checkpoint`, `AutonomyGrants` |
 | `engine/src/tasks/transaction.ts`, `gates.ts`, `baseline.ts` | `TaskTxn`, `TaskBegin`, `Autonomy` |
 | `engine/src/authz/preflight.ts`, `engine/src/config.ts`, `engine/src/scope.ts` | `Trust`, `TaskTxn` |
@@ -201,9 +203,13 @@ It added the model `MigrationClose` and changed sources that are modelled here, 
 | Verification on the new code | Result |
 | --- | --- |
 | STANDARD on the merge `37ea034` ([run 52003999923](https://github.com/Luis000923/Foker/actions/runs/52003999923)) | 286 checks, as expected |
+| STANDARD on the merge `9128100` ([run 52023948445](https://github.com/Luis000923/Foker/actions/runs/52023948445)) | 304 checks, as expected |
 | FAST, STANDARD and RELEASE with the present models, on this computer | The table above |
 | The 47 changes in the code and the tests that the traceability cites | All detected |
-| DEEP with the present models ([run 52009052508](https://github.com/Luis000923/Foker/actions/runs/52009052508)) | 298 checks, as expected, `FileLockWide.cfg` and `Autonomy.cfg` among them |
+| DEEP with #105 and without #107 ([run 52009052508](https://github.com/Luis000923/Foker/actions/runs/52009052508)) | 298 checks, as expected, `FileLockWide.cfg` and `Autonomy.cfg` among them |
+
+DEEP was not repeated after #107. That pull request changes no earlier model, and its own largest configuration,
+`MigrationFinishDeep.cfg`, is also in RELEASE.
 
 A model does not read the code: a green profile on a new commit shows that the models still hold, and the tests show that
 the code still follows them. When a source of the first table changes again, repeat RELEASE and DEEP before publishing,
