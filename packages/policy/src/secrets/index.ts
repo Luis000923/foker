@@ -68,13 +68,14 @@ export function findJwtSpans(text: string, head: number, part: number, wordEnd: 
 }
 
 /** PEM private keys, up to their first END marker when there is one; one pass for any number of markers. */
-const PEM_REST = /(?:(?:\\r)?(?:\\n|\r?\n)[ \t]*[A-Za-z0-9+/=]{16,})+/y;
+const PEM_REST =
+  /(?:(?:(?:\\r)?(?:\\n|\r?\n)[ \t]*)+(?:(?:Proc-Type|DEK-Info|Version|Comment): [^\r\n\\]*|[A-Za-z0-9+/=]{16,}|[A-Za-z0-9+/]{2,15}={1,2}(?![\w=])|=[A-Za-z0-9+/]{4}(?![\w=])))+/y;
 function findPemSpans(text: string): Span[] {
-  const ends = [...text.matchAll(/-----END (?:[A-Z0-9]+ )?PRIVATE KEY-----/g)];
+  const ends = [...text.matchAll(/-----END (?:[A-Z0-9]+ )?PRIVATE KEY(?: BLOCK)?-----/g)];
   const found: Span[] = [];
   let next = 0;
   let consumed = 0;
-  for (const begin of text.matchAll(/-----BEGIN (?:[A-Z0-9]+ )?PRIVATE KEY-----/g)) {
+  for (const begin of text.matchAll(/-----BEGIN (?:[A-Z0-9]+ )?PRIVATE KEY(?: BLOCK)?-----/g)) {
     if (begin.index < consumed) continue;
     const body = begin.index + begin[0].length;
     while (next < ends.length && (ends[next] as RegExpExecArray).index < body) next++;

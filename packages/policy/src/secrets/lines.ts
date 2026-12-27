@@ -7,6 +7,15 @@ const MARK = '[REDACTED:private-key-pem]';
 const KEY_LINES = 400;
 /** With nothing like a key in this many lines, it was only named in a message, or its end is missing. */
 const PATIENCE = 12;
+/** Environment variables and headers, as a program prints them. For output only: in source they are mostly names. */
+const NAMED =
+  /\b([A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_KEY|ACCESS_KEY|PRIVATE_KEY) {0,3}= {0,3}["']?|(?:Bearer|Basic) {1,3})([^\s"'$<>*[\]{}()]{12,})/g;
+/** The rules for one line of the output of a program, over those that `text` already went through. */
+export function redactOutputLine(text: string): string {
+  return text
+    .replace(GCP_KEY, '$1[REDACTED:gcp-service-account]')
+    .replace(NAMED, (all, name, value) => (/\d/.test(value) ? `${name}[REDACTED:named-secret]` : all));
+}
 /**
  * How the DER or OpenSSH body of a private key begins, for the output that lost the BEGIN line: PKCS#1, PKCS#8, SEC 1 and
  * `openssh-key-v1`. Certificates and public keys begin in another way.
@@ -15,10 +24,10 @@ const KEY_START =
   /(?<![A-Za-z0-9+/])(?:MII[A-Za-z0-9+/]{3}(?:IBAAK[BC]|IBADANBgkqhkiG9w0BAQEFAASC)|MI[GH][A-Za-z0-9+/]AgEAMB|MHcCAQEE|MIGkAgEBBD|MC4CAQAwBQYDK2Vw|b3BlbnNzaC1rZXktdjE)[A-Za-z0-9+/=]*/;
 /** A whole line of a PEM body: the widths that the usual programs write. */
 const BODY = /(?:^|[^A-Za-z0-9+/=])([A-Za-z0-9+/]{64}|[A-Za-z0-9+/]{70}|[A-Za-z0-9+/]{76})(?:\\[nr]|["'`,;\s])*$/;
-const PUBLIC = /-{4,5} ?(BEGIN|END) (?!(?:[A-Z0-9]+ )*PRIVATE)[A-Z0-9 ]{3,60}-{4,5}/;
+const PUBLIC = /^-{4,5} ?BEGIN (?!(?:[A-Z0-9]+ )*PRIVATE)[A-Z0-9 ]{3,60}-{4,5}$/;
 /** The first part of a token with a known beginning, cut by the end of the line. */
 const CUT_TOKEN =
-  /(?<![A-Za-z0-9])(?:gh[opsur]_|github_pat_|glpat-|xox[abpr]-|sk-ant-|sk-proj-|AKIA|ASIA|eyJ)[A-Za-z0-9_.-]{4,400}(\\?)$/;
+  /(?<![A-Za-z0-9])(?:gh[opsur]_|github_pat_|glpat-|xox[abpr]-|sk-ant-|sk-proj-|AKIA|ASIA|eyJ(?=[\w-]{10}))([A-Za-z0-9_.-]{0,400}?)(\\?)$/;
 const CUT_REST = /^(\s*["']?)([A-Za-z0-9_.-]{6,})/;
 const PEM_HEADER = /\b(?:Proc-Type|DEK-Info|Comment|Version|Subject):/;
 /** One field of a service account, whatever line its other fields are on. */
@@ -71,12 +80,13 @@ export function lineRedactor(redactLine: (line: string) => string = redactSecret
   let piece = false;
   let cut = false;
   const single = (line: string) => {
-    let out = redactLine(line).replace(GCP_KEY, '$1[REDACTED:gcp-service-account]');
+    let out = redactOutputLine(redactLine(line));
     if (cut)
       out = out.replace(CUT_REST, (all, before, rest) => (/\d/.test(rest) ? `${before}[REDACTED:cut-token]` : all));
     const part = CUT_TOKEN.exec(out);
     cut = part !== null;
-    return part ? `${out.slice(0, part.index)}[REDACTED:cut-token]${part[1]}` : out;
+    // With the prefix alone, all of the secret is in the next line.
+    return part?.[1] ? `${out.slice(0, part.index)}[REDACTED:cut-token]${part[2]}` : out;
   };
   const open = (line: string): string => {
     const begin = BEGIN.exec(line);
@@ -93,8 +103,6 @@ export function lineRedactor(redactLine: (line: string) => string = redactSecret
   };
   /** Outside a key, or where one was left without an end. */
   const outside = (raw: string, line: string): string => {
-    const mark = PUBLIC.exec(line);
-    if (mark) published = mark[1] === 'BEGIN';
     const start = KEY_START.exec(line);
     if (start) {
       const rest = line.slice(start.index + start[0].length);
@@ -104,10 +112,14 @@ export function lineRedactor(redactLine: (line: string) => string = redactSecret
       quiet = 0;
       return text;
     }
-    const body = published ? null : BODY.exec(line.replace(HEX, ' '));
+    const found = BODY.exec(line);
+    const body = found && !published && !/^[0-9a-f]+$/.test(found[1] as string) ? found : null;
+    // Only what follows its mark at once is public.
+    published = PUBLIC.test(line.trim()) || (published && found !== null);
     if (body && /\d/.test(body[1] as string) && /[a-z]/.test(body[1] as string) && /[A-Z]/.test(body[1] as string)) {
       piece = true;
-      return MARK;
+      const at = line.indexOf(body[1] as string, body.index);
+      return `${single(line.slice(0, at))}${MARK}${line.slice(at + (body[1] as string).length)}`;
     }
     // The short line that ends the body.
     const last = (piece || pending) && /^[A-Za-z0-9+/]{2,75}={1,2}$/.test(line.trim());

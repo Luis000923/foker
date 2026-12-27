@@ -9,6 +9,7 @@ import {
   compactMode,
   compactText,
   compactUsage,
+  LineSplitter,
   LogWriter,
   personalLanguage,
   readLog,
@@ -18,6 +19,7 @@ import {
   savePersonalLanguage,
   shrinkPayload,
 } from '@foker/engine';
+import { redactOutputLine, redactSecrets } from '@foker/policy';
 import { test } from 'vitest';
 
 const project = () => mkdtemp(join(tmpdir(), 'foker-compact-'));
@@ -341,4 +343,22 @@ test('foker log hides what an older version stored, also in a range and in a sea
   for (const options of [{}, { from: 3, to: 5 }, { grep: 'FakeKey9' }])
     assert.doesNotMatch(JSON.stringify((await readLog(root, writer.id, options)).lines), /FakeKey9/);
   assert.equal((await readLog(root, writer.id, { grep: 'Error' })).lines[0]?.text, 'Error: after');
+});
+
+test('a very long line is not parted inside a secret, wherever the pieces arrive', () => {
+  const secret = `aB3dE5fG7hJ9${'kL2mN4pQ6rS8tU1vW3xY'}`;
+  const hide = (l: string) => redactOutputLine(redactSecrets(l));
+  for (const name of ['password: ', 'Authorization: Bearer ', '{"api_key": "'])
+    for (const fill of ['x ', 'x'])
+      for (const back of [0, 5, 4090, 9000]) {
+        const out: string[] = [];
+        const splitter = new LineSplitter((l) => out.push(l), hide);
+        const head = fill.repeat(Math.ceil((1024 * 1024 + 10) / fill.length)) + ' ' + name;
+        const text = `${head}${secret}" ${'y '.repeat(back)}`;
+        splitter.write(Buffer.from(text.slice(0, head.length + 3)));
+        splitter.write(Buffer.from(text.slice(head.length + 3)));
+        splitter.end();
+        assert.equal(out.join(''), text);
+        assert.ok(!out.map(hide).join('').includes(secret), `${name} ${back}`);
+      }
 });

@@ -44,7 +44,7 @@ JSON answers, handoffs by reference, output rules in the roles and a tool catalo
   `shrinkPayload` lost notices such as `process killed`, and changed long numbers and repeated keys in JSON.
 - The redaction has memory. The length of a key has no limit, and its body is also known without the BEGIN line: by the first
   bytes of the usual formats, or by whole lines of the width of a PEM body. A token with a known prefix that the end of a
-  line cuts is hidden on both sides. `foker log` redacts again when it reads, because an older version may have stored a key.
+  line cuts is hidden on both sides if the rest has a digit, and so are the values of variables such as `NPM_TOKEN`. `foker log` redacts again when it reads, because an older version may have stored a key.
 - Its limits: a short or oddly cut piece of a secret, without its beginning or its end, cannot be told from other text. A
   base64 line of the width of a PEM body is hidden even if it is no key, and while a key is open, so is what looks like it.
 - Logs are files `0600` in a folder `0700`, already redacted. At most 200 logs and 200 MB are kept; they do not expire by age.

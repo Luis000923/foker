@@ -129,13 +129,13 @@ test('the body of a key is known without its BEGIN, and what is public stays', (
 
 test('a token cut by the end of a line is hidden on both sides', () => {
   const token = `ghp_${'abcdefghijklmnopqrstuvwxyz'}0123456789`;
-  for (const at of [10, 20, 30])
+  for (const at of [4, 6, 10, 20, 30])
     for (const glue of ['', '\\']) {
       const out = run([
         `curl -H "Authorization: ${token.slice(0, at)}${glue}`,
         `${token.slice(at)}" https://example.test`,
       ]);
-      assert.doesNotMatch(out.join('\n'), /ghp_|0123456789/);
+      assert.doesNotMatch(out.join('\n'), /ghp_a|0123456789/);
       assert.match(out[1] as string, /https:\/\/example\.test$/);
     }
   const plain = ['the prefix is ghp_', 'error 12 in line', 'uses sk-learn', 'version10 is old'];
@@ -146,4 +146,30 @@ test('a text that was cut in the middle of a key does not show it', () => {
   const text = [mark('BEGIN'), ...lines(3)].join('\n');
   assert.equal(redactSecrets(text), '[REDACTED:private-key-pem]');
   assert.equal(redactSecrets(`${text}\nError: read failed`), '[REDACTED:private-key-pem]\nError: read failed');
+});
+
+test('a public mark in a message does not turn off the search, and the text around a key stays', () => {
+  for (const m of ['error: missing -----BEGIN CERTIFICATE----- header', '-----BEGIN PUBLIC KEY-----'])
+    assert.doesNotMatch(run([m, ...progress(50), ...lines(25)]).join('\n'), /MIIE/);
+  assert.equal(run([`Error: expected digest ${body(1)}`])[0], 'Error: expected digest [REDACTED:private-key-pem]');
+});
+
+test('a cut key with headers, or of PGP, does not show its body', () => {
+  const headers = ['Proc-Type: 4,ENCRYPTED', 'DEK-Info: AES-128-CBC,00FF', ''];
+  assert.doesNotMatch(redactSecrets([mark('BEGIN', 'RSA '), ...headers, ...lines(5)].join('\n')), /MIIE/);
+  const pgp = `-----BEGIN PGP ${'PRIVATE'} KEY BLOCK-----`;
+  assert.doesNotMatch(redactSecrets([pgp, '', ...lines(5), '=aB3d'].join('\n')), /MIIE|aB3d/);
+});
+
+test('named secrets of the environment and of headers are hidden in output', () => {
+  const v = `aB3dE5fG7hJ9${'kL2mN4pQ'}`;
+  for (const l of [`DB_PASSWORD=${v}`, `export NPM_TOKEN="${v}"`, `Authorization: Bearer ${v}`])
+    assert.ok(!(run([l])[0] as string).includes(v), l);
+  const plain = [
+    'PASSWORD=$DB_PASSWORD_2026',
+    'INPUT_TOKENS=1234567890123',
+    'Basic authentication is needed',
+    'TOKEN=***',
+  ];
+  assert.deepEqual(run(plain), plain);
 });

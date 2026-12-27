@@ -8,7 +8,7 @@
  */
 import { StringDecoder } from 'node:string_decoder';
 import { FokerError } from '@foker/core';
-import { DEFAULT_POLICY, lineRedactor, redact, runCheck } from '@foker/policy';
+import { DEFAULT_POLICY, lineRedactor, redact, redactOutputLine, runCheck } from '@foker/policy';
 import { trustDenialMessage, trustOptions, trustState } from '../authz/trust.js';
 import { loadConfig } from '../config.js';
 import { runDependencyCheck } from '../dependencies.js';
@@ -36,7 +36,8 @@ export * from './store.js';
 
 /** Línea más larga que se acumula antes de partirla (protege la RAM ante salidas sin saltos). */
 const MAX_PENDING_LINE = 1024 * 1024;
-const LONGEST_WORD = 64 * 1024;
+const CUT_WINDOW = 32 * 1024;
+const CUT_MARGIN = 4 * 1024;
 
 export interface ExecOptions {
   /** Un adaptador puede restringir (nunca ampliar) la autorización al hash revisado. */
@@ -91,10 +92,13 @@ export interface ExecResult {
 }
 
 /** Partidor de líneas por stream con decodificación UTF-8 segura entre fragmentos. */
-class LineSplitter {
+export class LineSplitter {
   private readonly decoder = new StringDecoder('utf8');
   private pending = '';
-  constructor(private readonly emit: (line: string) => void) {}
+  constructor(
+    private readonly emit: (line: string) => void,
+    private readonly redactLine: (text: string) => string,
+  ) {}
   write(chunk: Buffer) {
     this.pending += this.decoder.write(chunk);
     let start = 0;
@@ -104,13 +108,22 @@ class LineSplitter {
     }
     this.pending = this.pending.slice(start);
     if (this.pending.length > MAX_PENDING_LINE) {
-      // Cut where no word is broken, so that the two halves of a secret do not go apart.
-      const tail = this.pending.slice(-LONGEST_WORD);
-      const space = Math.max(...[' ', '\t', '"', "'", ','].map((c) => tail.lastIndexOf(c)));
-      const at = space < 0 ? this.pending.length : this.pending.length - tail.length + space + 1;
+      const at = this.cut();
       this.emit(this.pending.slice(0, at));
       this.pending = this.pending.slice(at);
     }
+  }
+  /**
+   * Where a line without an end can be parted: the halves have to be redacted as the whole is. The last characters stay for
+   * the next piece, because the value of a name that ends the text may not have come yet.
+   */
+  private cut(): number {
+    const window = this.pending.slice(-CUT_WINDOW);
+    const start = this.pending.length - window.length;
+    const whole = this.redactLine(window);
+    for (let at = window.length - CUT_MARGIN; at > CUT_MARGIN; at -= 397)
+      if (this.redactLine(window.slice(0, at)) + this.redactLine(window.slice(at)) === whole) return start + at;
+    return start;
   }
   end() {
     this.pending += this.decoder.end();
@@ -190,9 +203,10 @@ export async function execCheck(root: string, name: string, options: ExecOptions
 
   let command: ExecResult['command'];
   if ('run' in check) {
+    const whole = (text: string) => redactOutputLine(redact(text, env, allowlist));
     const splitters = {
-      stdout: new LineSplitter((line) => record('stdout', line)),
-      stderr: new LineSplitter((line) => record('stderr', line)),
+      stdout: new LineSplitter((line) => record('stdout', line), whole),
+      stderr: new LineSplitter((line) => record('stderr', line), whole),
     };
     let exitSignal: string | null = null;
     const result = await runCheck(
