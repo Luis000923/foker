@@ -338,6 +338,9 @@ async function plan(ctx: Context, root: string, mode: Mode) {
       exitCode: 0,
       human: `Se escribirían ${planned.files.length} archivos y ${planned.items.length} tareas.\n`,
     };
+  // A state that this version cannot read is refused before any document changes.
+  const store = new StateStore(root);
+  if (await store.exists()) await store.load();
   // Proyecto previo (README o package.json ajenos y sin .foker/project.json): la atribución no se asume.
   const existing =
     !existsSync(join(root, ATTRIBUTION_PROJECT_FILE)) &&

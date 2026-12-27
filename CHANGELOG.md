@@ -25,6 +25,7 @@ El detalle de cada versión, con evidencias y límites, está en [docs/versions/
   - una tarea que vuelve al plan ya no queda hecha con la evidencia de la primera vez, y otra puede usar su id;
   - las tareas que pidió la persona ya no desaparecen;
   - un plan que cambia trabajo en curso se rechaza (`FKR-TSK-002`) sin escribir nada.
+  - un estado que esta versión no puede leer se rechaza antes de cambiar ningún documento.
 - `foker sync` a la vez en el mismo proyecto: dos procesos podían escribir al mismo tiempo, el que esperaba podía recibir
   un error del sistema en vez de `FKR-SYN-002`, y a veces quedaba un cerrojo abandonado. Ahora usa el mismo cerrojo que
   las tareas.
