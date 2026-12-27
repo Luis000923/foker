@@ -57,7 +57,13 @@ const criteriaKept = (before: string[], after: string[]) => before.every((c) => 
 const rows = [
   ...REQUESTS.map(([scenario, text]) => {
     const run = (balanced: boolean) =>
-      optimizePrompt({ recognition: null, skills: [], text, language: 'en', balanced }).tasks;
+      optimizePrompt({
+        recognition: null,
+        skills: [],
+        text,
+        language: 'en',
+        ...(balanced ? { balanced: { existing: [] } } : {}),
+      }).tasks;
     const [a, b] = [run(false), run(true)];
     const said = b.flatMap((t) => [t.title, ...t.criteria.map((c) => c.text)]);
     return {

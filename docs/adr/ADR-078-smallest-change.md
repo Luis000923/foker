@@ -34,12 +34,17 @@ are theirs, on Claude Code without Foker, and were not repeated here.
    file. There is no command: a person changes one line. `strict` and `adaptive` were not added: ADR-073 already adapts
    to size and risk, and `strict` would only ask for more text.
 2. **Tests belong to the work.** With `balanced`, "and tests" becomes a criterion of each unit of code of the request.
-   End-to-end, integration or load tests, tests of something named, and tests with no unit of code to go to stay a unit.
-   If a unit has no room for one more criterion, nothing is joined. A list in a file is not touched: a person cut it.
-3. **Twins are one unit.** Planned units with the same role, kind, tier, dependencies, context, skills and priority are
-   joined, up to six scopes. The scope and the checks are the union. Work with a risk that the router knows (sessions,
-   payments, data, secrets) is never joined, and preparation, approval, quality, security and delivery stay as they are.
-4. **A run keeps its cut.** Changing the setting does not divide or join a plan that already began.
+   It is all or nothing: if one unit cannot take it (a security review, a unit that the backlog already has, one without
+   room), the tests stay a unit. The words are a closed list, so end-to-end tests, tests of something named and "fix the
+   tests" stay a unit too. The unit that takes the tests keeps the scope that the person authorized, not a narrower
+   proposal. A list in a file is not touched: a person cut it.
+3. **Twins are one unit.** Planned entities and public pages with the same role, kind, tier, dependencies, context,
+   skills and priority are joined, up to six scopes. The scope and the checks are the union. Private pages, integrations
+   and sessions are never joined, nor is a title with a risk that the router knows or a common name of people, access or
+   money. That list of names is lexical: a delicate entity with another name can be joined, with its checks intact.
+   Preparation, approval, quality, security and delivery stay as they are.
+4. **A run keeps its cut.** A plan that already has units joins again only what its stored titles show as joined.
+   Changing the setting, or adding a page, does not open finished units again.
 5. **One rule in the brief of code**, adapted from Ponytail: 492 characters, once for each unit, and none at the start.
    It says what may never be cut.
 6. **Review of complexity on request.** The skill `code-review` names a reference that is read only when a person asks.
@@ -58,9 +63,8 @@ without it.
 
 ## Evidence
 
-`node scripts/bench-simplicity.ts` runs no model. In twelve scenarios the units go from 59 to 42 (−29 %), and every title,
-scope and check is still there. Most of it is in the two applications (42 to 30). Seven requests that ended in tests
-were written by the author of the change, so the percentage describes these scenarios and not the work of real projects.
+`node scripts/bench-simplicity.ts` runs no model. In twelve scenarios the units go from 59 to 44 (−25 %), and every title,
+scope and check is still there. Most of it is in the two applications (42 to 32). The scenarios were written by the author of the change, so the percentage describes these scenarios and not the work of real projects.
 
 Not known until a paid run is authorized: cost, tokens, quality, and whether agents follow the rule.
 

@@ -15,8 +15,8 @@ import { parse } from 'yaml';
 import { sanitizeText } from '../protect.js';
 import { recognizeProject } from '../recognize.js';
 import { isBalanced } from '../simplicity.js';
-import { loadModels, PATHS, readInside } from '../store.js';
-import type { TaskInput } from '../tasks.js';
+import { loadModels, PATHS, readInside, StateStore } from '../store.js';
+import { type TaskInput, taskKey } from '../tasks.js';
 import { technologyIds, technologyProfile } from '../technology/index.js';
 import { describeTasks, type PromptProject } from './index.js';
 import type { SkillInfo } from './skills.js';
@@ -93,6 +93,12 @@ async function mapPaths(root: string): Promise<string[]> {
   }
 }
 
+async function backlogKeys(root: string): Promise<string[]> {
+  const store = new StateStore(root);
+  if (!(await store.exists())) return [];
+  return (await store.load()).items.filter((i) => i.status !== 'cancelled').map((i) => taskKey(i.title));
+}
+
 export async function loadPromptProject(root: string): Promise<PromptProject> {
   const config = await loadConfig(root).then(
     (loaded) => loaded.config,
@@ -118,7 +124,7 @@ export async function loadPromptProject(root: string): Promise<PromptProject> {
     paths,
     requirements: documents.join('\n'),
     checks: Object.keys(config?.validation?.checks ?? {}),
-    balanced: isBalanced(models),
+    ...(isBalanced(models) ? { balanced: { existing: await backlogKeys(root) } } : {}),
   };
 }
 

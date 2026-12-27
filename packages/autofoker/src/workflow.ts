@@ -96,7 +96,7 @@ import {
   route,
   tierIndex,
 } from './router.js';
-import { isBalanced, isMerged, mergeSiblings, simplicitySteps } from './simplicity.js';
+import { isBalanced, mergeSiblings, simplicitySteps } from './simplicity.js';
 import { cancellationStop } from './stop.js';
 import { loadModels, PATHS, readInside, StateStore, validateProject } from './store.js';
 import { spentSoFar } from './usage.js';
@@ -190,8 +190,12 @@ export async function planProject(
   const resolved = resolveProject(project, options.target);
   const planned = planItems(resolved, options.floors ?? (await agentFloors()));
   const store = new StateStore(root);
-  const merge = (await store.exists()) ? isMerged((await store.load()).items) : isBalanced(await loadModels(root));
-  const items = merge ? mergeSiblings(planned) : planned;
+  const units = (await store.exists()) ? (await store.load()).items.filter((i) => /^T\d+$/.test(i.id)) : [];
+  const items = units.length
+    ? mergeSiblings(planned, new Map(units.map((i) => [i.id, i.title])))
+    : isBalanced(await loadModels(root).catch(() => null))
+      ? mergeSiblings(planned)
+      : planned;
   topoOrder(items);
   const contents: [string, string][] = [
     [PATHS.answers, canonicalAnswers(project)],

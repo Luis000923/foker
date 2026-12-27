@@ -1142,7 +1142,7 @@ async function runAutofoker(ctx: Context): Promise<Result> {
       const vetted = vetTaskSkills(scoped, project ? project.skills.map((s) => s.name) : null);
       const enriched = project ? enrichTaskInputs(vetted.inputs, project, getMessageLanguage()) : vetted.inputs;
       // A list in a file is already cut by the person.
-      const units = project?.balanced && !file ? foldTestInputs(enriched) : enriched;
+      const units = project?.balanced && !file ? foldTestInputs(enriched, project.balanced.existing) : enriched;
       const result = await addTasks(root, units, {
         defaultScope: authorized,
         ...(text(ctx, 'objective') ? { objective: text(ctx, 'objective') } : {}),

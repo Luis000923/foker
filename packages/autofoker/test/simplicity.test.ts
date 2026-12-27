@@ -4,24 +4,28 @@ import { join } from 'node:path';
 import type { AutofokerItem } from '@foker/schemas';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
+  addTasks,
   applyPlan,
-  foldTestInputs,
+  foldTestInputs as foldInputs,
   isBareTests,
-  isMerged,
   mergeSiblings,
   optimizePrompt,
   planItems,
   planProject,
   resolveProject,
   SMALLEST_CHANGE,
+  StateStore,
   simplicitySteps,
   topoOrder,
 } from '../src/index.js';
 import { ANSWERS, TARGET } from './helpers.js';
 
 const balanced = { schema_version: 1, execution: { simplicity: 'balanced' } } as never;
+const foldTestInputs = (inputs: Parameters<typeof foldInputs>[0], existing: string[] = []) =>
+  foldInputs(inputs, existing);
 const prompt = (text: string, on: boolean) =>
-  optimizePrompt({ recognition: null, skills: [], text, language: 'en', balanced: on }).tasks;
+  optimizePrompt({ recognition: null, skills: [], text, language: 'en', ...(on ? { balanced: { existing: [] } } : {}) })
+    .tasks;
 
 describe('tests asked for with the work', () => {
   it.each([
@@ -45,6 +49,45 @@ describe('tests asked for with the work', () => {
       expect(isBareTests(title), title).toBe(false);
     expect(foldTestInputs([{ title: 'Write tests' }])).toHaveLength(1);
     expect(foldTestInputs([{ title: 'Write the README docs' }, { title: 'Write tests' }])).toHaveLength(2);
+  });
+
+  it('are not other work on tests', () => {
+    for (const title of [
+      'fix the tests',
+      'delete the tests',
+      'refactor the tests',
+      'elimina las pruebas',
+      'arregla las pruebas',
+      'Test the application',
+      'pruebas de toda la aplicación',
+    ])
+      expect(isBareTests(title), title).toBe(false);
+  });
+
+  it.each([
+    ['a unit that cannot take them', ['Fix the cart total', 'fix the security hole in login', 'add tests'], []],
+    ['a unit that is already in the backlog', ['Create login page', 'write tests'], ['create login page']],
+  ])('stay a unit with %s', (_case, titles, existing) => {
+    const inputs = titles.map((title) => ({ title }));
+    expect(foldTestInputs(inputs, existing)).toEqual(inputs);
+  });
+
+  it('reach the work written after them too', () => {
+    const out = foldTestInputs(
+      ['Create the dashboard', 'Create tests', 'Create the billing page'].map((title) => ({ title })),
+    );
+    expect(out.map((o) => [o.title, o.acceptance])).toEqual([
+      ['Create the dashboard', ['Create tests']],
+      ['Create the billing page', ['Create tests']],
+    ]);
+  });
+
+  it('take away the narrower scope proposed for the work alone', () => {
+    const [unit] = foldTestInputs([
+      { title: 'Create the dashboard', scope: ['app/**'] },
+      { title: 'write tests', scope: ['tests/**'] },
+    ]);
+    expect(unit).toEqual({ title: 'Create the dashboard', acceptance: ['write tests'] });
   });
 
   it('are never dropped: a unit without room for one more criterion keeps them apart', () => {
@@ -110,6 +153,13 @@ describe('mergeSiblings', () => {
     expect(mergeSiblings([wide('T01'), wide('T02')])).toHaveLength(2);
   });
 
+  it('leaves private pages, people, access and money alone', () => {
+    const names = ['User', 'Role', 'Sessions', 'Tokens', 'Invoice', 'CreditCard', 'Pagos', 'Cuenta'];
+    expect(mergeSiblings(names.map((n, i) => unit(`T0${i}`, `Modelo ${n}`)))).toHaveLength(names.length);
+    const page = (id: string) => unit(id, `Ruta /${id}: x`, { kind: 'feature' });
+    expect(mergeSiblings([page('T01'), page('T02')])).toHaveLength(2);
+  });
+
   it('does not change its input', () => {
     const items = [unit('T01', 'Modelo A'), unit('T02', 'Modelo B')];
     const before = structuredClone(items);
@@ -154,18 +204,50 @@ describe('a run keeps the cut it began with', () => {
   afterEach(() => rm(root, { recursive: true, force: true }));
   const set = (value: string) =>
     writeFile(join(root, 'foker/config/models.yaml'), `schema_version: 1\nexecution: { simplicity: ${value} }\n`);
-  const plan = () => planProject(root, ANSWERS, { mode: 'guided', target: TARGET });
+  type Route = { path: string; purpose?: string };
+  const answers = (routes: Route[]) => ({
+    ...ANSWERS,
+    requirements: {
+      ...ANSWERS.requirements,
+      architecture: { routes, entities: [{ name: 'Product' }, { name: 'Customer' }] },
+    },
+  });
+  const pages: Route[] = [{ path: '/', purpose: 'Inicio; Ruta de compra' }, { path: '/about' }];
+  const plan = (routes = pages) => planProject(root, answers(routes), { mode: 'guided', target: TARGET });
+  const begin = async () => {
+    const begun = await plan();
+    await applyPlan(root, begun, { mode: 'guided' });
+    await new StateStore(root).update(async (state) => {
+      for (const item of state.items) if (/^T/.test(item.id)) item.status = 'done';
+    });
+    return begun.items;
+  };
+  const joined = (items: AutofokerItem[]) => items.some((i) => i.title === 'Modelo Product; Modelo Customer');
 
   it.each([
     ['off', 'balanced'],
     ['balanced', 'off'],
   ])('from %s to %s', async (first, then) => {
     await set(first);
-    const begun = await plan();
-    expect(isMerged(begun.items)).toBe(first === 'balanced');
-    await applyPlan(root, begun, { mode: 'guided' });
+    const begun = await begin();
+    expect(joined(begun)).toBe(first === 'balanced');
     await set(then);
-    const again = await plan();
-    expect(again.items.map((i) => i.title)).toEqual(begun.items.map((i) => i.title));
+    const again = await applyPlan(root, await plan(), { mode: 'guided' });
+    expect(again.items.map((i) => i.title)).toEqual(begun.map((i) => i.title));
+    expect(again.replanned).toMatchObject({ added: [], removed: [] });
+  });
+
+  it('and a new page does not open the joined ones again', async () => {
+    await set('balanced');
+    const pagesDone = (await begin()).find((i) => i.title.includes('/about'));
+    const again = await applyPlan(root, await plan([...pages, { path: '/faq' }]), { mode: 'guided' });
+    expect(again.items.find((i) => i.id === pagesDone?.id)).toMatchObject({ title: pagesDone?.title, status: 'done' });
+    expect(again.items.find((i) => i.title.startsWith('Ruta /faq'))?.status).toBe('pending');
+  });
+
+  it('but tasks of the person before the first plan do not decide it', async () => {
+    await set('balanced');
+    await addTasks(root, [{ title: 'Fix typo' }], { defaultScope: ['src/**'] });
+    expect(joined((await plan()).items)).toBe(true);
   });
 });

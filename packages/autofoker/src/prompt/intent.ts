@@ -148,7 +148,7 @@ export interface Intent {
   flagged: string[];
 }
 
-export function objectWords(text: string): string[] {
+function objectWords(text: string): string[] {
   return words(text).filter((w) => !STOPWORDS.has(w) && !VAGUE.has(w) && !actionOf(w));
 }
 

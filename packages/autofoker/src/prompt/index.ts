@@ -40,8 +40,8 @@ export interface PromptProject {
   checks?: readonly string[];
   /** Existing files from the Project Map. */
   paths?: readonly string[];
-  /** `execution.simplicity: balanced` (ADR-078): tests asked for with the work are criteria of it. */
-  balanced?: boolean;
+  /** Only with `execution.simplicity: balanced` (ADR-078): `taskKey` of the backlog, whose units take no more work. */
+  balanced?: { existing: readonly string[] };
 }
 
 export interface PromptInput extends PromptProject {
@@ -370,7 +370,10 @@ export function optimizePrompt(input: PromptInput): PromptBrief {
   const rec = input.recognition;
   const { segments: found, flagged, used } = segmentsFor(original, answers);
   const segments = input.balanced
-    ? foldTests(found, (unit, criterion) => ({ ...unit, details: [...unit.details, criterion] }))
+    ? foldTests(found, input.balanced.existing, (unit, criterion) => ({
+        ...unit,
+        details: [...unit.details, criterion],
+      }))
     : found;
   if (segments.length > MAX_TASKS_PER_CALL)
     throw new FokerError('FKR-INP-001', msg('tasks.tooManyPerCall', { max: MAX_TASKS_PER_CALL }));
