@@ -8,8 +8,10 @@ import {
   applyPlan,
   foldTestInputs as foldInputs,
   isBareTests,
-  mergeSiblings,
+  mergeSiblings as mergePlain,
+  NO_OWN_CRYPTO,
   optimizePrompt,
+  plainUnits,
   planItems,
   planProject,
   resolveProject,
@@ -106,6 +108,70 @@ describe('tests asked for with the work', () => {
   });
 });
 
+/** Every unit is plain: what the names, roles and scopes decide on their own. */
+const mergeSiblings = (items: AutofokerItem[]) => mergePlain(items, new Set(items.map((i) => i.title)));
+
+describe('plainUnits', () => {
+  type Over = { architecture?: object; constraints?: object; project?: object };
+  const FIELDS = ['id', 'name'];
+  const base = {
+    entities: [
+      { name: 'Post', fields: FIELDS },
+      { name: 'Topic', fields: FIELDS },
+    ],
+    routes: [
+      { path: '/', purpose: 'Home', auth: false },
+      { path: '/about', purpose: 'About us', auth: false },
+    ],
+    auth: { method: 'email-password' },
+  };
+  const plain = ({ architecture, constraints, project }: Over = {}) => {
+    const answers = {
+      ...ANSWERS,
+      ...project,
+      requirements: {
+        ...ANSWERS.requirements,
+        architecture: { ...base, ...architecture },
+        ...(constraints ? { constraints } : {}),
+      },
+    };
+    return [...plainUnits(answers as never, resolveProject(answers as never, TARGET))];
+  };
+
+  it('are the entities and pages that declare enough to know', () => {
+    expect(plain()).toEqual(['Modelo Post', 'Modelo Topic', 'Ruta /: Home', 'Ruta /about: About us']);
+  });
+
+  it.each([
+    ['an integration', { architecture: { integrations: ['CRM'] } }],
+    ['a security rule', { constraints: { security: ['Cifrar los datos'] } }],
+    ['permissions', { project: { permissions: ['editor: posts'] } }],
+    ['notifications', { project: { notifications: ['weekly email'] } }],
+    ['an administration panel', { project: { admin_panel: true } }],
+  ] as [string, Over][])('are none with %s, which may speak about any of them', (_case, over) => {
+    expect(plain(over)).toEqual([]);
+  });
+
+  it.each([
+    ['declares no fields', undefined],
+    ['refers to other data', ['id', 'owner_id']],
+    ['holds something that Foker does not know', ['id', 'iban']],
+  ])('leave out an entity that %s, and every page with it', (_case, fields) => {
+    const entities = [base.entities[0], { name: 'Ledger', ...(fields ? { fields } : {}) }];
+    expect(plain({ architecture: { entities } })).toEqual(['Modelo Post']);
+  });
+
+  it('leave out a page that is private, has no purpose or does not say that it is public', () => {
+    const routes = [
+      { path: '/', purpose: 'Home', auth: false },
+      { path: '/a', purpose: 'x', auth: true },
+      { path: '/b', auth: false },
+      { path: '/c', purpose: 'x' },
+    ];
+    expect(plain({ architecture: { routes } }).filter((t) => t.startsWith('Ruta'))).toEqual(['Ruta /: Home']);
+  });
+});
+
 describe('mergeSiblings', () => {
   const unit = (id: string, title: string, over: Partial<AutofokerItem> = {}) =>
     ({
@@ -179,27 +245,32 @@ describe('mergeSiblings', () => {
 });
 
 describe('the rule in the brief', () => {
+  const of = (over: object) =>
+    ({ title: 'Do it', kind: 'feature', scope: [], deps: [], escalations: 0, origin: 'user', ...over }) as never;
+
   it('is there once, only for code and only when a person turned it on', () => {
-    expect(simplicitySteps(balanced, { kind: 'feature' })).toEqual([SMALLEST_CHANGE]);
-    for (const kind of ['docs', 'security', 'approval', 'test'] as const)
-      expect(simplicitySteps(balanced, { kind })).toEqual([]);
-    expect(simplicitySteps(null, { kind: 'feature' })).toEqual([]);
-    expect(simplicitySteps({ schema_version: 1, execution: { policy: 'auto' } } as never, { kind: 'feature' })).toEqual(
-      [],
-    );
+    expect(simplicitySteps(balanced, of({}))).toEqual([`${SMALLEST_CHANGE} ${NO_OWN_CRYPTO}`]);
+    for (const kind of ['docs', 'security', 'approval', 'test'])
+      expect(simplicitySteps(balanced, of({ kind }))).toEqual([]);
+    expect(simplicitySteps(null, of({}))).toEqual([]);
+    expect(simplicitySteps({ schema_version: 1, execution: { policy: 'auto' } } as never, of({}))).toEqual([]);
+  });
+
+  it('leaves out the line on cryptography only for planned work that has none', () => {
+    const data = { kind: 'data', origin: 'plan', title: 'Modelo Post' };
+    expect(simplicitySteps(balanced, of(data))).toEqual([SMALLEST_CHANGE]);
+    for (const other of [
+      { origin: 'user' },
+      { kind: 'feature' },
+      { title: 'Modelo Session' },
+      { scope: ['lib/auth/x.ts'] },
+    ])
+      expect(simplicitySteps(balanced, of({ ...data, ...other }))[0]).toContain(NO_OWN_CRYPTO);
   });
 
   it('costs little and names what may not be cut', () => {
     expect(SMALLEST_CHANGE.length).toBeLessThan(600);
-    for (const word of [
-      'validation',
-      'authorization',
-      'error handling',
-      'accessibility',
-      'tests',
-      'asked for',
-      'cryptography',
-    ])
+    for (const word of ['validation', 'authorization', 'error handling', 'accessibility', 'tests', 'asked for'])
       expect(SMALLEST_CHANGE).toContain(word);
   });
 });
@@ -215,11 +286,19 @@ describe('a run keeps the cut it began with', () => {
   const set = (value: string) =>
     writeFile(join(root, 'foker/config/models.yaml'), `schema_version: 1\nexecution: { simplicity: ${value} }\n`);
   type Route = { path: string; purpose?: string; auth?: boolean };
+  const declared = (r: Route): Route => ({ purpose: 'x', auth: false, ...r });
+  const FIELDS = ['id', 'name'];
   const answers = (routes: Route[]) => ({
     ...ANSWERS,
     requirements: {
       ...ANSWERS.requirements,
-      architecture: { routes, entities: [{ name: 'Product' }, { name: 'Customer' }] },
+      architecture: {
+        routes: routes.map(declared),
+        entities: [
+          { name: 'Product', fields: FIELDS },
+          { name: 'Topic', fields: FIELDS },
+        ],
+      },
     },
   });
   const pages: Route[] = [{ path: '/', purpose: 'Inicio; Ruta de compra' }, { path: '/about' }];
@@ -232,7 +311,7 @@ describe('a run keeps the cut it began with', () => {
     });
     return begun.items;
   };
-  const joined = (items: AutofokerItem[]) => items.some((i) => i.title === 'Modelo Product; Modelo Customer');
+  const joined = (items: AutofokerItem[]) => items.some((i) => i.title === 'Modelo Product; Modelo Topic');
 
   it.each([
     ['off', 'balanced'],
@@ -285,6 +364,28 @@ describe('a run keeps the cut it began with', () => {
     const about = items.find((i) => i.title.startsWith('Ruta /about'))?.id;
     expect(about).toBeDefined();
     for (const id of ['Q01', 'S01']) expect(items.find((i) => i.id === id)?.deps, id).toContain(about);
+  });
+
+  it('and a task of the person waits for every part of a joined unit that is cut again', async () => {
+    await set('balanced');
+    const { items: first } = await applyPlan(root, await plan(), { mode: 'guided' });
+    const both = first.find((i) => i.title.includes('/about'));
+    expect(both?.joined).toHaveLength(1);
+    await addTasks(root, [{ title: 'Export to CSV', deps: [both?.id as string] }], { defaultScope: ['src/**'] });
+    const next = [pages[0] as Route, { path: '/about', auth: true }];
+    const { items } = await applyPlan(root, await plan(next), { mode: 'guided' });
+    const parts = items.filter((i) => i.title.startsWith('Ruta /')).map((i) => i.id);
+    expect(parts).toHaveLength(2);
+    expect(items.find((i) => i.title === 'Export to CSV')).toMatchObject({ status: 'pending', deps: parts });
+  });
+
+  it('but an entity that becomes delicate leaves the joined unit', async () => {
+    await set('balanced');
+    await begin();
+    const delicate = answers(pages);
+    (delicate.requirements.architecture.entities[1] as { fields: string[] }).fields = ['id', 'owner_id'];
+    const next = await planProject(root, delicate, { mode: 'guided', target: TARGET });
+    expect(next.items.filter((i) => i.kind === 'data').map((i) => i.title)).toEqual(['Modelo Product', 'Modelo Topic']);
   });
 
   it('but tasks of the person before the first plan do not decide it', async () => {

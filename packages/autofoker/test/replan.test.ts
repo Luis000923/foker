@@ -6,7 +6,9 @@ import {
   applyPlan,
   cancelItem,
   claimItem,
+  mergeSiblings,
   nextItems,
+  plainUnits,
   planItems,
   planProject,
   reconcile,
@@ -398,11 +400,19 @@ describe('sequences of changes', () => {
     };
   };
 
-  it.each(SEEDS)('keep the graph whole: seed %i', (seed) => {
+  const CASES = SEEDS.flatMap((seed) => [[seed, 'off'] as const, [seed, 'balanced'] as const]);
+
+  it.each(CASES)('keep the graph whole: seed %i, simplicity %s', (seed, simplicity) => {
     const pick = random(seed);
     const log: string[] = [];
-    const needs: Needs = { entities: ['A'], routes: [page('/')], integrations: [] };
-    let state = stateOf(planOf(needs));
+    const needs: Needs = { entities: ['A'], routes: [page('/')], integrations: [], fields: ['id', 'name'] };
+    const cut = (items?: AutofokerItem[]) => {
+      if (simplicity === 'off') return planOf(needs);
+      const said = answers(needs) as never;
+      const units = items?.filter((i) => /^T/.test(i.id));
+      return mergeSiblings(planOf(needs), plainUnits(said, resolveProject(said, TARGET)), units);
+    };
+    let state = stateOf(cut());
     let serial = 0;
     const flip = <T>(list: T[], value: T) => {
       const at = list.indexOf(value);
@@ -440,7 +450,10 @@ describe('sequences of changes', () => {
         for (const [id, deps] of left) if (![...deps].some((d) => left.has(d))) moved = left.delete(id) || moved;
       }
       expect([...left.keys()], `cycles, ${where}`).toEqual([]);
-      const wanted = planOf(needs);
+      const wanted = cut(items);
+      // Nothing of the plan is lost by joining.
+      const all = (list: AutofokerItem[]) => new Set(list.flatMap((i) => [...i.tests, ...i.scope]));
+      expect(all(wanted), where).toEqual(all(planOf(needs)));
       const auth = wanted.find((i) => i.title.startsWith('Autenticación'))?.id;
       for (const w of wanted) {
         const item = byId.get(w.id) as AutofokerItem;
@@ -489,7 +502,7 @@ describe('sequences of changes', () => {
         const old = structuredClone(needs);
         change();
         const before = structuredClone(state);
-        const result = reconcilePlan(state, planOf(needs), [], AT);
+        const result = reconcilePlan(state, cut(state.items), [], AT);
         expect(state, 'its input is not changed').toEqual(before);
         log.push(`plan:${JSON.stringify(needs)}`);
         if (result.busy.length) {
@@ -504,16 +517,20 @@ describe('sequences of changes', () => {
               result.items.some((x) => x.id === i.id),
               `${i.id} lost, ${where}`,
             ).toBe(true);
-          // The way to sign in is part of a title.
-          const work = (i: AutofokerItem) => i.title.replace(/ \(.*\)/, '');
-          const paused = new Set(items.filter((i) => i.status === 'paused' && i.origin === 'plan').map(work));
-          const now = result.items.filter((i) => i.origin === 'plan');
-          expect(new Set(now.filter((i) => i.status === 'paused').map(work)), `pauses, ${where}`).toEqual(paused);
-          expect(new Set(now.map((i) => i.title)).size, `one unit for each work, ${where}`).toBe(now.length);
+          // The way to sign in is part of a title, and a joined unit has the titles of its parts.
+          const parts = (list: AutofokerItem[]) =>
+            list.filter((i) => i.origin === 'plan').flatMap((i) => i.title.replace(/ \(.*\)/, '').split('; '));
+          const stopped = (list: AutofokerItem[]) => new Set(parts(list.filter((i) => i.status === 'paused')));
+          const now = parts(result.items);
+          expect(new Set(now).size, `one unit for each work, ${where}`).toBe(now.length);
+          const [was, is] = [stopped(items), stopped(result.items)];
+          if (simplicity === 'off') expect(is, `pauses, ${where}`).toEqual(was);
+          // Work that joins a paused unit stops with it. The other way round is what may not happen.
+          else for (const t of was) if (now.includes(t)) expect(is.has(t), `${t} released, ${where}`).toBe(true);
           for (const i of result.items)
             if (i.status === 'done') expect(items.find((x) => x.id === i.id)?.status, where).toBe('done');
           state = { ...state, items: result.items };
-          expect(reconcilePlan(state, planOf(needs), [], AT).added, `again, ${where}`).toEqual([]);
+          expect(reconcilePlan(state, cut(state.items), [], AT).added, `again, ${where}`).toEqual([]);
         }
       }
       check();

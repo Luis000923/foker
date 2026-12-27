@@ -1,4 +1,5 @@
-import type { AutofokerItem, AutofokerModels } from '@foker/schemas';
+import type { AutofokerItem, AutofokerModels, AutofokerProject } from '@foker/schemas';
+import type { ResolvedProject } from './project.js';
 import { fold, wordSet, words } from './prompt/text.js';
 import { classifyTask } from './router.js';
 import { classifyTitle, type TaskInput, taskKey } from './tasks.js';
@@ -15,14 +16,25 @@ export const isBalanced = (models: AutofokerModels | null | undefined): boolean 
  * it is read again in every call of the unit.
  */
 export const SMALLEST_CHANGE =
-  'Use the first option that fully works: nothing (nobody asked for it), what this project already has, the standard library or platform, an installed dependency, new minimal code. Finish every caller and test that the change reaches. No abstraction, option or dependency without a present need; for authentication or cryptography use a maintained library, never your own. Never cut validation, authorization, error handling, accessibility, tests of risky logic or anything the person asked for.';
+  'Use the first option that fully works: nothing (nobody asked for it), what this project already has, the standard library or platform, an installed dependency, new minimal code. Finish every caller and test that the change reaches. No abstraction, option or dependency without a present need. Never cut validation, authorization, error handling, accessibility, tests of risky logic or anything the person asked for.';
+
+/** Planned entities and public pages without a risk that the router knows do not need it: they have no such code. */
+export const NO_OWN_CRYPTO = 'For authentication or cryptography use a maintained library, never your own.';
 
 const WRITES_CODE = new Set<AutofokerItem['kind']>(['component', 'data', 'feature', 'fix', 'refactor']);
 
 export const simplicitySteps = (
   models: AutofokerModels | null | undefined,
-  item: Pick<AutofokerItem, 'kind'>,
-): string[] => (isBalanced(models) && WRITES_CODE.has(item.kind) ? [SMALLEST_CHANGE] : []);
+  item: Parameters<typeof classifyTask>[0] & Pick<AutofokerItem, 'origin'>,
+): string[] => {
+  if (!isBalanced(models) || !WRITES_CODE.has(item.kind)) return [];
+  const simple =
+    item.origin === 'plan' &&
+    (item.kind === 'data' || item.kind === 'component') &&
+    classifyTask(item).risk.length === 0 &&
+    !DELICATE.test(fold(item.title));
+  return [simple ? SMALLEST_CHANGE : `${SMALLEST_CHANGE} ${NO_OWN_CRYPTO}`];
+};
 
 /** The only words that "and tests" or "write unit tests for it" may have. Any other word names work of its own. */
 const TEST_WORDS = wordSet(
@@ -88,9 +100,54 @@ export const foldTestInputs = (inputs: readonly TaskInput[], existing: Backlog):
 const MAX_SCOPE = 6;
 const MAX_TITLE = 200;
 
-/** Names of people, access and money, wider than the risks of the router: a false hit only leaves a unit apart. */
+/** Names of people, access and money. It can only keep a unit apart: what lets it join is `plainUnits`. */
 const DELICATE =
   /user|usuari|account|cuenta|role|\brol|permi|session|sesion|token|secret|key|clave|passw|contras|auth|login|admin|pay|pago|card|tarjeta|invoice|factur|refund|reembols|order.?pay|billing|cobro/;
+
+/**
+ * Fields that hold no person, owner, money or reference to other data. The list is closed: a field that is not here
+ * keeps its entity apart, so a missing word costs a unit and never a check.
+ */
+const PLAIN_FIELDS = new Set(
+  (
+    'id slug name title subtitle summary description body content excerpt label tag tags category color icon image ' +
+    'position created_at updated_at published_at nombre titulo subtitulo resumen descripcion cuerpo contenido ' +
+    'etiqueta etiquetas categoria imagen posicion'
+  ).split(' '),
+);
+
+/**
+ * Titles of the planned units that the requirements themselves show to be plain. What is not declared counts as
+ * delicate, so with doubt a unit stays apart:
+ * - an integration, notification, permission or security rule of the product may speak about any unit: none is plain;
+ * - an entity is plain when it declares its fields and all of them are;
+ * - a page is plain when the product has only plain entities, it says what it is for, and it says that it is public if
+ *   the product has sessions.
+ */
+export function plainUnits(project: AutofokerProject, resolved: ResolvedProject): ReadonlySet<string> {
+  const { architecture, constraints } = resolved.req;
+  const asked = project.requirements.architecture;
+  if (
+    architecture.integrations.length ||
+    resolved.notifications.length ||
+    constraints.security.length ||
+    project.permissions?.length ||
+    project.admin_panel
+  )
+    return new Set();
+  const undeclared = new Set((asked?.entities ?? []).filter((e) => !e.fields?.length).map((e) => e.name));
+  const isPlain = (e: { name: string; fields: readonly string[] }) =>
+    !undeclared.has(e.name) && e.fields.every((f) => PLAIN_FIELDS.has(f));
+  const plain = new Set(architecture.entities.filter(isPlain).map((e) => `Modelo ${e.name}`));
+  if (!architecture.entities.every(isPlain)) return plain;
+  const vague = new Set(
+    (asked?.routes ?? [])
+      .filter((r) => !r.purpose || (r.auth === undefined && architecture.auth.method !== 'none'))
+      .map((r) => r.path),
+  );
+  for (const r of architecture.routes) if (!r.auth && !vague.has(r.path)) plain.add(`Ruta ${r.path}: ${r.purpose}`);
+  return plain;
+}
 
 /** The unit that holds each planned id: itself, or the one that took it in. */
 export const joinedOwners = (items: readonly AutofokerItem[]): Map<string, string> =>
@@ -98,10 +155,14 @@ export const joinedOwners = (items: readonly AutofokerItem[]): Map<string, strin
 
 /**
  * Joins planned entities and public pages that differ only in what they name: same role, kind, dependencies, context
- * and skills. Nothing is lost: scope and tests are the union. `stored` holds the units of a run that already has some:
+ * and skills, and that `plain` holds. Nothing is lost: scope and tests are the union. `stored` holds the units of a run that already has some:
  * then only what that run had joined is joined.
  */
-export function mergeSiblings(items: readonly AutofokerItem[], stored?: readonly AutofokerItem[]): AutofokerItem[] {
+export function mergeSiblings(
+  items: readonly AutofokerItem[],
+  plain: ReadonlySet<string>,
+  stored?: readonly AutofokerItem[],
+): AutofokerItem[] {
   const owner = joinedOwners(stored ?? []);
   const alias = new Map<string, string>();
   const out: AutofokerItem[] = [];
@@ -112,6 +173,7 @@ export function mergeSiblings(items: readonly AutofokerItem[], stored?: readonly
     const mergeable =
       /^T\d+$/.test(item.id) &&
       (item.kind === 'data' || item.kind === 'component') &&
+      plain.has(item.title) &&
       classifyTask(item).risk.length === 0 &&
       !DELICATE.test(fold(item.title));
     const group = stored ? (owner.get(item.id) ?? item.id) : '';

@@ -38,16 +38,27 @@ are theirs, on Claude Code without Foker, and were not repeated here.
    room), the tests stay a unit. The words are a closed list, so end-to-end tests, tests of something named and "fix the
    tests" stay a unit too. The unit that takes the tests keeps the scope that the person authorized, not a narrower
    proposal. A list in a file is not touched: a person cut it.
-3. **Twins are one unit.** Planned entities and public pages with the same role, kind, tier, dependencies, context,
-   skills and priority are joined, up to six scopes. The scope and the checks are the union. Private pages, integrations
-   and sessions are never joined, nor is a title with a risk that the router knows or a common name of people, access or
-   money. That list of names is lexical: a delicate entity with another name can be joined, with its checks intact.
-   Preparation, approval, quality, security and delivery stay as they are.
+3. **Twins are one unit, when the requirements show that they are plain.** Planned entities and public pages with the
+   same role, kind, tier, dependencies, context, skills and priority are joined, up to six scopes. The scope and the
+   checks are the union. A name cannot show that a unit is safe, so `plainUnits` reads what the person declared, and what
+   is not declared counts as delicate:
+   - with an integration, a notification, a permission, a security rule or an administration panel in the product, no
+     unit is joined, because Foker cannot tell which ones they speak about;
+   - an entity is plain when it declares its fields and all are in a closed list of content fields. An owner, a
+     reference to other data, money, or a field that Foker does not know keeps it apart;
+   - a page is plain when every entity of the product is, it says what it is for, and, if the product has sessions, it
+     says that it is public.
+
+   A missing word in that list costs a unit, never a check. The risks of the router and the list of names of people,
+   access and money are still read, but they can only keep a unit apart. Preparation, approval, quality, security and
+   delivery stay as they are.
 4. **A run keeps its cut.** Each joined unit stores the ids it took in (`joined`), and a new plan joins those and no
-   others. Changing the setting, or adding a page at the end, does not open finished units again. Work that leaves a
-   joined unit keeps its pause.
-5. **One rule in the brief of code**, adapted from Ponytail: 492 characters, once for each unit, and none at the start.
-   It says what may never be cut.
+   others. Changing the setting, or adding a page at the end, does not open finished units again. If a requirement makes
+   a part delicate, the unit is cut and its parts start from zero (ADR-079). They keep its pause, and the tasks of the
+   person that waited for it wait for all of them.
+5. **One rule in the brief of code**, adapted from Ponytail: 415 characters, once for each unit, and none at the start.
+   It says what may never be cut. The line about cryptography (76 more) is left out only for planned entities and public
+   pages without a known risk.
 6. **Review of complexity on request.** The skill `code-review` names a reference that is read only when a person asks.
    This part is always available, because it does nothing until then.
 
@@ -64,16 +75,39 @@ without it.
 
 ## Evidence
 
-`node scripts/bench-simplicity.ts` runs no model. In twelve scenarios the units go from 59 to 44 (−25 %), and every title,
-scope and check is still there. Most of it is in the two applications (42 to 32). The scenarios were written by the author of the change, so the percentage describes these scenarios and not the work of real projects.
+`node scripts/bench-simplicity.ts` runs no model. In thirteen scenarios the units go from 78 to 68 (−13 %), and every
+title, scope and check is still there. The two applications that declare no fields join nothing. Before the rule of
+declared data they went from 42 to 32 units: that saving was given up. A content site that declares its data goes from 19
+to 14. The scenarios were written by the author of the change, so the percentages describe them and not real projects.
+
+The rule adds 19,047 characters to all the briefs of code of the thirteen scenarios, about 4,760 tokens at four
+characters each; with the whole rule in each brief it would be 20,664. A brief is read again in the calls that follow it,
+so the real cost is higher and depends on the host.
+
+`packages/autofoker/test/replan.test.ts` runs its seeded sequences with the setting off and on.
 
 Not known until a paid run is authorized: cost, tokens, quality, and whether agents follow the rule.
+
+## Older versions
+
+Checked with the real commands of 0.1.6-beta.7 and beta.8 on temporary projects:
+
+- **An older run in this version**: opens, and keeps its units and what was done, with the setting off or on. The older
+  version can still open it afterwards.
+- **A run with joined units in an older version**: every command stops with `FKR-CFG-001` and names the property. The
+  state and the ledger do not change. `--plan` of those versions writes `PLAN.md` and `BACKLOG.md` before it stops, with
+  a copy in `.foker/backups/`. This version refuses first.
+- **`execution.simplicity` in an older version**: `claim` stops with `FKR-CFG-001` until a person removes the line.
+
+To recover, go back to this version and repeat `foker autofoker --plan`: it writes the documents again and changes no
+unit. Nothing has to be deleted. Turning the setting off does not separate the units of a run, so to work with an older
+version finish the run first. There is no conversion of the state: cutting finished units would need evidence that
+nobody recorded for each part.
 
 ## Consequences
 
 - Changing or removing one part of a finished joined unit opens all of it again. Apart, only that part would open.
-- A version of Foker before this one refuses a state with joined units, because it does not know `joined`. A run with
-  the setting off does not have it.
+- If a paused joined unit loses a part, and a later plan brings that part back, the part is not paused.
 - A joined unit that fails is repeated whole, and its parts cannot go in parallel.
-- The host has fewer hand-overs, and each code brief is 492 characters longer.
+- The host has fewer hand-overs, and each code brief is up to 492 characters longer.
 - Text from Ponytail is under MIT; the notice is in `NOTICE`. It is not updated automatically.

@@ -47,6 +47,10 @@ export function reconcilePlan(
     const own = new Set(split(a).writable);
     return files.every((p) => own.has(p));
   };
+  const shares = (a: AutofokerItem, b: AutofokerItem) => {
+    const own = new Set(split(a).writable);
+    return split(b).writable.some((p) => own.has(p));
+  };
   /**
    * Where the work of a stored unit is now. Ids move when the plan changes and two pages can share files, so the title
    * comes first. The files only find a unit with a new title, and then more than one can be the answer.
@@ -57,7 +61,13 @@ export function reconcilePlan(
     if (named) return [named];
     const renamed = plan.filter((i) => !titles.has(i.title) && covers(i, old));
     const sameId = renamed.find((i) => i.id === old.id);
-    return sameId ? [sameId] : renamed;
+    if (sameId) return [sameId];
+    // A joined unit (ADR-078) that the new plan cuts again goes on in its parts.
+    return renamed.length || !old.joined ? renamed : plan.filter((i) => !titles.has(i.title) && shares(i, old));
+  };
+  const inside = (old: AutofokerItem, parts: AutofokerItem[]) => {
+    const files = new Set(parts.flatMap((i) => split(i).writable));
+    return split(old).writable.every((p) => files.has(p));
   };
   const comesFrom = (item: AutofokerItem) =>
     state.items.filter((i) => i.origin === 'plan' && heirsOf(i).some((h) => h.id === item.id));
@@ -157,12 +167,16 @@ export function reconcilePlan(
     const deps = item.deps.flatMap((d) => {
       const target = previous.get(d);
       if (target && target.origin !== 'plan' && known.has(d)) return [d];
-      const heirs = (target ? heirsOf(target) : []).map((i) => i.id).filter((id) => known.has(id));
-      if (heirs.length) return heirs.filter((id) => id !== item.id);
+      const heirs = (target ? heirsOf(target) : []).filter((i) => known.has(i.id));
+      const name = target ? `${d} (${target.title.slice(0, 60)})` : d;
+      if (target && heirs.length) {
+        if (target.joined && target.status !== 'done' && !inside(target, heirs)) lost.push(name);
+        return heirs.map((i) => i.id).filter((id) => id !== item.id);
+      }
       const now = moved.get(d) ?? d;
       if (target && (goneIds.has(d) || droppedIds.has(d)) && known.has(now)) return [now];
       // Work that was verified before it left the plan is a condition already met.
-      if (target?.status !== 'done') lost.push(target ? `${d} (${target.title.slice(0, 60)})` : d);
+      if (target?.status !== 'done') lost.push(name);
       return [];
     });
     const next = { ...item, deps: [...new Set(deps)] };

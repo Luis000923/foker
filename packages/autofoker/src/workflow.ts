@@ -97,7 +97,7 @@ import {
   route,
   tierIndex,
 } from './router.js';
-import { isBalanced, mergeSiblings, simplicitySteps } from './simplicity.js';
+import { isBalanced, mergeSiblings, plainUnits, simplicitySteps } from './simplicity.js';
 import { cancellationStop } from './stop.js';
 import { loadModels, PATHS, readInside, StateStore, validateProject } from './store.js';
 import { spentSoFar } from './usage.js';
@@ -195,10 +195,11 @@ export async function planProject(
   // `applyPlan` is what refuses a state that cannot be read.
   const saved = await store.load().catch(() => null);
   const units = (saved?.items ?? []).filter((i) => /^T\d+$/.test(i.id));
+  const plain = plainUnits(project, resolved);
   const items = units.length
-    ? mergeSiblings(planned, units)
+    ? mergeSiblings(planned, plain, units)
     : isBalanced(await loadModels(root).catch(() => null))
-      ? mergeSiblings(planned)
+      ? mergeSiblings(planned, plain)
       : planned;
   topoOrder(items);
   await reconciled(root, items);

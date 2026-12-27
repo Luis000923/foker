@@ -10,7 +10,7 @@
  */
 import { loadBuilt } from './lib/built.mjs';
 
-const { mergeSiblings, optimizePrompt, planItems, resolveProject, simplicitySteps } =
+const { classifyTitle, mergeSiblings, optimizePrompt, planItems, plainUnits, resolveProject, simplicitySteps } =
   await loadBuilt<typeof import('../packages/autofoker/src/index.js')>('autofoker');
 type Answers = Parameters<typeof resolveProject>[0];
 
@@ -53,6 +53,20 @@ const APPS = [
   ),
 ];
 
+/** What the requirements of a content site look like when the person declares fields, purposes and public pages. */
+const declared = structuredClone(
+  app('content site', ['Post', 'Topic', 'Series', 'Quote'], [['/'], ['/posts'], ['/about'], ['/topics']]),
+);
+const site = declared[1].requirements.architecture as { entities: { fields?: string[] }[]; routes: object[] };
+for (const e of site.entities) e.fields = ['id', 'slug', 'title', 'body', 'published_at'];
+for (const r of site.routes) Object.assign(r, { purpose: 'Reading', auth: false });
+APPS.push(declared);
+
+const BALANCED = { schema_version: 1, execution: { simplicity: 'balanced' } } as const;
+/** Characters that the rule adds to all the briefs of a list of units. */
+const ruleCost = (units: Parameters<typeof simplicitySteps>[1][]) =>
+  units.reduce((n, unit) => n + simplicitySteps(BALANCED, unit).join('').length, 0);
+
 const criteriaKept = (before: string[], after: string[]) => before.every((c) => after.some((a) => a.includes(c)));
 const rows = [
   ...REQUESTS.map(([scenario, text]) => {
@@ -70,6 +84,16 @@ const rows = [
       scenario,
       A: a.length,
       B: b.length,
+      rule: ruleCost(
+        b.map((t) => ({
+          title: t.title,
+          kind: classifyTitle(t.title).kind,
+          scope: [],
+          deps: [],
+          escalations: 0,
+          origin: 'user',
+        })),
+      ),
       kept: criteriaKept(
         a.map((t) => t.title),
         said,
@@ -78,27 +102,31 @@ const rows = [
   }),
   ...APPS.map(([scenario, answers]) => {
     const a = planItems(resolveProject(answers, { appDir: '.', cssPath: 'app/tokens.css' }));
-    const b = mergeSiblings(a);
+    const b = mergeSiblings(
+      a,
+      plainUnits(answers, resolveProject(answers, { appDir: '.', cssPath: 'app/tokens.css' })),
+    );
     const all = (list: typeof a) => list.flatMap((i) => [...i.tests, ...i.scope]);
-    return { scenario, A: a.length, B: b.length, kept: criteriaKept(all(a), all(b)) };
+    return { scenario, A: a.length, B: b.length, rule: ruleCost(b), kept: criteriaKept(all(a), all(b)) };
   }),
 ];
-const [rule = ''] = simplicitySteps({ schema_version: 1, execution: { simplicity: 'balanced' } }, { kind: 'feature' });
-const sum = (key: 'A' | 'B') => rows.reduce((n, r) => n + r[key], 0);
+const sum = (key: 'A' | 'B' | 'rule') => rows.reduce((n, r) => n + r[key], 0);
 const result = {
   schema: 'foker.bench-simplicity/1',
   measured: {
     rows,
     units: { A: sum('A'), B: sum('B') },
-    rule_characters_per_code_brief: rule.length,
+    rule_characters: sum('rule'),
+    /** Estimate at four characters for each token. Each brief is read again in the calls that follow it. */
+    rule_tokens_estimated: Math.ceil(sum('rule') / 4),
     start_characters: 0,
   },
   pending: { C: 'needs the Caveman integration', D: 'needs the Caveman integration', model_runs: 'not authorized' },
 };
 if (process.argv.includes('--json')) console.log(JSON.stringify(result, null, 2));
 else {
-  console.log('| Scenario | A: off | B: balanced | Nothing lost |\n| --- | --- | --- | --- |');
-  for (const r of rows) console.log(`| ${r.scenario} | ${r.A} | ${r.B} | ${r.kept ? 'yes' : 'NO'} |`);
-  console.log(`| **Total** | ${sum('A')} | ${sum('B')} | |\n\nRule: ${rule.length} characters in each brief of code.`);
+  console.log('| Scenario | A: off | B: balanced | Rule, characters | Nothing lost |\n| --- | --- | --- | --- | --- |');
+  for (const r of rows) console.log(`| ${r.scenario} | ${r.A} | ${r.B} | ${r.rule} | ${r.kept ? 'yes' : 'NO'} |`);
+  console.log(`| **Total** | ${sum('A')} | ${sum('B')} | ${sum('rule')} | |`);
 }
 if (rows.some((r) => !r.kept)) process.exitCode = 1;
