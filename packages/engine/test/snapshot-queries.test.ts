@@ -3,9 +3,18 @@
  * query gives, because it is part of the digests: here they are compared for every way of writing them.
  */
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { captureCandidate, sha256 } from '../src/integrity/index.js';
 import { repoInfo } from '../src/integrity/snapshot.js';
@@ -154,8 +163,46 @@ describe('configuration', () => {
           sha256: separateConfig().excludes,
         });
     }
-    writeFileSync(join(base, 'global'), `[core]\n\texcludesfile = ${absolute}\n`);
-    expect((await captureCandidate(root)).inputs.ignore_sources[1]?.sha256).toBe(sha256('x\n'));
+    // Files that exist, so that a path taken as it is written would give another answer.
+    const home = process.env['HOME'];
+    process.env['HOME'] = base;
+    try {
+      for (const value of [absolute, '~/ignore']) {
+        writeFileSync(join(base, 'global'), `[core]\n\texcludesfile = ${value}\n`);
+        const { inputs } = await captureCandidate(root);
+        expect(inputs.ignore_sources[1]?.sha256, value).toBe(sha256('x\n'));
+      }
+    } finally {
+      if (home === undefined) delete process.env['HOME'];
+      else process.env['HOME'] = home;
+    }
+  });
+});
+
+describe('layout', () => {
+  const separate = () => {
+    const top = realpathSync.native(ask('rev-parse', '--show-toplevel') as string);
+    const at = (option: string) => realpathSync.native(resolve(top, git(top, 'rev-parse', option).trim()));
+    return { toplevel: top, gitDir: at('--absolute-git-dir'), commonDir: at('--git-common-dir') };
+  };
+
+  it('from a folder inside the repository, and through a link to it', async () => {
+    const top = root;
+    mkdirSync(join(top, 'sub/deep'), { recursive: true });
+    symlinkSync(join(top, 'sub/deep'), join(base, 'link'), 'junction');
+    for (const from of [join(top, 'sub/deep'), join(base, 'link')]) {
+      root = from;
+      expect(await repoInfo(from)).toMatchObject(separate());
+      expect((await repoInfo(from)).toplevel).toBe(top);
+      expect((await captureCandidate(from)).manifest_digest).toBe((await captureCandidate(top)).manifest_digest);
+    }
+  });
+
+  it('`core.worktree` in a folder that does not lead to the repository is refused, as before', async () => {
+    const tree = join(base, 'tree');
+    mkdirSync(tree);
+    git(root, 'config', 'core.worktree', tree.replaceAll('\\', '/'));
+    await expect(repoInfo(join(root, '.git'))).rejects.toMatchObject({ code: 'FKR-MAP-001' });
   });
 });
 
