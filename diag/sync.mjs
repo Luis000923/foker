@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync, realpathSync } from 'node:
 import { mkdir, rm, rmdir, open, readFile, writeFile, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 const me = fileURLToPath(import.meta.url); const [mode, arg, n] = process.argv.slice(2);
 const seconds = Number(process.env.SECONDS_EACH ?? 60);
 const tally = {}; const add = (k) => { tally[k] = (tally[k] ?? 0) + 1; };
@@ -20,11 +20,15 @@ if (mode === 'make') { // one process creates a file in a directory that another
   const end = Date.now() + seconds * 1000;
   while (Date.now() < end) for (const d of await readdir(arg).catch(() => [])) await rm(join(arg, d), { recursive: true, force: true }).catch(() => {});
 } else if (mode === 'sync') {
-  const { applySyncTransaction } = await import(join(process.cwd(), 'packages/cli/dist/sync-transaction.js'));
+  const { applySyncTransaction } = await import(pathToFileURL(join(process.cwd(), 'packages/cli/dist/sync-transaction.js')).href);
   const end = Date.now() + seconds * 1000; const id = `${process.pid}`;
   while (Date.now() < end) {
-    try { await applySyncTransaction(arg, [{ path: 'a.txt', content: `a ${id}` }, { path: 'b/c.txt', content: `c ${id}` }], new Map()); add('applied'); }
+    // Two processes inside the lock at the same time collide on this marker.
+    const marker = `${arg}.inside`; let mine = false;
+    const hooks = { afterLock: async () => { try { await writeFile(marker, id, { flag: 'wx' }); mine = true; } catch { add('OVERLAP: two holders of the lock'); } }, beforeCommit: async () => {}, afterCommitPoint: async () => { if (mine) { mine = false; await rm(marker, { force: true }); } } };
+    try { await applySyncTransaction(arg, [{ path: 'a.txt', content: `a ${id} ${Math.random()}` }, { path: 'b/c.txt', content: `c ${id}` }], new Map(), hooks); add('applied'); }
     catch (e) { add(e.code?.startsWith('FKR') ? `${e.code} ${e.message.slice(0, 50)}` : `RAW ${e.syscall} ${e.code} ${shape(e.path, arg)}${e.dest ? ` -> ${shape(e.dest, arg)}` : ''}`); }
+    if (mine) await rm(marker, { force: true });
   }
   report();
 } else {
