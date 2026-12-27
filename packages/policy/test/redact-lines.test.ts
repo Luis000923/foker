@@ -183,3 +183,93 @@ test('named secrets of the environment and of headers are hidden in output', () 
   ];
   assert.deepEqual(run(plain), plain);
 });
+
+const V = `hunter${'hunterxy'}`;
+const D = `aB3dE5fG${'7hJ9kL2m'}`;
+test('a value is known by its name or its place, also without digits', () => {
+  const secrets = [
+    `client_secret: ${V}`,
+    `  client_secret: "${V}"`,
+    `"clientSecret":"${V}"`,
+    `{\\"client_secret\\":\\"${V}\\"}`,
+    `mysql --password ${V}`,
+    `cli --password=${V}`,
+    `cli --token "${V}"`,
+    `DB_PASSWORD=${V}`,
+    `export SECRET_KEY_BASE='${V}'`,
+    `spring.datasource.password=${V}`,
+    `password: ${V}`,
+    `  db_password: '${V}' # prod`,
+    `postgres://app:${V}@db:5432/x`,
+    `https://${D}ZZ@github.com/a`,
+    `https://x.test/?sig=${D}&a=1`,
+    `https://x.test/?access_token=${V}`,
+    `Authorization: Basic ${V}==`,
+    `> X-Api-Key: ${V}`,
+    `Set-Cookie: sid=${V}; Path=/`,
+    `curl -u admin:${V} https://x`,
+    `machine a login b password ${V}`,
+    `CREATE USER a IDENTIFIED BY '${V}'`,
+    `//registry.npmjs.org/:_authToken=${V}`,
+    `INFO token: ${D}`,
+    `"password": "${V} 9 words"`,
+    `AccountKey=${D}`,
+    `passphrase => "${V}"`,
+  ];
+  for (const line of secrets) {
+    const out = run([line])[0] as string;
+    assert.ok(!out.includes(V) && !out.includes(D), line);
+  }
+  const next: string[][] = [
+    ['client_secret: |', `  ${V}`, `  ${D}`],
+    ['password:', `  ${V}`],
+    ['cli --password \\', `  ${V} \\`],
+    ['"secret":', `  "${V}",`],
+  ];
+  for (const lines of next)
+    assert.ok(
+      !run([...lines, 'name: x'])
+        .join('\n')
+        .includes(V),
+      lines[0],
+    );
+});
+
+test('text that only speaks of secrets stays', () => {
+  const plain = [
+    "error TS2322: Property 'token' is missing in type",
+    'Unexpected token: identifier',
+    'SyntaxError: Unexpected token < in JSON at position 0',
+    'password: required',
+    '"password": "The password field is required."',
+    'PWD=/root',
+    'max_tokens: 4096',
+    'INPUT_TOKENS=1234567890123',
+    'token: string;',
+    'const token = getToken();',
+    'secret = process.env.SECRET',
+    '--password <value>',
+    '--token is required for this command',
+    '--password-stdin',
+    '  --token string   Access token',
+    'git@github.com:a/b.git',
+    'https://example.test:8080/a@b',
+    'http://localhost:3000/',
+    'Authorization: required',
+    'credentials: include',
+    'password: ${{ secrets.X }}',
+    'DB_PASSWORD=***',
+    'secret: false',
+    'src/token.ts:12:3 error',
+    'authentication token expired',
+    'token === undefined',
+    'npm warn deprecated token-types@1.0',
+    'API_KEY=<your key>',
+    'key: value',
+    'Basic authentication is needed',
+    'docker run -u 1000:1000 x',
+    'cookie: session=null',
+  ];
+  for (const line of plain) assert.equal(run([line])[0], line);
+  assert.deepEqual(run(['token:', '  enabled: true']), ['token:', '  enabled: true']);
+});

@@ -1,4 +1,5 @@
 import { redactSecrets } from './index.js';
+import { redactNamed, redactNextLines } from './named.js';
 
 const BEGIN = /-{4,5} ?BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)? ?-{4,5}/;
 const END = /-{4,5} ?END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)? ?-{4,5}/;
@@ -7,22 +8,9 @@ const MARK = '[REDACTED:private-key-pem]';
 const KEY_LINES = 400;
 /** With nothing like a key in this many lines, it was only named in a message, or its end is missing. */
 const PATIENCE = 12;
-/** Environment variables and headers, as a program prints them. For output only: in source they are mostly names. */
-const NAMED =
-  /\b([A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_KEY|ACCESS_KEY|PRIVATE_KEY) {0,3}= {0,3}["']?|(?:Bearer|Basic) {1,3})([^\s"'$<>*[\]{}()]{12,})/g;
-const WORDS = /^[A-Za-z]?[a-z]+(?:[-_.][a-z]+)*[-_.]?v?\d{1,4}$/;
-/** Two folders or more, and none with the look of a random value. */
-const isPath = (v: string) =>
-  /^\.{0,2}\/[^/]+\//.test(v) &&
-  !v.split('/').some((part) => /[A-Z]/.test(part) && /[a-z]/.test(part) && /\d/.test(part));
-/** After the name of a variable almost everything is a secret. After `Bearer`, in a sentence, a word may come. */
-const isSecret = (name: string, v: string) =>
-  /\d/.test(v) && !isPath(v) && !v.startsWith('process.env.') && (name.includes('=') || !WORDS.test(v));
 /** The rules for one line of the output of a program, over those that `text` already went through. */
 export function redactOutputLine(text: string): string {
-  return text
-    .replace(GCP_KEY, '$1[REDACTED:gcp-service-account]')
-    .replace(NAMED, (all, name, value) => (isSecret(name, value) ? `${name}[REDACTED:named-secret]` : all));
+  return redactNamed(text.replace(GCP_KEY, '$1[REDACTED:gcp-service-account]'));
 }
 /**
  * How the DER or OpenSSH body of a private key begins, for the output that lost the BEGIN line: PKCS#1, PKCS#8, SEC 1 and
@@ -87,14 +75,15 @@ export function lineRedactor(redactLine: (line: string) => string = redactSecret
   /** The line before was a piece of a key without its BEGIN. */
   let piece = false;
   let cut = false;
+  const after = redactNextLines();
   const single = (line: string) => {
-    let out = redactOutputLine(redactLine(line));
+    let out = redactLine(after(line));
     if (cut)
       out = out.replace(CUT_REST, (all, before, rest) => (/\d/.test(rest) ? `${before}[REDACTED:cut-token]` : all));
     const part = CUT_TOKEN.exec(out);
     cut = part !== null;
     // With the prefix alone, all of the secret is in the next line.
-    return part?.[1] ? `${out.slice(0, part.index)}[REDACTED:cut-token]${part[2]}` : out;
+    return redactOutputLine(part?.[1] ? `${out.slice(0, part.index)}[REDACTED:cut-token]${part[2]}` : out);
   };
   const open = (line: string): string => {
     const begin = BEGIN.exec(line);
