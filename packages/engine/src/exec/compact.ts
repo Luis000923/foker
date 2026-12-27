@@ -10,7 +10,7 @@ import { estimateTokens } from '@foker/core';
 import { DEFAULT_POLICY, lineRedactor, redact } from '@foker/policy';
 import { isSignal, shrinkPayload } from '../compressor/shrink.js';
 import { ALL_LOCATIONS, cleanLine, escapeTag, isCodeFrame, OutputDigest, renderDigest } from './digest.js';
-import { LOG_LIMITS, type LogLimits, LogWriter, pruneLogs } from './store.js';
+import { type LogLimits, LogWriter, logLimits, pruneLogs } from './store.js';
 
 export const COMPACT_MODES = ['off', 'balanced', 'aggressive', 'adaptive'] as const;
 export type CompactMode = (typeof COMPACT_MODES)[number];
@@ -21,6 +21,8 @@ export const ADAPTIVE_LIMIT = 4000;
 const DIGEST_BUDGET = 1500;
 /** What is saved has to be worth more than the mark that says so. */
 const MIN_SAVED = 40;
+/** Shorter output goes as it came: the note about what was left out would cost most of the saving. */
+const WORTH_IT = 300;
 /** `aggressive`: lines kept at each end of a long text in which nothing was recognized. */
 const EDGE = 40;
 
@@ -49,13 +51,11 @@ export interface CompactOptions {
   limits?: LogLimits;
   /** Lower limit for `adaptive`, for instance when a token budget is running out. */
   adaptiveLimit?: number;
-  /** Optional external compressor. Its answer is used only when it is proven to keep what matters. */
-  external?: { name: string; run: (text: string) => Promise<string> };
 }
 export interface CompactResult {
   text: string;
   /** `off` and `none` give the text as it came (`none` is redacted). */
-  method: 'off' | 'none' | 'noise' | 'digest' | 'edges' | 'json' | 'external';
+  method: 'off' | 'none' | 'noise' | 'digest' | 'edges' | 'json';
   kind: CompactKind;
   mode: CompactMode;
   /** Log with the whole redacted text. Only when something was left out. */
@@ -65,8 +65,6 @@ export interface CompactResult {
   /** Estimates of `bytes-lf/3.2@1`. They are not observed tokens, and no money. */
   estimated_tokens: { before: number; after: number };
   omitted: Record<string, number>;
-  /** Why the external compressor was not used. */
-  external_rejected?: string;
   duration_ms: number;
 }
 
@@ -180,25 +178,6 @@ function edges(lines: readonly string[]): Filtered | undefined {
   return hidden ? { lines: kept, omitted: { 'other lines': hidden } } : undefined;
 }
 
-/** Lines that Caveman adds to say what it left out. Foker says it in its own way. */
-const EXTERNAL_MARK = /^\s*(?:…|\.\.\. |<<ccr:|\[?ccr:\/\/)/;
-/**
- * An answer of another program is data that nobody checked, so it can only choose: every line has to be one of the original,
- * in the same order, and those that matter have to be there. Gives those lines, or the reason to refuse it.
- */
-export function acceptExternal(original: readonly string[], answer: string): { lines: string[] } | { reason: string } {
-  const lines = answer.split('\n').filter((l) => l.trim() && !EXTERNAL_MARK.test(l));
-  if (!lines.length) return { reason: 'empty' };
-  let next = 0;
-  for (const entry of original) {
-    const line = cleanLine(entry);
-    if (next < lines.length && lines[next]?.trim() === line.trim()) next++;
-    else if (line.trim() && (isSignal(line) || DETAIL.test(line)))
-      return { reason: 'a diagnostic is missing or changed' };
-  }
-  return next === lines.length ? { lines } : { reason: 'it has lines that the output did not have' };
-}
-
 const FRAME_LABEL = /^[ \d]*\|.*(?:\^|~|--) *[A-Za-z`'"]/;
 /**
  * Groups the diagnostics of known tools and prints every other line once, as it was. Only repetitions, noise and excerpts of
@@ -268,8 +247,7 @@ export async function compactText(root: string, input: string, options: CompactO
   const started = performance.now();
   const finish = (
     text: string,
-    rest: Pick<CompactResult, 'method' | 'kind'> &
-      Partial<Pick<CompactResult, 'ref' | 'omitted' | 'external_rejected'>>,
+    rest: Pick<CompactResult, 'method' | 'kind'> & Partial<Pick<CompactResult, 'ref' | 'omitted'>>,
   ): CompactResult => ({
     omitted: {},
     ...rest,
@@ -285,12 +263,13 @@ export async function compactText(root: string, input: string, options: CompactO
   const env = options.env ?? process.env;
   const allowlist = options.envAllowlist ?? DEFAULT_POLICY.env_allowlist;
   const clean = lineRedactor((line) => redact(line, env, allowlist));
-  // Redaction first: nothing below, on disk or in another program, ever sees the text as it came.
+  // Redaction first: nothing below, nor the disk, ever sees the text as it came.
   const raw = input.split('\n').map(clean);
   const safe = raw.join('\n');
   const before = estimateTokens(safe);
   const kind = detectKind(raw);
-  const none = (why?: string) => finish(safe, { method: 'none', kind, ...(why ? { external_rejected: why } : {}) });
+  const none = () => finish(safe, { method: 'none', kind });
+  if (before < WORTH_IT) return none();
   // A patch, a source file or anything not recognized: the reader asked for it, and a cut would change it.
   if (kind === 'diff' || kind === 'text') return none();
   if (kind === 'json') {
@@ -323,32 +302,12 @@ export async function compactText(root: string, input: string, options: CompactO
     if (digested) return `${digested(ref)}Left out: ${what.join(', ')}. All of it: foker log ${ref}\n`;
     return `<foker:output ref="${ref}" trust="tool-output">\n${escapeTag(lines.join('\n'))}\n</foker:output>\nLeft out: ${what.join(', ')}. All of it: foker log ${ref}\n`;
   };
-  let rejected: string | undefined;
-  if (options.external) {
-    const own = { method, lines, omitted, digested, tokens: estimateTokens(body('LOG-0000')) };
-    try {
-      const answer = acceptExternal(raw, await options.external.run(safe));
-      if ('reason' in answer) rejected = answer.reason;
-      else {
-        method = 'external';
-        digested = undefined;
-        lines = answer.lines;
-        omitted = { [`lines by ${options.external.name}`]: Math.max(0, raw.length - lines.length) };
-        if (estimateTokens(body('LOG-0000')) >= own.tokens) {
-          ({ method, lines, omitted, digested } = own);
-          rejected = 'not shorter';
-        }
-      }
-    } catch (error) {
-      rejected = (error as Error).message.slice(0, 200);
-    }
-  }
-  if (before - estimateTokens(body('LOG-0000')) < MIN_SAVED) return none(rejected);
+  if (before - estimateTokens(body('LOG-0000')) < MIN_SAVED) return none();
 
   // Without a log to go back to, nothing is left out.
   let ref: string;
   try {
-    const writer = await LogWriter.create(root, options.limits ?? LOG_LIMITS);
+    const writer = await LogWriter.create(root, options.limits ?? (await logLimits(root)));
     ref = writer.id;
     for (const line of raw.at(-1) === '' ? raw.slice(0, -1) : raw) await writer.line('stdout', line);
     await writer.close({
@@ -370,16 +329,15 @@ export async function compactText(root: string, input: string, options: CompactO
       estimator: 'bytes-lf/3.2@1',
       digest_version: 1,
     });
-    if (writer.truncatedBytes > 0) return none('the log does not hold the whole output');
-    await pruneLogs(root, ref, options.limits ?? LOG_LIMITS);
-  } catch (error) {
-    return none(`no log: ${(error as Error).message}`.slice(0, 200));
+    if (writer.truncatedBytes > 0) return none();
+    await pruneLogs(root, ref, options.limits ?? (await logLimits(root)));
+  } catch {
+    return none();
   }
   return finish(body(ref), {
     method,
     kind,
     ref,
     omitted,
-    ...(rejected ? { external_rejected: rejected } : {}),
   });
 }

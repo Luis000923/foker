@@ -35,7 +35,6 @@ export function recordCompaction(root: string, r: CompactResult): Promise<void> 
     after: r.estimated_tokens.after,
     ms: r.duration_ms,
     ...(r.ref ? { ref: r.ref } : {}),
-    ...(r.external_rejected ? { rejected: true } : {}),
   });
 }
 /** Reading back what was left out costs tokens too, so it counts against the saving. */
@@ -54,7 +53,6 @@ export interface CompactUsage {
   tokens_retrieved: number;
   /** Before, less after, less what was read back. The instruction of each session is not in it. */
   tokens_net: number;
-  external_rejected: number;
   processing_ms: number;
   /** The file reached its limit: later runs were not counted. */
   full: boolean;
@@ -70,7 +68,6 @@ export async function compactUsage(root: string): Promise<CompactUsage> {
     retrievals: 0,
     tokens_retrieved: 0,
     tokens_net: 0,
-    external_rejected: 0,
     processing_ms: 0,
     full: false,
   };
@@ -90,7 +87,6 @@ export async function compactUsage(root: string): Promise<CompactUsage> {
     if (e['event'] === 'compact') {
       u.runs++;
       if (e['ref'] || e['method'] === 'json') u.shortened++;
-      if (e['rejected']) u.external_rejected++;
       u.tokens_before += number(e['before']);
       u.tokens_after += number(e['after']);
       u.processing_ms += number(e['ms']);

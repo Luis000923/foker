@@ -2117,7 +2117,7 @@ export const MANIFEST: ManifestEntry[] = [
   },
   {
     name: 'compact',
-    description: 'Acorta la salida de otro programa que llega por stdin (status, mode, caveman); apagado por defecto',
+    description: 'Acorta la salida de otro programa que llega por stdin (status, mode, keep); apagado por defecto',
     flags: [
       {
         name: 'mode',

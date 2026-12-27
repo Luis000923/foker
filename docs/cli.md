@@ -982,7 +982,7 @@ Recupera un log de foker exec (rango, subcadena o stream)
 
 ## foker compact
 
-Acorta la salida de otro programa que llega por stdin (status, mode, caveman); apagado por defecto
+Acorta la salida de otro programa que llega por stdin (status, mode, keep); apagado por defecto
 
 | Flag | Tipo | Default | Descripción |
 |---|---|---|---|

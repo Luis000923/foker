@@ -22,8 +22,22 @@ Source code, patches and text that is not recognized as a log pass whole. A prog
 so use the pipe for logs, not to read files. In JSON only the form changes. Secrets are
 redacted. What is left out is counted, and `foker log LOG-NNNN` gives it back.
 
-Without `set -o pipefail` (Bash, Zsh), the exit code of the pipe is that of `foker compact`, not that of your command.
-For the checks of the project use `foker exec`, which knows how they ended.
+Less than some 300 estimated tokens pass as they came: there is nothing to gain.
+
+## How your command ended
+
+A pipe gives the exit code of its last program. `foker compact` cannot know that of yours, and does not guess it.
+
+| Shell | How to keep it |
+| --- | --- |
+| Bash, Zsh, Ksh | `set -o pipefail` before the pipe |
+| Bash | `${PIPESTATUS[0]}` after the pipe |
+| Zsh, Fish | `$pipestatus[1]` after the pipe |
+| Any POSIX `sh` | `COMMAND > out.log 2>&1; code=$?; foker compact < out.log; rm out.log; exit $code` |
+| PowerShell | `COMMAND *> out.log; $code = $LASTEXITCODE; Get-Content out.log \| foker compact; exit $code` |
+
+`out.log` is not redacted: delete it. Bash and Zsh were tested; the lines for the other shells come from their manuals.
+For the checks of the project use `foker exec CHECK`: it runs the command, keeps its exit code and needs no pipe.
 
 ## Your agent
 
@@ -35,28 +49,22 @@ still answers you in your language and normal style. A host without that hook ch
 | Claude Code, Codex, Antigravity | Session hook of `@foker/install`, once you approve it in the host |
 | OpenCode | Plugin of Foker |
 
-## Caveman, if you have it
-
-**Experimental, and with no benefit shown**: in the benchmark of Foker it never beat the native filter, and it takes longer.
-It may be withdrawn.
-
-[Caveman](https://github.com/JuliusBrussee/caveman) is a separate project by Julius Brussee. Foker does not install,
-download or need it. If its `caveman-engine` is in your PATH:
-
-```bash
-foker compact caveman on      # shows the path and the SHA-256, and asks you
-foker compact caveman off
-```
-
-Its answer is used only when it keeps every diagnostic and is shorter than the one of Foker. Foker passes it redacted text,
-hides the variables of your session and deletes the folder where it keeps originals. It does not check who made the program
-and does not isolate it from the network. Its skills and plugins work beside Foker, with their own settings.
-
 ## What is stored
 
-What `foker compact` leaves out is in `.foker/logs`, on your computer, redacted before it is written and readable only by your
-user. Foker keeps the last 200 logs, up to 200 MB, and does not delete them by age. To delete them all: `rm -r .foker/logs`.
-Redaction knows keys and tokens by their shape. A loose piece of a secret may pass: do not take it as a guarantee.
+Only when something is left out, the whole text goes to `.foker/logs`, on your computer. It is redacted before it is written,
+readable only by your user, and ignored by Git. On Windows the files have the permissions of the folder of the project.
+
+Foker keeps the last 200 logs, up to 200 MB. They do not expire by age unless you say so:
+
+```bash
+foker compact keep 30        # deletes those older than 30 days, now and each time that a log is saved
+foker compact keep always    # no limit of time, as at first
+```
+
+It applies to the logs of `foker exec` too. To delete them all: `rm -r .foker/logs`.
+
+Redaction knows keys and tokens by their shape, and other secrets by their name or place: `client_secret:`, `--password x`,
+`https://user:x@host`, headers. It cannot know a value with nothing that tells what it is. Do not take it as a guarantee.
 
 ## What the numbers mean
 
@@ -66,3 +74,8 @@ those of CI or a repeated compiler warning.
 `status` counts **estimated** tokens, from bytes, less what was read back with `foker log`. They are not the tokens that your
 provider counted, and they are not money. [The benchmark](benchmarks/compact.md) uses the same estimate:
 `pnpm bench:compact`.
+
+## Origin
+
+The study of [Caveman](https://github.com/JuliusBrussee/caveman), by Julius Brussee, set the questions that this answers. Foker
+Compact is its own work: it does not use or need Caveman. [ADR-077](adr/ADR-077-foker-compact.md) has the measures.

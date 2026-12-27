@@ -12,7 +12,7 @@ El detalle de cada versión, con evidencias y límites, está en [docs/versions/
 
 - `foker compact` acorta la salida larga de otro programa que llega por stdin
   ([ADR-077](docs/adr/ADR-077-foker-compact.md), [guía](docs/compact.md)). Apagado por defecto, no ejecuta comandos y lo
-  que omite se recupera con `foker log`. Puede usar `caveman-engine` si la persona lo tiene instalado y lo acepta. El
+  que omite se recupera con `foker log`. Con `foker compact keep DÍAS` los logs caducan; sin eso, no. El
   ahorro son estimaciones: ninguna ejecución con un modelo lo ha medido.
 - `foker migrate` compara qué pasa cuando llegan varias peticiones a la vez
   ([ADR-076](docs/adr/ADR-076-requests-at-once.md)). Un escenario con `concurrent` se envía igual a las dos

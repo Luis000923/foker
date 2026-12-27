@@ -1,27 +1,17 @@
-import { mkdir, readFile } from 'node:fs/promises';
+import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { COMPACT_MODES, type CompactMode } from './exec/compact.js';
+import { PERSONAL_PATH, personal } from './personal-file.js';
 import { writeFileAtomic } from './requirements/index.js';
 
 /**
  * What a person chooses for themselves in this copy of the project. It lives in the local state of Foker, which Git
  * ignores: another person of the same project has other preferences, and changing one is not a change of the project.
  */
-export const PERSONAL_PATH = '.foker/personal.json';
+export { PERSONAL_PATH };
 export type InteractionLanguage = 'es' | 'en';
 const LANGUAGES: readonly unknown[] = ['es', 'en'];
 
-/** A file that cannot be read counts as no choice. */
-async function personal(root: string): Promise<Record<string, unknown>> {
-  try {
-    const value: unknown = JSON.parse(await readFile(join(root, PERSONAL_PATH), 'utf8'));
-    return value !== null && typeof value === 'object' && !Array.isArray(value)
-      ? (value as Record<string, unknown>)
-      : {};
-  } catch {
-    return {};
-  }
-}
 /** Changes one choice and keeps the others, also those of a later version. `undefined` takes the choice away. */
 async function savePersonal(root: string, change: Record<string, unknown>): Promise<void> {
   const next = { ...(await personal(root)), ...change };
@@ -52,3 +42,6 @@ export async function interactionLanguage(
   const project = config.integrations.language;
   return (await personalLanguage(root)) ?? (LANGUAGES.includes(project) ? (project as InteractionLanguage) : undefined);
 }
+
+/** Days that a log is kept, or undefined for no limit of time. */
+export const saveLogDays = (root: string, days: number | undefined) => savePersonal(root, { log_days: days });

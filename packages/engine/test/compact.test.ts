@@ -3,7 +3,6 @@ import { mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  acceptExternal,
   COMPACT_MODES,
   type CompactMode,
   compactMode,
@@ -69,7 +68,7 @@ test('patches, source, documents and short output are never cut', async () => {
 });
 
 test('JSON keeps every token as it was written', async () => {
-  const text = `{\n${' '.repeat(400)}"id": 12345678901234567890, "v": 1.0, "v": 2, "s": "a  b"}`;
+  const text = `{\n${' '.repeat(2000)}"id": 12345678901234567890, "v": 1.0, "v": 2, "s": "a  b"}`;
   assert.equal((await compact(text)).text, '{"id":12345678901234567890,"v":1.0,"v":2,"s":"a  b"}\n');
   assert.equal(shrinkPayload('{"a": 1.0}', { format: 'json' }).text, '{"a":1.0}');
 });
@@ -168,48 +167,6 @@ test('any mixture of lines: never longer, no diagnostic lost, same answer twice'
     assert.equal(again.text, r.text);
     assert.equal((await compact(r.text)).text, r.text);
   }
-});
-
-test('an external answer is used only when it keeps every diagnostic', async () => {
-  const text = [
-    ...passed(80),
-    'error: a',
-    'error: a',
-    'error: b',
-    ...Array.from({ length: 80 }, (_, i) => `note ${i}`),
-  ].join('\n');
-  const with_ = async (answer: string | Error) =>
-    compactText(await project(), text, {
-      mode: 'balanced',
-      env,
-      external: {
-        name: 'x',
-        run: async () => {
-          if (answer instanceof Error) throw answer;
-          return answer;
-        },
-      },
-    });
-  assert.equal((await with_('error: a\nerror: a\nerror: b')).method, 'external');
-  for (const bad of [
-    'error: a\nerror: b',
-    'error: a\nerror: a\nerror: B',
-    '',
-    '\u001b[2Jerror: a\nerror: a\nerror: b',
-    new Error('timeout'),
-  ]) {
-    const r = await with_(bad);
-    assert.equal(r.method, 'noise', String(bad));
-    assert.ok(r.external_rejected);
-  }
-  assert.deepEqual(acceptExternal(['ok', 'b'], 'ok\n… 1 line'), { lines: ['ok'] });
-  for (const [original, answer] of [
-    [['error: a', '  --> src/lib.rs:3:4'], 'error: a'],
-    [['error: a', '  expected 2'], 'error: a'],
-    [['error: a', 'x'], 'error: a\nall passed'],
-    [['b', 'a'], 'a\nb'],
-  ] as const)
-    assert.ok('reason' in acceptExternal(original, answer), answer);
 });
 
 test('the choice is personal, can be undone and does not touch the language', async () => {

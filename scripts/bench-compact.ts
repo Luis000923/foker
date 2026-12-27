@@ -3,14 +3,12 @@
  * Deterministic benchmark of Foker Compact (ADR-077). It runs no model and no tool.
  *
  *   node scripts/bench-compact.ts                     frozen corpus and adverse cases; writes docs/benchmarks/compact.*
- *   node scripts/bench-compact.ts --caveman PATH      the same with a Caveman engine; prints only
  *   node scripts/bench-compact.ts --file LOG          one text of your own; prints only
  *
  * Tokens are ESTIMATES (`bytes-lf/3.2@1`): not observed tokens and not money. The run fails if a diagnostic of the gold
  * is lost, or if something that must not be touched changes.
  */
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -18,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { loadBuilt } from './lib/built.mjs';
 
 const engine = await loadBuilt<typeof import('../packages/engine/src/index.js')>('engine');
-const { compactText, runCaveman } = engine;
+const { cleanLine, compactText } = engine;
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const corpus = join(repo, 'bench/exec-corpus');
 const MODES = ['balanced', 'aggressive', 'adaptive'] as const;
@@ -26,20 +24,6 @@ const option = (name: string) => {
   const i = process.argv.indexOf(name);
   return i < 0 ? undefined : process.argv[i + 1];
 };
-const caveman = option('--caveman');
-const program = {
-  path: resolve(caveman ?? ''),
-  sha256: caveman ? createHash('sha256').update(readFileSync(caveman)).digest('hex') : '',
-  version: '',
-  approved_at: '',
-};
-const external = caveman
-  ? {
-      name: 'caveman',
-      run: (text: string) => runCaveman(program, text),
-    }
-  : undefined;
-
 interface Case {
   name: string;
   text: string;
@@ -159,7 +143,7 @@ const made: Case[] = [
 const temporary = mkdtempSync(join(tmpdir(), 'foker-bench-compact-'));
 let failures = 0;
 const measure = async (c: Case, mode: (typeof MODES)[number]) => {
-  const r = await compactText(temporary, c.text, { mode, env: {}, ...(external ? { external } : {}) });
+  const r = await compactText(temporary, c.text, { mode, env: {} });
   // tsc writes `file(line,column)`, and the gold `file:line`.
   const said = r.text.replace(/\((\d+),\d+\)/g, ':$1');
   const lost = c.gold.filter((g) => !said.includes(g) && !r.text.includes(g));
@@ -171,6 +155,34 @@ const measure = async (c: Case, mode: (typeof MODES)[number]) => {
   return r;
 };
 
+/**
+ * What somebody needs to find and correct a failure, looked for here with other expressions than those of the filter: the
+ * distinct lines that tell of an error or a warning, the places in files and how a command ended.
+ */
+function facts(text: string): Record<string, Set<string>> {
+  const found = {
+    errors: new Set<string>(),
+    warnings: new Set<string>(),
+    places: new Set<string>(),
+    ends: new Set<string>(),
+  };
+  for (const raw of text.split('\n')) {
+    const line = cleanLine(raw)
+      .replace(/^(?:[^\t]*\t[^\t]*\t)?\uFEFF?\d{4}-\d\d-\d\dT[\d:.]+Z ?/, '')
+      .trim();
+    if (/exit(?:ed)?(?: with)?(?: code| status)?:? [1-9]\d*|\b[1-9]\d* (?:failed|errors?)\b/i.test(line))
+      found.ends.add(line);
+    if (/\b(?:error|fail(?:ed|ure)?|panicked|fatal|exception)\b|✖|not ok /i.test(line)) found.errors.add(line);
+    else if (/\bwarn(?:ing)?\b|deprecated/i.test(line)) found.warnings.add(line);
+    for (const m of line.matchAll(/[\w@./-]+\.(?:tsx?|m?js|rs|py|php|go):\d+(?::\d+)?/g)) found.places.add(m[0]);
+  }
+  return found;
+}
+const kept = (all: Set<string>, text: string) => {
+  const lost = [...all].filter((f) => !text.includes(f));
+  return { kept: all.size - lost.length, of: all.size, lost: lost.slice(0, 5).map((l) => l.slice(0, 160)) };
+};
+
 const file = option('--file');
 const cases: Case[] = file ? [{ name: file, text: readFileSync(file, 'utf8'), gold: [] }] : [...frozen(), ...made];
 const rows: Record<string, unknown>[] = [];
@@ -180,8 +192,12 @@ for (const c of cases) {
     const r = await measure(c, mode);
     row['before'] = r.estimated_tokens.before;
     row[mode] = { after: r.estimated_tokens.after, method: r.method };
-    if (external) row[`${mode}_rejected`] = r.external_rejected ?? null;
-    if (external || file) row[`${mode}_ms`] = r.duration_ms;
+    if (file) {
+      const all = facts((await compactText(temporary, c.text, { mode: 'off', env: {} })).text);
+      const said = r.text.replaceAll('&lt;', '<');
+      row[`${mode}_ms`] = r.duration_ms;
+      row[`${mode}_facts`] = Object.fromEntries(Object.entries(all).map(([k, v]) => [k, kept(v, said)]));
+    }
   }
   rows.push(row);
 }
@@ -211,7 +227,8 @@ const md = [
   '',
 ].join('\n');
 console.log(md);
-if (external || file) console.log(JSON.stringify(rows, null, 1));
+if (file) rows.push({ max_rss_mb: Math.round(process.resourceUsage().maxRSS / 1024) });
+if (file) console.log(JSON.stringify(rows, null, 1));
 else if (!failures) {
   writeFileSync(join(repo, 'docs/benchmarks/compact.json'), `${JSON.stringify(rows, null, 2)}\n`);
   spawnSync(join(repo, 'node_modules/.bin/biome'), ['format', '--write', join(repo, 'docs/benchmarks/compact.json')]);

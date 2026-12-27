@@ -1,7 +1,6 @@
-import { chmod, mkdir, mkdtemp, readdir, readFile, stat, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, stat, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { delimiter, join } from 'node:path';
-import { runCaveman } from '@foker/engine';
+import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { main } from '../src/main.js';
 
@@ -59,69 +58,41 @@ it('refuses what it does not know and tells its numbers', async () => {
     expect((await run(args)).code).toBe(2);
   await run(['--mode', 'aggressive']);
   const status = JSON.parse((await run(['status', '--json'])).stdout).data;
-  expect(status).toMatchObject({ mode: 'off', caveman: { state: 'not_installed' }, usage: { runs: 1, shortened: 1 } });
+  expect(status).toMatchObject({ mode: 'off', usage: { runs: 1, shortened: 1 } });
 });
 
-// The programs of this test are scripts with a shebang, which Windows cannot start without a shell.
-it.skipIf(process.platform === 'win32')(
-  'Caveman: a person turns it on, and another program in its place is not used',
-  async () => {
-    const { root, base, run } = await setup();
-    const bin = await mkdtemp(join(tmpdir(), 'foker-fake-caveman-'));
-    const program = join(bin, 'caveman-engine');
-    const seen = join(bin, 'seen.json');
-    const write = async (answer: string) => {
-      await writeFile(
-        program,
-        `#!${process.execPath}\nconst fs=require('fs');\nif(process.argv[2]==='version'){console.log(JSON.stringify({version:'9.9.9',schema:'caveman.engine.version.v1',capabilities:['compress']}));process.exit(0)}\nconst text=fs.readFileSync(0,'utf8');\nfs.writeFileSync(process.env.CAVEMAN_CCR_DB,text);\nfs.writeFileSync(${JSON.stringify(seen)},JSON.stringify({env:process.env,argv:process.argv.slice(2),cwd:process.cwd()}));\n${answer}\n`,
-      );
-      await chmod(program, 0o755);
-    };
-    await write("console.log('error: broken')");
-    await run(['mode', 'balanced']);
+it('no choice of an older version makes it run a program', async () => {
+  const { root, base, run } = await setup();
+  const bin = await mkdtemp(join(tmpdir(), 'foker-old-engine-'));
+  const ran = join(bin, 'ran');
+  await writeFile(join(bin, 'caveman-engine'), `#!/bin/sh\ntouch '${ran}'\n`, { mode: 0o755 });
+  const old = JSON.stringify({ path: join(bin, 'caveman-engine'), sha256: 'x', version: '1', approved_at: '' });
+  await mkdir(join(base, 'foker'), { recursive: true });
+  await writeFile(join(base, 'foker', 'caveman.json'), old);
+  await mkdir(join(root, '.foker'));
+  await writeFile(join(root, '.foker/personal.json'), '{"compact":"aggressive","caveman":true}');
+  for (const args of [[], ['status'], ['--mode', 'adaptive']])
+    expect((await run(args, noisy, { path: bin, yes: true })).code).toBe(0);
+  expect((await run(['caveman', 'on'], noisy, { path: bin, yes: true })).code).toBe(2);
+  await expect(stat(ran)).rejects.toThrow();
+});
 
-    expect((await run(['caveman', 'on'], noisy, { path: bin })).code).toBe(6);
-    expect((await run(['caveman', 'on'], noisy, { path: bin, yes: false })).code).toBe(6);
-    const used = async () => JSON.parse((await run(['--json'], noisy, { path: bin })).stdout).data;
-    expect((await used()).method).toBe('noise');
-
-    expect((await run(['caveman', 'on'], noisy, { path: bin, yes: true })).code).toBe(0);
-    expect((await used()).method).toBe('external');
-    const { env, argv, cwd } = JSON.parse(await readFile(seen, 'utf8'));
-    expect(argv).toEqual(['compress', '--type', 'log']);
-    expect(env).toMatchObject({ DO_NOT_TRACK: '1', CAVEMAN_TELEMETRY: '0' });
-    expect(env.PATH).toBeUndefined();
-    expect(env.HOME).toBe(env.CAVEMAN_HOME);
-    // What it kept of the original is gone.
-    await expect(stat(cwd)).rejects.toThrow();
-    await expect(stat(env.CAVEMAN_CCR_DB)).rejects.toThrow();
-
-    for (const bad of ["console.log('fine')", 'process.exit(3)', 'process.stdout.write(Buffer.from([255]))']) {
-      await write(bad);
-      // Another program: not used until the person says so.
-      expect((await used()).external_rejected).toBeUndefined();
-      await run(['caveman', 'on'], noisy, { path: bin, yes: true });
-      const r = await used();
-      expect(r.method).toBe('noise');
-      expect(r.external_rejected).toBeTruthy();
-      expect(r.text).toContain('error: broken');
-    }
-
-    // The file that runs is the one that was checked, whatever happens to its path, and old leftovers go away.
-    await expect(runCaveman({ path: program, sha256: 'other', version: '', approved_at: '' }, 'x')).rejects.toThrow(
-      /changed/,
-    );
-    const old = await mkdtemp(join(tmpdir(), 'foker-caveman-'));
-    await utimes(old, 1, 1);
-    await used();
-    await expect(stat(old)).rejects.toThrow();
-
-    await run(['caveman', 'off'], noisy, { path: bin });
-    expect(await readdir(join(base, 'foker'))).toEqual([]);
-    // One that the project brings, or that a relative path finds, is not a candidate.
-    await mkdir(join(root, 'bin'));
-    await writeFile(join(root, 'bin/caveman-engine'), '#!/bin/sh\n', { mode: 0o755 });
-    const path = [join(root, 'bin'), '.', 'bin'].join(delimiter);
-    expect((await run(['caveman', 'on'], noisy, { path, yes: true })).code).not.toBe(0);
-  },
-);
+it('keeps logs for as long as the person says, and none is deleted before', async () => {
+  const { root, run } = await setup();
+  await run(['--mode', 'balanced']);
+  await run(['--mode', 'balanced']);
+  const log = join(root, '.foker/logs/LOG-0001.log');
+  await utimes(log, 1, 1);
+  await run(['--mode', 'balanced']);
+  await stat(log);
+  expect(await readFile(join(root, '.foker/logs/.gitignore'), 'utf8')).toBe('*\n');
+  for (const bad of ['0', '-1', 'x', '4000']) expect((await run(['keep', bad])).code).toBe(2);
+  const kept = await run(['keep', '30', '--json']);
+  expect(JSON.parse(kept.stdout).data).toEqual({ log_days: 30, removed: ['LOG-0001'] });
+  await expect(stat(log)).rejects.toThrow();
+  await stat(join(root, '.foker/logs/LOG-0002.log'));
+  await utimes(join(root, '.foker/logs/LOG-0002.log'), 1, 1);
+  await run(['--mode', 'balanced']);
+  await expect(stat(join(root, '.foker/logs/LOG-0002.log'))).rejects.toThrow();
+  expect(JSON.parse((await run(['keep', 'always', '--json'])).stdout).data).toEqual({ log_days: null, removed: [] });
+});

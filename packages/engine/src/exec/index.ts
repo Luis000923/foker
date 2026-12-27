@@ -26,9 +26,8 @@ import {
   type Rendered,
   renderDigest,
 } from './digest.js';
-import { LOG_LIMITS, type LogLimits, LogWriter, pruneLogs } from './store.js';
+import { type LogLimits, LogWriter, logLimits, pruneLogs } from './store.js';
 
-export * from './caveman.js';
 export * from './compact.js';
 export * from './compact-usage.js';
 export * from './digest.js';
@@ -175,7 +174,7 @@ export async function execCheck(root: string, name: string, options: ExecOptions
   const mode = options.mode ?? 'compact';
   const env = options.env ?? process.env;
   const allowlist = loaded.policy.env_allowlist ?? DEFAULT_POLICY.env_allowlist;
-  const writer = await LogWriter.create(root, options.limits ?? LOG_LIMITS);
+  const writer = await LogWriter.create(root, options.limits ?? (await logLimits(root)));
   const digest = new OutputDigest();
   let optimizerError: ExecResult['optimizer_error'];
   let overhead = 0;
@@ -331,7 +330,7 @@ export async function execCheck(root: string, name: string, options: ExecOptions
       estimator: 'bytes-lf/3.2@1',
       digest_version: 1,
     });
-    pruned = await pruneLogs(root, writer.id, options.limits ?? LOG_LIMITS);
+    pruned = await pruneLogs(root, writer.id, options.limits ?? (await logLimits(root)));
   } catch (error) {
     optimizerError ??= {
       code: 'FKR-INT-001',

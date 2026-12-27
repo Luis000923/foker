@@ -1,4 +1,4 @@
-# ADR-077 · Foker Compact and optional use of Caveman
+# ADR-077 · Foker Compact
 
 - **Status**: Proposed
 - **Date**: 2026-12-27
@@ -20,7 +20,8 @@ JSON answers, handoffs by reference, output rules in the roles and a tool catalo
    so it needs no trust and adds no way to run one.
 2. **Off by default and personal.** The mode lives in `.foker/personal.json`, not in `foker.config.yaml`: an older Foker
    refuses a key that it does not know, and one person must not decide for a team. When it is off, the bytes pass as they
-   came. When it is on, the session hook tells the agent in one sentence. There is no `init` flag.
+   came. When it is on, the session hook tells the agent in one short line. Less than some 300
+   estimated tokens pass as they came. There is no `init` flag.
 3. **Only what is recognized as a log.** Source, patches, documents and unknown text pass whole. JSON loses white space
    only, or takes the table form when no value changes.
    - `balanced` leaves out lines of closed kinds: progress, passed tests, repetitions, the time of each line in Actions.
@@ -31,11 +32,8 @@ JSON answers, handoffs by reference, output rules in the roles and a tool catalo
 4. **Everything can be read back.** The redacted text goes to `.foker/logs` first. If it cannot be saved whole, nothing is
    left out. If the answer is not at least 40 estimated tokens shorter, the text passes whole.
 5. **Redaction comes first**, with memory of open private keys between lines.
-6. **Caveman is optional and external.** If `caveman-engine` is in the PATH, a person can accept it with
-   `foker compact caveman on`. Foker records its path and SHA-256; another file is not used until they accept it. It gets
-   redacted text, no variables of the session and a folder that is deleted. Its answer can only choose lines of the
-   original, in their order. It is used only if every diagnostic, place and expected value is there, and if it is shorter
-   than the one of Foker.
+6. **No other program takes part.** Foker Compact starts no process and opens no connection. An adapter for the engine of
+   Caveman was built, measured and withdrawn: see the alternatives. An approval file that a trial left is not read.
 7. **Canonical data does not change.** Evidence, ledger, trust, approvals, gates and MCP contracts do not use this filter.
 
 ## Consequences
@@ -44,23 +42,28 @@ JSON answers, handoffs by reference, output rules in the roles and a tool catalo
   `shrinkPayload` lost notices such as `process killed`, and changed long numbers and repeated keys in JSON.
 - The redaction has memory. The length of a key has no limit, and its body is also known without the BEGIN line: by the first
   bytes of the usual formats, or by whole lines of the width of a PEM body. A token with a known prefix that the end of a
-  line cuts is hidden on both sides if the rest has a digit, and so are the values of variables such as `NPM_TOKEN`. `foker log` redacts again when it reads, because an older version may have stored a key.
-- Its limits: a short or oddly cut piece of a secret, without its beginning or its end, cannot be told from other text. A
+  line cuts is hidden on both sides if the rest has a digit. `foker log` redacts again when it reads, because an older
+  version may have stored a key.
+- The output of programs also has rules by name and place: `client_secret:`, `--password x`, `.env`, JSON and YAML values,
+  credentials in URLs, headers and cookies, without a need for digits. Over 64,319 lines of real logs and documents they
+  changed one line.
+- Its limits: a value without a name next to it, or a short or oddly cut piece of a secret, without its beginning or its end, cannot be told from other text. A
   base64 line of the width of a PEM body is hidden even if it is no key, and while a key is open, so is what looks like it.
-- Logs are files `0600` in a folder `0700`, already redacted. At most 200 logs and 200 MB are kept; they do not expire by age.
+- Logs are files `0600` in a folder `0700`, already redacted, that Git ignores. On Windows those modes do not exist: they
+  have the permissions of the folder of the project. At most 200 logs and 200 MB are kept. They do not expire by age unless
+  the person says so with `foker compact keep DAYS`.
 - **In the recorded benchmark sessions it would have saved almost nothing**: 0.2 % and 0.0 % of the estimated tokens of tool
   results, replayed without a model, because small projects print few long logs. One downloaded CI log of this repository
   went from 556,008 to 293,325 estimated tokens. So the use is long logs, and not every session.
 - [The benchmark](../benchmarks/compact.md) gives estimates. No run with a model has shown a saving in money. The past
   runs suggest that it is small in short tasks: one more turn to read a log back costs what some 1500 tokens cost.
-- **The real Caveman engine gave no benefit.** Built from the reviewed commit, it gave no better answer than the native
-  filter in any of the 37 cases and three modes, nor in long CI logs: it was not shorter, or it lost or changed a diagnostic.
-  A run with it took three to four times as long. The recommendation is to withdraw the adapter before a stable version,
-  unless another corpus shows a benefit. Nothing of the native filter depends on it.
-- The adapter runs a private copy of the program, and only after checking the digest of that copy.
 
 ## Alternatives
 
+- **The engine of Caveman, as an optional external program.** Built, measured and withdrawn. The engine of the reviewed
+  commit gave no better answer than the native filter in any of 111 combinations (37 cases, three modes), nor in long CI
+  logs: it was not shorter, or it lost or changed a diagnostic. A run with it took three to five times as long. It did not
+  justify an approval, a private copy, a digest check and a program that Foker cannot keep from the network.
 - **Caveman as a dependency.** Refused: its launchers download programs, its CLI sends telemetry unless told not to, and
   its proxy handles the credentials of providers.
 - **More copied code.** Not needed now. Its model to choose lines would add 3.5 MB and a second engine to maintain.
@@ -68,3 +71,6 @@ JSON answers, handoffs by reference, output rules in the roles and a tool catalo
   what a person approved.
 - **Shorter MCP descriptions.** Not done: they are some 450 estimated tokens, and a change breaks the cache of providers.
 - **Telegraphic style.** Not imposed. Whoever wants it can install the skills of Caveman, which work beside Foker.
+
+The study of Caveman, by Julius Brussee and its contributors, set the questions of this decision. No code of it is in Foker
+Compact. The tool catalog compressor of ADR-040 does come from it, and keeps its notice in `NOTICE`.
