@@ -3,7 +3,7 @@
  * same functions that every entry point uses, with real repositories, registries and signatures.
  */
 import { execFile, execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -108,6 +108,14 @@ describe('leaving a pause without an authorization registry', () => {
     };
     await expect(asPerson(() => unpauseItem(root, 'U01', { confirm }))).rejects.toMatchObject({ reason: 'changed' });
     expect(await item()).toMatchObject({ status: 'paused', stop: { actor: 'cli:eva' } });
+  });
+
+  it('without a record of the decision the item stays paused', async () => {
+    const log = join(root, '.foker/autofoker/events.jsonl');
+    rmSync(log);
+    mkdirSync(log);
+    await expect(personResumes(root, 'U01')).rejects.toBeTruthy();
+    expect((await item())?.status).toBe('paused');
   });
 
   it('the package gives no way to say who is calling', () => {

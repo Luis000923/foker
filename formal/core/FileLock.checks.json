@@ -39,7 +39,7 @@
     },
     {
       "cfg": "FileLockWide.cfg",
-      "profiles": ["extended"],
+      "profiles": ["deep"],
       "heavy": true
     }
   ],
@@ -195,6 +195,7 @@
         "packages/engine/src/tasks/storage.ts#function reclaimRight"
       ],
       "tests": [
+        "packages/engine/test/ftie5.test.ts#un lock antiguo pero vivo no se rompe por antigüedad",
         "packages/engine/test/lock-reclaim.test.ts#keeps contenders exclusive while owners end one after another",
         "packages/engine/test/lock-reclaim.test.ts#never moves a live lock taken after the view was read"
       ]
@@ -205,14 +206,18 @@
       "code": ["packages/engine/src/tasks/storage.ts#function reclaimRight"],
       "tests": [
         "packages/engine/test/lock-reclaim.test.ts#never moves a live lock taken after the view was read",
-        "packages/engine/test/ftie5.test.ts#un lock antiguo pero vivo no se rompe por antigüedad"
+        "packages/engine/test/ftie5.test.ts#un lock antiguo pero vivo no se rompe por antigüedad",
+        "packages/engine/test/windows-sharing.test.ts#never releases the lock of another owner"
       ]
     },
     {
       "property": "RightIsExclusive",
       "requirement": "Only one process at a time may remove one abandoned lock.",
       "code": ["packages/engine/src/tasks/storage.ts#function reclaimRight"],
-      "tests": ["packages/engine/test/lock-reclaim.test.ts#recovers in a single attempt when the right was left behind"]
+      "tests": [
+        "packages/engine/test/lock-reclaim.test.ts#respects the right of a live process and names the files to check",
+        "packages/engine/test/lock-reclaim.test.ts#recovers in a single attempt when the right was left behind"
+      ]
     },
     {
       "property": "ForeignKept",

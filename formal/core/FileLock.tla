@@ -93,6 +93,12 @@ Init ==
   /\ aside = [p \in Procs |-> 0]
   /\ left = [p \in Procs |-> {}] /\ fails = 0
 
+\* What a process had in memory goes with it. Start() sets all of it, so nothing can read what was there: keeping it
+\* would only count the same state several times.
+Forget(p) == /\ tok' = [tok EXCEPT ![p] = 0] /\ stack' = [stack EXCEPT ![p] = <<>>]
+             /\ ok' = [ok EXCEPT ![p] = FALSE] /\ aside' = [aside EXCEPT ![p] = 0]
+             /\ left' = [left EXCEPT ![p] = {}]
+
 SysVars == <<pidUse, tpid, next, reboots, boot>>
 Go(p, where) == pc' = [pc EXCEPT ![p] = where]
 
@@ -170,7 +176,7 @@ DropRight(p) ==
   /\ IF Len(stack[p]) > 1 /\ ok[p]
        THEN stack' = [stack EXCEPT ![p] = SubSeq(@, 1, Len(@) - 1)] /\ Go(p, "right")
        ELSE GiveUp(p)
-  /\ UNCHANGED <<SysVars, tok, ok, aside>> /\ UNCHANGED Win
+  /\ ok' = [ok EXCEPT ![p] = FALSE] /\ UNCHANGED <<SysVars, tok, aside>> /\ UNCHANGED Win
 
 \* The version before #65: rename the lock away, look at it, put it back when it was not the one read.
 MoveAway(p) ==
@@ -200,8 +206,7 @@ RelUnlink(p) ==
 End(p) ==
   /\ pc[p] \in {"end", "lost"}
   /\ pidUse' = [pidUse EXCEPT ![tpid[tok[p]]] = Free] /\ Go(p, "off")
-  /\ left' = [left EXCEPT ![p] = {}]
-  /\ UNCHANGED <<files, tpid, next, reboots, boot, tok, stack, ok, aside, fails>>
+  /\ Forget(p) /\ UNCHANGED <<files, tpid, next, reboots, boot, fails>>
 
 \* The deadline of acquireLock passed.
 TimeOut(p) ==
@@ -214,7 +219,7 @@ Refused(p) ==
   /\ \/ /\ pc[p] = "relunlink" /\ left' = [left EXCEPT ![p] = @ \cup {<<>>}] /\ Go(p, "linger")
         /\ UNCHANGED <<stack, ok>>
      \/ /\ pc[p] = "unlink" /\ ok' = [ok EXCEPT ![p] = FALSE] /\ Go(p, "drop") /\ UNCHANGED <<stack, left>>
-     \/ /\ pc[p] = "drop" /\ left' = [left EXCEPT ![p] = @ \cup {RightOf(Top(p))}] /\ GiveUp(p) /\ UNCHANGED ok
+     \/ /\ pc[p] = "drop" /\ left' = [left EXCEPT ![p] = @ \cup {RightOf(Top(p))}] /\ GiveUp(p) /\ ok' = [ok EXCEPT ![p] = FALSE]
   /\ UNCHANGED <<files, SysVars, tok, aside>>
 \* removeLater(): the file is its own while it lives, so reading it and deleting it are one step.
 Sweep(p) ==
@@ -228,8 +233,7 @@ Running(p) == pc[p] # "off"
 
 Crash(p) ==
   /\ Running(p) /\ pidUse' = [pidUse EXCEPT ![tpid[tok[p]]] = Free] /\ Go(p, "off")
-  /\ left' = [left EXCEPT ![p] = {}]
-  /\ UNCHANGED <<files, tpid, next, reboots, boot, tok, stack, ok, aside, fails>>
+  /\ Forget(p) /\ UNCHANGED <<files, tpid, next, reboots, boot, fails>>
 
 PidReused(pid) ==
   /\ pidUse[pid] = Free /\ next > 1
@@ -243,8 +247,9 @@ PidReused(pid) ==
 Reboot ==
   /\ reboots < MaxReboot /\ reboots' = reboots + 1
   /\ pidUse' = [p \in Pids |-> Free] /\ pc' = [p \in Procs |-> "off"]
-  /\ left' = [p \in Procs |-> {}]
-  /\ UNCHANGED <<files, tpid, next, boot, tok, stack, ok, aside, fails>>
+  /\ tok' = [p \in Procs |-> 0] /\ stack' = [p \in Procs |-> <<>>] /\ ok' = [p \in Procs |-> FALSE]
+  /\ aside' = [p \in Procs |-> 0] /\ left' = [p \in Procs |-> {}]
+  /\ UNCHANGED <<files, tpid, next, boot, fails>>
 
 \* Every process start of the bound was used and nobody runs.
 Done == next > MaxTok /\ (\A p \in Procs : pc[p] = "off") /\ UNCHANGED vars

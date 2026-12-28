@@ -197,13 +197,19 @@
       "property": "SignatureOnce",
       "requirement": "A signature is used once.",
       "code": ["packages/engine/src/authz/replay.ts#export async function consume"],
-      "tests": ["packages/autofoker/test/resume.test.ts#needs a signature of that exact pause"]
+      "tests": [
+        "packages/autofoker/test/resume.test.ts#needs a signature of that exact pause",
+        "packages/engine/test/ftie6-pbt.test.ts#secuencias concurrentes"
+      ]
     },
     {
       "property": "LiftIsRecorded",
       "requirement": "Every resume has a record of who decided it.",
       "code": ["packages/autofoker/src/resume.ts#The record goes first"],
-      "tests": ["packages/autofoker/test/resume.test.ts#the record says who decided and what was paused"]
+      "tests": [
+        "packages/autofoker/test/resume.test.ts#the record says who decided and what was paused",
+        "packages/autofoker/test/resume.test.ts#without a record of the decision the item stays paused"
+      ]
     },
     {
       "property": "OnlyPersonDrops",
