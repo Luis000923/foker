@@ -45,6 +45,8 @@ El detalle de cada versión, con evidencias y límites, está en [docs/versions/
   trabajo aceptado y corregido). Una revisión pausada o cancelada no se toca.
 - Reanudar el trabajo que reemplazó a uno cancelado vale para esa petición: pedirla otra vez ya no la pausa, salvo que
   una persona la cancele de nuevo ([ADR-079](docs/adr/ADR-079-a-new-plan-over-a-run.md), reglas 9 y 10).
+- Si el proceso se corta entre el registro de un evento de Autofoker y el guardado del estado, repetir la orden ya no
+  escribe el evento dos veces.
 - Una autorización firmada para reanudar una tarea deja de valer si un plan nuevo cambia su alcance, sus criterios o
   sus pruebas.
 - `foker migrate --baseline` y `--verify` rechazan antes de la primera petición una dirección cuyo puerto `fetch` no

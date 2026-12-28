@@ -1,5 +1,5 @@
 import { constants } from 'node:fs';
-import { type FileHandle, lstat, mkdir, open } from 'node:fs/promises';
+import { appendFile, type FileHandle, lstat, mkdir, open } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { atomicJson, FokerError, normalizePath, retrySharing, withLock } from '@foker/engine';
 import { type AutofokerModels, type AutofokerState, validate } from '@foker/schemas';
@@ -161,9 +161,13 @@ export type EventType =
   | 'checkpoint.written'
   | 'decision.recorded';
 
+const eventKey = (event: Record<string, unknown>): string => JSON.stringify(protectDeep(event));
+
 /** Estado persistente con escritura atómica, lock exclusivo y bitácora append-only. */
 export class StateStore {
   readonly root: string;
+  /** While an update runs: when the state was last saved and, from its first event on, what a cut left in the log. */
+  private open: { saved: string; left?: string[] } | null = null;
   constructor(
     root: string,
     private readonly clock: () => number = Date.now,
@@ -200,10 +204,15 @@ export class StateStore {
   async update<T>(body: (state: AutofokerState) => Promise<T> | T): Promise<T> {
     return withLock(this.abs(PATHS.lock), async () => {
       const state = await this.load();
-      const result = await body(state);
-      state.updated_at = this.now();
-      await this.save(state);
-      return result;
+      this.open = { saved: state.updated_at };
+      try {
+        const result = await body(state);
+        state.updated_at = this.now();
+        await this.save(state);
+        return result;
+      } finally {
+        this.open = null;
+      }
     });
   }
   async create(state: AutofokerState): Promise<void> {
@@ -218,7 +227,42 @@ export class StateStore {
     });
   }
   async event(type: EventType, data: Record<string, unknown> = {}): Promise<void> {
+    if (this.open) {
+      this.open.left ??= await this.leftByCut(this.open.saved);
+      const at = this.open.left.indexOf(eventKey({ type, ...data }));
+      if (at >= 0) {
+        this.open.left.splice(at, 1);
+        return;
+      }
+    }
     await this.append(PATHS.events, { at: this.now(), type, ...data });
+  }
+  /**
+   * Events are written before the state that they tell about. A cut between both leaves events newer than the state, and
+   * the repeated update must not tell them twice. A half-written last line is closed, so the next one can be read.
+   */
+  private async leftByCut(saved: string): Promise<string[]> {
+    const target = this.abs(PATHS.events);
+    const handle = await open(target, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0)).catch(() => null);
+    if (!handle) return [];
+    let text: string;
+    try {
+      const { size } = await handle.stat();
+      const tail = Buffer.alloc(Math.min(size, 256 * 1024));
+      const { bytesRead } = await handle.read(tail, 0, tail.length, size - tail.length);
+      text = tail.toString('utf8', 0, bytesRead);
+    } finally {
+      await handle.close();
+    }
+    if (text && !text.endsWith('\n')) await appendFile(target, '\n');
+    return text.split('\n').flatMap((line) => {
+      try {
+        const { at, ...event } = JSON.parse(line) as Record<string, unknown>;
+        return typeof at === 'string' && at > saved ? [eventKey(event)] : [];
+      } catch {
+        return [];
+      }
+    });
   }
   async append(path: string, record: Record<string, unknown>): Promise<void> {
     const target = this.abs(path);

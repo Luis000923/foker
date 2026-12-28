@@ -1,4 +1,4 @@
-import { rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { TaskStore } from '@foker/engine';
 import type { AutofokerItem, AutofokerState } from '@foker/schemas';
@@ -95,6 +95,29 @@ describe('work that finishes after a review is reviewed (ADR-079, rule 9)', () =
     // The finished unit is not in the new plan, and the plan does not bring it back.
     expect((await store.load()).items.map((i) => i.title)).not.toContain('Ruta /tasks: Por definir');
   }, 120_000);
+
+  it('an event that a cut left before the state was saved is told once, also after a half-written line', async () => {
+    const { root, store } = await start();
+    const path = join(root, '.foker/autofoker/events.jsonl');
+    const told = async () =>
+      (await store.readLog<{ type: string; n?: number }>('.foker/autofoker/events.jsonl')).flatMap((e) => e.n ?? []);
+    const cut = (n: number) =>
+      store.update(async () => {
+        await store.event('item.failed', { id: 'T01', n });
+        throw new Error('cut');
+      });
+    const tell = (n: number) => store.update(() => store.event('item.failed', { id: 'T01', n }));
+    await new Promise((done) => setTimeout(done, 5));
+    await expect(cut(1)).rejects.toThrow('cut');
+    appendFileSync(path, '{"at":"2');
+    await tell(1);
+    expect(await told()).toEqual([1]);
+    // The same event in a later update is another one.
+    await new Promise((done) => setTimeout(done, 5));
+    await tell(1);
+    await tell(2);
+    expect(await told()).toEqual([1, 1, 2]);
+  }, 60_000);
 
   it('a review whose log was lost while it ran starts again', async () => {
     const { root, store, get, close, end } = await start();

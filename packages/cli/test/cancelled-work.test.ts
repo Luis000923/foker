@@ -3,7 +3,16 @@
  * is restored, a plan that is cut at each one of its writes. It never becomes ready without a person (ADR-079).
  */
 import { execFile, execFileSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -16,6 +25,7 @@ import {
   createCheckpoint,
   createPlan,
   nextItems,
+  pauseItem,
   planProject,
   reconcile,
   restoreCheckpoint,
@@ -25,6 +35,7 @@ import {
 import { approveLegacyTrust, submitTask } from '@foker/engine';
 import type { AutofokerItem } from '@foker/schemas';
 import { afterAll, describe, expect, it } from 'vitest';
+import { project as fixture, work } from '../../autofoker/test/helpers.js';
 import { personResumes } from '../../autofoker/test/person.js';
 
 const BIN = fileURLToPath(new URL('../dist/bin.js', import.meta.url));
@@ -213,4 +224,89 @@ describe('work that a person cancelled', () => {
     const points = Array.from({ length: writes }, (_, i) => i + 1);
     while (points.length) await Promise.all(points.splice(0, 4).map(cut));
   }, 180_000);
+
+  it('reconcile cut at each one of its writes ends as if it had not been cut', async () => {
+    const env = await fixture();
+    const { root, trustBaseDir } = env;
+    await plan(root, '/');
+    commit(root);
+    const store = new StateStore(root);
+    await store.update((s) => {
+      for (const i of s.items) if (i.id !== 'Q01') i.status = 'done';
+    });
+    const add = async (title: string, scope: string) =>
+      (await addTasks(root, [{ title, scope: [scope] }], { defaultScope: ['src/**'] })).added[0]?.id as string;
+    const stoppedId = await add('Add refunds', 'src/refunds/**');
+    const pausedId = await add('Add invoices', 'src/invoices/**');
+    await cancelItem(root, stoppedId, PERSON);
+    await pauseItem(root, pausedId, PERSON);
+
+    // The review of quality and a task end at once: neither one is reconciled yet.
+    const later = await add('Add billing', 'src/billing/**');
+    for (const id of ['Q01', later]) {
+      await claimItem(root, id);
+      const { task_id, scope } = await byId(root, id);
+      expect((await work(root, trustBaseDir, task_id as string, scope, env.write)).state).toBe('COMPLETED');
+    }
+
+    const plain = (value: unknown) =>
+      JSON.parse(JSON.stringify(value, (key, v) => (['at', 'updated_at'].includes(key) ? undefined : v)));
+    // A checkpoint is a copy of the saved state: a cut after the save can change its reason or leave it for later.
+    const log = async (cwd: string) => {
+      const all = await new StateStore(cwd).readLog<{ type: string }>('.foker/autofoker/events.jsonl');
+      expect(all.filter((e) => e.type === 'checkpoint.written').length).toBeLessThan(2);
+      return plain(all.filter((e) => e.type !== 'checkpoint.written'));
+    };
+    const ledger = (cwd: string) => {
+      const dir = join(cwd, '.foker/tasks');
+      return readdirSync(dir)
+        .filter((name) => /\.jsonl?$/.test(name))
+        .sort()
+        .map((name) => [name, readFileSync(join(dir, name), 'utf8')]);
+    };
+    const tasks = ledger(root);
+    const before = (await log(root)).length;
+    const run = (cwd: string, more: Record<string, string>) =>
+      new Promise<number | string>((done) => {
+        execFile(
+          process.execPath,
+          ['--import', FAULT, BIN, 'autofoker', 'reconcile', '--json'],
+          { cwd, env: { ...process.env, ...more } },
+          (error) => done(error ? ((error.code as number | null) ?? error.signal ?? 1) : 0),
+        );
+      });
+    const copy = (name: string) => {
+      const to = join(folder(), name);
+      cpSync(root, to, { recursive: true });
+      return to;
+    };
+    const count = join(folder(), 'count');
+    const whole = copy('whole');
+    expect(await run(whole, { FAULT_COUNT: count })).toBe(0);
+    const expected = { items: plain(await items(whole)), log: await log(whole) };
+    const status = (id: string) => expected.items.find((i: AutofokerItem) => i.id === id)?.status;
+    expect([later, 'Q01', 'S01', stoppedId, pausedId].map(status)).toEqual([
+      'done',
+      'pending',
+      'pending',
+      'cancelled',
+      'paused',
+    ]);
+    expect(expected.log.length).toBeGreaterThan(before + 3);
+    expect(ledger(whole)).toEqual(tasks);
+
+    const cut = async (n: number) => {
+      const at = copy(`cut-${n}`);
+      expect(await run(at, { FAULT: 'kill', FAULT_AT: String(n) }), `write ${n}`).not.toBe(0);
+      const stops = async () => [(await byId(at, stoppedId)).status, (await byId(at, pausedId)).status];
+      expect(await stops(), `after the cut at write ${n}`).toEqual(['cancelled', 'paused']);
+      // Repeated twice: the second one has nothing left to do.
+      for (const _ of [1, 2]) expect(await run(at, {}), `again after write ${n}`).toBe(0);
+      expect(plain(await items(at)), `items after write ${n}`).toEqual(expected.items);
+      expect(await log(at), `events after write ${n}`).toEqual(expected.log);
+      expect(ledger(at), `ledger after write ${n}`).toEqual(tasks);
+    };
+    const points = Array.from({ length: Number(readFileSync(count, 'utf8')) }, (_, i) => i + 1);
+    while (points.length) await Promise.all(points.splice(0, 4).map(cut));
+  }, 240_000);
 });
