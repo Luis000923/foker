@@ -354,12 +354,13 @@ test('a very long word takes no quadratic time', async () => {
   assert.ok(performance.now() - started < 5000);
 });
 
-// Mode bits mean nothing there. This says what the guide says: a log is as private as the folder of the project. It
-// compares who may do what, and not the mark of inheritance `(I)`: Windows leaves that mark out in some folders, such as
-// the default temporary one, until somebody changes their access list.
+// Mode bits mean nothing there. This says what the guide says: a log is as private as the folder of the project. Windows
+// itself says what is expected: an ordinary file made in that folder. The mark of inheritance `(I)` is not compared:
+// Windows leaves it out in some folders until somebody changes their access list.
 for (const [name, base] of [
-  // On the runners this one is on another volume, where the Users group can read and the mark exists.
+  // On the runners this one is on another volume, where the Users group can read.
   ['the temporary folder', process.env['RUNNER_TEMP'] ?? tmpdir()],
+  // The tests run with a temporary home: this is the real one.
   ['the default temporary folder of the user', join(userInfo().homedir, 'AppData', 'Local', 'Temp')],
 ] as const)
   test(`on Windows a log takes the permissions of its folder, in ${name}`, {
@@ -367,32 +368,17 @@ for (const [name, base] of [
   }, async () => {
     const root = await mkdtemp(join(base, 'foker-compact-'));
     const icacls = (...args: string[]) => execFileSync('icacls', args, { encoding: 'utf8' });
-    const entries = (path: string) =>
-      icacls(path)
+    const access = (path: string) => {
+      const lines = icacls(path)
         .replace(path, '')
         .split(/\r?\n/)
         .filter((line) => line.includes(':('))
-        .map((line) => {
-          const found = line.trim().match(/^(.+?):((?:\([^)]*\))+)$/);
-          assert.ok(found, `not understood: ${line}`);
-          return { account: found[1] as string, rights: found[2] as string };
-        });
-    const plain = (e: { account: string; rights: string }) =>
-      `${e.account}:${e.rights.replace(/\((?:I|OI|CI|IO)\)/g, '')}`;
-    // What a folder gives to its files.
-    const given = () =>
-      new Set(
-        entries(root)
-          .filter((e) => e.rights.includes('(OI)'))
-          .map(plain),
-      );
-    const strangers = (path: string) => {
-      const allowed = given();
-      // `CREATOR OWNER` in a folder becomes the user who creates the file.
-      const me = execFileSync('whoami', { encoding: 'utf8' }).trim().toLowerCase();
-      return entries(path)
-        .filter((e) => !allowed.has(plain(e)) && e.account.toLowerCase() !== me)
-        .map(plain);
+        .map((line) => line.trim().replace('(I)', ''));
+      return [...new Set(lines)].sort();
+    };
+    const ordinary = async (file: string) => {
+      await writeFile(join(root, file), '');
+      return access(join(root, file));
     };
     const saved = async () => {
       await compactText(root, [...passed(400), 'error: a'].join('\n'), { mode: 'balanced', env });
@@ -401,20 +387,18 @@ for (const [name, base] of [
       return join(dir, logs.at(-1) as string);
     };
     try {
-      const first = await saved();
-      const before = new Set(entries(first).map(plain));
-      assert.ok(before.size > 0);
-      assert.deepEqual(strangers(first), []);
+      const before = await ordinary('before.txt');
+      assert.ok(before.length > 0);
+      assert.deepEqual(access(await saved()), before);
       // The guests group: no folder of a user gives it anything, so the change is only this one.
       icacls(root, '/grant', '*S-1-5-32-546:(OI)(CI)R');
+      const after = await ordinary('after.txt');
+      assert.equal(after.length, before.length + 1);
       const second = await saved();
-      assert.deepEqual(strangers(second), []);
-      const added = [...new Set(entries(second).map(plain))].filter((entry) => !before.has(entry));
-      assert.equal(added.length, 1);
-      assert.ok(given().has(added[0] as string));
-      // The check itself sees an entry that the folder does not give.
+      assert.deepEqual(access(second), after);
+      // The comparison sees a right that the folder does not give.
       icacls(second, '/grant', '*S-1-5-32-546:W');
-      assert.equal(strangers(second).length, 1);
+      assert.notDeepEqual(access(second), after);
     } finally {
       await rm(root, { recursive: true, force: true });
     }
