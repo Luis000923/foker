@@ -25,6 +25,19 @@ pub struct Limits {
     pub max_pixels: u64,
 }
 
+impl Limits {
+    /// Refuses an encoded size over the limit. A caller can ask before it copies the data.
+    pub fn check_bytes(self, len: usize) -> Result<(), VisionError> {
+        let max_bytes = self.max_bytes.min(HARD_MAX_BYTES);
+        if len as u64 > max_bytes {
+            return Err(VisionError::Limit(format!(
+                "{len} bytes, maximum {max_bytes}"
+            )));
+        }
+        Ok(())
+    }
+}
+
 impl Default for Limits {
     fn default() -> Self {
         Self {
@@ -61,14 +74,8 @@ fn malformed(error: impl std::fmt::Display) -> VisionError {
 }
 
 pub(crate) fn decode(bytes: &[u8], limits: Limits) -> Result<Decoded, VisionError> {
-    let max_bytes = limits.max_bytes.min(HARD_MAX_BYTES);
     let max_pixels = limits.max_pixels.min(HARD_MAX_PIXELS);
-    if bytes.len() as u64 > max_bytes {
-        return Err(VisionError::Limit(format!(
-            "{} bytes, maximum {max_bytes}",
-            bytes.len()
-        )));
-    }
+    limits.check_bytes(bytes.len())?;
     let mut reader = ImageReader::new(Cursor::new(bytes))
         .with_guessed_format()
         .map_err(malformed)?;
