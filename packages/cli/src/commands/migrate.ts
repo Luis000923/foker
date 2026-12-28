@@ -41,7 +41,7 @@ import { type Command, type Context, flag, type Message, type Result } from '../
 import { decisionOrigin } from './decision-origin.js';
 import { toConfirm } from './to-confirm.js';
 import { applyUiLanguage } from './ui-language.js';
-import { concurrencyLine, everyDifference, summarizeFailures } from './verify-summary.js';
+import { burstChecks, concurrencyLine, everyDifference, summarizeFailures } from './verify-summary.js';
 
 type Lang = 'es' | 'en';
 // biome-ignore lint/suspicious/noControlCharactersInRegex: names come from the project; control characters are removed.
@@ -658,6 +658,7 @@ export const migrateCommand: Command = {
         passed: found.passed,
         // With a failure, `problems` has what matters now.
         ...(atOnce && !found.failed ? { concurrency: atOnce } : {}),
+        ...burstChecks(migration.verification?.concurrency),
         ...(found.failed
           ? { failed: found.failed, components: found.components, problems: found.problems }
           : { undecided }),

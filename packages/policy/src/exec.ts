@@ -179,6 +179,8 @@ export function buildSpawnCommand(
     windowsVerbatimArguments: true,
   };
 }
+const KILL_GRACE_MS = 5000;
+
 export async function runCheck(
   check: ExecutableCheck,
   options: ExecOptions,
@@ -250,6 +252,7 @@ export async function runCheck(
     let output = Buffer.alloc(0);
     let timedOut = false;
     let settled = false;
+    let grace: NodeJS.Timeout | undefined;
     const capture = (chunk: Buffer) => {
       output = Buffer.concat([output, chunk]);
       if (output.length > 1024 * 1024) output = output.subarray(output.length - 1024 * 1024);
@@ -264,6 +267,12 @@ export async function runCheck(
     });
     const kill = () => {
       timedOut = true;
+      // A process that left the group can keep the pipes open for ever: the result does not wait for it.
+      grace ??= setTimeout(() => {
+        child.stdout.destroy();
+        child.stderr.destroy();
+        finish(result('timeout', null, output.toString('utf8')));
+      }, KILL_GRACE_MS);
       if (!child.pid) return;
       if (process.platform === 'win32')
         execFile(
@@ -284,6 +293,7 @@ export async function runCheck(
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      clearTimeout(grace);
       options.signal?.removeEventListener('abort', kill);
       resolveResult(value);
     };

@@ -24,7 +24,12 @@ export const skillCommands: Command[] = ['list', 'show', 'validate', 'new'].map(
     new: 'Crea una skill nueva desde la plantilla',
   }[action] as string,
   maxArgs: action === 'list' ? 1 : action === 'show' ? 2 : 1,
-  flags: [flag('strict', 'boolean', 'Validación estricta')],
+  flags: [
+    flag('strict', 'boolean', 'Validación estricta'),
+    ...(action === 'show'
+      ? [flag('full', 'boolean', 'Muestra la skill aunque el brief de la unidad en curso ya sea su procedimiento')]
+      : []),
+  ],
   async run(ctx) {
     const name = ctx.args[0];
     if (action !== 'list' && name !== undefined && !validSkillName(name))
@@ -45,6 +50,17 @@ export const skillCommands: Command[] = ['list', 'show', 'validate', 'new'].map(
         body: textFor(ctx.cwd, loaded.body),
       };
       const file = ctx.args[1];
+      if (!ctx.flags['full'] && (file === undefined || /^references\/(?:small|units)\.md$/.test(file))) {
+        const { procedureInHand } = await import('@foker/autofoker');
+        const held = await procedureInHand(ctx.cwd, name).catch(() => null);
+        if (held) {
+          const content = textFor(
+            ctx.cwd,
+            `The brief of ${held.unit} already is this procedure (${held.from}): follow its \`how\`. If you no longer have it: \`npx foker autofoker brief ${held.unit} --compact\`. To read the skill anyway: add \`--full\`.`,
+          );
+          return { data: { name, unit: held.unit, content }, human: content, warnings: [], exitCode: 0 };
+        }
+      }
       if (file !== undefined) {
         const path = normalizePath(skill.dir, file);
         const info = await lstat(join(skill.dir, path)).catch(() => undefined);

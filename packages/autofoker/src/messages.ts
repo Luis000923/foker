@@ -987,8 +987,8 @@ export const MESSAGES = {
     en: '{id}: {count} uncommitted change(s) belong to {owners}, blocked and not validated ({files}). Do not commit them to continue: this item proceeds once a person resolves {owners}, or in another worktree.',
   },
   'deps.approval': {
-    es: 'Cambiar dependencias ({files}) exige la aprobación de una persona o una preautorización vigente: el submit quedará esperando aprobación.',
-    en: "Changing dependencies ({files}) needs a person's approval or a valid preauthorization: the submit will wait for approval.",
+    es: 'Cambiar dependencias o lockfiles ({files}) exige la aprobación de una persona o una preautorización vigente: el submit quedará esperando aprobación. El resto de package.json, como `scripts`, no la necesita: corrige ahí las órdenes que tu cambio deje rotas.',
+    en: "Changing dependencies or lockfiles ({files}) needs a person's approval or a valid preauthorization: the submit will wait for approval. The rest of package.json, such as `scripts`, does not: correct there the commands that your change leaves broken.",
   },
   'deps.lockfileOutside': {
     es: 'Lockfiles fuera del alcance ({files}): si cambias el manifiesto no podrás actualizarlos y el gate FKR-DEP-001 fallará. Pide ampliar el alcance antes de editar.',

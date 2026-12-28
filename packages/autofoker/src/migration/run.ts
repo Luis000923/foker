@@ -23,6 +23,7 @@ import {
   gitIgnoredPaths,
   gitOptional,
   gitText,
+  lastDelivery,
   loadConfig,
   personalLanguage,
   saveCompactMode,
@@ -1129,6 +1130,8 @@ export interface Completion {
   implemented: string;
   equivalence: Verdict | 'STALE' | 'NOT_RUN';
   tasks_closed: string;
+  /** Of the last commit, when somebody installed and started it. */
+  delivery?: 'VERIFIED' | 'FAILED';
   open: string[];
   blocked: string[];
   needs_person: string[];
@@ -1442,7 +1445,16 @@ export async function migrationStatus(cwd: string, id?: string): Promise<Migrati
     decisions_needed: migration.plan.mapping.filter((r) => r.strategy === 'human_decision').map((r) => r.component),
     next,
   };
-  return { ...status, completion: completionOf(status) };
+  const completion = completionOf(status);
+  // Only a commit that was tried and does not start: one that nobody tried is said by `finish`, and is not a failure.
+  const delivery = await lastDelivery(home);
+  return {
+    ...status,
+    completion:
+      delivery && delivery.state !== 'NOT_RUN'
+        ? { ...completion, complete: completion.complete && delivery.state === 'VERIFIED', delivery: delivery.state }
+        : completion,
+  };
 }
 
 export interface RollbackResult {

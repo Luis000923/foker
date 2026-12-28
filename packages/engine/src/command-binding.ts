@@ -18,6 +18,7 @@ import { isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
 import { FokerError } from '@foker/core';
 import { parse as parseYaml } from 'yaml';
 import { readHandleBounded } from './fs-bounded.js';
+import { type GitIgnored, gitIgnoredPaths } from './git.js';
 import { canonicalDigest, sha256 } from './integrity/canonical.js';
 
 export const BINDING_SCHEMA = 'foker.command-binding/1' as const;
@@ -46,6 +47,8 @@ export interface BindingValidation {
   checks?: Record<string, unknown>;
   /** `performance.measures` (ADR-059): bound like checks, under `measure:<name>`. */
   measures?: Record<string, unknown>;
+  /** `delivery` (ADR-080): each step is bound under `delivery:<step>`. */
+  delivery?: { install?: unknown; build?: unknown; start?: unknown };
 }
 
 /** Digest of a missing input: adding the input later changes the binding. */
@@ -196,12 +199,26 @@ class Files {
   private readonly reads = new Map<string, Promise<FileRead>>();
   private readonly pkgs = new Map<string, Promise<Pkg>>();
   private readonly exists = new Map<string, Promise<{ exists: boolean; error?: string }>>();
-  constructor(readonly root: string) {}
+  /** `ignored`: files that git leaves out, which count as absent. */
+  constructor(
+    readonly root: string,
+    private readonly ignored: GitIgnored | null = null,
+  ) {}
+
+  private hidden(rel: string): boolean {
+    if (!this.ignored) return false;
+    const path = posix.normalize(rel);
+    if (this.ignored.files.has(path)) return true;
+    for (let dir = path; dir !== '.' && dir !== '/' && dir !== ''; dir = posix.dirname(dir))
+      if (this.ignored.directories.has(dir)) return true;
+    return false;
+  }
 
   read(rel: string): Promise<FileRead> {
     return memo(this.reads, rel, () => this.load(rel));
   }
   private async load(rel: string): Promise<FileRead> {
+    if (this.hidden(rel)) return { state: 'missing' };
     let real: string;
     try {
       real = await realpath(join(this.root, rel));
@@ -212,6 +229,8 @@ class Files {
         : { state: 'bad', why: code ?? 'unreadable', io: true };
     }
     if (!isInside(real, this.root)) return { state: 'bad', why: 'outside-root', io: false };
+    // A link to a file that git ignores leads nowhere in a clone.
+    if (this.hidden(relative(this.root, real).split(sep).join('/'))) return { state: 'missing' };
     let handle: Awaited<ReturnType<typeof open>> | undefined;
     try {
       handle = await open(real, constants.O_RDONLY);
@@ -234,6 +253,7 @@ class Files {
   }
   /** Existence probe: only ENOENT/ENOTDIR mean "absent"; any other error is reported. */
   probe(rel: string): Promise<{ exists: boolean; error?: string }> {
+    if (this.hidden(rel)) return Promise.resolve({ exists: false });
     return memo(this.exists, rel, () =>
       stat(join(this.root, rel)).then(
         () => ({ exists: true }),
@@ -249,7 +269,13 @@ class Files {
       const entries = await readdir(join(this.root, dir), { withFileTypes: true });
       return {
         names: entries
-          .filter((e) => e.isDirectory() && e.name !== 'node_modules' && !e.name.startsWith('.'))
+          .filter(
+            (e) =>
+              e.isDirectory() &&
+              e.name !== 'node_modules' &&
+              !e.name.startsWith('.') &&
+              !this.hidden(posix.join(dir || '.', e.name)),
+          )
           .map((e) => e.name)
           .sort(),
       };
@@ -1045,17 +1071,27 @@ export async function resolveCommandBinding(
   void options;
   const real = await realpath(resolve(root));
   const files = new Files(real);
+  // A delivery runs in a clone, where what git ignores does not exist: the output of a local build is no part of it, and
+  // making it again must not take the trust away.
+  const cloned = validation.delivery ? new Files(real, await gitIgnoredPaths(real).catch(() => null)) : files;
   const checks: Record<string, CheckBinding> = {};
   const unreadable: string[] = [];
   const commands = new Map([
     ...Object.entries(validation.checks ?? {}),
     // A check name never contains `:`, so a measure cannot shadow a check.
     ...Object.entries(validation.measures ?? {}).map(([name, value]) => [`measure:${name}`, value] as const),
+    ...(['install', 'build', 'start'] as const).flatMap((step) =>
+      validation.delivery?.[step] ? [[`delivery:${step}`, { run: validation.delivery[step] }] as const] : [],
+    ),
   ]);
   for (const name of [...commands.keys()].sort()) {
     const check = commands.get(name) as { run?: unknown; cwd?: unknown } | undefined;
     if (!check || !Array.isArray(check.run) || !check.run.every((a) => typeof a === 'string')) continue;
-    checks[name] = await bindCheck(files, { run: check.run as string[], cwd: check.cwd }, unreadable);
+    checks[name] = await bindCheck(
+      name.startsWith('delivery:') ? cloned : files,
+      { run: check.run as string[], cwd: check.cwd },
+      unreadable,
+    );
   }
   const bad = [...new Set(unreadable)].sort();
   return {

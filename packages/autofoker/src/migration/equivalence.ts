@@ -3,6 +3,15 @@ import { parse } from 'yaml';
 import { msg } from '../messages.js';
 import { redact } from '../protect.js';
 import type { Classification } from './concurrency.js';
+import {
+  type CheckFailure,
+  type Expectation,
+  firstDifference,
+  parseExpectation,
+  readJsonValue,
+  type Seen,
+  writeJsonValue,
+} from './expect.js';
 import { elements, type FormSeen, formsIn, type Piece, readHtml, squash, textOf } from './html.js';
 import { BLOCKED_PORTS } from './ports.js';
 
@@ -12,7 +21,7 @@ import { BLOCKED_PORTS } from './ports.js';
  * redirect: a redirect is a result to compare.
  */
 
-export const FIELDS = ['status', 'location', 'type', 'title', 'text', 'json', 'seo', 'forms'] as const;
+export const FIELDS = ['status', 'location', 'type', 'title', 'text', 'json', 'seo', 'forms', 'body'] as const;
 export type Field = (typeof FIELDS)[number];
 const DEFAULT_FIELDS: readonly Field[] = ['status', 'location', 'type', 'title', 'text', 'json'];
 
@@ -58,8 +67,8 @@ export interface Scenario {
     each?: string;
     /** Exact answers of one round: `{ 201: 1, 409: 9 }` for a last unit in stock. */
     statuses?: Record<string, number>;
-    /** Texts that `read` has to show after each round. */
-    shows?: string[];
+    /** What `read` has to show after each round: a text, a piece of JSON, or a place in it with its value. */
+    shows?: Expectation[];
   };
   /** Known differences that a person has to accept. They never count as verified. */
   differences?: { step: number; field: Field; reason: string }[];
@@ -85,6 +94,8 @@ export interface Observed {
   json: string | null;
   seo: string | null;
   forms: string | null;
+  /** The answer exactly as it came, only for a step that compares `body`. */
+  body?: string;
 }
 
 export type Verdict = 'VERIFIED' | 'PARTIALLY_VERIFIED' | 'FAILED' | 'NOT_TESTED' | 'REQUIRES_HUMAN_REVIEW';
@@ -96,6 +107,10 @@ export interface Difference {
   original: string;
   migrated: string;
   accepted: string | null;
+  /** Where two JSON answers part and why, without the rest of the answer. */
+  at?: Omit<CheckFailure, 'check'>;
+  /** What a burst did not show, of each application. */
+  checks?: { original: CheckFailure[]; migrated: CheckFailure[] };
 }
 export interface ScenarioResult {
   id: string;
@@ -162,7 +177,13 @@ function parseConcurrent(x: unknown, at: string): NonNullable<Scenario['concurre
   const read = x['read'] === undefined ? undefined : parseStep(x['read'], `${at}, read`);
   if (read && !/^(GET|HEAD)$/.test(read.method)) throw bad(`${at}: read solo consulta (GET)`);
   const each = typeof x['each'] === 'string' ? x['each'] : undefined;
-  const shows = Array.isArray(x['shows']) ? x['shows'].map(String) : undefined;
+  const shows = Array.isArray(x['shows'])
+    ? x['shows'].map((value: unknown, i): Expectation => {
+        const read = parseExpectation(value);
+        if (Array.isArray(read)) throw bad(`${at}, shows ${i + 1}: ${read.join('; ')}`);
+        return read;
+      })
+    : undefined;
   const statuses = isRecord(x['statuses'])
     ? Object.fromEntries(Object.entries(x['statuses']).map(([k, v]) => [k, Number(v)]))
     : undefined;
@@ -337,6 +358,8 @@ export class Visitor {
   private forms: FormSeen[] = [];
   /** Hidden field with the token of the session, from the last page that had one. */
   private token: [string, string] | undefined;
+  /** The last answer, for what has to be looked for in it. */
+  last: Seen = { source: '', data: undefined };
   constructor(
     private readonly base: URL,
     private readonly address: (path: string) => string,
@@ -425,10 +448,12 @@ export class Visitor {
       for (const [name, value] of Object.entries(form.hidden))
         if (TOKEN_FIELD.test(name) && value) this.token = [name, value];
     const settle = (text: string) => this.ignore.reduce((t, pattern) => t.replace(pattern, '…'), text);
+    this.last = { source, data: undefined };
     let json: string | null = null;
     if (type.includes('json'))
       try {
-        json = settle(JSON.stringify(canonical(JSON.parse(source))));
+        this.last.data = readJsonValue(source);
+        json = settle(writeJsonValue(canonical(this.last.data)));
       } catch {
         json = 'invalid JSON';
       }
@@ -445,6 +470,7 @@ export class Visitor {
       json,
       seo: html ? settle(this.seo(pieces, path)) : null,
       forms: html ? JSON.stringify(forms.map((f) => [f.method, this.local(f.action || path, path), f.names])) : null,
+      ...(step.compare?.includes('body') ? { body: settle(source) } : {}),
     };
   }
 
@@ -532,7 +558,7 @@ export function crashes(baseline: Baseline): { failed: string[]; total: number }
 const canonicalText = (text: string | undefined): string => {
   if (text === undefined) return '(no file)';
   try {
-    return JSON.stringify(canonical(JSON.parse(text)));
+    return writeJsonValue(canonical(readJsonValue(text)));
   } catch {
     return 'invalid JSON';
   }
@@ -544,6 +570,16 @@ function excerpt(a: string, b: string): [string, string] {
   while (i < a.length && i < b.length && a[i] === b[i]) i++;
   const cut = (t: string) => redact(`${i > 30 ? '…' : ''}${t.slice(Math.max(0, i - 30), i + 90)}` || '(nothing)');
   return [cut(a), cut(b)];
+}
+
+/** The place where two JSON answers part. Nothing when an `ignore` left one of them unreadable. */
+function jsonPlace(a: string, b: string): Pick<Difference, 'at'> {
+  try {
+    const at = firstDifference(readJsonValue(a), readJsonValue(b));
+    return at ? { at } : {};
+  } catch {
+    return {};
+  }
 }
 
 export async function compareWith(
@@ -587,7 +623,15 @@ export async function compareWith(
         const report = (field: Difference['field'], a: string, b: string) => {
           const accepted = scenario.differences?.find((x) => x.step === i + 1 && x.field === field)?.reason ?? null;
           const [x, y] = excerpt(a, b);
-          differences.push({ step: i + 1, request, field, original: x, migrated: y, accepted });
+          differences.push({
+            step: i + 1,
+            request,
+            field,
+            original: x,
+            migrated: y,
+            accepted,
+            ...(field === 'json' ? jsonPlace(a, b) : {}),
+          });
         };
         let after: Observed;
         try {

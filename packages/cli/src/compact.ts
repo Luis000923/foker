@@ -6,7 +6,7 @@
 
 /** Keys whose content is never shortened: without them a decision could be wrong or unsafe. */
 const WHOLE =
-  /error|warning|problem|finding|block|reason|notice|issue|refus|denied|needs|decision|approv|conflict|secret|missing|hint|next|command|summary|text|message|group|fail|violation|differ|stdout|stderr|output|scope|accept|step|not_/i;
+  /error|warning|problem|finding|block|reason|notice|issue|refus|denied|needs|decision|approv|conflict|secret|missing|hint|next|command|summary|text|message|group|fail|violation|differ|stdout|stderr|output|scope|accept|step|not_|^(how|documents|read|checks|delivery|completion)$/i;
 const LIST = 12;
 const TEXT = 240;
 const DEPTH = 5;

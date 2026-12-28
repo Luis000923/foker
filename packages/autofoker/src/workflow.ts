@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { readFile, stat } from 'node:fs/promises';
-import { join } from 'node:path';
+import { readFile, realpath, stat } from 'node:fs/promises';
+import { join, sep } from 'node:path';
 import { promisify } from 'node:util';
 import {
   assertUnprotectedScope,
@@ -71,6 +71,7 @@ import {
   chooseMode,
   EXECUTION_MODES,
   type ExecutionMode,
+  LIGHT_SOURCE_TOKENS,
   modeOfWritten,
   type RunAdvice,
 } from './execution-policy.js';
@@ -418,6 +419,9 @@ export interface Brief {
   description?: string;
   /** The whole procedure of a small unit, so that nothing else has to be read before starting (ADR-074). */
   how?: string[];
+  /** The files that the procedure reads first, whole. */
+  documents?: Record<string, string>;
+  read?: Reading;
   /** Skill and version that `how` comes from: with it, that skill needs no reading. */
   how_from?: string;
   /** Work that is already in the folder from before an interruption: it is continued, not repeated. */
@@ -430,6 +434,12 @@ export interface Brief {
   dependency_requirements?: DependencyRequirements;
 }
 
+export interface Reading {
+  how: 'direct' | 'context';
+  tokens: number;
+  files: string[];
+  note: string;
+}
 export interface BriefExecution extends RunAdvice {
   mode: ExecutionMode;
   reasons: string[];
@@ -563,17 +573,70 @@ export async function executionOf(
   };
 }
 
+/** What a brief may bring of the documents that its procedure reads first. A host cuts an answer of about 30.000. */
+const DOCUMENTS_CHARS = 14_000;
+
+/**
+ * How to get the code of a unit. A few small files cost less read at once than looked for: a pack repeats part of them
+ * and adds its own text. With more code than that, a pack brings only what the goal needs.
+ */
+export async function readingAdvice(
+  root: string,
+  files: readonly string[],
+  item: Pick<AutofokerItem, 'title' | 'task_id'>,
+): Promise<Reading | null> {
+  if (!files.length || files.some((f) => /[*?[\]{}!]/.test(f))) return null;
+  const { policy } = await loadConfig(root);
+  const named = files.filter((f) => !matchGlobs(f, policy.secret_globs));
+  const real = await realpath(root);
+  let bytes = 0;
+  const found: string[] = [];
+  for (const file of named) {
+    const path = await realpath(join(root, file)).catch(() => null);
+    const info = path?.startsWith(real + sep) ? await stat(path) : null;
+    if (!info?.isFile()) continue;
+    bytes += info.size;
+    found.push(file);
+  }
+  if (!found.length) return null;
+  const tokens = Math.ceil(bytes / 4);
+  if (tokens <= LIGHT_SOURCE_TOKENS && found.length <= DIRECT_FILES)
+    return { how: 'direct', tokens, files: found, note: 'small: read them at once, in one command' };
+  return {
+    how: 'context',
+    tokens,
+    files: found.slice(0, DIRECT_FILES),
+    note: item.task_id
+      ? `large: ask for what you need with \`npx foker context "<what you look for>" --task ${item.task_id}\``
+      : 'large: ask for what you need with `npx foker context "<what you look for>"`',
+  };
+}
+const DIRECT_FILES = 40;
+
 /**
  * The procedure of a whole small migration, for the agent that does it alone: the numbered list of
  * `references/small.md` in the skill, with the names of this one. That file is its only source. One with several units or
  * that moves data keeps the skill: it needs its references. Without the file, the brief names the skill as before.
  */
-async function migrationSteps(root: string, item: AutofokerItem): Promise<{ how: string[]; source: string } | null> {
+async function migrationSteps(
+  root: string,
+  item: AutofokerItem,
+): Promise<{ how: string[]; source: string; documents: Record<string, string>; files: string[] } | null> {
   const id = /^(MIG-\d{4}) M\d+: /.exec(item.title)?.[1];
-  if (!id || item.execution !== 'direct') return null;
+  if (!id || !['direct', 'light'].includes(item.execution ?? '')) return null;
   const { findMigration } = await import('./migration/run.js');
   const plan = await findMigration(root, id).then(
-    (found) => found.migration.plan,
+    ({ migration: m }) => ({
+      ...m.plan,
+      sources: [
+        ...new Set(
+          m.inventory.components
+            .filter((c) => m.plan.mapping.find((r) => r.component === c.id)?.target !== 'unchanged')
+            // `core/up.js:4` is the place of a route.
+            .flatMap((c) => c.sources.map((source) => source.replace(/:\d+$/, ''))),
+        ),
+      ],
+    }),
     () => null,
   );
   if (plan?.increments.length !== 1 || plan.layers.includes('database')) return null;
@@ -592,13 +655,38 @@ async function migrationSteps(root: string, item: AutofokerItem): Promise<{ how:
           .replaceAll('<unit>', item.id),
       ),
     );
-    return how.length ? { how, source: `${MIGRATION_SKILL}@${skill.manifest.version}` } : null;
+    if (!how.length) return null;
+    // The first thing that the procedure asks to read, when it is small: it saves the call that would read it.
+    const documents: Record<string, string> = {};
+    let left = DOCUMENTS_CHARS;
+    for (const name of ['scenarios.yaml', 'trace.yaml', 'PLAN.md']) {
+      const path = `foker/migrations/${id}/${name}`;
+      const content = await readInside(root, path).catch(() => undefined);
+      if (content === undefined || content.length > left) continue;
+      documents[path] = content;
+      left -= content.length;
+    }
+    return { how, source: `${MIGRATION_SKILL}@${skill.manifest.version}`, documents, files: plan.sources };
   } catch {
     return null;
   }
 }
 
 /** Brief mínimo para el subagente: referencias, no conversaciones. */
+/**
+ * The unit in progress whose brief already is this procedure, at the version that is installed. It comes from the ledger
+ * and the files, so a new version of the skill or the end of the unit makes it false; nobody keeps what was read.
+ */
+export async function procedureInHand(root: string, skill: string): Promise<{ unit: string; from: string } | null> {
+  if (skill !== MIGRATION_SKILL) return null;
+  const store = new StateStore(root);
+  if (!(await store.exists())) return null;
+  const item = (await store.load()).items.find((i) => i.status === 'claimed' && /^MIG-\d{4} M\d+: /.test(i.title));
+  // The brief itself says it: the one of a unit that goes to a worker has no steps, and the worker needs the skill.
+  const brief = item && (await readBrief(root, item.id));
+  return item && brief?.how && brief.how_from ? { unit: item.id, from: brief.how_from } : null;
+}
+
 export async function buildBrief(
   root: string,
   item: AutofokerItem,
@@ -610,6 +698,11 @@ export async function buildBrief(
   const execution = await executionOf(root, item, decision, config);
   const procedure = execution.run === 'self' ? await migrationSteps(root, item) : null;
   const how = procedure?.how ?? [];
+  const reading = await readingAdvice(
+    root,
+    procedure?.files ?? item.files ?? (item.scope_default ? [] : item.scope),
+    item,
+  ).catch(() => null);
   const project = await readInside(root, PATHS.project);
   const context = project?.startsWith(PROJECT_MARKER) ? projectSections(project, item.spec) : '';
   return {
@@ -627,7 +720,8 @@ export async function buildBrief(
     execution,
     acceptance: item.acceptance ?? [],
     ...(item.description ? { description: item.description } : {}),
-    ...(procedure ? { how, how_from: procedure.source } : {}),
+    ...(procedure ? { how, how_from: procedure.source, documents: procedure.documents } : {}),
+    ...(reading ? { read: reading } : {}),
     context,
     // Only what exists: a reference to a missing file costs a call that fails.
     references: [

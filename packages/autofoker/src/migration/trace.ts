@@ -58,7 +58,7 @@ const FOKER_FILE =
 const TEST_FILE = /^(tests?|specs?|e2e|cypress)\/|(^|\/)__tests__\/|[._-](test|spec)\.[^/.]+$|(^|\/)test_[^/]+\.py$/i;
 /** Files that cannot change what the application does. Settings, services and manifests can: those are asked for. */
 const INERT_FILE =
-  /(^|\/)(\.git(ignore|attributes|keep)|\.editorconfig|\.dockerignore|\.nvmrc|LICENSE[^/]*)$|(^|\/)\.env\.(example|sample|template)$|\.(md|lock)$|(^|\/)(package-lock|npm-shrinkwrap|tsconfig[^/]*|nest-cli)\.json$|(^|\/)pnpm-lock\.yaml$|(^|\/)(phpunit|vitest|jest|pytest)[^/]*\.(xml|dist|ini)$/i;
+  /(^|\/)(\.git(ignore|attributes|keep)|\.editorconfig|\.dockerignore|\.nvmrc|LICENSE[^/]*)$|(^|\/)\.env\.(example|sample|template)$|(^|\/)(pyproject\.toml|requirements[^/]*\.txt|go\.(mod|sum)|Cargo\.toml|composer\.json|Gemfile)$|\.(md|lock)$|(^|\/)(package-lock|npm-shrinkwrap|tsconfig[^/]*|nest-cli)\.json$|(^|\/)pnpm-lock\.yaml$|(^|\/)(phpunit|vitest|jest|pytest)[^/]*\.(xml|dist|ini)$/i;
 /** `trace.yaml` still names these when somebody wants to; nobody has to. */
 export const isSupportFile = (path: string): boolean =>
   FOKER_FILE.test(path) || TEST_FILE.test(path) || INERT_FILE.test(path);

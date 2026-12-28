@@ -29,16 +29,21 @@ export function managedFilesPresent(root: string): boolean {
 }
 
 /** Units of a migration that are not closed, in the backlog of this folder. Its files stay after the end, so they say nothing. */
-export function openMigration(root: string): boolean {
+/** The first unit of a migration that is not closed, and whether an agent already holds it. */
+export function openMigration(root: string): { id: string | null; held: boolean } | null {
   try {
     const { items } = JSON.parse(readFileSync(join(root, '.foker', 'autofoker', 'state.json'), 'utf8')) as {
-      items?: { title?: string; status?: string }[];
+      items?: { id?: string; title?: string; status?: string }[];
     };
-    return (items ?? []).some(
+    const open = (items ?? []).filter(
       (i) => /^MIG-\d{4} /.test(i.title ?? '') && !['done', 'cancelled'].includes(i.status ?? ''),
     );
+    const unit = open.find((i) => i.status === 'claimed') ?? open.find((i) => i.status === 'pending') ?? open[0];
+    // The text goes to an agent: only an id with the form of one, and only of a unit that can be taken.
+    const usable = ['claimed', 'pending'].includes(unit?.status ?? '') && /^[A-Z]+\d+$/.test(unit?.id ?? '');
+    return unit ? { id: usable ? (unit.id as string) : null, held: unit.status === 'claimed' } : null;
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -59,7 +64,7 @@ export function sessionKey(root: string, env: NodeJS.ProcessEnv, version: string
   }
   // Files that feed the effective-command binding (ADR-056): a change can make trust stale.
   return sha256(
-    `${version}\n${config}\n${trust}\n${bindingFilesKey(root)}\n${fileHash(join(root, '.foker', 'personal.json')) ?? ''}\n${openMigration(root)}`,
+    `${version}\n${config}\n${trust}\n${bindingFilesKey(root)}\n${fileHash(join(root, '.foker', 'personal.json')) ?? ''}\n${JSON.stringify(openMigration(root))}`,
   );
 }
 

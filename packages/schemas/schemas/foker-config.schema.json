@@ -239,6 +239,66 @@
         }
       }
     },
+    "delivery": {
+      "description": "How to install and start the product (ADR-080), for `foker validate --delivery` and the last `foker autofoker finish`. These are commands: they are part of the command hash and binding, so adding or changing one needs `foker trust`. `{port}` is a free port of this computer.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["start"],
+      "properties": {
+        "install": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          }
+        },
+        "build": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          }
+        },
+        "start": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          }
+        },
+        "env": {
+          "type": "object",
+          "maxProperties": 32,
+          "propertyNames": {
+            "pattern": "^[A-Z][A-Z0-9_]*$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "url": {
+          "description": "What has to answer with less than 400 once it is started.",
+          "type": "string",
+          "pattern": "^/(?!/)[^\\s\\\\]*$",
+          "maxLength": 500
+        },
+        "timeout_s": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3600
+        }
+      }
+    },
     "policy": {
       "$ref": "#/$defs/policy"
     },

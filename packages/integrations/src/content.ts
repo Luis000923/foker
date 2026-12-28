@@ -31,7 +31,8 @@ function workflowLines(): string[] {
  */
 function essentialLines(): string[] {
   return [
-    'Change code only through the `foker` MCP; details in the skill `foker-workflow`.',
+    'Change code only through the `foker` MCP; details in the skill `foker-workflow`. With the brief of a unit of',
+    '`foker autofoker`, follow its steps instead of these: that unit already is the task.',
     '',
     '1. `foker_task_begin`: description, minimal `scope`, `context: true`. Directory unknown: `context: {anchors}` and no `scope`.',
     '2. The pack has the target code: do not reread it. Edit only `allowed_paths`; never `.foker/`, `foker/`,',

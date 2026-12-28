@@ -18,6 +18,13 @@ El detalle de cada versión, con evidencias y límites, está en [docs/versions/
 
 ### Añadido
 
+- `foker autofoker finish U01 --source-url … --target-url …` compara la migración y, si es equivalente, envía, hace el
+  commit y prueba la entrega en una sola orden ([ADR-080](docs/adr/ADR-080-fewer-turns-and-a-delivery-that-starts.md)).
+  Se para en lo primero que necesita una decisión. Las órdenes separadas siguen igual.
+- `delivery` en `foker.config.yaml` y `foker validate --delivery`: Foker clona el último commit en una carpeta vacía, lo
+  instala y lo arranca. Son comandos: sin `foker trust` no se ejecuta nada y el estado es `NOT_RUN`. Al cerrar la última
+  unidad, `finish` rechaza una orden documentada, como `npm start`, que el trabajo haya dejado rota.
+- `shows` de un escenario acepta `{ path: order.total, equals: 25 }`, `contains`, `exists`, `unordered` y `{ text: … }`.
 - Publicación automática (FKR-080): un tag estable `vX.Y.Z` publica los paquetes `@foker/*` en npm con `latest` y
   procedencia mediante trusted publishing, sin token ni código OTP, y crea el GitHub Release marcado como Latest. Los
   tags con guion (betas) no publican nada.
@@ -40,6 +47,11 @@ El detalle de cada versión, con evidencias y límites, está en [docs/versions/
 
 ### Corregido
 
+- `foker migrate --verify` ya no da `VIOLATED` por un JSON correcto con las claves en otro orden: `shows` y `each` leen
+  JSON como datos. Lo que falla dice la ruta, el valor esperado y el recibido. Una línea base grabada antes con ese fallo
+  no vale como prueba y pide repetir `--baseline`.
+- AUTO no parte en dos una migración `light` sin datos ni acceso, y `execution.units` del plan dice por qué. Su brief trae
+  el procedimiento, los documentos que se editan y cómo leer el código, y `skill show` remite a él.
 - Un trabajo que termina después de las revisiones de calidad, seguridad, optimización o entrega las abre de nuevo:
   una ejecución ya no acaba en `done` con trabajo que no revisaron (una unidad reanudada, una tarea de `--tasks` o un
   trabajo aceptado y corregido). Una revisión pausada o cancelada no se toca.

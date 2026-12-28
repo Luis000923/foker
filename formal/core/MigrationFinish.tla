@@ -30,6 +30,9 @@
 (*   "reopensheld"  edited work is opened again under a unit in progress    *)
 (*   "claimsdirty"  the next unit starts with work that is not committed    *)
 (*   "stuck"        a finish that the gates refused never answers           *)
+(*   "ignoresdelivery" the migration is complete although its commit was      *)
+(*                  tried from an empty folder and did not start            *)
+(*   "olddelivery"  the trial of another commit counts for this one         *)
 (* Bounded model checking of a design, not a proof of the TypeScript code. *)
 (***************************************************************************)
 EXTENDS Naturals, TLC
@@ -51,6 +54,7 @@ VARIABLES
   owed,      \* the event item.uncommitted: the unit closed last left its work without a commit
   pc,        \* finish: idle | submitted | recorded | committed
   crashes,
+  tried,     \* the last trial from an empty folder: ok or failed for this commit, old for a failure of another one
   \* ground truth
   rehearsed, \* a rehearsal changed what is saved
   doubled,   \* a correction was added while its unit was open
@@ -60,12 +64,12 @@ VARIABLES
   dirtyClaim \* a unit was claimed with uncommitted work
 truth == <<rehearsed, doubled, lostWork, unproven, badCommit, dirtyClaim>>
 saved == <<proof, unit, fix, fixes, after, ledger, last, owed>>
-vars == <<content, good, committed, accepted, saved, pc, crashes, truth>>
+vars == <<content, good, committed, accepted, saved, pc, crashes, tried, truth>>
 
 Init ==
   /\ content = 1 /\ good = FALSE /\ committed = 1 /\ accepted = 0 /\ proof = [at |-> 0, ok |-> FALSE]
   /\ unit = "claimed" /\ fix = "none" /\ fixes = 0 /\ after = "pending" /\ ledger = "running" /\ last = "none" /\ owed = FALSE
-  /\ pc = "idle" /\ crashes = 0
+  /\ pc = "idle" /\ crashes = 0 /\ tried = "none"
   /\ rehearsed = FALSE /\ doubled = FALSE /\ lostWork = FALSE /\ unproven = FALSE /\ badCommit = FALSE /\ dirtyClaim = FALSE
 
 Held == unit = "claimed" \/ fix = "claimed" \/ after = "claimed"
@@ -166,16 +170,28 @@ Crash ==
   /\ UNCHANGED <<content, good, committed, accepted, saved, truth>>
 
 Idle == UNCHANGED vars
-Next == Edit \/ Verify \/ Rehearse \/ Submit(TRUE) \/ Submit(FALSE) \/ Record \/ Commit \/ Next1 \/ Claim \/ Again \/ Leave \/ Reopen \/ CommitLate \/ Crash \/ Idle
+\* The record names its commit, so a new commit makes it one of another. A pass of another commit says as much as none:
+\* keeping which commit it was would multiply the states and tell nothing more.
+Kept == tried' = IF committed' = committed THEN tried ELSE IF tried \in {"failed", "old"} THEN "old" ELSE "none"
+\* verifyDelivery(), after the commit of the last unit or asked for. What passed is not repeated for the same commit.
+Deliver ==
+  /\ pc = "idle" /\ unit = "done" /\ committed = content
+  /\ tried # "ok"
+  /\ tried' \in {"ok", "failed"} /\ tried' # tried
+  /\ UNCHANGED <<content, good, committed, accepted, saved, pc, crashes, truth>>
+Step == Edit \/ Verify \/ Rehearse \/ Submit(TRUE) \/ Submit(FALSE) \/ Record \/ Commit \/ Next1 \/ Claim \/ Again \/ Leave \/ Reopen \/ CommitLate \/ Crash
+Next == (Step /\ Kept) \/ Deliver \/ Idle
 Spec == Init /\ [][Next]_vars
-LiveSpec == Spec /\ WF_vars(Record) /\ WF_vars(Commit) /\ WF_vars(Next1) /\ WF_vars(CommitLate)
+LiveSpec == Spec /\ WF_vars(Record /\ Kept) /\ WF_vars(Commit /\ Kept) /\ WF_vars(Next1 /\ Kept) /\ WF_vars(CommitLate /\ Kept)
 
 -----------------------------------------------------------------------------
 \* completionOf()
+DeliveryFailed == tried = "failed" \/ (tried = "old" /\ Variant = "olddelivery")
 Complete ==
   /\ unit = "done" /\ after = "done"
   /\ fix \in {"none", "done", "cancelled"} \/ Variant = "ignoresfix"
   /\ proof.ok /\ (proof.at = content \/ Variant = "ignoresedit")
+  /\ ~DeliveryFailed \/ Variant = "ignoresdelivery"
 
 TypeOK ==
   /\ accepted <= content /\ committed <= content
@@ -193,6 +209,9 @@ OnlyProofSettles == ~unproven
 ProofLeavesNoFix == (proof.ok /\ proof.at = content) => fix # "pending"
 \* Complete means proven for these files, with nothing open.
 CompleteIsTrue == Complete => good /\ fix \notin {"pending", "claimed"} /\ proof.at = content
+\* What was tried and does not start is not complete, and the trial of another commit says nothing of this one.
+FailedIsNotComplete == Complete => tried # "failed"
+OldTrialIsIgnored == tried = "old" => ~DeliveryFailed
 CommitIsAccepted == ~badCommit
 ClaimIsClean == ~dirtyClaim
 \* What was reopened is one unit, never two at the same time.
@@ -204,4 +223,6 @@ WitnessComplete == ~Complete
 WitnessCompleteAfterFix == ~(Complete /\ fix = "cancelled")
 WitnessCorrected == ~(Complete /\ fix = "done")
 WitnessResumed == ~(Complete /\ crashes > 0)
+WitnessDelivered == ~(Complete /\ tried = "ok")
+WitnessDeliveredAfterFailure == ~(Complete /\ tried = "old")
 =============================================================================

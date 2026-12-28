@@ -3,7 +3,8 @@
   "source": [
     "packages/autofoker/src/finish.ts",
     "packages/autofoker/src/workflow.ts",
-    "packages/autofoker/src/migration/run.ts"
+    "packages/autofoker/src/migration/run.ts",
+    "packages/engine/src/delivery/index.ts"
   ],
   "configs": [
     {
@@ -142,6 +143,24 @@
       },
       "violates": "FinishEnds",
       "defect": "A finish that the gates refused never answers."
+    },
+    {
+      "name": "ignoresdelivery",
+      "base": "MigrationFinishFast.cfg",
+      "set": {
+        "Variant": "\"ignoresdelivery\""
+      },
+      "violates": "FailedIsNotComplete",
+      "defect": "A migration is complete although its commit does not start."
+    },
+    {
+      "name": "olddelivery",
+      "base": "MigrationFinishFast.cfg",
+      "set": {
+        "Variant": "\"olddelivery\""
+      },
+      "violates": "OldTrialIsIgnored",
+      "defect": "The failed trial of another commit counts for this one."
     }
   ],
   "witnesses": [
@@ -164,6 +183,16 @@
       "name": "WitnessResumed",
       "base": "MigrationFinishFast.cfg",
       "shows": "It can be completed after a finish that was cut."
+    },
+    {
+      "name": "WitnessDelivered",
+      "base": "MigrationFinishFast.cfg",
+      "shows": "It can be completed with its commit installed and started from nothing."
+    },
+    {
+      "name": "WitnessDeliveredAfterFailure",
+      "base": "MigrationFinishFast.cfg",
+      "shows": "A later commit is not held back by a trial that failed."
     }
   ],
   "trace": [
@@ -211,6 +240,18 @@
         "packages/cli/test/efficiency.test.ts#is one unit: claim, compare, finish",
         "packages/cli/test/efficiency.test.ts#a correction that nobody started closes when its component is proven"
       ]
+    },
+    {
+      "property": "FailedIsNotComplete",
+      "requirement": "A commit that was tried from an empty folder and does not start is not complete.",
+      "code": ["packages/autofoker/src/migration/run.ts#const delivery = await lastDelivery(home)"],
+      "tests": ["packages/engine/test/delivery.test.ts#fails when what it needs is only on this computer"]
+    },
+    {
+      "property": "OldTrialIsIgnored",
+      "requirement": "The trial of a commit says nothing of another one.",
+      "code": ["packages/engine/src/delivery/index.ts#export async function lastDelivery"],
+      "tests": ["packages/engine/test/delivery.test.ts#installs, builds and starts it, and does not repeat what passed"]
     },
     {
       "property": "CommitIsAccepted",

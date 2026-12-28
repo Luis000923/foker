@@ -139,7 +139,7 @@ export interface DependencyRequirements {
   /** Lockfiles of the repository outside the scope: a manifest change could not update them (FKR-DEP-001). */
   lockfiles_outside_scope: string[];
   /** Blocking dependency findings already present today (rule and file), with whether the file is in scope. */
-  existing_blocking: { rule: string; file: string | null; in_scope: boolean }[];
+  existing_blocking: { rule: string; file: string | null; in_scope: boolean; count?: number }[];
 }
 
 /**
@@ -170,9 +170,18 @@ export async function dependencyRequirements(
         root,
         policy.dependency_security ? { policy: policy.dependency_security } : {},
       );
-      existing = report.findings
+      // One line for each rule and file: the same rule in forty packages of a lockfile is one thing to solve.
+      const seen = new Map<string, DependencyRequirements['existing_blocking'][number]>();
+      const all = report.findings
         .filter((f) => isBlocking(f, report.fail_on ?? 'high'))
         .map((f) => ({ rule: f.ruleId, file: f.file ?? null, in_scope: f.file ? inScope(f.file) : false }));
+      for (const f of all) {
+        const key = `${f.rule}\0${f.file}`;
+        const known = seen.get(key);
+        if (known) known.count = (known.count ?? 1) + 1;
+        else seen.set(key, f);
+      }
+      existing = [...seen.values()];
     } catch {
       // The audit is advisory here: the submit gate runs it again and decides.
     }
