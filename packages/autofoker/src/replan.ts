@@ -32,7 +32,7 @@ const titlesOf = (item: AutofokerItem): string[] =>
 const namesOf = (item: AutofokerItem): string[] => titlesOf(item).map(nameOf);
 
 /** Quality, security, performance and delivery speak about all the work, not about one part of it. */
-const speaksOfAll = (item: AutofokerItem) => /^[QSOL]\d+$/.test(item.id);
+export const speaksOfAll = (item: AutofokerItem) => /^[QSOL]\d+$/.test(item.id);
 
 /** Any unit that can change files of the project: a unit of the plan, a task of a person or a fix of the audit. */
 const changesProject = (item: AutofokerItem): boolean =>

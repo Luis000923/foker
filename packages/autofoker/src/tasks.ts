@@ -453,20 +453,23 @@ export const requestOf = (title: string): string =>
     )?.[0] ?? title,
   );
 
-/** One cancellation of a person: a later one of the same work has another key. */
-export const stopKey = (stop: Pick<NonNullable<AutofokerItem['stop']>, 'actor' | 'at' | 'task_id'>): string =>
-  JSON.stringify([stop.actor, stop.at, stop.task_id ?? null]);
+/**
+ * One cancellation of one request. A later cancellation has another key, and so has other work that the same
+ * cancellation stopped: what waited for the unit, or the other parts of a joined one.
+ */
+export const stopKey = (stop: Pick<ItemStop, 'actor' | 'at' | 'task_id'>, title: string): string =>
+  JSON.stringify([stop.actor, stop.at, stop.task_id ?? null, requestOf(title)]);
 
 /**
- * Cancellations that a person took back: a person resumed the work that waited because of them. Only `unpauseItem`
- * writes that record, and it refuses agents.
+ * Requests for which a person took a cancellation back: a person resumed the work that waited because of it. Only
+ * `unpauseItem` writes that record, and it refuses agents.
  */
 export async function resumedCancellations(store: StateStore): Promise<Set<string>> {
-  const events = await store.readLog<{ type: string; pause?: ItemStop | null }>(PATHS.events);
+  const events = await store.readLog<{ type: string; title?: string; pause?: ItemStop | null }>(PATHS.events);
   return new Set(
     events.flatMap((e) =>
-      e.type === 'item.unpaused' && e.pause?.cause === 'person_request' && e.pause.action === 'cancel'
-        ? [stopKey(e.pause)]
+      e.type === 'item.unpaused' && e.title && e.pause?.cause === 'person_request' && e.pause.action === 'cancel'
+        ? [stopKey(e.pause, e.title)]
         : [],
     ),
   );
@@ -564,7 +567,7 @@ export function applyTasks(state: AutofokerState, inputs: TaskInput[], options: 
       )
       .sort((a, b) => (a.stop?.at ?? '').localeCompare(b.stop?.at ?? ''))
       .at(-1);
-    const refused = last?.stop && !options.resumed?.has(stopKey(last.stop)) ? last : undefined;
+    const refused = last?.stop && !options.resumed?.has(stopKey(last.stop, title)) ? last : undefined;
     if (refused?.stop && writable.length) {
       Object.assign(item, {
         status: 'paused',

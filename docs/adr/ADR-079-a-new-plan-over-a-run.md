@@ -56,10 +56,11 @@ to be proven. The stored state only gives what was done, stopped or asked for ap
 9. A review (`Q`, `S`, `O`, `L`) says nothing about work that finishes after it. When a unit of the plan (`T`), a task of
    a person or a fix of the audit becomes done, each finished review starts from zero: it loses its task and evidence,
    the ledger keeps both, and the next claim makes a new task. A review that has a task then does not end with it: it
-   starts again when that task is accepted. A paused or cancelled review is not touched. No dependency is added, because
+   starts again when that task is accepted, also if the log no longer has the claim of that task. A paused or cancelled review is not touched. No dependency is added, because
    the unit is already done, so there is no new cycle or missing id. The design approval (`D02`) is not reopened.
 10. The permission of a person lasts. Once a person resumed the work that waited because of a cancellation, that
-   cancellation no longer pauses the same request. A later cancellation does. The record is the `item.unpaused` event,
+   cancellation no longer pauses the same request. A later cancellation does. Other work that the same cancellation
+   stopped, such as what waited for the unit or the other parts of a joined one, still waits for a person. The record is the `item.unpaused` event,
    which only `unpause` writes, and `unpause` refuses agents. A signed authorization names the work that the person saw
    (title, scope, criteria and checks): if a plan changes it, the signature no longer lifts the pause.
 
