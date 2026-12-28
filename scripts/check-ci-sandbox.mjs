@@ -51,13 +51,67 @@ function isolated(job) {
   );
 }
 
+/** Job-level permissions block, trimmed, or '' when the job declares none.
+ * @param {string} job */
+const jobPermissions = (job) =>
+  job
+    .match(/^ {4}permissions:\n((?:^ {6}.*\n)*)/m)?.[1]
+    ?.replace(/^ +/gm, '')
+    .trim() ?? '';
+
+/**
+ * FKR-080: the only jobs allowed more than `contents: read`, all in `release.yml` and only for a stable tag.
+ * - `ci`: calls `./.github/workflows/ci.yml` (checked on its own) and adds no permissions.
+ * - `publish`: npm trusted publishing. `id-token: write` and nothing else, in the pinned container, without checkout,
+ *   secrets or github.token: it only runs `npm publish` on the tarballs built by earlier jobs.
+ * - `github-release`: `contents: write` to create the release, with github.token only as `GH_TOKEN` for `gh`. It runs
+ *   no repository code (no node, npm, pnpm, npx or scripts), so the hosted runner without a container is enough.
+ * @param {string} file @param {string} name @param {string} job
+ * @returns {'call' | 'publish' | 'release' | ''}
+ */
+function releaseException(file, name, job) {
+  if (file !== 'release.yml') return '';
+  const runs = [...job.matchAll(/^ +(?:- )?run: (?:[|>]-?\n((?:^ {10,}.*\n|^\s*\n)*)|(.*)\n)/gm)]
+    .map((match) => match[1] ?? match[2] ?? '')
+    .join('\n');
+  const executesRepoCode = /\b(?:node|npm|npx|pnpm|bash|sh|python3?)\b|scripts\//.test(runs);
+  if (
+    name === 'ci' &&
+    /^ {4}uses: \.\/\.github\/workflows\/ci\.yml\s*$/m.test(job) &&
+    !/^ {4}(?:runs-on|permissions|secrets):/m.test(job)
+  )
+    return 'call';
+  if (
+    name === 'publish' &&
+    jobPermissions(job) === 'contents: read\nid-token: write' &&
+    /^ {4}container: rust:1\.98\.0-bookworm\s*$/m.test(job) &&
+    !/actions\/checkout@|\bsecrets\b|github\s*\.\s*token/i.test(job)
+  )
+    return 'publish';
+  const tokens = job.match(/github\s*\.\s*token/gi) ?? [];
+  if (
+    name === 'github-release' &&
+    jobPermissions(job) === 'contents: write' &&
+    /^ {4}runs-on: ubuntu-24\.04\s*$/m.test(job) &&
+    !/^ {4}container:/m.test(job) &&
+    !/\bsecrets\b/.test(job) &&
+    tokens.length === 1 &&
+    /^ {10}GH_TOKEN: \$\{\{ github\.token \}\}\s*$/m.test(job) &&
+    !executesRepoCode
+  )
+    return 'release';
+  return '';
+}
+
 /**
  * Valida el subconjunto YAML usado por nuestros workflows; rechaza aliases y merges
- * para que no oculten configuración. Todo job salvo la notificación exige aislamiento.
+ * para que no oculten configuración. Todo job salvo la notificación y las excepciones de `releaseException` exige
+ * aislamiento.
  * @param {string} source
+ * @param {string} [file] workflow file name, for the release exceptions
  * @returns {string[]}
  */
-export function checkWorkflow(source) {
+export function checkWorkflow(source, file = '') {
   const errors = [];
   if (/^\s*[^#\n]*[&*][a-zA-Z_]|^\s*<<:/m.test(source)) errors.push('Aliases YAML no permitidos');
   const jobsStart = source.indexOf('\njobs:\n');
@@ -81,16 +135,19 @@ export function checkWorkflow(source) {
       job.slice(job.indexOf('run:')).trim() === notification
     )
       continue;
-    if (!isolated(job)) {
+    const exception = releaseException(file, name ?? '', job);
+    if (!isolated(job) && exception !== 'call' && exception !== 'release') {
       errors.push(`${name}: requiere contenedor Rust con versión exacta o runner alojado permitido`);
     }
-    if (/\$\{\{[^}\n]*\bsecrets\b|github\s*(?:\.\s*token|\[\s*['"]token['"]\s*\])/i.test(global + job))
+    const credentials = exception === 'release' ? global : global + job;
+    if (/\$\{\{[^}\n]*\bsecrets\b|github\s*(?:\.\s*token|\[\s*['"]token['"]\s*\])/i.test(credentials))
       errors.push(`${name}: referencia credenciales`);
     if (/^\s*(volumes|credentials|options):/m.test(job)) errors.push(`${name}: montaje u opciones no permitidos`);
     const checkouts = job.match(/^[ \t]+- uses: actions\/checkout@[^\n]*\n(?:(?!^[ \t]+- ).*\n)*/gm) ?? [];
     if (checkouts.some((checkout) => !/^ {10}persist-credentials: false\s*$/m.test(checkout)))
       errors.push(`${name}: checkout debe descartar credenciales`);
-    if (permissions !== 'contents: read' || /^ {4}permissions:/m.test(job))
+    const elevated = exception === 'publish' || exception === 'release';
+    if (permissions !== 'contents: read' || (/^ {4}permissions:/m.test(job) && !elevated))
       errors.push(`${name}: permisos deben ser contents: read`);
   }
   return errors;
@@ -102,7 +159,7 @@ export function checkCiSandbox(root) {
   return readdirSync(directory)
     .filter((name) => /\.ya?ml$/.test(name))
     .flatMap((name) =>
-      checkWorkflow(readFileSync(resolve(directory, name), 'utf8')).map((error) => `${name}: ${error}`),
+      checkWorkflow(readFileSync(resolve(directory, name), 'utf8'), name).map((error) => `${name}: ${error}`),
     );
 }
 
