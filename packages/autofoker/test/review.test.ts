@@ -273,6 +273,13 @@ describe('the permission of a person for work that was cancelled', () => {
     );
     const joined = (await store.load()).items.find((i) => i.joined && i.title.includes('Page')) as AutofokerItem;
     await cancelItem(root, joined.id, terminal);
+    // Before any new plan, each part waits for the person as the whole does.
+    const part = await addTasks(root, [scoped('Modelo Page')], { defaultScope: ['src/**'] });
+    expect(part.to_confirm).toEqual(part.added.map((a) => a.id));
+    expect(part.to_confirm).toHaveLength(1);
+    await store.update(async (s) => {
+      s.items = s.items.filter((i) => i.id !== part.to_confirm[0]);
+    });
     await plan(names('Post', 'Tag'));
     const paused = (await store.load()).items.filter((i) => i.status === 'paused');
     expect(paused.map((i) => i.title).join()).toContain('Post');
