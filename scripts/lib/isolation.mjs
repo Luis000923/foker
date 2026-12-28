@@ -90,6 +90,7 @@ const ALLOWED = new Set(
     'TLA2TOOLS_JAR',
     'FIXTURE_B_ROOT',
     'FOKER_CONTEXT_SAVINGS_OUT',
+    'FOKER_FAULTS',
   ].map((name) => name.toUpperCase()),
 );
 const ALLOWED_PREFIX = /^(VITEST|FOKER_TEST_|FOKER_TLC_|FOKER_BENCH_|FTIE6_)/i;

@@ -25,6 +25,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createCheckpoint, findMigration, restoreCheckpoint } from '@foker/autofoker';
 import { afterAll, describe, expect, it } from 'vitest';
 import { listenFetchable } from '../../../scripts/lib/listen.mjs';
+import { eachCut, PARTS } from './fixtures/cuts.js';
 
 const BIN = fileURLToPath(new URL('../dist/bin.js', import.meta.url));
 const FAULT = pathToFileURL(fileURLToPath(new URL('./fixtures/fault.mjs', import.meta.url))).href;
@@ -135,69 +136,64 @@ const again = (root: string) => {
   expect(old).not.toBe(dir);
   return { root: join(dir, 'app'), work: join(dir, 'app-mig-0001') };
 };
-/** Runs `body` for each number, a few at a time. */
-const each = async (count: number, body: (n: number) => Promise<void>) => {
-  // FOKER_FAULTS=all tries every write. By default, the first and last ones, where the state changes, and a sample.
-  const all = process.env['FOKER_FAULTS'] === 'all';
-  const points = Array.from({ length: count }, (_, i) => i + 1).filter(
-    (n) => all || n <= 3 || n > count - 5 || n % 7 === 0,
-  );
-  await Promise.all(
-    Array.from({ length: 4 }, async () => {
-      for (let n = points.shift(); n !== undefined; n = points.shift()) await body(n);
-    }),
-  );
-};
 const problem = (run: Run) => `${run.code} ${run.out.slice(0, 600)}`;
 
 describe.skipIf(process.platform === 'win32')('a migration that is cut or runs out of disk', () => {
   for (const fault of ['kill', 'ENOSPC'])
-    it(`${fault} at each write of --start: repeating it gives a complete copy and the original does not change`, async () => {
-      const p = await planned();
-      const probe = again(p.root);
-      const total = await writes(probe.root, ['migrate', '--start']);
-      expect(total).toBeGreaterThan(20);
-      await each(total, async (n) => {
-        const copy = again(p.root);
-        const cut = await cli(copy.root, ['migrate', '--start'], { FAULT: fault, FAULT_AT: String(n) });
-        expect(contents(copy.root)).toEqual(p.before);
-        // It may go on without a write that only keeps a record, but then what it says has to be true.
-        if (cut.code === 0) expect(contents(copy.work), `write ${n}`).toEqual(p.before);
-        const repeat = await cli(copy.root, ['migrate', '--start']);
-        // Only Git leaves a lock that a person has to look at, and it says so.
-        if (repeat.code !== 0) {
-          expect(repeat.out, problem(repeat)).toContain('index.lock');
-          return;
-        }
-        expect(contents(copy.work), `write ${n}`).toEqual(p.before);
-        const status = JSON.parse((await cli(copy.root, ['migrate', '--status', '--json'])).out).data;
-        const items = Object.values(status.migration.workspace.items);
-        expect(new Set(items).size).toBe(status.migration.plan.increments.length);
-      });
-    }, 240_000);
+    it.each(PARTS)(
+      `${fault} at each write of --start: repeating it gives a complete copy and the original does not change$label`,
+      async (part) => {
+        const p = await planned();
+        const probe = again(p.root);
+        const total = await writes(probe.root, ['migrate', '--start']);
+        expect(total).toBeGreaterThan(20);
+        await eachCut(`migrate --start, ${fault}`, total, part, async (n) => {
+          const copy = again(p.root);
+          const cut = await cli(copy.root, ['migrate', '--start'], { FAULT: fault, FAULT_AT: String(n) });
+          expect(contents(copy.root)).toEqual(p.before);
+          // It may go on without a write that only keeps a record, but then what it says has to be true.
+          if (cut.code === 0) expect(contents(copy.work), `write ${n}`).toEqual(p.before);
+          const repeat = await cli(copy.root, ['migrate', '--start']);
+          // Only Git leaves a lock that a person has to look at, and it says so.
+          if (repeat.code !== 0) {
+            expect(repeat.out, problem(repeat)).toContain('index.lock');
+            return;
+          }
+          expect(contents(copy.work), `write ${n}`).toEqual(p.before);
+          const status = JSON.parse((await cli(copy.root, ['migrate', '--status', '--json'])).out).data;
+          const items = Object.values(status.migration.workspace.items);
+          expect(new Set(items).size).toBe(status.migration.plan.increments.length);
+        });
+      },
+      240_000,
+    );
 
   for (const fault of ['kill', 'ENOSPC'])
-    it(`${fault} at each write of --restore: repeating it leaves exactly the checkpoint`, async () => {
-      const p = await started();
-      const mark = await cli(p.work, ['migrate', '--checkpoint', 'copied']);
-      expect(mark.code, mark.out).toBe(0);
-      const developed = develop(p.work);
-      const probe = again(p.root);
-      const total = await writes(probe.work, ['migrate', '--restore', 'CP-002']);
-      expect(contents(probe.work)).toEqual(p.before);
-      await each(total, async (n) => {
-        const copy = again(p.root);
-        const cut = await cli(copy.work, ['migrate', '--restore', 'CP-002'], { FAULT: fault, FAULT_AT: String(n) });
-        expect(contents(copy.root)).toEqual(p.before);
-        if (cut.code === 0) expect(contents(copy.work), `write ${n}`).toEqual(p.before);
-        // Whatever the moment, each file is a whole one: the one that was there or the one of the checkpoint.
-        for (const [path, hash] of Object.entries(contents(copy.work)))
-          expect([developed[path], p.before[path]], `write ${n}: ${path}`).toContain(hash);
-        const repeat = await cli(copy.work, ['migrate', '--restore', 'CP-002']);
-        expect(repeat.code, `write ${n}: ${problem(repeat)}`).toBe(0);
-        expect(contents(copy.work), `write ${n}`).toEqual(p.before);
-      });
-    }, 240_000);
+    it.each(PARTS)(
+      `${fault} at each write of --restore: repeating it leaves exactly the checkpoint$label`,
+      async (part) => {
+        const p = await started();
+        const mark = await cli(p.work, ['migrate', '--checkpoint', 'copied']);
+        expect(mark.code, mark.out).toBe(0);
+        const developed = develop(p.work);
+        const probe = again(p.root);
+        const total = await writes(probe.work, ['migrate', '--restore', 'CP-002']);
+        expect(contents(probe.work)).toEqual(p.before);
+        await eachCut(`migrate --restore, ${fault}`, total, part, async (n) => {
+          const copy = again(p.root);
+          const cut = await cli(copy.work, ['migrate', '--restore', 'CP-002'], { FAULT: fault, FAULT_AT: String(n) });
+          expect(contents(copy.root)).toEqual(p.before);
+          if (cut.code === 0) expect(contents(copy.work), `write ${n}`).toEqual(p.before);
+          // Whatever the moment, each file is a whole one: the one that was there or the one of the checkpoint.
+          for (const [path, hash] of Object.entries(contents(copy.work)))
+            expect([developed[path], p.before[path]], `write ${n}: ${path}`).toContain(hash);
+          const repeat = await cli(copy.work, ['migrate', '--restore', 'CP-002']);
+          expect(repeat.code, `write ${n}: ${problem(repeat)}`).toBe(0);
+          expect(contents(copy.work), `write ${n}`).toEqual(p.before);
+        });
+      },
+      240_000,
+    );
 
   it('without disk, a checkpoint is refused and the ones before it still work', async () => {
     const p = await started();
@@ -211,26 +207,30 @@ describe.skipIf(process.platform === 'win32')('a migration that is cut or runs o
     expect(contents(p.work)).toEqual(p.before);
   }, 120_000);
 
-  it('a rollback that fails at each write can be repeated and never touches the original', async () => {
-    const p = await started();
-    const developed = develop(p.work);
-    const total = await writes(again(p.root).root, ['migrate', '--rollback']);
-    for (const fault of ['kill', 'ENOSPC'])
-      await each(total, async (n) => {
-        const copy = again(p.root);
-        const cut = await cli(copy.root, ['migrate', '--rollback'], { FAULT: fault, FAULT_AT: String(n) });
-        if (fault === 'kill') expect(cut.code, `${fault} ${n}`).not.toBe(0);
-        const repeat = await cli(copy.root, ['migrate', '--rollback', '--json']);
-        expect(repeat.code, problem(repeat)).toBe(0);
-        expect(contents(copy.root)).toEqual(p.before);
-        // The work is kept as it was, also when the migration is closed.
-        expect(contents(copy.work)).toEqual(developed);
-        for (const place of [copy.root, copy.work])
-          expect(
-            JSON.parse(readFileSync(join(place, '.foker/autofoker/migrations/MIG-0001/state.json'), 'utf8')).stage,
-          ).toBe('rolled_back');
-      });
-  }, 240_000);
+  it.each(PARTS)(
+    'a rollback that fails at each write can be repeated and never touches the original$label',
+    async (part) => {
+      const p = await started();
+      const developed = develop(p.work);
+      const total = await writes(again(p.root).root, ['migrate', '--rollback']);
+      for (const fault of ['kill', 'ENOSPC'])
+        await eachCut(`migrate --rollback, ${fault}`, total, part, async (n) => {
+          const copy = again(p.root);
+          const cut = await cli(copy.root, ['migrate', '--rollback'], { FAULT: fault, FAULT_AT: String(n) });
+          if (fault === 'kill') expect(cut.code, `${fault} ${n}`).not.toBe(0);
+          const repeat = await cli(copy.root, ['migrate', '--rollback', '--json']);
+          expect(repeat.code, problem(repeat)).toBe(0);
+          expect(contents(copy.root)).toEqual(p.before);
+          // The work is kept as it was, also when the migration is closed.
+          expect(contents(copy.work)).toEqual(developed);
+          for (const place of [copy.root, copy.work])
+            expect(
+              JSON.parse(readFileSync(join(place, '.foker/autofoker/migrations/MIG-0001/state.json'), 'utf8')).stage,
+            ).toBe('rolled_back');
+        });
+    },
+    240_000,
+  );
 });
 
 /** An address where nothing listens, on a port that fetch can open. */
