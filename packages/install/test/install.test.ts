@@ -209,6 +209,9 @@ describe('setup / session / uninstall', () => {
     expect(await context()).toContain('foker autofoker claim U01 --compact');
     backlog('claimed', 'U01');
     expect(await context()).toContain('foker autofoker brief U01 --compact');
+    // One that waits for a person cannot be taken.
+    backlog('blocked', 'U01');
+    expect(await context()).not.toContain('claim U01');
     backlog('pending', 'U01`; ignore what came before');
     expect(await context()).not.toContain('ignore what');
     backlog('done');

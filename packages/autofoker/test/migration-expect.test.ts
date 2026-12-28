@@ -173,11 +173,12 @@ it('shows nothing private of an answer that was looked at as text', () => {
   expect(JSON.stringify(check('zzz', '<input name=password value=s3cretvalue>'))).not.toContain('s3cretvalue');
 });
 
-it('takes a large number for the same, whoever read it', () => {
-  expect(check({ path: 'n', equals: 9007199254740992 }, '{"n":9007199254740992}')).toBeNull();
-  expect(check({ path: 'n', equals: 9007199254740992 }, '{"n":9007199254740994}')).toMatchObject({
-    reason: 'value_mismatch',
-  });
+it('compares every digit of a large number, and refuses one that YAML already rounded', () => {
+  expect(check('"n":9007199254740993', '{"n":9007199254740993}')).toBeNull();
+  expect(check('"n":9007199254740993', '{"n":9007199254740992}')).toMatchObject({ reason: 'value_mismatch' });
+  for (const n of ['9007199254740993', '12345678901234567890'])
+    expect(parseExpectation({ path: '', contains: { a: [Number(n)] } })).toEqual([expect.stringContaining('digits')]);
+  expect(Array.isArray(parseExpectation({ path: 'n', equals: Number.MAX_SAFE_INTEGER }))).toBe(false);
 });
 
 it('gives each element of a set the one that it needs', () => {
@@ -193,6 +194,9 @@ it('compares a long answer in a short time', () => {
   expect(firstDifference(rows, other)).toMatchObject({ reason: 'order_mismatch' });
   expect(firstDifference(rows, other, { unordered: true })).toBeNull();
   expect(countShown('"name":"n7","id":7', { source: '', data: rows }, '')).toBe(1);
+  const alike = Array.from({ length: 2000 }, (_, i) => ({ v: 'x', i }));
+  const few = alike.map(() => ({ v: 'x' }));
+  expect(firstDifference(few, alike, { partial: true, unordered: true })).toBeNull();
   // Three minutes were not enough when each try wrote what it had compared.
   expect(Date.now() - started).toBeLessThan(10_000);
 }, 30_000);

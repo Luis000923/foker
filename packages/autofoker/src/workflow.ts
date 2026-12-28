@@ -682,8 +682,9 @@ export async function procedureInHand(root: string, skill: string): Promise<{ un
   const store = new StateStore(root);
   if (!(await store.exists())) return null;
   const item = (await store.load()).items.find((i) => i.status === 'claimed' && /^MIG-\d{4} M\d+: /.test(i.title));
-  const steps = item && (await migrationSteps(root, item));
-  return steps ? { unit: item.id, from: steps.source } : null;
+  // The brief itself says it: the one of a unit that goes to a worker has no steps, and the worker needs the skill.
+  const brief = item && (await readBrief(root, item.id));
+  return item && brief?.how && brief.how_from ? { unit: item.id, from: brief.how_from } : null;
 }
 
 export async function buildBrief(

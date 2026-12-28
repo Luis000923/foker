@@ -38,11 +38,10 @@ export function openMigration(root: string): { id: string | null; held: boolean 
     const open = (items ?? []).filter(
       (i) => /^MIG-\d{4} /.test(i.title ?? '') && !['done', 'cancelled'].includes(i.status ?? ''),
     );
-    const unit = open.find((i) => i.status === 'claimed') ?? open[0];
-    // The text goes to an agent: only an id with the form of one.
-    return unit
-      ? { id: /^[A-Z]+\d+$/.test(unit.id ?? '') ? (unit.id as string) : null, held: unit.status === 'claimed' }
-      : null;
+    const unit = open.find((i) => i.status === 'claimed') ?? open.find((i) => i.status === 'pending') ?? open[0];
+    // The text goes to an agent: only an id with the form of one, and only of a unit that can be taken.
+    const usable = ['claimed', 'pending'].includes(unit?.status ?? '') && /^[A-Z]+\d+$/.test(unit?.id ?? '');
+    return unit ? { id: usable ? (unit.id as string) : null, held: unit.status === 'claimed' } : null;
   } catch {
     return null;
   }

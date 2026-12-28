@@ -56,6 +56,8 @@ const MAX_MANIFESTS = 50;
 const LAUNCHERS = /^(node|tsx|ts-node|bun|deno|python3?|ruby|php|bash|sh)$/;
 const SOURCE = /^[\w@./-]+\.(?:[cm]?[jt]sx?|py|rb|php|sh)$/;
 /** `npm start`, `npm run build`. Other words after the program are commands of the program itself. */
+/** The command is for another package: the script does not have to be in this one. */
+const ELSEWHERE = /\bcd\s+\S|--(?:workspace|prefix|filter|dir|cwd)\b|\s-[wCF]\s/;
 const DOCUMENTED = /\b(npm|pnpm|yarn)\s+(?:run\s+([\w:.-]+)|(start|test))\b/g;
 
 /** Files that the commands of a script start directly. After a `cd`, they are looked for there. */
@@ -121,9 +123,19 @@ export async function deliveryProblems(root: string): Promise<DeliveryProblem[]>
     if (!readme) continue;
     const said = (value: string | null | undefined) =>
       new Set([...(value ?? '').matchAll(DOCUMENTED)].map((m) => m[2] ?? (m[3] as string)));
+    const written = (await text(readme)) ?? '';
     const saidBefore = said(await old(readme));
-    for (const name of said(await text(readme))) {
-      if (anywhere.has(name) || (name === 'start' && now.has(at('server.js')))) continue;
+    // On its own line, or a `cd` on an earlier one: then only a script that this package had is known to be its own.
+    const away = said(
+      written
+        .split('\n')
+        .filter((line) => ELSEWHERE.test(line))
+        .join('\n'),
+    );
+    const other = (name: string) =>
+      anywhere.has(name) && (away.has(name) || (ELSEWHERE.test(written) && earlier[name] === undefined));
+    for (const name of said(written)) {
+      if (scripts[name] !== undefined || other(name) || (name === 'start' && now.has(at('server.js')))) continue;
       problems.push({
         check: 'document',
         file: readme,
@@ -277,7 +289,7 @@ export async function verifyDelivery(root: string, options: DeliveryOptions = {}
     if (await answers())
       return failed(
         'start',
-        'it leaves a process that goes on after the command is stopped: start it in the foreground',
+        `it leaves a process on port ${port} that goes on after the command is stopped, and Foker cannot stop it: stop it, and start the product in the foreground`,
       );
     if (!status || status >= 400)
       return failed('start', `${status ? `GET ${path}: ${status}` : 'it does not answer'}\n${end.output_tail ?? ''}`);

@@ -5,7 +5,7 @@
  */
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -405,6 +405,9 @@ describe('a small migration that one agent closes (ADR-080)', () => {
     });
     const [a, b] = [await serve('{"total":25,"id":1}'), await serve('{"id":1,"total":30}')];
     const end = ['autofoker', 'finish', 'U01', '--source-url', a, '--target-url', b, '--compact'];
+    const unknown = await j.run(j.place, end.with(2, 'U99'));
+    expect(unknown.code).not.toBe(0);
+    expect(existsSync(join(j.place, '.foker/autofoker/migrations/MIG-0001/baseline.json'))).toBe(false);
     const failed = await j.run(j.place, end);
     expect(failed.code).toBe(1);
     const said = failed.body as unknown as Data;

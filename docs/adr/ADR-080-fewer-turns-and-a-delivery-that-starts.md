@@ -41,6 +41,9 @@ more. The trace of the run says why:
 
 - `foker context` is not required. For the seven files of that run a direct read costs less than a pack.
 - `delivery` is optional, so that projects that work today do not change. Without it `finish` says that nobody tried it.
+- `finish` tries the delivery with the last unit. When the units that were left are cancelled instead, nothing tries it:
+  run `foker validate --delivery`.
+- Foker stops the command that it started. It cannot stop a process that left it: the delivery fails and names the port.
 - Installing runs the scripts of the dependencies unless the project turns them off, as in any installation.
 - `MigrationFinish` has two properties more: `FailedIsNotComplete` and `OldTrialIsIgnored`.
 - The saving in calls was measured by replaying the commands without a model. Its price needs a paid run, and none was

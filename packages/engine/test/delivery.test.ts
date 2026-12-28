@@ -101,6 +101,20 @@ describe('commands that work in another folder', () => {
   });
 });
 
+it('does not take the script of another package for one that this package lost', async () => {
+  const { root, write, commit } = await product();
+  write('web/package.json', JSON.stringify({ scripts: { start: 'vite' } }));
+  write('README.md', 'Run `npm start`.');
+  commit();
+  write('package.json', '{}');
+  // Without a script, npm would start this file.
+  rmSync(join(root, 'server.js'));
+  expect(await deliveryProblems(root)).toEqual([expect.objectContaining({ command: 'npm start', introduced: true })]);
+  // Not even when the README names the other one apart.
+  write('README.md', 'Run `npm start`.\n\n    cd web\n    npm run other');
+  expect((await deliveryProblems(root)).map((p) => p.command)).toContain('npm start');
+});
+
 describe('the last commit, from an empty folder', () => {
   it('does not mind what was built or installed here, and still minds the files of the commit', async () => {
     const build = 'const f = require("node:fs"); f.mkdirSync("dist"); f.copyFileSync("server.js", "dist/server.js")';

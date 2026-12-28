@@ -132,6 +132,12 @@ const keyOf = (value: unknown, unordered: boolean): string => {
 function unmatched(expected: readonly unknown[], actual: readonly unknown[], rules: Rules): number {
   const owner = new Map<number, number>();
   const place = (i: number, tried: Set<number>): boolean => {
+    // One that nobody has, first: it is the usual case, and it moves nothing.
+    const free = actual.findIndex((x, j) => !owner.has(j) && same(expected[i], x, rules));
+    if (free >= 0) {
+      owner.set(free, i);
+      return true;
+    }
     for (let j = 0; j < actual.length; j++) {
       if (tried.has(j) || !same(expected[i], actual[j], rules)) continue;
       tried.add(j);
@@ -271,11 +277,12 @@ export function countShown(text: string, seen: Seen, canonical: string): number 
   return n;
 }
 
-/** How many fields of `wanted` a value has right: it finds the place that the person meant. */
-const closeness = (wanted: Record<string, unknown>, value: unknown): number =>
-  isRecord(value)
-    ? Object.entries(wanted).filter(([k, v]) => Object.hasOwn(value, k) && same(v, value[k], { partial: true })).length
-    : 0;
+/** How near a value is to `wanted`: the fields that it has right, and then the ones that it has. It finds the place meant. */
+const closeness = (wanted: Record<string, unknown>, value: unknown): number => {
+  if (!isRecord(value)) return 0;
+  const there = Object.entries(wanted).filter(([k]) => Object.hasOwn(value, k));
+  return there.filter(([k, v]) => same(v, value[k], { partial: true })).length * 1000 + there.length;
+};
 
 /** Checks one expectation. Null when it is met; the answer says enough to correct it without reading this file. */
 export function checkExpectation(
@@ -344,6 +351,13 @@ export function checkExpectation(
   return difference && { check, ...difference };
 }
 
+const rounded = (value: unknown): boolean =>
+  typeof value === 'number'
+    ? Number.isInteger(value) && !Number.isSafeInteger(value)
+    : Array.isArray(value)
+      ? value.some(rounded)
+      : isRecord(value) && Object.values(value).some(rounded);
+
 /** Reads one expectation of a scenario; the text is what is wrong with it. */
 export function parseExpectation(x: unknown): Expectation | string[] {
   if (!isRecord(x)) return x === null || typeof x === 'object' ? ['a text or an object'] : String(x);
@@ -355,6 +369,9 @@ export function parseExpectation(x: unknown): Expectation | string[] {
   if (typeof path !== 'string' || !parsePath(path)) return ['path: use order.total or items[0].sku'];
   const said = ['equals', 'contains', 'exists'].filter((k) => k in x);
   if (said.length !== 1) return ['one of equals, contains or exists'];
+  // The file was read as YAML, which already rounded it: a wrong answer could pass, and a right one fail.
+  if (rounded(x['equals']) || rounded(x['contains']))
+    return [`a number that large loses its digits here: write it as a piece of JSON, as '"id":12345678901234567890'`];
   if ('exists' in x && typeof x['exists'] !== 'boolean') return ['exists: true or false'];
   return {
     path,

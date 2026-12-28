@@ -570,6 +570,8 @@ async function action(ctx: Context, root: string, name: string, id: string | und
       const target = text(ctx, 'target-url');
       if (text(ctx, 'source-url') && !target) throw new FokerError('FKR-INP-001', '--source-url necesita --target-url');
       if (target) {
+        // Before the comparison, which writes its result: a wrong id must leave nothing behind.
+        await readBrief(root, need());
         const { migrateCommand } = await import('./migrate.js');
         const { 'source-url': source } = ctx.flags;
         const verified = await migrateCommand.run({
