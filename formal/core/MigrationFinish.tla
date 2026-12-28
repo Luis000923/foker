@@ -54,7 +54,7 @@ VARIABLES
   owed,      \* the event item.uncommitted: the unit closed last left its work without a commit
   pc,        \* finish: idle | submitted | recorded | committed
   crashes,
-  tried,     \* the last commit from an empty folder: [at, state], none when nobody tried it
+  tried,     \* the last trial from an empty folder: ok or failed for this commit, old for a failure of another one
   \* ground truth
   rehearsed, \* a rehearsal changed what is saved
   doubled,   \* a correction was added while its unit was open
@@ -69,7 +69,7 @@ vars == <<content, good, committed, accepted, saved, pc, crashes, tried, truth>>
 Init ==
   /\ content = 1 /\ good = FALSE /\ committed = 1 /\ accepted = 0 /\ proof = [at |-> 0, ok |-> FALSE]
   /\ unit = "claimed" /\ fix = "none" /\ fixes = 0 /\ after = "pending" /\ ledger = "running" /\ last = "none" /\ owed = FALSE
-  /\ pc = "idle" /\ crashes = 0 /\ tried = [at |-> 0, state |-> "none"]
+  /\ pc = "idle" /\ crashes = 0 /\ tried = "none"
   /\ rehearsed = FALSE /\ doubled = FALSE /\ lostWork = FALSE /\ unproven = FALSE /\ badCommit = FALSE /\ dirtyClaim = FALSE
 
 Held == unit = "claimed" \/ fix = "claimed" \/ after = "claimed"
@@ -170,13 +170,14 @@ Crash ==
   /\ UNCHANGED <<content, good, committed, accepted, saved, truth>>
 
 Idle == UNCHANGED vars
-\* Every other step leaves the trial as it is: it is read only for the commit that it tried.
-Kept == tried' = tried
+\* The record names its commit, so a new commit makes it one of another. A pass of another commit says as much as none:
+\* keeping which commit it was would multiply the states and tell nothing more.
+Kept == tried' = IF committed' = committed THEN tried ELSE IF tried \in {"failed", "old"} THEN "old" ELSE "none"
 \* verifyDelivery(), after the commit of the last unit or asked for. What passed is not repeated for the same commit.
 Deliver ==
   /\ pc = "idle" /\ unit = "done" /\ committed = content
-  /\ tried # [at |-> committed, state |-> "ok"]
-  /\ \E s \in {"ok", "failed"} : tried' = [at |-> committed, state |-> s] /\ tried' # tried
+  /\ tried # "ok"
+  /\ tried' \in {"ok", "failed"} /\ tried' # tried
   /\ UNCHANGED <<content, good, committed, accepted, saved, pc, crashes, truth>>
 Step == Edit \/ Verify \/ Rehearse \/ Submit(TRUE) \/ Submit(FALSE) \/ Record \/ Commit \/ Next1 \/ Claim \/ Again \/ Leave \/ Reopen \/ CommitLate \/ Crash
 Next == (Step /\ Kept) \/ Deliver \/ Idle
@@ -185,7 +186,7 @@ LiveSpec == Spec /\ WF_vars(Record /\ Kept) /\ WF_vars(Commit /\ Kept) /\ WF_var
 
 -----------------------------------------------------------------------------
 \* completionOf()
-DeliveryFailed == tried.state = "failed" /\ (tried.at = committed \/ Variant = "olddelivery")
+DeliveryFailed == tried = "failed" \/ (tried = "old" /\ Variant = "olddelivery")
 Complete ==
   /\ unit = "done" /\ after = "done"
   /\ fix \in {"none", "done", "cancelled"} \/ Variant = "ignoresfix"
@@ -209,8 +210,8 @@ ProofLeavesNoFix == (proof.ok /\ proof.at = content) => fix # "pending"
 \* Complete means proven for these files, with nothing open.
 CompleteIsTrue == Complete => good /\ fix \notin {"pending", "claimed"} /\ proof.at = content
 \* What was tried and does not start is not complete, and the trial of another commit says nothing of this one.
-FailedIsNotComplete == Complete => ~(tried.state = "failed" /\ tried.at = committed)
-OldTrialIsIgnored == (tried.state = "failed" /\ tried.at # committed) => ~DeliveryFailed
+FailedIsNotComplete == Complete => tried # "failed"
+OldTrialIsIgnored == tried = "old" => ~DeliveryFailed
 CommitIsAccepted == ~badCommit
 ClaimIsClean == ~dirtyClaim
 \* What was reopened is one unit, never two at the same time.
@@ -222,6 +223,6 @@ WitnessComplete == ~Complete
 WitnessCompleteAfterFix == ~(Complete /\ fix = "cancelled")
 WitnessCorrected == ~(Complete /\ fix = "done")
 WitnessResumed == ~(Complete /\ crashes > 0)
-WitnessDelivered == ~(Complete /\ tried = [at |-> committed, state |-> "ok"])
-WitnessDeliveredAfterFailure == ~(Complete /\ tried.state = "failed")
+WitnessDelivered == ~(Complete /\ tried = "ok")
+WitnessDeliveredAfterFailure == ~(Complete /\ tried = "old")
 =============================================================================
