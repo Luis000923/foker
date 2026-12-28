@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { homedir, tmpdir } from 'node:os';
+import { tmpdir, userInfo } from 'node:os';
 import { join } from 'node:path';
 import {
   COMPACT_MODES,
@@ -360,7 +360,7 @@ test('a very long word takes no quadratic time', async () => {
 for (const [name, base] of [
   // On the runners this one is on another volume, where the Users group can read and the mark exists.
   ['the temporary folder', process.env['RUNNER_TEMP'] ?? tmpdir()],
-  ['the default temporary folder of the user', join(homedir(), 'AppData', 'Local', 'Temp')],
+  ['the default temporary folder of the user', join(userInfo().homedir, 'AppData', 'Local', 'Temp')],
 ] as const)
   test(`on Windows a log takes the permissions of its folder, in ${name}`, {
     skip: process.platform !== 'win32',
