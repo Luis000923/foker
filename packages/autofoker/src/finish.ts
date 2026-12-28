@@ -5,6 +5,9 @@ import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import {
   completedCandidateIntact,
+  type DeliveryProblem,
+  type DeliveryResult,
+  deliveryProblems,
   FokerError,
   loadConfig,
   matchGlobs,
@@ -13,6 +16,7 @@ import {
   realValues,
   submitTask,
   TaskStore,
+  verifyDelivery,
 } from '@foker/engine';
 import type { TaskRecord } from '@foker/schemas';
 import { StateStore } from './store.js';
@@ -70,6 +74,11 @@ export interface FinishResult {
   /** Templates of environment variables in the commit, whose content was checked. */
   templates?: string[];
   problems: Problem[];
+  /**
+   * With the last unit: whether the commit installs and starts from an empty folder. NOT_RUN is not a pass. `broken` are
+   * documented commands that name something that is not there.
+   */
+  delivery?: DeliveryResult & { broken?: DeliveryProblem[] };
   /** Items that can start now. */
   ready: string[];
   /** Items that are not done, blocked ones included: while there is one, the work is not finished. */
@@ -233,6 +242,35 @@ export async function finishItem(root: string, id: string, options: FinishOption
   }
   const taskId = item.task_id as string;
   const closed = item.status === 'done';
+  const everything = (await store.load()).items;
+  const last = !everything.some((i) => i.id !== id && !['done', 'cancelled'].includes(i.status));
+  const broken = last ? await deliveryProblems(root).catch(() => []) : [];
+  if (['RUNNING', 'REJECTED'].includes(task.state) && broken.length) {
+    // Said before the submission: it costs no attempt, and the commit does not carry a product that cannot start.
+    const { policy } = await loadConfig(root, options.configPath ? { configPath: options.configPath } : {});
+    const held = [...policy.protected_paths, ...policy.approval_required.paths];
+    const mine = broken.filter((p) => p.introduced && pathInScope(p.file, item.scope) && !matchGlobs(p.file, held));
+    if (mine.length)
+      return {
+        id,
+        task_id: taskId,
+        state: task.state,
+        commit: null,
+        not_committed: 'a documented command of the product no longer works',
+        validation: 'not_passed',
+        problems: mine.map((p) => ({
+          gate: 'delivery',
+          status: 'fail',
+          file: p.file,
+          rule: `delivery/${p.reason}`,
+          message: `\`${p.command}\` needs ${p.expected}, which is not there. Correct or remove the command: a change of \`scripts\` needs no approval, one of dependencies does.`,
+        })),
+        ready: [],
+        open: everything.filter((i) => !['done', 'cancelled'].includes(i.status)).map((i) => i.id),
+        next: null,
+        not_claimed: null,
+      };
+  }
   // Repeating a finish that was cut goes on from what the ledger already says.
   if (['RUNNING', 'REJECTED', 'VALIDATING'].includes(task.state)) {
     await submitTask(root, taskId, {
@@ -292,6 +330,20 @@ export async function finishItem(root: string, id: string, options: FinishOption
         return null;
       });
   }
+  const delivery =
+    last && done && !saved.reason && !options.noCommit
+      ? await verifyDelivery(root, {
+          ...(options.trustBaseDir ? { trustBaseDir: options.trustBaseDir } : {}),
+          ...(options.configPath ? { configPath: options.configPath } : {}),
+        }).catch(
+          (error: unknown): DeliveryResult => ({
+            state: 'NOT_RUN',
+            commit: saved.commit,
+            steps: [],
+            reason: error instanceof Error ? error.message : String(error),
+          }),
+        )
+      : null;
   return {
     id,
     task_id: taskId,
@@ -301,6 +353,7 @@ export async function finishItem(root: string, id: string, options: FinishOption
     validation: !done || foreign ? 'not_passed' : checkedAgain ? 'passed_again' : 'passed',
     ...(saved.templates ? { templates: saved.templates.map((t) => t.path) } : {}),
     problems: done ? [] : problemsOf(task),
+    ...(delivery ? { delivery: { ...delivery, ...(broken.length ? { broken } : {}) } } : {}),
     ready: next ? ready.slice(1) : ready,
     open: state.items.filter((i) => !['done', 'cancelled'].includes(i.status)).map((i) => i.id),
     next,

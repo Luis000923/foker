@@ -128,6 +128,8 @@ export const trustCommand: Command = {
     const store = new TrustStore(ctx.trustBaseDir);
     for (const [name, measure] of Object.entries(loaded.config.validation.measures ?? {}))
       ctx.display(`measure:${name}: ${JSON.stringify(measure.run)}\n`);
+    if (loaded.config.validation.delivery)
+      ctx.display(`delivery: ${JSON.stringify(loaded.config.validation.delivery)}\n`);
     const binding = await resolveCommandBinding(ctx.cwd, loaded.config.validation);
     ctx.display(describeBinding(binding));
     assertBindingVerifiable(binding);

@@ -1,6 +1,6 @@
 schema_version: 1
 name: technology-migration
-version: 1.6.0
+version: 1.7.0
 purpose: "Moves a project or a layer to another language, framework, version or database and proves it behaves the same. Use to plan one; to go on with one, run `foker migrate --status`, which gives the next command."
 triggers:
   keywords: [technology-migration]

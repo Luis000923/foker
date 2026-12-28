@@ -440,6 +440,8 @@ export function briefView(brief: Brief): Record<string, unknown> {
     approval_required: brief.access?.approval_required,
     description: brief.description,
     ...(brief.how ? { how: brief.how, how_from: brief.how_from } : {}),
+    ...(brief.read ? { read: brief.read } : {}),
+    ...(brief.documents && Object.keys(brief.documents).length ? { documents: brief.documents } : {}),
     ...(brief.already ? { already: brief.already } : {}),
     acceptance: brief.acceptance,
     tests: brief.tests,
@@ -459,13 +461,14 @@ function briefText(brief: Brief): string {
       : [
           `${label}: ${Array.isArray(value) ? value.join('; ') : typeof value === 'object' ? JSON.stringify(value) : value}`,
         ];
-  const { id, title, context, notice, needs, ...rest } = view;
+  const { id, title, context, notice, needs, documents, ...rest } = view;
   return `${[
     `${id} ${title}`,
     ...Object.entries(rest).flatMap(([key, value]) => line(`  ${key}`, value)),
     ...line('  !', notice),
     ...line('  ! needs', needs),
     ...(context ? ['', String(context)] : []),
+    ...Object.entries(brief.documents ?? {}).flatMap(([path, content]) => ['', `=== ${path}`, content]),
     ...brief.steps.map((s) => `- ${s}`),
   ].join('\n')}\n`;
 }
@@ -563,6 +566,29 @@ async function action(ctx: Context, root: string, name: string, id: string | und
       };
     }
     case 'finish': {
+      // The comparison and the closing are one decision: with nothing to correct, nobody has to ask for the second.
+      const target = text(ctx, 'target-url');
+      if (text(ctx, 'source-url') && !target) throw new FokerError('FKR-INP-001', '--source-url necesita --target-url');
+      if (target) {
+        const { migrateCommand } = await import('./migrate.js');
+        const { 'source-url': source } = ctx.flags;
+        const verified = await migrateCommand.run({
+          ...ctx,
+          args: [],
+          flags: {
+            ...(ctx.flags['compact'] ? { compact: true } : {}),
+            verify: true,
+            'target-url': target,
+            ...(source ? { 'source-url': source } : {}),
+          },
+        });
+        if (verified.exitCode)
+          return {
+            ...verified,
+            human: `${verified.human ?? ''}${need()}: sin enviar, la comparación no ha terminado bien\n`,
+            ...(verified.compact ? { compact: { ...(verified.compact as object), submitted: false } } : {}),
+          };
+      }
       const result = await finishItem(root, need(), {
         ...(routingHost(ctx) ? { host: routingHost(ctx) as HostTarget } : {}),
         actor: `cli:${userInfo().username}`,
@@ -577,7 +603,7 @@ async function action(ctx: Context, root: string, name: string, id: string | und
       const { next, problems, ...rest } = result;
       // A person decides when the task waits for one; everything else is for whoever did the work.
       const exit = done
-        ? result.not_committed
+        ? result.not_committed || result.delivery?.state === 'FAILED'
           ? 1
           : 0
         : ['AWAITING_APPROVAL', 'BLOCKED'].includes(result.state)
@@ -588,6 +614,13 @@ async function action(ctx: Context, root: string, name: string, id: string | und
         ...(result.validation === 'passed_again' ? ['  validada otra vez: se editó después de la primera'] : []),
         ...(result.templates ? [`  plantillas comprobadas: ${result.templates.join(', ')}`] : []),
         ...(result.not_committed ? [`  ! sin commit: ${result.not_committed}`] : []),
+        ...(result.delivery
+          ? [
+              `  entrega: ${result.delivery.state}${result.delivery.reason ? ` (${result.delivery.reason})` : ''}`,
+              ...(result.delivery.steps ?? []).filter((s) => !s.ok).map((s) => `  ✗ ${s.step}: ${s.detail ?? ''}`),
+              ...(result.delivery.broken ?? []).map((b) => `  ! ${b.command}: falta ${b.expected}`),
+            ]
+          : []),
         ...(result.not_claimed ? [`  ! siguiente sin reclamar: ${result.not_claimed}`] : []),
         ...problems.map((p) => `  ✗ ${p.gate} ${p.status}${p.file ? ` ${p.file}` : ''}: ${p.message}`),
         ...(result.open.length ? [`  pendientes: ${result.open.join(', ')}`] : ['  sin tareas pendientes']),
@@ -890,6 +923,12 @@ export const autofokerCommand: Command = {
       'string',
       '--cost: reparte el gasto de una sesión de Claude Code (last o un .jsonl); solo números, en este equipo',
     ),
+    flag(
+      'target-url',
+      'string',
+      'finish: compara antes la migración con esta aplicación y solo termina si es equivalente',
+    ),
+    flag('source-url', 'string', 'finish: con --target-url, registra antes las respuestas del original'),
     flag('optimize', 'boolean', 'Analiza el rendimiento de un proyecto existente: línea base y tareas'),
     flag('answers', 'string', 'Respuestas de descubrimiento (autofoker-project/v1, JSON o YAML)'),
     flag('force', 'boolean', 'Sobrescribe documentos existentes (copia en .foker/backups/)'),

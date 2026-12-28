@@ -13,6 +13,7 @@ import {
   type Step,
   Visitor,
 } from './equivalence.js';
+import { type CheckFailure, checkExpectation, countShown } from './expect.js';
 
 /**
  * What a list of requests one after another cannot show: several visitors that write at the same moment. The same burst
@@ -34,7 +35,14 @@ export interface Burst {
   faults: Partial<Record<Fault, number>>;
   /** Why it proves nothing, or null. */
   inconclusive: string | null;
+  /** The first things that were not as expected. */
+  failures?: CheckFailure[];
+  /** How `shows` was looked for. Without it, JSON was read as text and a right answer could count as a fault. */
+  checks?: typeof CHECKS;
 }
+/** `shows` and `each` read JSON as data. */
+const CHECKS = 2;
+const MAX_FAILURES = 5;
 export type Bursts = Record<string, Burst>;
 
 export type Classification =
@@ -50,7 +58,15 @@ export interface ConcurrencyResult {
   classification: Classification;
   /** Whether the data is right, whatever the other application does. */
   integrity: { original: Integrity; migrated: Integrity };
-  scenarios: { id: string; classification: Classification; original: string; migrated: string }[];
+  scenarios: {
+    id: string;
+    classification: Classification;
+    original: string;
+    migrated: string;
+    /** What the new application did not show, with the place, the expected value and the one that came. */
+    checks?: CheckFailure[] | undefined;
+    hint?: string;
+  }[];
   /** Why there is nothing to compare, when there is not. */
   reason: string | null;
 }
@@ -89,7 +105,6 @@ function stepFor(step: Step, marks: Parameters<typeof fill>[1]): Step {
   };
 }
 
-const times = (text: string, part: string) => (part ? text.split(part).length - 1 : 0);
 const accepted = (seen: Observed) => seen.status >= 200 && seen.status < 400 && !crashed(seen);
 
 /** Sends one burst to one application. `address` gives the path there for a path of the original. */
@@ -98,7 +113,11 @@ async function burst(scenario: Scenario, base: URL, address: (step: Step) => str
   // Unique in this server too, which may keep the data of an earlier burst.
   const nonce = Date.now().toString(36).slice(-6);
   const label = (round: number, n: number) => `${nonce}${round}-${String(n).padStart(2, '0')}`;
-  const result: Burst = { requests: 0, statuses: {}, faults: {}, inconclusive: null };
+  const result: Burst = { requests: 0, statuses: {}, faults: {}, inconclusive: null, checks: CHECKS };
+  const failed = (failure: CheckFailure) => {
+    result.failures ??= [];
+    if (result.failures.length < MAX_FAILURES) result.failures.push(failure);
+  };
   const fault = (kind: Fault, n = 1) => {
     if (n > 0) result.faults[kind] = (result.faults[kind] ?? 0) + n;
   };
@@ -110,8 +129,9 @@ async function burst(scenario: Scenario, base: URL, address: (step: Step) => str
   };
   const look = async () => {
     const marks = { id: label(0, 0), n: 0, round: 0 };
-    const seen = await go(await enter(marks), stepFor(plan.read as Step, marks));
-    return crashed(seen) || seen.status >= 400 ? null : (seen.json ?? seen.text ?? '');
+    const visitor = await enter(marks);
+    const seen = await go(visitor, stepFor(plan.read as Step, marks));
+    return crashed(seen) || seen.status >= 400 ? null : { text: seen.json ?? seen.text ?? '', seen: visitor.last };
   };
 
   // One request alone first: it shows that the request is accepted and that `read` has what `each` looks for.
@@ -120,7 +140,7 @@ async function burst(scenario: Scenario, base: URL, address: (step: Step) => str
     const marks = { id: label(0, 1), n: 1, round: 0 };
     const alone = await go(await enter(marks), stepFor(plan.send, marks));
     const page = accepted(alone) ? await look() : null;
-    once = page === null ? 0 : times(page, String(fill(plan.each, marks)));
+    once = page === null ? 0 : countShown(String(fill(plan.each, marks)), page.seen, page.text);
     if (!once)
       return {
         ...result,
@@ -155,7 +175,14 @@ async function burst(scenario: Scenario, base: URL, address: (step: Step) => str
     if (plan.statuses) {
       const wanted = plan.statuses;
       const all = new Set([...Object.keys(wanted), ...Object.keys(count)]);
-      if ([...all].some((s) => (wanted[s] ?? 0) !== (count[s] ?? 0))) fault('statuses');
+      if ([...all].some((s) => (wanted[s] ?? 0) !== (count[s] ?? 0))) {
+        fault('statuses');
+        const list = (of: Record<string, number>) =>
+          Object.entries(of)
+            .map(([s, n]) => `${s}×${n}`)
+            .join(', ');
+        failed({ check: 'statuses', path: '', expected: list(wanted), actual: list(count), reason: 'value_mismatch' });
+      }
     } else fault('refused', answers.filter((a) => a.seen && a.seen.status >= 400 && a.seen.status < 500).length);
     if (!plan.read) continue;
     const page = await look();
@@ -163,11 +190,24 @@ async function burst(scenario: Scenario, base: URL, address: (step: Step) => str
     if (plan.each)
       for (const { marks, seen } of answers) {
         if (!seen || !accepted(seen)) continue;
-        const shown = times(page, String(fill(plan.each, marks)));
-        if (shown < once) fault('lost');
-        else if (shown > once) fault('duplicated');
+        const text = String(fill(plan.each, marks));
+        const shown = countShown(text, page.seen, page.text);
+        if (shown === once) continue;
+        fault(shown < once ? 'lost' : 'duplicated');
+        failed({
+          check: 'each',
+          path: '',
+          expected: `«${text.slice(0, 60)}» ×${once}`,
+          actual: `×${shown}`,
+          reason: shown < once ? 'missing' : 'unexpected',
+        });
       }
-    fault('shows', (plan.shows ?? []).filter((text) => !page.includes(text)).length);
+    for (const expected of plan.shows ?? []) {
+      const failure = checkExpectation(expected, page.seen, page.text);
+      if (!failure) continue;
+      fault('shows');
+      failed(failure);
+    }
   }
   return result;
 }
@@ -205,6 +245,14 @@ export function rememberRaces(now: Bursts, before: Bursts): Bursts {
     }),
   );
 }
+
+/** Recorded by a version that read JSON as text: what it says of `shows` may be false, for one side or for both. */
+const outdated = (b: Burst | undefined) => Boolean(b && !b.checks && b.faults.shows);
+/** `checks` of the original as they can be used today. */
+const usable = (b: Burst | undefined): Burst | undefined =>
+  b && outdated(b)
+    ? { ...b, inconclusive: 'recorded by an earlier version of Foker: repeat --baseline with the original running' }
+    : b;
 
 const integrityOf = (b: Burst | undefined): Integrity =>
   !b || b.inconclusive ? 'UNKNOWN' : (Object.keys(b.faults) as Fault[]).some((f) => DATA.has(f)) ? 'VIOLATED' : 'MET';
@@ -245,7 +293,7 @@ const VERDICT: Record<Classification, ScenarioResult['verdict']> = {
 export function compareBursts(file: ScenarioFile, original: Bursts, migrated: Bursts): ScenarioResult[] {
   return file.scenarios.flatMap((s): ScenarioResult[] => {
     if (!s.concurrent) return [];
-    const [a, b] = [original[s.id], migrated[s.id]];
+    const [a, b] = [usable(original[s.id]), migrated[s.id]];
     const kind = classify(a, b);
     const difference: Difference = {
       step: 1,
@@ -254,6 +302,7 @@ export function compareBursts(file: ScenarioFile, original: Bursts, migrated: Bu
       original: describeBurst(a),
       migrated: describeBurst(b),
       accepted: kind === 'EXISTING_DEFECT' ? 'the original does it too: it is equivalent and it is not correct' : null,
+      ...(a?.failures || b?.failures ? { checks: { original: a?.failures ?? [], migrated: b?.failures ?? [] } } : {}),
     };
     return [
       {
@@ -279,19 +328,27 @@ export const writes = (file: ScenarioFile, baseline: Baseline): boolean =>
     }),
   );
 
+const SAME_ANSWER =
+  'both applications give this same answer: either the original has the defect too, or the expectation in scenarios.yaml is wrong';
+const sameFailures = (a: Burst | undefined, b: Burst | undefined): boolean =>
+  Boolean(a?.failures?.length && JSON.stringify(a.failures) === JSON.stringify(b?.failures));
+
 export function concurrencyOf(
   file: ScenarioFile,
   baseline: Baseline,
   original: Bursts,
   migrated: Bursts,
 ): ConcurrencyResult {
+  const recorded: Bursts = Object.fromEntries(Object.entries(original).map(([id, b]) => [id, usable(b) as Burst]));
   const scenarios = file.scenarios
     .filter((s) => s.concurrent)
     .map((s) => ({
       id: s.id,
-      classification: classify(original[s.id], migrated[s.id]),
-      original: describeBurst(original[s.id]),
+      classification: classify(recorded[s.id], migrated[s.id]),
+      original: describeBurst(recorded[s.id]),
       migrated: describeBurst(migrated[s.id]),
+      ...(migrated[s.id]?.failures ? { checks: migrated[s.id]?.failures } : {}),
+      ...(sameFailures(recorded[s.id], migrated[s.id]) ? { hint: SAME_ANSWER } : {}),
     }));
   if (!scenarios.length) {
     const none = file.no_concurrency ?? (writes(file, baseline) ? null : 'no scenario writes data');
@@ -308,7 +365,7 @@ export function concurrencyOf(
   };
   return {
     classification: RANK.find((c) => scenarios.some((s) => s.classification === c)) ?? 'INCONCLUSIVE',
-    integrity: { original: worst(original), migrated: worst(migrated) },
+    integrity: { original: worst(recorded), migrated: worst(migrated) },
     scenarios,
     reason: null,
   };

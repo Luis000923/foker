@@ -130,6 +130,22 @@ Los defaults de objetos resumen la configuración efectiva sin archivo. `<nombre
 | performance.measures.<nombre>.timeout_s | integer | Sin default | Opcional. Mínimo: 1. Máximo: 3600. |
 | performance.measures.<nombre>.cwd | string | Sin default | Opcional. Longitud mínima: 1. |
 
+## delivery
+
+| Clave | Tipo | Default | Descripción |
+|---|---|---|---|
+| delivery | object | Sin default | How to install and start the product (ADR-080), for `foker validate --delivery` and the last `foker autofoker finish`. These are commands: they are part of the command hash and binding, so adding or changing one needs `foker trust`. `{port}` is a free port of this computer. Opcional. |
+| delivery.install | array | Sin default | Opcional. |
+| delivery.install[] | string | Sin default | Opcional. Longitud mínima: 1. Longitud máxima: 1000. |
+| delivery.build | array | Sin default | Opcional. |
+| delivery.build[] | string | Sin default | Opcional. Longitud mínima: 1. Longitud máxima: 1000. |
+| delivery.start | array | Sin default | Obligatoria si existe el objeto padre. |
+| delivery.start[] | string | Sin default | Opcional. Longitud mínima: 1. Longitud máxima: 1000. |
+| delivery.env | object | Sin default | Opcional. |
+| delivery.env.<nombre> | string | Sin default | Opcional. Longitud máxima: 1000. |
+| delivery.url | string | Sin default | What has to answer with less than 400 once it is started. Opcional. Patrón: ^/(?!/)[^\s\\]*$. Longitud máxima: 500. |
+| delivery.timeout_s | integer | Sin default | Opcional. Mínimo: 1. Máximo: 3600. |
+
 ## policy
 
 | Clave | Tipo | Default | Descripción |

@@ -46,6 +46,8 @@ export interface BindingValidation {
   checks?: Record<string, unknown>;
   /** `performance.measures` (ADR-059): bound like checks, under `measure:<name>`. */
   measures?: Record<string, unknown>;
+  /** `delivery` (ADR-080): each step is bound under `delivery:<step>`. */
+  delivery?: { install?: unknown; build?: unknown; start?: unknown };
 }
 
 /** Digest of a missing input: adding the input later changes the binding. */
@@ -1051,6 +1053,9 @@ export async function resolveCommandBinding(
     ...Object.entries(validation.checks ?? {}),
     // A check name never contains `:`, so a measure cannot shadow a check.
     ...Object.entries(validation.measures ?? {}).map(([name, value]) => [`measure:${name}`, value] as const),
+    ...(['install', 'build', 'start'] as const).flatMap((step) =>
+      validation.delivery?.[step] ? [[`delivery:${step}`, { run: validation.delivery[step] }] as const] : [],
+    ),
   ]);
   for (const name of [...commands.keys()].sort()) {
     const check = commands.get(name) as { run?: unknown; cwd?: unknown } | undefined;

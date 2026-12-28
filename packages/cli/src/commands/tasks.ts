@@ -5,6 +5,7 @@ import {
   assertProfileExists,
   assertUnprotectedScope,
   type Capability,
+  deliveryProblems,
   discoverCapabilities,
   type HumanOptions,
   interactionLanguage,
@@ -18,10 +19,11 @@ import {
   trustPreflightNotice,
   validateProfile,
   verifyCommit,
+  verifyDelivery,
   verifyTask,
 } from '@foker/engine';
 import type { ProjectMap, TaskRecord } from '@foker/schemas';
-import { type Command, type Context, flag } from '../types.js';
+import { type Command, type Context, flag, type Result } from '../types.js';
 import { decisionOrigin, signedAuthorization } from './decision-origin.js';
 import { formatValidation } from './report.js';
 
@@ -100,6 +102,24 @@ const options = (ctx: Context) => ({
   ...(ctx.trustBaseDir ? { trustBaseDir: ctx.trustBaseDir } : {}),
   ...(ctx.flags['config'] ? { configPath: String(ctx.flags['config']) } : {}),
 });
+/** `foker validate --delivery`: can a person install and start the last commit with what the project says? (ADR-080) */
+async function checkDelivery(ctx: Context): Promise<Result> {
+  const broken = await deliveryProblems(ctx.cwd);
+  const tried = await verifyDelivery(ctx.cwd, options(ctx));
+  // A documented command that cannot work is a failure even when the product started another way.
+  const state = broken.length ? 'FAILED' : tried.state;
+  return {
+    data: { ...tried, state, broken },
+    warnings: [],
+    human: `${[
+      `delivery: ${state}${tried.reused ? ' (mismo commit: no se repite)' : ''}`,
+      ...(tried.reason ? [`  ${tried.reason}`] : []),
+      ...tried.steps.map((s) => `  ${s.ok ? '✓' : '✗'} ${s.step}${s.detail ? `: ${s.detail}` : ''}`),
+      ...broken.map((b) => `  ✗ ${b.command} (${b.file}): falta ${b.expected}`),
+    ].join('\n')}\n`,
+    exitCode: state === 'VERIFIED' ? 0 : state === 'FAILED' ? 1 : 6,
+  };
+}
 export const validateCommand: Command = {
   name: 'validate',
   description: 'Ejecuta checks',
@@ -110,8 +130,14 @@ export const validateCommand: Command = {
     flag('packages', 'string', 'Lista de paquetes'),
     flag('changed', 'boolean', 'Solo cambios'),
     flag('discover', 'boolean', 'Qué puede validar este proyecto y qué falta, sin ejecutar nada'),
+    flag(
+      'delivery',
+      'boolean',
+      'Instala y arranca el último commit en una carpeta vacía (`delivery` en la configuración)',
+    ),
   ],
   async run(ctx) {
+    if (ctx.flags['delivery']) return checkDelivery(ctx);
     if (ctx.flags['discover']) {
       const loaded = await loadConfig(ctx.cwd, ctx.flags['config'] ? { configPath: String(ctx.flags['config']) } : {});
       const capabilities = await discoverCapabilities(ctx.cwd, loaded.config.validation.checks);

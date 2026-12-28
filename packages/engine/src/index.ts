@@ -61,6 +61,7 @@ export {
   VALIDATION_STATES,
   type ValidationState,
 } from './coverage.js';
+export * from './delivery/index.js';
 export {
   checkDependenciesInRepo,
   type DependencyRequirements,

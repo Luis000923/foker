@@ -338,3 +338,79 @@ describe('a whole migration with public commands and a simulated agent', () => {
     expect(later.items.find((i: { id: string }) => i.id === step.id).status).toBe('done');
   }, 60_000);
 });
+
+describe('a small migration that one agent closes (ADR-080)', () => {
+  const NODE: Case = {
+    name: 'a small Node service to FastAPI',
+    request: 'Migra este servicio a Python con FastAPI',
+    files: {
+      'package.json': '{ "name": "orders", "private": true, "scripts": { "start": "node core/up.js" } }\n',
+      'core/up.js':
+        "const { createServer } = require('node:http');\nconst rules = require('./rules');\ncreateServer((q, r) => {\n  if (q.url === '/api/products') return r.end(JSON.stringify(rules.all()));\n  r.statusCode = 404;\n  r.end();\n}).listen(process.env.PORT);\n",
+      'core/rules.js': "exports.all = () => ['a'];\n// a rule of prices\n".repeat(160),
+      'core/view.js': 'exports.page = () => "x";\n// a rule of the page\n'.repeat(160),
+    },
+    held: [],
+    target: {},
+  };
+  it('is one unit, and its brief has the procedure, the files to read and the documents to edit', async () => {
+    const j = await journey(NODE);
+    const { plan } = j.plan;
+    expect(plan.execution.mode).toBe('light');
+    expect(plan.increments).toHaveLength(1);
+    expect(plan.execution.units).toMatch(/^one unit: /);
+    const claim = await j.run(j.place, ['autofoker', 'claim', 'U01', '--compact']);
+    const brief = claim.body as unknown as Data;
+    expect(brief['how'].length).toBeGreaterThan(5);
+    expect(brief['read']).toMatchObject({ how: 'direct', files: expect.arrayContaining(['core/up.js']) });
+    // Whole: a shortened document or step has to be read again, which costs another call.
+    for (const [path, content] of Object.entries(brief['documents'] as Record<string, string>))
+      expect(content, path).toBe(readFileSync(join(j.place, path), 'utf8'));
+    expect(Object.keys(brief['documents'])).toContain('foker/migrations/MIG-0001/scenarios.yaml');
+    expect(brief['how'].join(' ')).not.toContain('…');
+    expect(brief['how'].join(' ')).toContain('autofoker finish U01 --source-url');
+    // The skill is not read again while the brief holds it, and it can always be recovered.
+    const again = await j.run(j.place, ['skill', 'show', 'technology-migration']);
+    expect(again.code).toBe(0);
+    expect(again.body.data['content']).toContain('autofoker brief U01 --compact');
+    const whole = await j.run(j.place, ['skill', 'show', 'technology-migration', '--full']);
+    expect(whole.body.data['markdown'].length).toBeGreaterThan(1000);
+    const other = await j.run(j.place, ['skill', 'show', 'technology-migration', 'references/database.md']);
+    expect(other.body.data['content'].length).toBeGreaterThan(500);
+  }, 60_000);
+
+  it('refuses the end while `npm start` names a file that the work removed', async () => {
+    const j = await journey(NODE);
+    expect((await j.run(j.place, ['autofoker', 'claim', 'U01'])).code).toBe(0);
+    git(j.place, 'rm', '-q', 'core/up.js');
+    write(j.place, { 'app/main.py': 'def items():\n    return ["a"]\n' });
+    const { task_id } = (await j.run(j.place, ['autofoker', 'brief', 'U01'])).body.data;
+    const attempt = async () => (await j.run(j.place, ['task', 'status', task_id])).body.data.attempt;
+    const before = await attempt();
+    const refused = await j.run(j.place, ['autofoker', 'finish', 'U01', '--message', 'feat: move', '--compact']);
+    expect(refused.code).toBe(1);
+    const said = refused.body as unknown as Data;
+    expect(said['problems'][0]).toMatchObject({ gate: 'delivery', file: 'package.json' });
+    expect(said['commit']).toBeUndefined();
+    // Nothing was submitted: the correction is not a second attempt.
+    expect(await attempt()).toBe(before);
+  }, 60_000);
+
+  it('does not submit when the comparison fails', async () => {
+    const j = await journey(NODE);
+    expect((await j.run(j.place, ['autofoker', 'claim', 'U01'])).code).toBe(0);
+    const covers = j.plan.plan.mapping.map((row: { component: string }) => row.component);
+    write(j.place, {
+      'foker/migrations/MIG-0001/scenarios.yaml': `schema_version: 1\nmigration: MIG-0001\nscenarios:\n  - id: a\n    covers: ${JSON.stringify(covers)}\n    no_concurrency: it only reads\n    steps: [{ path: /api/products }]\n`,
+    });
+    const [a, b] = [await serve('{"total":25,"id":1}'), await serve('{"id":1,"total":30}')];
+    const end = ['autofoker', 'finish', 'U01', '--source-url', a, '--target-url', b, '--compact'];
+    const failed = await j.run(j.place, end);
+    expect(failed.code).toBe(1);
+    const said = failed.body as unknown as Data;
+    expect(said).toMatchObject({ submitted: false, overall: 'FAILED' });
+    expect(said['problems'][0]).toContain('json total: original 25, migrated 30 (value_mismatch)');
+    const { task_id } = (await j.run(j.place, ['autofoker', 'brief', 'U01'])).body.data;
+    expect((await j.run(j.place, ['task', 'status', task_id])).body.data.state).toBe('RUNNING');
+  }, 60_000);
+});

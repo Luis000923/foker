@@ -981,6 +981,34 @@ cwd?: string
 } | undefined
 }
 }
+/**
+ * How to install and start the product (ADR-080), for `foker validate --delivery` and the last `foker autofoker finish`. These are commands: they are part of the command hash and binding, so adding or changing one needs `foker trust`. `{port}` is a free port of this computer.
+ */
+delivery?: {
+/**
+ * @minItems 1
+ * @maxItems 64
+ */
+install?: [string, ...(string)[]]
+/**
+ * @minItems 1
+ * @maxItems 64
+ */
+build?: [string, ...(string)[]]
+/**
+ * @minItems 1
+ * @maxItems 64
+ */
+start: [string, ...(string)[]]
+env?: {
+[k: string]: string | undefined
+}
+/**
+ * What has to answer with less than 400 once it is started.
+ */
+url?: string
+timeout_s?: number
+}
 policy?: PolicyConfig
 skills?: {
 /**

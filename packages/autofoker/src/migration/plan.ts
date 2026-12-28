@@ -70,7 +70,7 @@ export const verifies = (i: Pick<Increment, 'title' | 'verifies'>): boolean =>
 
 export interface MigrationPlan {
   /** How much process this migration gets, and why (ADR-073). Absent in older plans, which are `advanced`. */
-  execution?: ExecutionChoice & { signals: WorkSignals };
+  execution?: ExecutionChoice & { signals: WorkSignals; units?: string };
   scope: 'full' | 'partial' | 'upgrade';
   /** Layers that change. The others stay as they are. */
   layers: Layer[];
@@ -517,9 +517,12 @@ function joinSteps(
   const plain = ({ role: _role, ...step }: Step): Increment => step;
   const { split } = EXECUTION_POLICY[mode];
   if (split === 'layer') return list.map(plain);
+  // What a cut by risk protects: data and access can be reviewed, repeated and restored alone. Without them a second
+  // unit is only one more brief, submission and commit for the same agent.
+  const whole = split === 'none' || (split === 'risk' && !list.some((s) => s.role === 'data' || s.role === 'access'));
   const first = (role: StepRole) => role === 'record' || role === 'base' || role === 'data';
   const together = (group: readonly Step[], next: Step): boolean => {
-    if (split === 'none') return true;
+    if (whole) return true;
     const last = group.at(-1) as Step;
     // Login and permissions stay alone, so that they can be reviewed, repeated and restored alone.
     if (last.role === 'access' || next.role === 'access') return false;
@@ -549,7 +552,7 @@ function joinSteps(
     const title =
       group.length === 1
         ? (group[0] as Step).title
-        : split === 'none'
+        : whole
           ? `Move the application to ${target} and prove it`
           : roles.has('record')
             ? `Record the original and create the ${target} base`
@@ -592,6 +595,20 @@ function provenRoute(request: MigrationRequest, layers: readonly Layer[]): Verif
   );
 }
 
+/** Why the work is in one unit or in several, for whoever reads the plan later. */
+function unitsReason(mode: ExecutionMode, increments: readonly Increment[]): string {
+  const n = increments.length;
+  if (n <= 1)
+    return `one unit: ${mode === 'direct' ? 'it is small' : 'nothing in it needs a review or a restore of its own'}`;
+  const why = {
+    none: '',
+    risk: 'data or access apart',
+    size: 'by size, each with its commit',
+    layer: 'one for each layer',
+  };
+  return `${n} units: ${why[EXECUTION_POLICY[mode].split]}`;
+}
+
 export function planMigration(
   request: MigrationRequest,
   profile: TechnologyProfile,
@@ -624,13 +641,14 @@ export function planMigration(
     uncertain: changing.filter((r) => r.strategy === 'human_decision').length,
   };
   const execution = { ...chooseMode(signals, options.mode ?? 'advanced'), signals };
+  const increments = layers.length ? incrementsOf(mapping, inventory, layers, request, execution.mode, tokensOf) : [];
   return {
-    execution,
+    execution: { ...execution, units: unitsReason(execution.mode, increments) },
     scope: upgrade ? 'upgrade' : serverChanges ? 'full' : 'partial',
     layers,
     verified_route: verified ? routeName(verified) : null,
     issues: issuesOf(request, profile, layers, inventory),
     mapping,
-    increments: layers.length ? incrementsOf(mapping, inventory, layers, request, execution.mode, tokensOf) : [],
+    increments,
   };
 }

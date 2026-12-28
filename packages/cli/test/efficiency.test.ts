@@ -561,8 +561,7 @@ describe('an interrupted small migration', () => {
     git(j.place, 'commit', '-qam', 'scenarios');
     const claim = (await j.run(j.place, ['autofoker', 'claim', unit, '--compact'])).json();
     // Everything that the unit needs is in its brief, so the skill is not asked for.
-    expect(claim.how.join(' ')).toContain('--baseline');
-    expect(claim.how.join(' ')).toContain(`finish ${unit}`);
+    expect(claim.how.join(' ')).toContain(`finish ${unit} --source-url`);
     expect(claim).not.toHaveProperty('skills');
     expect(claim).not.toHaveProperty('already');
 
@@ -626,10 +625,10 @@ describe('an interrupted small migration', () => {
 it('names the command that exists when Foker is outside the project', async () => {
   const j = await started('direct');
   const brief = async () => (await j.run(j.place, ['autofoker', 'brief', j.items[0] as string, '--compact'])).json();
-  expect((await brief()).how.join(' ')).toContain('npx foker migrate');
+  expect((await brief()).how.join(' ')).toContain('npx foker autofoker finish');
   write(j.place, { 'foker/run.mjs': '' });
   const how = (await brief()).how.join(' ');
-  expect(how).toContain('node foker/run.mjs migrate --baseline');
+  expect(how).toContain('node foker/run.mjs autofoker finish');
   expect(how).not.toContain('npx foker');
   for (const more of [
     [],

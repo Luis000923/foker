@@ -169,6 +169,18 @@ export const MANIFEST: ManifestEntry[] = [
         default: '',
       },
       {
+        name: 'target-url',
+        type: 'string',
+        description: 'finish: compara antes la migración con esta aplicación y solo termina si es equivalente',
+        default: '',
+      },
+      {
+        name: 'source-url',
+        type: 'string',
+        description: 'finish: con --target-url, registra antes las respuestas del original',
+        default: '',
+      },
+      {
         name: 'optimize',
         type: 'boolean',
         description: 'Analiza el rendimiento de un proyecto existente: línea base y tareas',
@@ -1265,6 +1277,12 @@ export const MANIFEST: ManifestEntry[] = [
         description: 'Qué puede validar este proyecto y qué falta, sin ejecutar nada',
         default: false,
       },
+      {
+        name: 'delivery',
+        type: 'boolean',
+        description: 'Instala y arranca el último commit en una carpeta vacía (`delivery` en la configuración)',
+        default: false,
+      },
     ],
     maxArgs: 0,
     exportName: 'validateCommand',
@@ -1913,7 +1931,15 @@ export const MANIFEST: ManifestEntry[] = [
   {
     name: 'skill show',
     description: 'Muestra una skill o uno de sus archivos: skill show <nombre> [archivo]',
-    flags: [{ name: 'strict', type: 'boolean', description: 'Validación estricta', default: false }],
+    flags: [
+      { name: 'strict', type: 'boolean', description: 'Validación estricta', default: false },
+      {
+        name: 'full',
+        type: 'boolean',
+        description: 'Muestra la skill aunque el brief de la unidad en curso ya sea su procedimiento',
+        default: false,
+      },
+    ],
     maxArgs: 2,
     exportName: 'skillCommands',
     load: () => import('./commands/skills.js'),

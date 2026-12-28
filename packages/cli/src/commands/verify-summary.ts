@@ -15,6 +15,9 @@ const short = (text: string) => (text.length > EXCERPT ? `${text.slice(0, EXCERP
 function change(d: Difference): string {
   // Counts, already short.
   if (d.field === 'concurrency') return `at once «${d.original}» → «${d.migrated}»`;
+  // JSON: the place and the two values, and not two pieces of text where to look for them.
+  if (d.at)
+    return `${d.field} ${d.at.path || '(all)'}: original ${short(d.at.expected)}, migrated ${short(d.at.actual)} (${d.at.reason})`;
   let same = 0;
   while (same < d.original.length && d.original[same] === d.migrated[same]) same++;
   const from = same > 12 ? same - 12 : 0;
@@ -44,6 +47,19 @@ export interface FailureSummary {
 }
 
 /** Every difference that nobody accepted, one for each line, to search in the whole answer. */
+/** What a burst did not show: the place, the expected value and the one that came, ready to correct. */
+export function burstChecks(c: ConcurrencyResult | undefined): Record<string, unknown> {
+  const failed = (c?.scenarios ?? []).filter((s) => s.checks?.length);
+  if (!failed.length) return {};
+  const hint = failed.find((s) => s.hint)?.hint;
+  return {
+    checks: failed
+      .flatMap((s) => (s.checks ?? []).map((f) => ({ scenario: s.id, status: 'failed', ...f })))
+      .slice(0, 8),
+    ...(hint ? { hint } : {}),
+  };
+}
+
 export const everyDifference = (scenarios: ScenarioResult[]): string[] =>
   scenarios.flatMap((s) =>
     s.differences

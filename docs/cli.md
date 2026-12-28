@@ -85,6 +85,8 @@ Autofoker: de la idea al MVP con agentes especializados. Con una frase ("Quiero 
 | --status | boolean | false | Estado de la ejecución |
 | --cost | boolean | false | Consumo y costes registrados por agente, tarea y modelo |
 | --transcript | string | "" | --cost: reparte el gasto de una sesión de Claude Code (last o un .jsonl); solo números, en este equipo |
+| --target-url | string | "" | finish: compara antes la migración con esta aplicación y solo termina si es equivalente |
+| --source-url | string | "" | finish: con --target-url, registra antes las respuestas del original |
 | --optimize | boolean | false | Analiza el rendimiento de un proyecto existente: línea base y tareas |
 | --answers | string | "" | Respuestas de descubrimiento (autofoker-project/v1, JSON o YAML) |
 | --force | boolean | false | Sobrescribe documentos existentes (copia en .foker/backups/) |
@@ -584,6 +586,7 @@ Ejecuta checks
 | --packages | string | "" | Lista de paquetes |
 | --changed | boolean | false | Solo cambios |
 | --discover | boolean | false | Qué puede validar este proyecto y qué falta, sin ejecutar nada |
+| --delivery | boolean | false | Instala y arranca el último commit en una carpeta vacía (`delivery` en la configuración) |
 
 ## foker task begin
 
@@ -859,6 +862,7 @@ Muestra una skill o uno de sus archivos: skill show <nombre> [archivo]
 | Flag | Tipo | Default | Descripción |
 |---|---|---|---|
 | --strict | boolean | false | Validación estricta |
+| --full | boolean | false | Muestra la skill aunque el brief de la unidad en curso ya sea su procedimiento |
 
 ## foker skill validate
 

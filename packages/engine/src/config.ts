@@ -48,6 +48,8 @@ export function resolveConfig(project: FokerConfig, source: string | null = null
           ),
         }
       : {}),
+    // ADR-080: the same for the commands that install and start the product.
+    ...(project.delivery ? { delivery: { timeout_s: 180, ...project.delivery } } : {}),
   };
   const config = {
     ...project,
