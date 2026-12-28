@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { homedir, tmpdir, userInfo } from 'node:os';
 import { join } from 'node:path';
 import {
   COMPACT_MODES,
@@ -354,18 +354,63 @@ test('a very long word takes no quadratic time', async () => {
   assert.ok(performance.now() - started < 5000);
 });
 
-// Mode bits mean nothing there. This says what the guide says: a log is as private as the folder of the project.
-test('on Windows a log takes the permissions of its folder', { skip: process.platform !== 'win32' }, async () => {
-  const root = await project();
-  const icacls = (...args: string[]) => execFileSync('icacls', args, { encoding: 'utf8' });
-  const inherited = (path: string) => (icacls(path).match(/\(I\)/g) ?? []).length;
-  const saved = async () => {
-    await compactText(root, [...passed(400), 'error: a'].join('\n'), { mode: 'balanced', env });
-    const dir = join(root, '.foker', 'logs');
-    const logs = (await readdir(dir)).filter((name) => name.endsWith('.log')).sort();
-    return join(dir, logs.at(-1) as string);
-  };
-  const before = inherited(await saved());
-  icacls(root, '/grant', '*S-1-5-32-545:(OI)(CI)R');
-  assert.equal(inherited(await saved()), before + 1);
-});
+// Mode bits mean nothing there. This says what the guide says: a log is as private as the folder of the project. It
+// compares who may do what, and not the mark of inheritance `(I)`: Windows leaves that mark out in some folders, such as
+// the default temporary one, until somebody changes their access list.
+for (const [name, base] of [
+  ['the temporary folder', tmpdir()],
+  ['the default temporary folder of the user', join(homedir(), 'AppData', 'Local', 'Temp')],
+] as const)
+  test(`on Windows a log takes the permissions of its folder, in ${name}`, {
+    skip: process.platform !== 'win32',
+  }, async () => {
+    const root = await mkdtemp(join(base, 'foker-compact-'));
+    const icacls = (...args: string[]) => execFileSync('icacls', args, { encoding: 'utf8' });
+    const entries = (path: string) =>
+      icacls(path)
+        .replace(path, '')
+        .split(/\r?\n/)
+        .map((line) => line.trim().match(/^(.+?):((?:\([^)]*\))+)$/))
+        .filter((found) => found !== null)
+        .map(([, account, rights]) => ({ account: account as string, rights: rights as string }));
+    const plain = (e: { account: string; rights: string }) =>
+      `${e.account}:${e.rights.replace(/\((?:I|OI|CI)\)/g, '')}`;
+    // What a folder gives to its files. `(IO)` stands for whoever creates the file, which is this user.
+    const given = () =>
+      new Set(
+        entries(root)
+          .filter((e) => e.rights.includes('(OI)'))
+          .map(plain),
+      );
+    const strangers = (path: string) => {
+      const allowed = given();
+      const me = userInfo().username.toLowerCase();
+      return entries(path)
+        .filter((e) => !allowed.has(plain(e)) && !e.account.toLowerCase().endsWith(`\\${me}`))
+        .map(plain);
+    };
+    const saved = async () => {
+      await compactText(root, [...passed(400), 'error: a'].join('\n'), { mode: 'balanced', env });
+      const dir = join(root, '.foker', 'logs');
+      const logs = (await readdir(dir)).filter((file) => file.endsWith('.log')).sort();
+      return join(dir, logs.at(-1) as string);
+    };
+    try {
+      const first = await saved();
+      const before = new Set(entries(first).map(plain));
+      assert.ok(before.size > 0);
+      assert.deepEqual(strangers(first), []);
+      // The guests group: no folder of a user gives it anything, so the change is only this one.
+      icacls(root, '/grant', '*S-1-5-32-546:(OI)(CI)R');
+      const second = await saved();
+      assert.deepEqual(strangers(second), []);
+      const added = [...new Set(entries(second).map(plain))].filter((entry) => !before.has(entry));
+      assert.equal(added.length, 1);
+      assert.ok(given().has(added[0] as string));
+      // The check itself sees an entry that the folder does not give.
+      icacls(second, '/grant', '*S-1-5-32-546:W');
+      assert.equal(strangers(second).length, 1);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
