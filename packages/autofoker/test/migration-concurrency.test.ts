@@ -1,10 +1,10 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterAll, describe, expect, it } from 'vitest';
+import { listenFetchable } from '../../../scripts/lib/listen.mjs';
 import {
   type Baseline,
   type Burst,
@@ -33,44 +33,52 @@ type Kind = 'safe' | 'loses' | 'fails' | 'repeats' | 'refuses' | 'loses and fail
 async function app(kind: Kind, stock = 3): Promise<URL> {
   let names: string[] = [];
   let busy = 0;
-  const server = createServer(async (request, response) => {
-    const answer = (status: number, body: unknown) => {
-      response.writeHead(status, { 'content-type': 'application/json' });
-      response.end(JSON.stringify(body));
-    };
-    if (request.method === 'GET')
-      return answer(200, { names: kind === 'silent' ? [] : names, left: stock - names.length });
-    let text = '';
-    for await (const chunk of request) text += chunk;
-    const { name } = JSON.parse(text);
-    busy++;
-    try {
-      if (busy > 1 && kind.includes('fails')) return answer(500, { error: 'secret-of-the-server' });
-      if (busy > 1 && kind === 'refuses') return answer(409, {});
-      if (request.url === '/stock') {
-        const left = stock - names.length;
-        if (kind === 'oversells') await sleep(5);
-        if (left <= 0) return answer(409, {});
-        names.push(name);
+  const create = () =>
+    createServer(async (request, response) => {
+      const answer = (status: number, body: unknown) => {
+        response.writeHead(status, { 'content-type': 'application/json' });
+        response.end(JSON.stringify(body));
+      };
+      if (request.method === 'GET')
+        return answer(200, { names: kind === 'silent' ? [] : names, left: stock - names.length });
+      let text = '';
+      for await (const chunk of request) text += chunk;
+      const { name } = JSON.parse(text);
+      busy++;
+      try {
+        if (busy > 1 && kind.includes('fails')) return answer(500, { error: 'secret-of-the-server' });
+        if (busy > 1 && kind === 'refuses') return answer(409, {});
+        if (request.url === '/stock') {
+          const left = stock - names.length;
+          if (kind === 'oversells') await sleep(5);
+          if (left <= 0) return answer(409, {});
+          names.push(name);
+          return answer(201, {});
+        }
+        if (kind.startsWith('loses')) {
+          const copy = [...names];
+          await sleep(5);
+          names = [...copy, name];
+        } else {
+          await sleep(2);
+          names.push(name);
+          if (kind === 'repeats' && busy > 1) names.push(name);
+        }
         return answer(201, {});
+      } finally {
+        busy--;
       }
-      if (kind.startsWith('loses')) {
-        const copy = [...names];
-        await sleep(5);
-        names = [...copy, name];
-      } else {
-        await sleep(2);
-        names.push(name);
-        if (kind === 'repeats' && busy > 1) names.push(name);
-      }
-      return answer(201, {});
-    } finally {
-      busy--;
-    }
-  });
+    });
+  const { server, port } = await listenFetchable(create);
   servers.push(server);
-  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
-  return new URL(`http://127.0.0.1:${(server.address() as AddressInfo).port}`);
+  return new URL(`http://127.0.0.1:${port}`);
+}
+
+/** An address where nothing listens, on a port that fetch can open. */
+async function nobody(): Promise<string> {
+  const { server, port } = await listenFetchable(() => createServer());
+  await new Promise((done) => server.close(done));
+  return `http://127.0.0.1:${port}`;
 }
 
 const file = (concurrent: string, extra = '') =>
@@ -139,7 +147,7 @@ describe('requests at once in a migration', () => {
 
   it('an application that stops answering is told apart from one that answers', async () => {
     const parsed = file(NAMES);
-    const gone = await sendBursts(parsed, new URL('http://127.0.0.1:9'), 'migrated');
+    const gone = await sendBursts(parsed, new URL(await nobody()), 'migrated');
     expect(gone['at-once']?.inconclusive).toContain('stopped answering');
     const good: Burst = { requests: 1, statuses: {}, faults: {}, inconclusive: null };
     expect(classify(good, gone['at-once'])).toBe('INTRODUCED_REGRESSION');

@@ -1,8 +1,10 @@
 import { FokerError } from '@foker/engine';
 import { parse } from 'yaml';
+import { msg } from '../messages.js';
 import { redact } from '../protect.js';
 import type { Classification } from './concurrency.js';
 import { elements, type FormSeen, formsIn, type Piece, readHtml, squash, textOf } from './html.js';
+import { BLOCKED_PORTS } from './ports.js';
 
 /**
  * Functional equivalence: the same requests go to the original and to the new application, and what a visitor would
@@ -110,6 +112,12 @@ const MAX_BODY = 2 * 1024 * 1024;
 const TIMEOUT_MS = 20_000;
 const LIMITS = { scenarios: 500, steps: 30 };
 const bad = (message: string) => new FokerError('FKR-INP-001', message);
+
+/** `TypeError (ECONNREFUSED)`: the name alone does not tell why nothing answered. */
+export function failureName(error: unknown): string {
+  const { name, cause } = error as Error & { cause?: { code?: unknown } };
+  return typeof cause?.code === 'string' ? `${name} (${cause.code})` : name;
+}
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const strings = (v: unknown, where: string): Record<string, string> => {
@@ -264,6 +272,9 @@ export function localBase(value: string, side: string): URL {
       `--${side}: solo se admite este equipo (127.0.0.1, ::1 o localhost). La comparación envía formularios: nunca se ejecuta contra un servidor real`,
     );
   if (url.username || url.password) throw bad(`--${side}: sin credenciales en la dirección`);
+  // Before any request: otherwise every step would fail to connect, and the migration would take the blame.
+  if (url.port && BLOCKED_PORTS.has(Number(url.port)))
+    throw bad(msg('migration.blockedPort', { side, port: url.port, example: side === 'source-url' ? 8080 : 8000 }));
   return url;
 }
 
@@ -588,7 +599,7 @@ export async function compareWith(
           after = await visitor.go(step, path);
         } catch (error) {
           if (error instanceof FokerError) throw error;
-          report('connection', 'answers', (error as Error).name);
+          report('connection', 'answers', failureName(error));
           break;
         }
         for (const field of step.compare ?? DEFAULT_FIELDS) {

@@ -40,6 +40,11 @@ El detalle de cada versión, con evidencias y límites, está en [docs/versions/
 
 ### Corregido
 
+- `foker migrate --baseline` y `--verify` rechazan antes de la primera petición una dirección cuyo puerto `fetch` no
+  permite (6000, 6666, 10080 y los demás de la lista del estándar Fetch), dicen cómo resolverlo y no guardan nada.
+  Antes aparecía como migración `FAILED` o como «la aplicación original no responde». Los errores de conexión
+  muestran además su causa, por ejemplo `TypeError (ECONNREFUSED)`. Los servidores locales de pruebas y scripts ya
+  no reciben uno de esos puertos ([#119](https://github.com/Luis000923/Foker/issues/119)).
 - Repetir `foker autofoker --plan` sobre una ejecución empezada ([ADR-079](docs/adr/ADR-079-a-new-plan-over-a-run.md)):
   - una página que pasa a privada espera a la autenticación, y deja de estar terminada si lo estaba;
   - calidad y seguridad ya no dependen de tareas que no existen, y se abren otra vez cuando cambia lo que revisaron;

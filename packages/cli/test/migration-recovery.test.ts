@@ -19,12 +19,12 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { createServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createCheckpoint, findMigration, restoreCheckpoint } from '@foker/autofoker';
 import { afterAll, describe, expect, it } from 'vitest';
+import { listenFetchable } from '../../../scripts/lib/listen.mjs';
 
 const BIN = fileURLToPath(new URL('../dist/bin.js', import.meta.url));
 const FAULT = pathToFileURL(fileURLToPath(new URL('./fixtures/fault.mjs', import.meta.url))).href;
@@ -232,6 +232,13 @@ describe.skipIf(process.platform === 'win32')('a migration that is cut or runs o
       });
   }, 240_000);
 });
+
+/** An address where nothing listens, on a port that fetch can open. */
+async function nobody(): Promise<string> {
+  const { server, port } = await listenFetchable(() => createServer());
+  await new Promise((done) => server.close(done));
+  return `http://127.0.0.1:${port}`;
+}
 
 describe('recovering the workspace', () => {
   it('goes back with the content checked, keeps the state before, and can undo the restore', async () => {
@@ -451,13 +458,13 @@ describe('recovering the workspace', () => {
     const start = await cli(p.root, ['migrate', '--start'], { PATH: '' });
     expect(start.code, start.out).toBe(0);
     expect(contents(p.work)).toEqual(p.before);
-    const server = createServer((_q, r) => r.setHeader('content-type', 'text/html').end('<h1>Shop</h1>'));
-    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
-    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const create = () => createServer((_q, r) => r.setHeader('content-type', 'text/html').end('<h1>Shop</h1>'));
+    const { server, port } = await listenFetchable(create);
+    const url = `http://127.0.0.1:${port}`;
     try {
       const baseline = await cli(p.work, ['migrate', '--baseline', '--source-url', url]);
       expect(baseline.code, baseline.out).toBe(0);
-      const verify = await cli(p.work, ['migrate', '--verify', '--target-url', 'http://127.0.0.1:9', '--json']);
+      const verify = await cli(p.work, ['migrate', '--verify', '--target-url', await nobody(), '--json']);
       expect(verify.code).not.toBe(0);
       expect(verify.out).not.toContain('"overall":"VERIFIED"');
     } finally {

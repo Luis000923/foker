@@ -44,6 +44,12 @@ export const MESSAGES = {
   },
   'prompt.added': { es: 'Tareas añadidas al backlog: {ids}', en: 'Tasks added to the backlog: {ids}' },
 
+  // Migration (#119).
+  'migration.blockedPort': {
+    es: '--{side}: fetch no permite conectar con el puerto {port} (lista de puertos bloqueados del estándar Fetch). Arranca la aplicación en otro puerto, por ejemplo {example}, y repite con --{side} http://127.0.0.1:{example}. No se ha enviado ni guardado nada.',
+    en: '--{side}: fetch does not allow connections to port {port} (blocked port list of the Fetch standard). Start the application on another port, for example {example}, and repeat with --{side} http://127.0.0.1:{example}. Nothing was sent or saved.',
+  },
+
   // Performance Engine (ADR-059).
   'optimize.area': { es: '--area: una de {areas}', en: '--area: one of {areas}' },
   'optimize.only': { es: '--only requiere --fix o --dry-run', en: '--only requires --fix or --dry-run' },

@@ -50,6 +50,7 @@ import {
   type Baseline,
   compareWith,
   crashes,
+  failureName,
   localBase,
   parseScenarios,
   recordBaseline,
@@ -871,7 +872,7 @@ export async function baselineMigration(cwd: string, id: string | undefined, sou
   if (!file.scenarios.length) throw bad(`Escribe al menos un escenario en ${scenariosPath(found.migration.id)}`);
   const baseline = await recordBaseline(file, url).catch((error: unknown) => {
     if (error instanceof FokerError) throw error;
-    throw bad(`La aplicación original no responde en ${url.origin} (${(error as Error).name})`);
+    throw bad(`La aplicación original no responde en ${url.origin} (${failureName(error)})`);
   });
   const sent = await sendBursts(file, url, 'original');
   const same = found.migration.baseline?.scenarios_hash === scenariosHash(file);
