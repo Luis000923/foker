@@ -30,6 +30,9 @@ export const PUBLISH_ORDER = [
   'install',
 ];
 
+/** @param {string} path */
+const sha256 = (path) => createHash('sha256').update(readFileSync(path)).digest('hex');
+
 /** @param {string} dir */
 const manifest = (dir) => JSON.parse(readFileSync(join(root, 'packages', dir, 'package.json'), 'utf8'));
 
@@ -100,7 +103,7 @@ export function releasePack(binariesDir, out) {
     const ordered = PUBLISH_ORDER.flatMap((dir) => (dir === 'core' ? core : [/** @type {string} */ (tarballs[dir])]));
     writeFileSync(join(out, 'publish-order.txt'), `${ordered.join('\n')}\n`);
     const sums = ordered
-      .map((file) => `${createHash('sha256').update(readFileSync(join(out, file))).digest('hex')}  ${file}`)
+      .map((file) => `${sha256(join(out, file))}  ${file}`)
       .sort((a, b) => a.slice(66).localeCompare(b.slice(66)));
     writeFileSync(join(out, 'SHA256SUMS.txt'), `${sums.join('\n')}\n`);
     return ordered;

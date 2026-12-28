@@ -54,7 +54,10 @@ function isolated(job) {
 /** Job-level permissions block, trimmed, or '' when the job declares none.
  * @param {string} job */
 const jobPermissions = (job) =>
-  job.match(/^ {4}permissions:\n((?:^ {6}.*\n)*)/m)?.[1]?.replace(/^ +/gm, '').trim() ?? '';
+  job
+    .match(/^ {4}permissions:\n((?:^ {6}.*\n)*)/m)?.[1]
+    ?.replace(/^ +/gm, '')
+    .trim() ?? '';
 
 /**
  * FKR-080: the only jobs allowed more than `contents: read`, all in `release.yml` and only for a stable tag.
