@@ -80,6 +80,9 @@ Pregunta solo por lo que nadie más puede decidir, como el destino cuando no lo 
 4. **Línea base.** Completa `scenarios.yaml`, arranca el original en tu equipo con datos sintéticos y ejecuta
    `foker migrate --baseline --source-url http://127.0.0.1:8080`. El plan trae reglas encontradas en el código (`R01`…) y
    escenarios generados a partir de los formularios: revísalos, no sustituyen a leer el original.
+   `fetch` no permite algunos puertos (por ejemplo 6000, 6666 o 10080; [lista del
+   estándar](https://fetch.spec.whatwg.org/#port-blocking)). Con `--source-url` o `--target-url` en uno de ellos, Foker
+   no envía ni guarda nada: arranca la aplicación en otro puerto y pasa esa dirección.
 5. **Desarrollo.** Los incrementos son tareas de Foker: `foker autofoker next`, dentro de la carpeta de trabajo.
    `foker autofoker finish U01 --message "…" --next` valida, hace el commit, cierra la tarea y da la siguiente.
    Si no puede hacer el commit, dice por qué; corrige eso y repite la misma orden: lo que cambió se valida otra vez.

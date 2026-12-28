@@ -14,12 +14,12 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { StateStore } from '@foker/autofoker';
 import { installHooks } from '@foker/engine';
 import { afterAll, describe, expect, it } from 'vitest';
+import { listenFetchable } from '../../../scripts/lib/listen.mjs';
 import { compact } from '../src/compact.js';
 import { main } from '../src/main.js';
 
@@ -37,14 +37,15 @@ const write = (root: string, files: Record<string, string>) => {
 };
 /** The same answer everywhere, or one for each path. */
 const serve = async (body: string | Record<string, string>) => {
-  const server = createServer((q, r) =>
-    r
-      .setHeader('content-type', 'application/json')
-      .end(typeof body === 'string' ? body : (body[q.url ?? ''] ?? 'null')),
-  );
+  const create = () =>
+    createServer((q, r) =>
+      r
+        .setHeader('content-type', 'application/json')
+        .end(typeof body === 'string' ? body : (body[q.url ?? ''] ?? 'null')),
+    );
+  const { server, port } = await listenFetchable(create);
   servers.push(server);
-  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
-  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  return `http://127.0.0.1:${port}`;
 };
 const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: 'pipe' });
 const CONFIG = `version: 1

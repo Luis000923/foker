@@ -1,12 +1,12 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { approveLegacyTrust, submitTask, TaskStore } from '@foker/engine';
 import { afterEach, describe, expect, it } from 'vitest';
+import { listenFetchable } from '../../../scripts/lib/listen.mjs';
 import {
   buildRequest,
   claimItem,
@@ -78,13 +78,14 @@ async function started(files: Record<string, string>, request = 'Node a NestJS')
   return { root, place, migration };
 }
 async function serve(body: string): Promise<string> {
-  const server = createServer((_, res) => {
-    res.setHeader('content-type', 'application/json');
-    res.end(body);
-  });
+  const create = () =>
+    createServer((_, res) => {
+      res.setHeader('content-type', 'application/json');
+      res.end(body);
+    });
+  const { server, port } = await listenFetchable(create);
   servers.push(server);
-  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
-  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  return `http://127.0.0.1:${port}`;
 }
 
 describe('defects of the first migration with a real model', () => {

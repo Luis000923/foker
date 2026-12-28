@@ -1,10 +1,10 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { listenFetchable } from '../../../scripts/lib/listen.mjs';
 import {
   baselineMigration,
   buildRequest,
@@ -220,41 +220,49 @@ describe('discovery and mapping', () => {
 /** A small application: a page, a form with a hidden token, a login and an address that can move. */
 async function app(options: { token?: boolean; base?: string; broken?: boolean } = {}): Promise<string> {
   const { base = '/book.php?id=1' } = options;
-  const server = createServer((request, response) => {
-    const chunks: Buffer[] = [];
-    request.on('data', (c: Buffer) => chunks.push(c));
-    request.on('end', () => {
-      const form = new URLSearchParams(Buffer.concat(chunks).toString());
-      const signed = /user=ana/.test(request.headers.cookie ?? '');
-      const page = (status: number, body: string) => {
-        response.writeHead(status, { 'content-type': 'text/html; charset=utf-8' });
-        response.end(`<html><head><title>T</title></head><body>${body}</body></html>`);
-      };
-      if (request.url === '/') return page(200, `<h1>Caf&eacute;</h1>\n<p>${options.broken ? 'Bye' : 'Hola'}</p>`);
-      if (request.url === base && request.method === 'POST') {
-        if (options.token && form.get('_token') !== 'abc') return page(419, 'expired');
-        response.writeHead(302, {
-          location: `http://${request.headers.host}/private`,
-          'set-cookie': 'user=ana; HttpOnly',
-        });
-        return response.end('moved');
-      }
-      if (request.url === base)
-        return page(
-          200,
-          `<form method="post">${options.token ? '<input type="hidden" name="_token" value="abc">' : ''}<input name="reader"></form>`,
-        );
-      if (request.url === '/private') return signed ? page(200, 'in') : page(403, 'out');
-      if (request.url === '/book.php?id=1') {
-        response.writeHead(301, { location: base });
-        return response.end();
-      }
-      return page(404, 'none');
+  const create = () =>
+    createServer((request, response) => {
+      const chunks: Buffer[] = [];
+      request.on('data', (c: Buffer) => chunks.push(c));
+      request.on('end', () => {
+        const form = new URLSearchParams(Buffer.concat(chunks).toString());
+        const signed = /user=ana/.test(request.headers.cookie ?? '');
+        const page = (status: number, body: string) => {
+          response.writeHead(status, { 'content-type': 'text/html; charset=utf-8' });
+          response.end(`<html><head><title>T</title></head><body>${body}</body></html>`);
+        };
+        if (request.url === '/') return page(200, `<h1>Caf&eacute;</h1>\n<p>${options.broken ? 'Bye' : 'Hola'}</p>`);
+        if (request.url === base && request.method === 'POST') {
+          if (options.token && form.get('_token') !== 'abc') return page(419, 'expired');
+          response.writeHead(302, {
+            location: `http://${request.headers.host}/private`,
+            'set-cookie': 'user=ana; HttpOnly',
+          });
+          return response.end('moved');
+        }
+        if (request.url === base)
+          return page(
+            200,
+            `<form method="post">${options.token ? '<input type="hidden" name="_token" value="abc">' : ''}<input name="reader"></form>`,
+          );
+        if (request.url === '/private') return signed ? page(200, 'in') : page(403, 'out');
+        if (request.url === '/book.php?id=1') {
+          response.writeHead(301, { location: base });
+          return response.end();
+        }
+        return page(404, 'none');
+      });
     });
-  });
+  const { server, port } = await listenFetchable(create);
   servers.push(server);
-  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
-  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  return `http://127.0.0.1:${port}`;
+}
+
+/** An address where nothing listens, on a port that fetch can open. */
+async function nobody(): Promise<string> {
+  const { server, port } = await listenFetchable(() => createServer());
+  await new Promise((done) => server.close(done));
+  return `http://127.0.0.1:${port}`;
 }
 
 const scenarios = (id: string, covers: string[], extra = '') => `schema_version: 1
@@ -482,7 +490,7 @@ describe('a migration from the plan to the rollback', () => {
     writeFileSync(join(work, 'index.php'), 'x');
     expect((await migrationStatus(work)).verification_stale).toBe(true);
     servers[0]?.close();
-    await expect(baselineMigration(work, undefined, 'http://127.0.0.1:9')).rejects.toThrow(/no responde/);
+    await expect(baselineMigration(work, undefined, await nobody())).rejects.toThrow(/no responde/);
   }, 60_000);
 
   it('needs every equal file of the original, not only one of them', async () => {
@@ -515,13 +523,14 @@ describe('a migration from the plan to the rollback', () => {
     const work = (await startMigration(root, undefined)).migration.workspace?.path ?? '';
     const home = m.inventory.components.find((c) => c.name === '/')?.id ?? '';
     const serve = async (healthy: string) => {
-      const server = createServer((req, res) => {
-        const ok = req.url === healthy;
-        res.writeHead(ok ? 200 : 500, { 'content-type': 'text/html' }).end(ok ? '<p>Hello</p>' : '');
-      });
+      const create = () =>
+        createServer((req, res) => {
+          const ok = req.url === healthy;
+          res.writeHead(ok ? 200 : 500, { 'content-type': 'text/html' }).end(ok ? '<p>Hello</p>' : '');
+        });
+      const { server, port } = await listenFetchable(create);
       servers.push(server);
-      await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
-      return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+      return `http://127.0.0.1:${port}`;
     };
     writeFileSync(
       join(work, scenariosPath(m.id)),
@@ -544,14 +553,15 @@ describe('a migration from the plan to the rollback', () => {
     const m = await createPlan(root, request());
     const work = (await startMigration(root, undefined)).migration.workspace?.path ?? '';
     const serve = async (canonical: string) => {
-      const server = createServer((_req, res) => {
-        res
-          .writeHead(200, { 'content-type': 'text/html' })
-          .end(`<title>B</title><link rel="canonical" href="${canonical}"><p>Book</p>`);
-      });
+      const create = () =>
+        createServer((_req, res) => {
+          res
+            .writeHead(200, { 'content-type': 'text/html' })
+            .end(`<title>B</title><link rel="canonical" href="${canonical}"><p>Book</p>`);
+        });
+      const { server, port } = await listenFetchable(create);
       servers.push(server);
-      await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
-      return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+      return `http://127.0.0.1:${port}`;
     };
     writeFileSync(
       join(work, scenariosPath(m.id)),

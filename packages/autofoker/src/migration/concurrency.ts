@@ -3,6 +3,7 @@ import {
   type Baseline,
   crashed,
   type Difference,
+  failureName,
   mapPath,
   type Observed,
   rulesOf,
@@ -180,7 +181,7 @@ export async function sendBursts(file: ScenarioFile, base: URL, side: 'original'
     if (scenario.concurrent)
       all[scenario.id] = await burst(scenario, base, address).catch((error: unknown) => {
         if (error instanceof FokerError) throw error;
-        const inconclusive = `the application stopped answering (${(error as Error).name})`;
+        const inconclusive = `the application stopped answering (${failureName(error)})`;
         return { requests: 0, statuses: {}, faults: {}, inconclusive };
       });
   return all;

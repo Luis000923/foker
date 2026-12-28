@@ -1,5 +1,4 @@
 import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   type Answer,
@@ -12,6 +11,7 @@ import {
   summarise,
   worstCase,
 } from '../../../scripts/bench-vision-models.ts';
+import { listenFetchable } from '../../../scripts/lib/listen.mjs';
 
 const MODEL = 'claude-haiku-5-5';
 const scenes = buildScenes(2);
@@ -24,32 +24,34 @@ afterEach(() => new Promise<void>((done) => (server ? server.close(() => done())
 /** A local stand-in for the API. `reply` returns a status, or the text of the answer. */
 async function api(reply: (body: ReturnType<typeof JSON.parse>, n: number) => string | number | null) {
   let calls = 0;
-  server = createServer((request, response) => {
-    let data = '';
-    request.on('data', (chunk) => {
-      data += chunk;
+  const create = () =>
+    createServer((request, response) => {
+      let data = '';
+      request.on('data', (chunk) => {
+        data += chunk;
+      });
+      request.on('end', () => {
+        const result = reply(JSON.parse(data), ++calls);
+        response.statusCode = typeof result === 'number' ? result : 200;
+        response.setHeader('content-type', 'application/json');
+        if (result === null) return void response.end('{"content": [');
+        response.end(
+          typeof result === 'number'
+            ? JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: 'private detail' } })
+            : JSON.stringify({
+                content: [
+                  { type: 'thinking', thinking: '' },
+                  { type: 'text', text: result },
+                ],
+                stop_reason: 'end_turn',
+                usage: { input_tokens: 100, output_tokens: 10 },
+              }),
+        );
+      });
     });
-    request.on('end', () => {
-      const result = reply(JSON.parse(data), ++calls);
-      response.statusCode = typeof result === 'number' ? result : 200;
-      response.setHeader('content-type', 'application/json');
-      if (result === null) return void response.end('{"content": [');
-      response.end(
-        typeof result === 'number'
-          ? JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: 'private detail' } })
-          : JSON.stringify({
-              content: [
-                { type: 'thinking', thinking: '' },
-                { type: 'text', text: result },
-              ],
-              stop_reason: 'end_turn',
-              usage: { input_tokens: 100, output_tokens: 10 },
-            }),
-      );
-    });
-  });
-  await new Promise<void>((ready) => server?.listen(0, '127.0.0.1', ready));
-  return { baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, calls: () => calls };
+  const listening = await listenFetchable(create);
+  server = listening.server;
+  return { baseUrl: `http://127.0.0.1:${listening.port}`, calls: () => calls };
 }
 
 async function ask(list: Job[], baseUrl: string, maxUsd: number, done: Answer[] = [], charged = 0) {

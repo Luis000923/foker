@@ -7,11 +7,11 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { confirmPersonStep } from '@foker/autofoker';
 import { afterAll, describe, expect, it } from 'vitest';
+import { listenFetchable } from '../../../scripts/lib/listen.mjs';
 import { policyCheckCommand } from '../src/commands/policy.js';
 import { type IO, main } from '../src/main.js';
 
@@ -49,13 +49,14 @@ function write(root: string, files: Record<string, string>): void {
   }
 }
 async function serve(body: string): Promise<string> {
-  const server = createServer((_, res) => {
-    res.setHeader('content-type', 'application/json');
-    res.end(body);
-  });
+  const create = () =>
+    createServer((_, res) => {
+      res.setHeader('content-type', 'application/json');
+      res.end(body);
+    });
+  const { server, port } = await listenFetchable(create);
   servers.push(server);
-  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
-  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  return `http://127.0.0.1:${port}`;
 }
 /** Every file that is not of Git or of Foker, to prove that the original stays as it was. */
 function fingerprint(root: string): string {
