@@ -58,14 +58,17 @@ const SOURCE = /^[\w@./-]+\.(?:[cm]?[jt]sx?|py|rb|php|sh)$/;
 /** `npm start`, `npm run build`. Other words after the program are commands of the program itself. */
 const DOCUMENTED = /\b(npm|pnpm|yarn)\s+(?:run\s+([\w:.-]+)|(start|test))\b/g;
 
-/** Files that the commands of a script start directly. */
+/** Files that the commands of a script start directly. After a `cd`, they are looked for there. */
 function startedBy(script: string): string[] {
+  let folder = '.';
   return script.split(/&&|\|\||;|\|/).flatMap((part) => {
     const words = part.trim().split(/\s+/);
     while (/^[A-Za-z_]\w*=/.test(words[0] ?? '') || words[0] === 'cross-env') words.shift();
-    if (!LAUNCHERS.test(words[0] ?? '')) return [];
+    if (words[0] === 'cd') folder = posix.join(folder, (words[1] ?? '').replace(/^["']|["']$/g, ''));
+    // A folder that a variable names cannot be read here.
+    if (!LAUNCHERS.test(words[0] ?? '') || /[$%~`]/.test(folder)) return [];
     const file = words.slice(1).find((w) => !w.startsWith('-') && w !== 'run' && w !== 'watch');
-    return file && SOURCE.test(file) ? [posix.normalize(file)] : [];
+    return file && SOURCE.test(file) ? [posix.join(folder, file)] : [];
   });
 }
 function scriptsOf(text: string | null | undefined): Record<string, string> {
@@ -91,6 +94,9 @@ export async function deliveryProblems(root: string): Promise<DeliveryProblem[]>
   const old = (path: string) => gitRead(root, ['show', `HEAD:./${path}`]);
   const manifests = [...now].filter((p) => /(^|\/)package\.json$/.test(p) && !p.includes('node_modules/'));
   const problems: DeliveryProblem[] = [];
+  // `cd web && npm run dev` or `--workspace web` in the README of the root: the script is the one of another package.
+  const anywhere = new Set<string>();
+  for (const path of manifests) for (const name of Object.keys(scriptsOf(await text(path)))) anywhere.add(name);
   for (const path of manifests.slice(0, MAX_MANIFESTS)) {
     const dir = posix.dirname(path);
     const scripts = scriptsOf(await text(path));
@@ -117,7 +123,7 @@ export async function deliveryProblems(root: string): Promise<DeliveryProblem[]>
       new Set([...(value ?? '').matchAll(DOCUMENTED)].map((m) => m[2] ?? (m[3] as string)));
     const saidBefore = said(await old(readme));
     for (const name of said(await text(readme))) {
-      if (scripts[name] !== undefined || (name === 'start' && now.has(at('server.js')))) continue;
+      if (anywhere.has(name) || (name === 'start' && now.has(at('server.js')))) continue;
       problems.push({
         check: 'document',
         file: readme,
@@ -176,7 +182,9 @@ export async function verifyDelivery(root: string, options: DeliveryOptions = {}
     return not('there is work that is not in the commit');
   const trust = await trustState(root, loaded.commandsHash, trustOptions(options)).catch(() => null);
   if (!trust?.trusted) return not('a person must run "foker trust" in a terminal: `delivery` holds commands');
-  const binding = await resolveCommandBinding(root, loaded.config.validation);
+  // Only the commands of the delivery: the other checks resolve through installed packages, which a clone does not have.
+  const commands = { delivery };
+  const binding = await resolveCommandBinding(root, commands);
   const key = { commit, commands: loaded.commandsHash, binding: binding.digest };
   const previous = await readFile(join(root, RECORD), 'utf8').then(
     (t) => JSON.parse(t) as { key?: typeof key; result?: DeliveryResult },
@@ -213,7 +221,7 @@ export async function verifyDelivery(root: string, options: DeliveryOptions = {}
     )
       return not('the commit could not be copied to an empty folder');
     // The commands resolve through files such as package.json: the ones of the copy have to be those that were trusted.
-    if ((await resolveCommandBinding(place, loaded.config.validation)).digest !== binding.digest)
+    if ((await resolveCommandBinding(place, commands)).digest !== binding.digest)
       return not('the commands of the commit are not the ones that a person trusted');
     const port = String(await freePort());
     const filled = (value: string) => value.replaceAll('{port}', port);
@@ -240,24 +248,37 @@ export async function verifyDelivery(root: string, options: DeliveryOptions = {}
       return r;
     });
     const path = delivery.url ?? '/';
+    const answers = async () => {
+      // `localhost` can be only the IPv6 address of this computer.
+      for (const host of ['127.0.0.1', '[::1]']) {
+        const status = await fetch(`http://${host}:${port}${path}`, {
+          redirect: 'manual',
+          signal: AbortSignal.timeout(5000),
+        }).then(
+          async (r) => {
+            await r.body?.cancel();
+            return r.status;
+          },
+          () => 0,
+        );
+        if (status) return status;
+      }
+      return 0;
+    };
     let status = 0;
     const until = Date.now() + delivery.timeout_s * 1000;
     while (!ended && Date.now() < until) {
-      status = await fetch(`http://127.0.0.1:${port}${path}`, {
-        redirect: 'manual',
-        signal: AbortSignal.timeout(5000),
-      }).then(
-        async (r) => {
-          await r.body?.cancel();
-          return r.status;
-        },
-        () => 0,
-      );
+      status = await answers();
       if (status) break;
       await new Promise((r) => setTimeout(r, 200));
     }
     stop.abort();
     const end = await running;
+    if (await answers())
+      return failed(
+        'start',
+        'it leaves a process that goes on after the command is stopped: start it in the foreground',
+      );
     if (!status || status >= 400)
       return failed('start', `${status ? `GET ${path}: ${status}` : 'it does not answer'}\n${end.output_tail ?? ''}`);
     result.steps.push({ step: 'start', ok: true, detail: `GET ${path}: ${status}` });

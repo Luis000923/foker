@@ -79,9 +79,17 @@ const hidden = (value: unknown): unknown =>
 function shown(value: unknown, path: string): string {
   if (value === undefined) return '(nothing)';
   if (PRIVATE.test(path)) return '[hidden]';
-  const text = redact(writeJsonValue(hidden(value)));
+  // Cut first with room to spare: a private value that starts in what is shown is still whole when it is looked for.
+  const text = redact(writeJsonValue(hidden(value)).slice(0, 4000));
   return text.length > MAX_VALUE ? `${text.slice(0, MAX_VALUE - 1)}…` : text;
 }
+/** An answer that is no data has no fields to hide: one that speaks of something private is not shown. */
+const shownAnswer = (seen: Seen): string =>
+  seen.data !== undefined
+    ? shown(seen.data, '')
+    : PRIVATE.test(seen.source)
+      ? `[hidden: a text of ${seen.source.length} characters]`
+      : shown(seen.source, '');
 
 const typeOf = (v: unknown) =>
   v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v === 'bigint' ? 'number' : typeof v;
@@ -101,6 +109,63 @@ interface Rules {
   unordered?: boolean;
 }
 
+/** A number as its digits, so that a large one is the same whether it came as a number or as a `BigInt`. */
+const digits = (v: number | bigint): string => (Number.isInteger(v) ? BigInt(v) : v).toString();
+const sameScalar = (a: unknown, b: unknown): boolean =>
+  a === b || (typeOf(a) === 'number' && typeOf(b) === 'number' && digits(a as number) === digits(b as number));
+
+/** One text for each value: two values are the same when their texts are. `unordered` sorts the arrays. */
+const keyOf = (value: unknown, unordered: boolean): string => {
+  if (Array.isArray(value)) {
+    const keys = value.map((x) => keyOf(x, unordered));
+    return `[${(unordered ? keys.sort() : keys).join(',')}]`;
+  }
+  if (isRecord(value))
+    return `{${Object.keys(value)
+      .sort()
+      .map((k) => `${JSON.stringify(k)}:${keyOf(value[k], unordered)}`)
+      .join(',')}}`;
+  return typeOf(value) === 'number' ? digits(value as number) : String(JSON.stringify(value));
+};
+
+/** For each expected element, another one of the answer that meets it: the index of the first without one, or -1. */
+function unmatched(expected: readonly unknown[], actual: readonly unknown[], rules: Rules): number {
+  const owner = new Map<number, number>();
+  const place = (i: number, tried: Set<number>): boolean => {
+    for (let j = 0; j < actual.length; j++) {
+      if (tried.has(j) || !same(expected[i], actual[j], rules)) continue;
+      tried.add(j);
+      const other = owner.get(j);
+      // Its element may be content with another one: `{a}` leaves `{a, b}` to the one that needs both.
+      if (other === undefined || place(other, tried)) {
+        owner.set(j, i);
+        return true;
+      }
+    }
+    return false;
+  };
+  return expected.findIndex((_, i) => !place(i, new Set()));
+}
+
+/** Whether two values are the same. It writes nothing, so it can be asked of every element of a long answer. */
+function same(expected: unknown, actual: unknown, rules: Rules): boolean {
+  if (Array.isArray(expected) && Array.isArray(actual)) {
+    if (rules.unordered)
+      return rules.partial
+        ? unmatched(expected, actual, rules) < 0
+        : expected.length === actual.length && keyOf(expected, true) === keyOf(actual, true);
+    return expected.length === actual.length && expected.every((x, i) => same(x, actual[i], rules));
+  }
+  if (isRecord(expected) && isRecord(actual)) {
+    const keys = Object.keys(expected);
+    return (
+      (rules.partial || keys.length === Object.keys(actual).length) &&
+      keys.every((k) => Object.hasOwn(actual, k) && same(expected[k], actual[k], rules))
+    );
+  }
+  return sameScalar(expected, actual);
+}
+
 /** The first place where two values part, or null when they are the same. */
 export function firstDifference(expected: unknown, actual: unknown, rules: Rules = {}, path = ''): Found | null {
   const at = (reason: Reason, ...[e, a, where]: [unknown?, unknown?, string?]): Found => ({
@@ -112,22 +177,26 @@ export function firstDifference(expected: unknown, actual: unknown, rules: Rules
   if (typeOf(expected) !== typeOf(actual)) return at('type_mismatch', expected, actual);
   if (Array.isArray(expected) && Array.isArray(actual)) {
     if (rules.unordered) {
-      const left = [...actual];
-      for (const [i, item] of expected.entries()) {
-        const found = left.findIndex((x) => !firstDifference(item, x, rules));
-        if (found < 0) return at('missing', item, undefined, child(path, i));
-        left.splice(found, 1);
+      if (same(expected, actual, rules)) return null;
+      if (rules.partial) {
+        const i = unmatched(expected, actual, rules);
+        return at('missing', expected[i], undefined, child(path, i));
       }
-      return left.length && !rules.partial ? at('unexpected', undefined, left[0]) : null;
+      const left = new Map<string, number>();
+      for (const x of actual) left.set(keyOf(x, true), (left.get(keyOf(x, true)) ?? 0) + 1);
+      for (const [i, x] of expected.entries()) {
+        const n = left.get(keyOf(x, true)) ?? 0;
+        if (!n) return at('missing', x, undefined, child(path, i));
+        left.set(keyOf(x, true), n - 1);
+      }
+      const extra = actual.findLast((x) => (left.get(keyOf(x, true)) ?? 0) > 0);
+      return at('unexpected', undefined, extra);
     }
-    const first = expected.findIndex((x, i) => i < actual.length && firstDifference(x, actual[i], rules));
-    if (first >= 0) {
-      const same =
-        expected.length === actual.length && !firstDifference(expected, actual, { ...rules, unordered: true });
-      return same
+    const first = expected.findIndex((x, i) => i < actual.length && !same(x, actual[i], rules));
+    if (first >= 0)
+      return expected.length === actual.length && keyOf(expected, true) === keyOf(actual, true)
         ? at('order_mismatch', expected, actual)
         : firstDifference(expected[first], actual[first], rules, child(path, first));
-    }
     return expected.length === actual.length ? null : at('length_mismatch', expected.length, actual.length);
   }
   if (isRecord(expected) && isRecord(actual)) {
@@ -139,7 +208,7 @@ export function firstDifference(expected: unknown, actual: unknown, rules: Rules
     const more = rules.partial ? undefined : Object.keys(actual).find((k) => !Object.hasOwn(expected, k));
     return more === undefined ? null : at('unexpected', undefined, actual[more], child(path, more));
   }
-  return expected === actual ? null : at('value_mismatch', expected, actual);
+  return sameScalar(expected, actual) ? null : at('value_mismatch', expected, actual);
 }
 
 /** `items[0].sku` or `items.0.sku` or `["a key"]`, as the steps to walk. Null when it cannot be read. */
@@ -198,17 +267,14 @@ export function countShown(text: string, seen: Seen, canonical: string): number 
   const wanted = seen.data === undefined ? null : fragment(text);
   if (!wanted) return Math.max(times(canonical, text), times(seen.source, text));
   let n = 0;
-  for (const [, value] of walk(seen.data))
-    if (!firstDifference(wanted, value, { partial: !Array.isArray(wanted) })) n++;
+  for (const [, value] of walk(seen.data)) if (same(wanted, value, { partial: !Array.isArray(wanted) })) n++;
   return n;
 }
 
 /** How many fields of `wanted` a value has right: it finds the place that the person meant. */
 const closeness = (wanted: Record<string, unknown>, value: unknown): number =>
   isRecord(value)
-    ? Object.entries(wanted).filter(
-        ([k, v]) => Object.hasOwn(value, k) && !firstDifference(v, value[k], { partial: true }),
-      ).length
+    ? Object.entries(wanted).filter(([k, v]) => Object.hasOwn(value, k) && same(v, value[k], { partial: true })).length
     : 0;
 
 /** Checks one expectation. Null when it is met; the answer says enough to correct it without reading this file. */
@@ -226,7 +292,7 @@ export function checkExpectation(
         check,
         path: '',
         expected: shown(expected, ''),
-        actual: shown(seen.data ?? seen.source, ''),
+        actual: shownAnswer(seen),
         reason: 'text_not_found',
       };
     if (!Array.isArray(wanted)) {
@@ -247,7 +313,7 @@ export function checkExpectation(
           check,
           path: '',
           expected: shown(expected.text, ''),
-          actual: shown(seen.source, ''),
+          actual: shownAnswer(seen),
           reason: 'text_not_found',
         };
   if (seen.data === undefined)
@@ -255,7 +321,7 @@ export function checkExpectation(
       check,
       path: expected.path,
       expected: 'JSON',
-      actual: shown(seen.source, expected.path),
+      actual: shownAnswer(seen),
       reason: 'not_json',
     };
   const { found, value } = valueAt(seen.data, parsePath(expected.path) ?? []);

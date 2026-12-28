@@ -39,7 +39,7 @@ async function product(delivery: object | null = START, trusted = true) {
   git(root, 'init', '-q');
   commit();
   if (trusted) await approveLegacyTrust(root, { trustBaseDir, approvedBy: 'test' });
-  return { root, write, commit, verify: () => verifyDelivery(root, { trustBaseDir }) };
+  return { root, trustBaseDir, write, commit, verify: () => verifyDelivery(root, { trustBaseDir }) };
 }
 
 describe('documented commands that name something that is not there', () => {
@@ -84,7 +84,75 @@ describe('documented commands that name something that is not there', () => {
   });
 });
 
+describe('commands that work in another folder', () => {
+  it('follows a cd, and takes the script of another package for what it is', async () => {
+    const { root, write } = await product();
+    write('server/index.js', '');
+    write(
+      'package.json',
+      JSON.stringify({ scripts: { start: 'cd server && node index.js', bad: 'cd server && node no.js' } }),
+    );
+    write('web/package.json', JSON.stringify({ scripts: { dev: 'vite', lint: 'eslint .' } }));
+    write('README.md', '`cd web && npm run dev`, `npm run lint --workspace web`, `npm start`, `npm run none`');
+    expect((await deliveryProblems(root)).map((p) => [p.command, p.expected])).toEqual([
+      ['npm run bad', 'server/no.js'],
+      ['npm run none', 'scripts.none in package.json'],
+    ]);
+  });
+});
+
 describe('the last commit, from an empty folder', () => {
+  it('does not mind what was built or installed here, and still minds the files of the commit', async () => {
+    const build = 'const f = require("node:fs"); f.mkdirSync("dist"); f.copyFileSync("server.js", "dist/server.js")';
+    const p = await product({
+      ...START,
+      build: ['node', '-e', build.replace('"server.js", ', '"built.js", ')],
+      start: ['node', 'dist/server.js'],
+    });
+    p.write('built.js', SERVER.replace('./lib.js', '../lib.js'));
+    p.commit();
+    expect((await p.verify()).state).toBe('VERIFIED');
+    // The agent builds here too, twice, and installs.
+    p.write('dist/server.js', 'one');
+    p.commit();
+    expect((await p.verify()).state).toBe('VERIFIED');
+    p.write('dist/server.js', 'two');
+    p.commit();
+    expect((await p.verify()).state).toBe('VERIFIED');
+  }, 90_000);
+
+  it('a committed file that a command starts needs the trust again when it changes', async () => {
+    const p = await product();
+    p.write('server.js', `${SERVER}\n// other`);
+    p.commit();
+    expect(await p.verify()).toMatchObject({ state: 'NOT_RUN', reason: expect.stringContaining('trust') });
+  }, 60_000);
+
+  it('answers on the IPv6 address of this computer too', async () => {
+    const v6 = `const s = require('node:http').createServer((q, r) => r.end('ok')); s.on('error', () => s.listen(process.env.PORT, '127.0.0.1')); s.listen(process.env.PORT, '::1');`;
+    const p = await product({ ...START, start: ['node', 'six.js'] });
+    p.write('six.js', v6);
+    p.commit();
+    await approveLegacyTrust(p.root, { trustBaseDir: p.trustBaseDir, approvedBy: 'test' });
+    expect((await p.verify()).state).toBe('VERIFIED');
+  }, 60_000);
+
+  // taskkill /T ends the whole tree on Windows.
+  it.skipIf(process.platform === 'win32')(
+    'does not wait for ever for a process that left the command',
+    async () => {
+      const leave = `require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 40000)'], { detached: true, stdio: 'inherit' }).unref();`;
+      const p = await product({ ...START, start: ['node', 'leave.js'], timeout_s: 2 });
+      p.write('leave.js', leave);
+      p.commit();
+      await approveLegacyTrust(p.root, { trustBaseDir: p.trustBaseDir, approvedBy: 'test' });
+      const started = Date.now();
+      expect((await p.verify()).state).toBe('FAILED');
+      expect(Date.now() - started).toBeLessThan(25_000);
+    },
+    60_000,
+  );
+
   it('installs, builds and starts it, and does not repeat what passed', async () => {
     const make = 'require("node:fs").writeFileSync("made.txt", "1")';
     const p = await product({

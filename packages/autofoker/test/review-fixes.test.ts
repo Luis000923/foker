@@ -188,12 +188,18 @@ describe('Codex review fixes', () => {
     const { root } = await project();
     rmSync(join(root, '.foker'), { recursive: true, force: true });
     const order: string[] = [];
+    // The writer holds the lock once its body runs: a wait by time let the lease win on a loaded machine.
+    let inside = () => {};
+    const started = new Promise<void>((resolve) => {
+      inside = resolve;
+    });
     const write = withSessionWriter(root, {}, async () => {
       order.push('write:start');
+      inside();
       await new Promise((r) => setTimeout(r, 150));
       order.push('write:end');
     });
-    await new Promise((r) => setTimeout(r, 20));
+    await Promise.race([started, write]);
     const open = openSession(root, { host: 'codex' }).then(() => order.push('lease'));
     await Promise.all([write, open]);
     expect(order).toEqual(['write:start', 'write:end', 'lease']);

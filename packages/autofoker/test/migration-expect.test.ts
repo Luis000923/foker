@@ -166,3 +166,33 @@ describe('a burst recorded by an earlier version', () => {
     expect(result.scenarios[0]).toMatchObject({ checks: failures, hint: expect.stringContaining('scenarios.yaml') });
   });
 });
+
+it('shows nothing private of an answer that was looked at as text', () => {
+  for (const source of ['{"password":"s3cretvalue"}', '<input name=password value=s3cretvalue>'])
+    expect(JSON.stringify(check({ text: 'zzz' }, source)), source).not.toContain('s3cretvalue');
+  expect(JSON.stringify(check('zzz', '<input name=password value=s3cretvalue>'))).not.toContain('s3cretvalue');
+});
+
+it('takes a large number for the same, whoever read it', () => {
+  expect(check({ path: 'n', equals: 9007199254740992 }, '{"n":9007199254740992}')).toBeNull();
+  expect(check({ path: 'n', equals: 9007199254740992 }, '{"n":9007199254740994}')).toMatchObject({
+    reason: 'value_mismatch',
+  });
+});
+
+it('gives each element of a set the one that it needs', () => {
+  const expected = { path: '', contains: [{ a: 1 }, { a: 1, b: 2 }], unordered: true };
+  expect(check(expected, '[{"a":1,"b":2},{"a":1}]')).toBeNull();
+  expect(check(expected, '[{"a":1,"b":2},{"a":2}]')).toMatchObject({ reason: 'missing' });
+});
+
+it('compares a long answer in a short time', () => {
+  const rows = Array.from({ length: 20_000 }, (_, id) => ({ id, name: `n${id}`, tags: ['a', 'b'] }));
+  const other = [...rows].reverse();
+  const started = Date.now();
+  expect(firstDifference(rows, other)).toMatchObject({ reason: 'order_mismatch' });
+  expect(firstDifference(rows, other, { unordered: true })).toBeNull();
+  expect(countShown('"name":"n7","id":7', { source: '', data: rows }, '')).toBe(1);
+  // Three minutes were not enough when each try wrote what it had compared.
+  expect(Date.now() - started).toBeLessThan(10_000);
+}, 30_000);
