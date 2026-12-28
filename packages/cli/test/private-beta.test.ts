@@ -1,14 +1,47 @@
 // The private beta (docs/development.md) publishes for real, so what matters is that it can only reach this machine.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { createServer, type RequestListener, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { own, projectFiles, publishing, publishOrder, registryConfig, stamp } from '../../../scripts/private-beta.mjs';
+import {
+  alive,
+  own,
+  projectFiles,
+  publishing,
+  publishOrder,
+  registryConfig,
+  stamp,
+} from '../../../scripts/private-beta.mjs';
 
 const temp = () => mkdtempSync(join(tmpdir(), 'foker-beta-'));
 
 describe('private beta', () => {
+  it('asks only this computer if the registry is on, and follows it nowhere else', async () => {
+    for (const port of [0, 65536, 1.5, Number.NaN, '4873@example.test', '80/../x'])
+      await expect(alive(port as number)).rejects.toThrow('invalid port');
+    const asked: string[] = [];
+    const listen = (answer: RequestListener) =>
+      new Promise<Server>((done) => {
+        const server = createServer(answer).listen(0, '127.0.0.1', () => done(server));
+      });
+    const port = (server: Server) => (server.address() as AddressInfo).port;
+    const other = await listen((q, r) => {
+      asked.push(String(q.url));
+      r.end();
+    });
+    const good = await listen((_, r) => r.end('{}'));
+    const away = await listen((_, r) => r.writeHead(302, { location: `http://127.0.0.1:${port(other)}/` }).end());
+    try {
+      expect(await alive(port(good))).toBe(true);
+      expect(await alive(port(away))).toBe(false);
+      expect(asked).toEqual([]);
+    } finally {
+      for (const server of [other, good, away]) server.close();
+    }
+  });
   it('stamps the manifests and the crates with one prerelease version', () => {
     const dir = temp();
     mkdirSync(join(dir, 'packages', 'cli'), { recursive: true });

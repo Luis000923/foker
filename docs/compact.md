@@ -69,6 +69,17 @@ Redaction knows keys and tokens by their shape, and other secrets by their name 
 `https://user:x@host`, headers, also with the value in the next lines. It cannot know a value with nothing that tells what it is, and
 a quoted value in several lines is hidden only up to the first line with a space. Do not take it as a guarantee.
 
+## Logs of older versions
+
+Older versions of Foker hid fewer secrets, so a log in `.foker/logs` may keep one that a newer version would hide.
+
+- Updating Foker does not delete or rewrite those logs, and does not undo what an agent and its provider already received.
+- `foker log` redacts again when it reads, with the rules of the version that you have now. The file itself does not change:
+  any other program that opens it sees what it had.
+- If a program printed a real credential, **rotate it**. To delete a log is not enough, and neither is to hide it.
+- To delete the logs is your decision: `foker compact keep DAYS` removes the old ones and `rm -r .foker/logs` removes all.
+- On Windows Foker sets no permissions of its own on a log. Check who can read the folder of the project.
+
 ## Limits
 
 - `aggressive` leaves out a line that looks like five or more others, without its numbers and paths. A failure that repeats so

@@ -1,9 +1,9 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { listenFetchable } from '../../../scripts/lib/listen.mjs';
 import {
   baselineMigration,
   beyond,
@@ -256,10 +256,10 @@ describe('trace and corrections', () => {
   it('a snapshot that nobody took is not a failure and not a proof', async () => {
     const { work, m } = await started();
     const [home, about] = [id(m, '/'), id(m, '/about.php')];
-    const server = createServer((_q, r) => r.setHeader('content-type', 'text/html').end('<h1>Hi</h1>'));
+    const create = () => createServer((_q, r) => r.setHeader('content-type', 'text/html').end('<h1>Hi</h1>'));
+    const { server, port } = await listenFetchable(create);
     servers.push(server);
-    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
-    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const url = `http://127.0.0.1:${port}`;
     writeFileSync(
       join(work, scenariosPath(m.id)),
       `schema_version: 1\nscenarios:\n  - { id: pages, covers: [${home}, ${about}], steps: [{ path: "/" }] }\n  - { id: look, covers: [${home}], snapshot: { original: a.json, migrated: b.json } }\n`,
@@ -280,12 +280,12 @@ describe('trace and corrections', () => {
 
   it('a failed component becomes a task once, and another one when it fails again', async () => {
     const { work, m } = await started();
-    const page = (text: string) =>
-      new Promise<string>((done) => {
-        const server = createServer((_q, r) => r.setHeader('content-type', 'text/html').end(`<h1>${text}</h1>`));
-        servers.push(server);
-        server.listen(0, '127.0.0.1', () => done(`http://127.0.0.1:${(server.address() as AddressInfo).port}`));
-      });
+    const page = async (text: string) => {
+      const create = () => createServer((_q, r) => r.setHeader('content-type', 'text/html').end(`<h1>${text}</h1>`));
+      const { server, port } = await listenFetchable(create);
+      servers.push(server);
+      return `http://127.0.0.1:${port}`;
+    };
     const [original, wrong] = [await page('Hi'), await page('Bye')];
     writeFileSync(
       join(work, scenariosPath(m.id)),
@@ -327,9 +327,9 @@ describe('trace and corrections', () => {
 
 describe('the answer of a permission when the visitor has no form', () => {
   /** An application that asks for its token before the permission, as most frameworks do. */
-  const app = (options: { token: boolean; allowed: boolean }) =>
-    new Promise<string>((done) => {
-      const server = createServer((request, response) => {
+  const app = async (options: { token: boolean; allowed: boolean }) => {
+    const create = () =>
+      createServer((request, response) => {
         if (request.method === 'GET') {
           if (options.token) response.setHeader('set-cookie', 'XSRF-TOKEN=abc%3D; path=/');
           response.setHeader('content-type', 'text/html').end('<h1>Panel</h1>');
@@ -340,9 +340,10 @@ describe('the answer of a permission when the visitor has no form', () => {
           response.setHeader('content-type', 'text/html').end('<p>Answer</p>');
         }
       });
-      servers.push(server);
-      server.listen(0, '127.0.0.1', () => done(`http://127.0.0.1:${(server.address() as AddressInfo).port}`));
-    });
+    const { server, port } = await listenFetchable(create);
+    servers.push(server);
+    return `http://127.0.0.1:${port}`;
+  };
   const run = async (extra: string, allowed: boolean) => {
     const root = project({ 'index.php': '<?php ?><h1>Hi</h1>' });
     const m = await createPlan(root, buildRequest('PHP a Laravel', {}));

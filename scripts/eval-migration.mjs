@@ -29,6 +29,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { listenFetchable } from './lib/listen.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const cases = process.env['FOKER_EVAL_CASES'] || join(root, 'bench', 'migrations', 'evaluation');
@@ -65,13 +66,9 @@ const installed = (need) => {
 
 /** @returns {Promise<number>} */
 const freePort = () =>
-  new Promise((done, fail) => {
-    const server = createServer().once('error', fail);
-    server.listen(0, '127.0.0.1', () => {
-      const { port } = /** @type {import('node:net').AddressInfo} */ (server.address());
-      server.close(() => done(port));
-    });
-  });
+  listenFetchable(() => createServer()).then(
+    ({ server, port }) => new Promise((done) => server.close(() => done(port))),
+  );
 
 /**
  * Starts an application with data of its own and without the variables of the person.

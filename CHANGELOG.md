@@ -8,6 +8,14 @@ El detalle de cada versión, con evidencias y límites, está en [docs/versions/
 
 ## [Unreleased]
 
+### Seguridad
+
+- Aviso de privacidad: actualizar Foker no borra ni reescribe los logs de `.foker/logs`, y los de versiones anteriores pueden
+  conservar secretos. `foker log` los oculta al leer, pero el archivo no cambia. Si un programa imprimió una credencial real,
+  hay que rotarla. En Windows un log hereda los permisos de la carpeta del proyecto ([guía](docs/compact.md)).
+- La redacción y el escáner reconocen un webhook de Slack aunque su dirección vaya sin esquema, con `http`, en mayúsculas, con
+  puerto, escapada en JSON o dentro de otra URL, y también los de `triggers`, `workflows` y GovSlack.
+
 ### Añadido
 
 - Publicación automática (FKR-080): un tag estable `vX.Y.Z` publica los paquetes `@foker/*` en npm con `latest` y
@@ -39,6 +47,11 @@ El detalle de cada versión, con evidencias y límites, está en [docs/versions/
   una persona la cancele de nuevo ([ADR-079](docs/adr/ADR-079-a-new-plan-over-a-run.md), reglas 9 y 10).
 - Una autorización firmada para reanudar una tarea deja de valer si un plan nuevo cambia su alcance, sus criterios o
   sus pruebas.
+- `foker migrate --baseline` y `--verify` rechazan antes de la primera petición una dirección cuyo puerto `fetch` no
+  permite (6000, 6666, 10080 y los demás de la lista del estándar Fetch), dicen cómo resolverlo y no guardan nada.
+  Antes aparecía como migración `FAILED` o como «la aplicación original no responde». Los errores de conexión
+  muestran además su causa, por ejemplo `TypeError (ECONNREFUSED)`. Los servidores locales de pruebas y scripts ya
+  no reciben uno de esos puertos ([#119](https://github.com/Luis000923/Foker/issues/119)).
 - Repetir `foker autofoker --plan` sobre una ejecución empezada ([ADR-079](docs/adr/ADR-079-a-new-plan-over-a-run.md)):
   - una página que pasa a privada espera a la autenticación, y deja de estar terminada si lo estaba;
   - calidad y seguridad ya no dependen de tareas que no existen, y se abren otra vez cuando cambia lo que revisaron;

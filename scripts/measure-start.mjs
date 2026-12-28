@@ -26,6 +26,7 @@ import { tmpdir } from 'node:os';
 import { basename, delimiter, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assertInsideSandbox, findOnPath, isolatedEnv, runInSandbox } from './lib/isolation.mjs';
+import { listenFetchable } from './lib/listen.mjs';
 
 const INSIDE = '--inside';
 const OUT = '/tmp/foker-out';
@@ -42,34 +43,34 @@ async function inside(source, client, search) {
   cpSync(source, project, { recursive: true, verbatimSymlinks: true });
   /** @type {any[]} */
   const requests = [];
-  const server = createServer((req, res) => {
-    let body = '';
-    req.on('data', (part) => {
-      body += part;
+  const create = () =>
+    createServer((req, res) => {
+      let body = '';
+      req.on('data', (part) => {
+        body += part;
+      });
+      req.on('end', () => {
+        if (req.method !== 'POST' || !req.url?.startsWith('/v1/messages')) return void res.writeHead(404).end('{}');
+        try {
+          requests.push(JSON.parse(body));
+        } catch {
+          // Not a request for a model.
+        }
+        const message = { id: 'msg_stub', type: 'message', role: 'assistant', model: 'stub', stop_reason: null };
+        const usage = { input_tokens: 1, output_tokens: 1 };
+        const events = [
+          { type: 'message_start', message: { ...message, content: [], stop_sequence: null, usage } },
+          { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
+          { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'ok' } },
+          { type: 'content_block_stop', index: 0 },
+          { type: 'message_delta', delta: { stop_reason: 'end_turn', stop_sequence: null }, usage },
+          { type: 'message_stop' },
+        ];
+        res.writeHead(200, { 'content-type': 'text/event-stream' });
+        res.end(events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join(''));
+      });
     });
-    req.on('end', () => {
-      if (req.method !== 'POST' || !req.url?.startsWith('/v1/messages')) return void res.writeHead(404).end('{}');
-      try {
-        requests.push(JSON.parse(body));
-      } catch {
-        // Not a request for a model.
-      }
-      const message = { id: 'msg_stub', type: 'message', role: 'assistant', model: 'stub', stop_reason: null };
-      const usage = { input_tokens: 1, output_tokens: 1 };
-      const events = [
-        { type: 'message_start', message: { ...message, content: [], stop_sequence: null, usage } },
-        { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
-        { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'ok' } },
-        { type: 'content_block_stop', index: 0 },
-        { type: 'message_delta', delta: { stop_reason: 'end_turn', stop_sequence: null }, usage },
-        { type: 'message_stop' },
-      ];
-      res.writeHead(200, { 'content-type': 'text/event-stream' });
-      res.end(events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join(''));
-    });
-  });
-  await new Promise((done) => server.listen(0, '127.0.0.1', () => done(undefined)));
-  const { port } = /** @type {import('node:net').AddressInfo} */ (server.address());
+  const { server, port } = await listenFetchable(create);
   const { env } = isolatedEnv({ root: '/tmp/foker' });
   const own = '/tmp/foker/client';
   mkdirSync(own);
