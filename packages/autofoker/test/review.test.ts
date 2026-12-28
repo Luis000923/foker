@@ -109,14 +109,28 @@ describe('work that finishes after a review is reviewed (ADR-079, rule 9)', () =
     const tell = (n: number) => store.update(() => store.event('item.failed', { id: 'T01', n }));
     await new Promise((done) => setTimeout(done, 5));
     await expect(cut(1)).rejects.toThrow('cut');
-    appendFileSync(path, '{"at":"2');
     await tell(1);
     expect(await told()).toEqual([1]);
     // The same event in a later update is another one.
     await new Promise((done) => setTimeout(done, 5));
     await tell(1);
+    expect(await told()).toEqual([1, 1]);
+    appendFileSync(path, '{"at":"2');
     await tell(2);
     expect(await told()).toEqual([1, 1, 2]);
+  }, 60_000);
+
+  it('no event is lost when the clock goes back', async () => {
+    const { root, store } = await start();
+    let now = Date.now() + 3 * 3_600_000;
+    const moved = new StateStore(root, () => (now += 1000));
+    const tell = () => moved.update(() => moved.event('item.paused', { id: 'T01' }));
+    await tell();
+    await tell();
+    now -= 2 * 3_600_000;
+    for (let i = 0; i < 3; i++) await tell();
+    const events = await store.readLog<{ type: string }>('.foker/autofoker/events.jsonl');
+    expect(events.filter((e) => e.type === 'item.paused')).toHaveLength(5);
   }, 60_000);
 
   it('a review whose log was lost while it ran starts again', async () => {

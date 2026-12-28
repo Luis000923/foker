@@ -228,7 +228,8 @@ export class StateStore {
   }
   async event(type: EventType, data: Record<string, unknown> = {}): Promise<void> {
     if (this.open) {
-      this.open.left ??= await this.leftByCut(this.open.saved);
+      // A log that cannot be read only loses this protection: the command goes on.
+      this.open.left ??= await this.leftByCut(this.open.saved).catch(() => []);
       const at = this.open.left.indexOf(eventKey({ type, ...data }));
       if (at >= 0) {
         this.open.left.splice(at, 1);
@@ -257,14 +258,20 @@ export class StateStore {
     } finally {
       await handle.close();
     }
-    return text.split('\n').flatMap((line) => {
+    // Only the last events can be left by a cut. Older ones may look newer than the state if the clock went back.
+    const left: string[] = [];
+    for (const line of text.split('\n').reverse()) {
+      let event: Record<string, unknown>;
       try {
-        const { at, ...event } = JSON.parse(line) as Record<string, unknown>;
-        return typeof at === 'string' && at > saved ? [eventKey(event)] : [];
+        event = JSON.parse(line) as Record<string, unknown>;
       } catch {
-        return [];
+        continue;
       }
-    });
+      const { at, ...rest } = event;
+      if (typeof at !== 'string' || at <= saved) break;
+      left.push(eventKey(rest));
+    }
+    return left;
   }
   async append(path: string, record: Record<string, unknown>): Promise<void> {
     const target = this.abs(path);
