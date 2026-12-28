@@ -5,9 +5,9 @@
     "tokens_total": {
       "raw": 28824,
       "tail50": 7243,
-      "shrink": 20505,
+      "shrink": 20903,
       "compact": 2568,
-      "standard": 3192
+      "standard": 2839
     },
     "gold_total": 497,
     "lost": {
@@ -19,14 +19,14 @@
     "false_positives_compact": 0,
     "exit_code_integrity": "19/19",
     "over_budget": ["clippy-repetitive"],
-    "latency_ms_median_max": 1.15,
+    "latency_ms_median_max": 1.48,
     "ram": {
-      "rss_base_kib": 108148,
-      "rss_largest_fixture_kib": 111288,
+      "rss_base_kib": 107344,
+      "rss_largest_fixture_kib": 112932,
       "largest_fixture": "tsc-repetitive",
       "synthetic_bytes": 52669577,
-      "rss_synthetic_kib": 138880,
-      "synthetic_wall_ms_incl_spawn": 941
+      "rss_synthetic_kib": 138516,
+      "synthetic_wall_ms_incl_spawn": 883
     },
     "machine": "13th Gen Intel(R) Core(TM) i7-13620H ×16, node v22.23.2"
   },
@@ -53,8 +53,8 @@
         "standard": 82.5
       },
       "budget": "ok",
-      "latency_ms_median": 0.18,
-      "cpu_us_mean": 445,
+      "latency_ms_median": 0.26,
+      "cpu_us_mean": 457,
       "exit_code_integrity": true,
       "diagnostics": {
         "compact": {
@@ -122,7 +122,7 @@
       },
       "budget": "ok",
       "latency_ms_median": 0.01,
-      "cpu_us_mean": 12,
+      "cpu_us_mean": 21,
       "exit_code_integrity": true,
       "diagnostics": {
         "compact": {
@@ -189,8 +189,8 @@
         "standard": 61.8
       },
       "budget": "ok",
-      "latency_ms_median": 0.07,
-      "cpu_us_mean": 68,
+      "latency_ms_median": 0.1,
+      "cpu_us_mean": 106,
       "exit_code_integrity": true,
       "diagnostics": {
         "compact": {
@@ -258,7 +258,7 @@
       },
       "budget": "ok",
       "latency_ms_median": 0.01,
-      "cpu_us_mean": 6,
+      "cpu_us_mean": 12,
       "exit_code_integrity": true,
       "diagnostics": {
         "compact": {
@@ -325,8 +325,8 @@
         "standard": 60.3
       },
       "budget": "ok",
-      "latency_ms_median": 0.07,
-      "cpu_us_mean": 120,
+      "latency_ms_median": 0.1,
+      "cpu_us_mean": 103,
       "exit_code_integrity": true,
       "diagnostics": {
         "compact": {
@@ -384,7 +384,7 @@
       "tokens": {
         "raw": 1126,
         "tail50": 612,
-        "shrink": 763,
+        "shrink": 894,
         "compact": 132,
         "standard": 330
       },
@@ -394,7 +394,7 @@
       },
       "budget": "ok",
       "latency_ms_median": 0.11,
-      "cpu_us_mean": 111,
+      "cpu_us_mean": 114,
       "exit_code_integrity": true,
       "diagnostics": {
         "compact": {
@@ -462,7 +462,7 @@
       },
       "budget": "ok",
       "latency_ms_median": 0.01,
-      "cpu_us_mean": 8,
+      "cpu_us_mean": 11,
       "exit_code_integrity": true,
       "diagnostics": {
         "compact": {
@@ -529,8 +529,8 @@
         "standard": 97
       },
       "budget": "excedido",
-      "latency_ms_median": 1.15,
-      "cpu_us_mean": 3631,
+      "latency_ms_median": 1.48,
+      "cpu_us_mean": 4079,
       "exit_code_integrity": true,
       "diagnostics": {
         "compact": {
@@ -603,8 +603,8 @@
         "standard": -5.3
       },
       "budget": "ok",
-      "latency_ms_median": 0.01,
-      "cpu_us_mean": 16,
+      "latency_ms_median": 0.02,
+      "cpu_us_mean": 25,
       "exit_code_integrity": true,
       "diagnostics": {
         "compact": {
@@ -671,8 +671,8 @@
         "standard": 80.7
       },
       "budget": "ok",
-      "latency_ms_median": 0.1,
-      "cpu_us_mean": 392,
+      "latency_ms_median": 0.16,
+      "cpu_us_mean": 335,
       "exit_code_integrity": true,
       "diagnostics": {
         "compact": {
@@ -739,8 +739,8 @@
         "standard": -50
       },
       "budget": "ok",
-      "latency_ms_median": 0.01,
-      "cpu_us_mean": 11,
+      "latency_ms_median": 0.02,
+      "cpu_us_mean": 17,
       "exit_code_integrity": true,
       "diagnostics": {
         "compact": {
@@ -807,8 +807,8 @@
         "standard": -24.2
       },
       "budget": "ok",
-      "latency_ms_median": 0.01,
-      "cpu_us_mean": 15,
+      "latency_ms_median": 0.03,
+      "cpu_us_mean": 28,
       "exit_code_integrity": true,
       "diagnostics": {
         "compact": {
@@ -875,8 +875,8 @@
         "standard": 13.8
       },
       "budget": "ok",
-      "latency_ms_median": 0.02,
-      "cpu_us_mean": 21,
+      "latency_ms_median": 0.03,
+      "cpu_us_mean": 318,
       "exit_code_integrity": true,
       "diagnostics": {
         "compact": {
@@ -943,8 +943,8 @@
         "standard": -7.7
       },
       "budget": "ok",
-      "latency_ms_median": 0.02,
-      "cpu_us_mean": 22,
+      "latency_ms_median": 0.03,
+      "cpu_us_mean": 35,
       "exit_code_integrity": true,
       "diagnostics": {
         "compact": {
@@ -1011,8 +1011,8 @@
         "standard": 28.6
       },
       "budget": "ok",
-      "latency_ms_median": 0.01,
-      "cpu_us_mean": 16,
+      "latency_ms_median": 0.02,
+      "cpu_us_mean": 21,
       "exit_code_integrity": true,
       "diagnostics": {
         "compact": {
@@ -1079,8 +1079,8 @@
         "standard": 98.9
       },
       "budget": "ok",
-      "latency_ms_median": 0.54,
-      "cpu_us_mean": 935,
+      "latency_ms_median": 0.71,
+      "cpu_us_mean": 1279,
       "exit_code_integrity": true,
       "diagnostics": {
         "compact": {
@@ -1147,8 +1147,8 @@
         "standard": 69.1
       },
       "budget": "ok",
-      "latency_ms_median": 0.08,
-      "cpu_us_mean": 86,
+      "latency_ms_median": 0.11,
+      "cpu_us_mean": 162,
       "exit_code_integrity": true,
       "diagnostics": {
         "compact": {
@@ -1216,7 +1216,7 @@
       },
       "budget": "ok",
       "latency_ms_median": 0.01,
-      "cpu_us_mean": 7,
+      "cpu_us_mean": 10,
       "exit_code_integrity": true,
       "diagnostics": {
         "compact": {
@@ -1269,22 +1269,22 @@
       "bytes": {
         "raw": 17034,
         "compact": 254,
-        "standard": 1383
+        "standard": 254
       },
       "tokens": {
         "raw": 5324,
         "tail50": 1567,
-        "shrink": 4360,
+        "shrink": 4627,
         "compact": 80,
-        "standard": 433
+        "standard": 80
       },
       "reduction_pct": {
         "compact": 98.5,
-        "standard": 91.9
+        "standard": 98.5
       },
       "budget": "ok",
-      "latency_ms_median": 0.34,
-      "cpu_us_mean": 381,
+      "latency_ms_median": 0.11,
+      "cpu_us_mean": 115,
       "exit_code_integrity": true,
       "diagnostics": {
         "compact": {

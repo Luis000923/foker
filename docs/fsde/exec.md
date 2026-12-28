@@ -148,8 +148,9 @@ ganchos nuevos en `runCheck` (`onChunk`, `onExit`) que no cambian su contrato.
   Exit del proceso: el del comando; 124 en timeout; 128+n con señal.
 - `secret-scan` no se ejecuta con `exec`: analiza el diff de una tarea (`FKR-INP-001` explícito).
 - Sin `--task` ni ledger todavía; sin progreso periódico por stderr (sí `--tee`).
-- Redacción por línea (`redact` + `redactSecrets`) antes de resumir o persistir. Un secreto que cruce
-  un salto de línea, o una línea de más de 1 MiB partida, no se redacta: límite documentado.
+- Redacción por línea (`redact` + `redactSecrets`) antes de resumir o persistir. Desde la PR #126
+  también se oculta el valor que va en las líneas siguientes a su nombre; quedan los límites de
+  [compact.md](../compact.md).
 - Presupuestos por operación (`classifyOperation`, determinista por nombre y argv): check 150/800,
   build 200/800, test 250/1000, security 2000. «Fallo de pruebas 1000» se aplica a toda operación de
   tests fallida.
@@ -164,7 +165,7 @@ de éxito, fallo, interrupción por señal, extensos y repetitivos). Tokens **es
 
 | Medida | raw | tail50 (`runCheck`) | `shrinkPayload` (MCP) | compact | standard |
 |---|---:|---:|---:|---:|---:|
-| Tokens totales est. | 28 824 | 7 243 | 20 505 | 2 568 | 3 192 |
+| Tokens totales est. | 28 824 | 7 243 | 20 903 | 2 568 | 2 839 |
 | Diagnósticos perdidos (de 497) | 0 | 469 | 408 | **0** | 0 |
 
 - Diagnósticos en compact: 41 en el texto y 456 recuperables con la referencia declarada
@@ -172,7 +173,7 @@ de éxito, fallo, interrupción por señal, extensos y repetitivos). Tokens **es
 - Objetivos: repetitivas > 70 % ✔ (tsc 99 %, clippy 97,2 %); éxitos extensos > 90 %: Vitest
   verbose 98,5 % ✔, `cargo test` 88,3 % ✘. Salidas pequeñas **empeoran**: la cabecera y el
   envoltorio cuestan ~50 tokens (Vitest interrumpido 10 → 54; `tsc` sin errores 7 → 50).
-- Latencia añadida ≤ 1,3 ms por fixture (mediana); RSS base 106 MiB, +28 MiB con 50 MiB en streaming.
+- Latencia añadida ≤ 1,5 ms por fixture (mediana); RSS base 106 MiB, +28 MiB con 50 MiB en streaming.
   En ejecuciones reales el overhead medido sube a 7–35 ms por la redacción línea a línea.
 
 **Calibración antes de congelar v1** (primer pase, sin cambiar los umbrales): se corrigieron cuatro
