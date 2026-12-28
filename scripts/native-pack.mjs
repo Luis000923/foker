@@ -211,6 +211,8 @@ export function packRelease(binariesDir, out) {
       cpSync(join(corePkgDir, file), join(stage, file), { recursive: true });
     const staged = JSON.parse(readFileSync(join(stage, 'package.json'), 'utf8'));
     staged.optionalDependencies = nativeOptionalDependencies(staged.version);
+    // Same dist-tag as the platform packages: `latest` for a stable version, the prerelease identifier otherwise.
+    staged.publishConfig = { ...staged.publishConfig, tag: distTag(staged.version) };
     writeFileSync(join(stage, 'package.json'), `${JSON.stringify(staged, null, 2)}\n`);
     copyLegal(stage);
     mkdirSync(out, { recursive: true });

@@ -291,7 +291,17 @@ y su paquete de plataforma con `npm pack`, los instala en un directorio limpio y
 
 ## Publicar paquetes (npm y GitHub Packages)
 
-Ningún workflow publica: las reglas de CI prohíben `secrets` y `github.token` (`scripts/check-ci-sandbox.mjs`), así que la publicación la hace una persona desde su máquina con su propia sesión.
+Las versiones estables se publican solas (FKR-080): al empujar un tag `vX.Y.Z` sin guion, `release.yml` comprueba que
+el tag coincide con la versión de todos los paquetes, ejecuta el CI completo, compila y prueba el addon en cada
+plataforma, publica los 15 paquetes en npm con `latest` y procedencia mediante trusted publishing (OIDC, sin token ni
+código OTP) y crea el GitHub Release marcado como Latest, con `docs/versions/X.Y.Z.md`, las notas generadas, los
+tarballs y `SHA256SUMS.txt`. Un tag con guion (`v0.1.6-beta.1`) no construye ni publica nada. Requisito, una vez por
+paquete en npmjs.com: *Settings → Trusted publishing → GitHub Actions* con el repositorio `Luis000923/foker`, el
+workflow `release.yml` y el entorno `npm`. Solo se puede configurar en un paquete que ya existe; el job `gate` falla
+antes de compilar si falta alguno. `scripts/check-ci-sandbox.mjs` solo permite `id-token: write` en el job `publish` y
+`contents: write` en `github-release`, ambos en `release.yml`; los demás workflows siguen sin credenciales.
+
+Las betas y GitHub Packages se siguen publicando a mano, desde la máquina de una persona con su propia sesión.
 
 `pnpm pack:local` empaqueta los 10 paquetes (`@foker/*`) y el addon nativo del host. Los demás addons salen de `release-beta.yml` (artefacto `tarballs-native`).
 

@@ -10,6 +10,9 @@ El detalle de cada versión, con evidencias y límites, está en [docs/versions/
 
 ### Añadido
 
+- Publicación automática (FKR-080): un tag estable `vX.Y.Z` publica los paquetes `@foker/*` en npm con `latest` y
+  procedencia mediante trusted publishing, sin token ni código OTP, y crea el GitHub Release marcado como Latest. Los
+  tags con guion (betas) no publican nada.
 - `foker --help` muestra un índice breve (unos 800 tokens estimados en lugar de 12.200). La referencia completa sale con
   `foker --help --verbose` y sigue en `docs/cli.md`; la ayuda de cada comando no cambia.
 - `foker compact` acorta la salida larga de otro programa que llega por stdin
