@@ -27,7 +27,7 @@ export interface Reconciled {
  * (ADR-078) names each of its parts.
  */
 const nameOf = (title: string): string => /^(?:Ruta \S+:|Autenticación)/.exec(title)?.[0] ?? title;
-const titlesOf = (item: AutofokerItem): string[] =>
+export const titlesOf = (item: AutofokerItem): string[] =>
   item.joined ? item.title.split(/; (?=Modelo |Ruta \/)/) : [item.title];
 const namesOf = (item: AutofokerItem): string[] => titlesOf(item).map(nameOf);
 

@@ -6,6 +6,7 @@ import { msg } from './messages.js';
 import { PERFORMANCE_ITEM } from './performance-item.js';
 import { topoOrder } from './planner.js';
 import { sanitizeText } from './protect.js';
+import { titlesOf } from './replan.js';
 import { pausedByPerson, requirePerson } from './resume.js';
 import { unitDone } from './reviews.js';
 import { actorOf, cancellationStop, causeOf, type ItemStop } from './stop.js';
@@ -563,7 +564,8 @@ export function applyTasks(state: AutofokerState, inputs: TaskInput[], options: 
         (i) =>
           i.stop?.cause === 'person_request' &&
           ['cancelled', 'paused'].includes(i.status) &&
-          (requestOf(i.title) === requestOf(title) || i.id === options.corrects?.get(input.title)),
+          ([i.title, ...titlesOf(i)].some((t) => requestOf(t) === requestOf(title)) ||
+            i.id === options.corrects?.get(input.title)),
       )
       .sort((a, b) => (a.stop?.at ?? '').localeCompare(b.stop?.at ?? ''))
       .at(-1);
