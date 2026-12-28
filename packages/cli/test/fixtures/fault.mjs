@@ -26,6 +26,12 @@ for (const name of ['copyFile', 'writeFile', 'rename', 'mkdir', 'link', 'appendF
     return original(...args);
   };
 }
+// A log grows through a handle: opening it to append counts as its write.
+const { open } = fs.promises;
+fs.promises.open = async (path, flags, ...rest) => {
+  if (flags === 'a') step();
+  return open(path, flags, ...rest);
+};
 // Removing frees space, so only a cut stops it.
 for (const name of ['rm', 'unlink', 'rmdir']) {
   const original = fs.promises[name];

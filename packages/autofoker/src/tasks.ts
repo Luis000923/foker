@@ -6,9 +6,11 @@ import { msg } from './messages.js';
 import { PERFORMANCE_ITEM } from './performance-item.js';
 import { topoOrder } from './planner.js';
 import { sanitizeText } from './protect.js';
+import { titlesOf } from './replan.js';
 import { pausedByPerson, requirePerson } from './resume.js';
+import { unitDone } from './reviews.js';
 import { actorOf, cancellationStop, causeOf, type ItemStop } from './stop.js';
-import { StateStore } from './store.js';
+import { PATHS, StateStore } from './store.js';
 
 export { sanitizeText };
 
@@ -363,6 +365,8 @@ export interface AddTasksOptions {
   protectedPaths?: readonly string[];
   /** Title of a new task and id of the unit whose work it corrects: if a person stopped that one, the task waits. */
   corrects?: ReadonlyMap<string, string>;
+  /** Cancellations that a person took back (`stopKey`). `addTasks` reads them from the log of the run. */
+  resumed?: ReadonlySet<string>;
   objective?: string;
   provider?: string;
   clock?: () => number;
@@ -432,7 +436,7 @@ export async function addTasks(root: string, inputs: TaskInput[], options: AddTa
     await store.createIfAbsent(initial);
   }
   return store.update(async (state) => {
-    const result = applyTasks(state, inputs, options);
+    const result = applyTasks(state, inputs, { ...options, resumed: await resumedCancellations(store) });
     for (const added of result.added)
       await store.event('item.added', { id: added.id, origin: 'user', deps: added.deps });
     return result;
@@ -449,6 +453,28 @@ export const requestOf = (title: string): string =>
       title,
     )?.[0] ?? title,
   );
+
+/**
+ * One cancellation of one request. A later cancellation has another key, and so has other work that the same
+ * cancellation stopped: what waited for the unit, or the other parts of a joined one.
+ */
+export const stopKey = (stop: Pick<ItemStop, 'actor' | 'at' | 'task_id'>, title: string): string =>
+  JSON.stringify([stop.actor, stop.at, stop.task_id ?? null, requestOf(title)]);
+
+/**
+ * Requests for which a person took a cancellation back: a person resumed the work that waited because of it. Only
+ * `unpauseItem` writes that record, and it refuses agents.
+ */
+export async function resumedCancellations(store: StateStore): Promise<Set<string>> {
+  const events = await store.readLog<{ type: string; title?: string; pause?: ItemStop | null }>(PATHS.events);
+  return new Set(
+    events.flatMap((e) =>
+      e.type === 'item.unpaused' && e.title && e.pause?.cause === 'person_request' && e.pause.action === 'cancel'
+        ? [stopKey(e.pause, e.title)]
+        : [],
+    ),
+  );
+}
 
 /** Validates the list against `state` and appends it in memory. Throws before any change on invalid input. */
 export function applyTasks(state: AutofokerState, inputs: TaskInput[], options: AddTasksOptions): AddTasksResult {
@@ -531,13 +557,19 @@ export function applyTasks(state: AutofokerState, inputs: TaskInput[], options: 
       next_action: null,
     };
     if (!writable.length) personStep(item);
-    // Asking for it again, maybe from an agent or a script, does not undo what the person decided.
-    const refused = state.items.findLast(
-      (i) =>
-        i.stop?.cause === 'person_request' &&
-        ['cancelled', 'paused'].includes(i.status) &&
-        (requestOf(i.title) === requestOf(title) || i.id === options.corrects?.get(input.title)),
-    );
+    // Asking for it again, maybe from an agent or a script, does not undo what the person decided: the last word
+    // of a person about this work counts, and a cancellation that a person took back does not come back.
+    const last = state.items
+      .filter(
+        (i) =>
+          i.stop?.cause === 'person_request' &&
+          ['cancelled', 'paused'].includes(i.status) &&
+          ([i.title, ...titlesOf(i)].some((t) => requestOf(t) === requestOf(title)) ||
+            i.id === options.corrects?.get(input.title)),
+      )
+      .sort((a, b) => (a.stop?.at ?? '').localeCompare(b.stop?.at ?? ''))
+      .at(-1);
+    const refused = last?.stop && !options.resumed?.has(stopKey(last.stop, title)) ? last : undefined;
     if (refused?.stop && writable.length) {
       Object.assign(item, {
         status: 'paused',
@@ -655,6 +687,7 @@ export async function confirmPersonStep(
     item.blocked_reason = null;
     item.next_action = null;
     await store.event('item.confirmed', { id, by: options.actor, paths: item.scope });
+    await unitDone(store, state, item);
     return { id, status: item.status, changed: true };
   });
 }

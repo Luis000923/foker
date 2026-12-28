@@ -354,6 +354,8 @@ async function plan(ctx: Context, root: string, mode: Mode) {
   const toConfirm = back.length
     ? `Se cancelaron y el plan las cambia o las vuelve a pedir: ${back.join(', ')}. No se ejecutan hasta que una persona use foker autofoker unpause <id>.\n`
     : '';
+  const again = (result.replanned?.reopened ?? []).filter((id) => /^[QSOL]\d+$/.test(id));
+  const reviews = again.length ? `Revisiones que se vuelven a abrir: ${again.join(', ')}.\n` : '';
   const warnings: Message[] = [];
   // Foker Attribution (ADR-046): Autofoker crea el proyecto, así que aplica la atribución configurada.
   const attribution = ctx.flags['skip-attribution']
@@ -377,7 +379,7 @@ async function plan(ctx: Context, root: string, mode: Mode) {
     },
     warnings,
     exitCode: 0,
-    human: `Plan ${result.replanned ? 'actualizado' : 'creado'} (${mode}) desde ${source}: ${result.items.length} tareas.\nRevisa ${PATHS.project}, ${PATHS.plan} y ${PATHS.backlog}.\n${attribution?.human ?? ''}${toConfirm}Siguiente: foker autofoker next\n`,
+    human: `Plan ${result.replanned ? 'actualizado' : 'creado'} (${mode}) desde ${source}: ${result.items.length} tareas.\nRevisa ${PATHS.project}, ${PATHS.plan} y ${PATHS.backlog}.\n${attribution?.human ?? ''}${reviews}${toConfirm}Siguiente: foker autofoker next\n`,
   };
 }
 

@@ -140,6 +140,8 @@ export type EventType =
   | 'item.failed'
   | 'item.blocked'
   | 'item.reopened'
+  | 'item.review_overtaken'
+  | 'item.review_reopened'
   | 'item.released'
   | 'item.requeued'
   | 'item.verified'
@@ -159,9 +161,13 @@ export type EventType =
   | 'checkpoint.written'
   | 'decision.recorded';
 
+const eventKey = (event: Record<string, unknown>): string => JSON.stringify(protectDeep(event));
+
 /** Estado persistente con escritura atómica, lock exclusivo y bitácora append-only. */
 export class StateStore {
   readonly root: string;
+  /** While an update runs: when the state was last saved and, from its first event on, what a cut left in the log. */
+  private open: { saved: string; left?: string[] } | null = null;
   constructor(
     root: string,
     private readonly clock: () => number = Date.now,
@@ -198,10 +204,15 @@ export class StateStore {
   async update<T>(body: (state: AutofokerState) => Promise<T> | T): Promise<T> {
     return withLock(this.abs(PATHS.lock), async () => {
       const state = await this.load();
-      const result = await body(state);
-      state.updated_at = this.now();
-      await this.save(state);
-      return result;
+      this.open = { saved: state.updated_at };
+      try {
+        const result = await body(state);
+        state.updated_at = this.now();
+        await this.save(state);
+        return result;
+      } finally {
+        this.open = null;
+      }
     });
   }
   async create(state: AutofokerState): Promise<void> {
@@ -216,7 +227,51 @@ export class StateStore {
     });
   }
   async event(type: EventType, data: Record<string, unknown> = {}): Promise<void> {
+    if (this.open) {
+      // A log that cannot be read only loses this protection: the command goes on.
+      this.open.left ??= await this.leftByCut(this.open.saved).catch(() => []);
+      const at = this.open.left.indexOf(eventKey({ type, ...data }));
+      if (at >= 0) {
+        this.open.left.splice(at, 1);
+        return;
+      }
+    }
     await this.append(PATHS.events, { at: this.now(), type, ...data });
+  }
+  /**
+   * Events are written before the state that they tell about. A cut between both leaves events newer than the state, and
+   * the repeated update must not tell them twice. A half-written last line is closed, so the next one can be read.
+   */
+  private async leftByCut(saved: string): Promise<string[]> {
+    const target = this.abs(PATHS.events);
+    // One descriptor to read and to close the line: nothing can swap the path between them.
+    const flags = constants.O_RDWR | constants.O_APPEND | (constants.O_NOFOLLOW ?? 0);
+    const handle = await open(target, flags).catch(() => null);
+    if (!handle) return [];
+    let text: string;
+    try {
+      const { size } = await handle.stat();
+      const tail = Buffer.alloc(Math.min(size, 256 * 1024));
+      const { bytesRead } = await handle.read(tail, 0, tail.length, size - tail.length);
+      text = tail.toString('utf8', 0, bytesRead);
+      if (text && !text.endsWith('\n')) await handle.appendFile('\n');
+    } finally {
+      await handle.close();
+    }
+    // Only the last events can be left by a cut. Older ones may look newer than the state if the clock went back.
+    const left: string[] = [];
+    for (const line of text.split('\n').reverse()) {
+      let event: Record<string, unknown>;
+      try {
+        event = JSON.parse(line) as Record<string, unknown>;
+      } catch {
+        continue;
+      }
+      const { at, ...rest } = event;
+      if (typeof at !== 'string' || at <= saved) break;
+      left.push(eventKey(rest));
+    }
+    return left;
   }
   async append(path: string, record: Record<string, unknown>): Promise<void> {
     const target = this.abs(path);

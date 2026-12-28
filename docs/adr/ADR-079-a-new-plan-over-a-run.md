@@ -43,8 +43,8 @@ to be proven. The stored state only gives what was done, stopped or asked for ap
    again: the unit waits in a pause that only a person lifts (ADR-070), with the cause and author of the cancellation.
    The plan lists those units in `to_confirm`. A cancelled or paused unit that the plan does not name stays, also when
    other work takes its files. The same holds outside the plan: a task that a person cancelled and somebody asks for
-   again (`--tasks`, an analysis of performance, a check of a migration) waits for a person, each time, also if a person resumed
-   it once: the record of the cancellation is still there. The performance gate does
+   again (`--tasks`, an analysis of performance, a check of a migration) waits for a person, until a person takes that
+   cancellation back (rule 10). The performance gate does
    not queue a cancelled area again, and stays cancelled always.
 6. A pause goes with the work when its id changes. A paused unit that the new plan does not have stays paused, under a
    free id if other work has its own.
@@ -53,6 +53,16 @@ to be proven. The stored state only gives what was done, stopped or asked for ap
    leaves the unit paused: a person cancelled it, so a person lets it go on.
 8. A stored state with loose dependencies, from an older version, says so (`depends_on_missing`). Planning again repairs
    it.
+9. A review (`Q`, `S`, `O`, `L`) says nothing about work that finishes after it. When a unit of the plan (`T`), a task of
+   a person or a fix of the audit becomes done, each finished review starts from zero: it loses its task and evidence,
+   the ledger keeps both, and the next claim makes a new task. A review that has a task then does not end with it: it
+   starts again when that task is accepted, also if the log no longer has the claim of that task. A paused or cancelled review is not touched. No dependency is added, because
+   the unit is already done, so there is no new cycle or missing id. The design approval (`D02`) is not reopened.
+10. The permission of a person lasts. Once a person resumed the work that waited because of a cancellation, that
+   cancellation no longer pauses the same request. A later cancellation does. Other work that the same cancellation
+   stopped, such as what waited for the unit or the other parts of a joined one, still waits for a person. The record is the `item.unpaused` event,
+   which only `unpause` writes, and `unpause` refuses agents. A signed authorization names the work that the person saw
+   (title, scope, criteria and checks): if a plan changes it, the signature no longer lifts the pause.
 
 The result has unique ids, no loose dependency and no cycle: `topoOrder` checks it, and an error saves nothing.
 
@@ -69,7 +79,10 @@ The result has unique ids, no loose dependency and no cycle: `topoOrder` checks 
 
 `packages/autofoker/test/replan.test.ts` has each case above, some over real tasks, and 150 seeded sequences of changes,
 work, pauses, claims and tasks of the person, with the graph checked after each step by code that does not use
-`reconcilePlan`. With the logic of `main` those cases fail. Random sequences are tests, not a proof.
+`reconcilePlan`. With the logic of `main` those cases fail.
+`packages/autofoker/test/review.test.ts` has rules 9 and 10, and the seeded sequences check that in a finished run each
+done review is newer than each finished unit. `packages/cli/test/cancelled-work.test.ts` follows a cancellation through
+a gate that fails, a migration that is restored twice and a plan that is killed at each one of its writes. Random sequences are tests, not a proof.
 
 The TLA+ model `RunControl` has the claim of one unit and no plan. It was not extended: the change of a plan happens in
 one step under the lock of the state, so there is no interleaving to explore, and a model would repeat the function.

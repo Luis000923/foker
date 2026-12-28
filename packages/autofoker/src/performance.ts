@@ -15,11 +15,11 @@ import {
   thresholdsNeedMeasures,
   writeFileAtomic,
 } from '@foker/engine';
-import type { AutofokerState } from '@foker/schemas';
+import type { AutofokerItem, AutofokerState } from '@foker/schemas';
 import { msg } from './messages.js';
 import { PERFORMANCE_ITEM } from './performance-item.js';
 import { readInside } from './store.js';
-import { type AddTasksResult, addTasks, applyTasks, requestOf, type TaskInput } from './tasks.js';
+import { type AddTasksResult, addTasks, applyTasks, requestOf, stopKey, type TaskInput } from './tasks.js';
 
 export { PERFORMANCE_ITEM };
 
@@ -263,7 +263,12 @@ export const describeFailures = (gate: GateResult): string =>
  * The gate failed after `O01` was submitted: queue the fixes and make `O01` wait for them. Returns false when
  * there is nothing new to queue (the item then stays blocked; a person can cancel it).
  */
-export function queueGateFixes(state: AutofokerState, gate: GateResult, protectedPaths: readonly string[]): boolean {
+export function queueGateFixes(
+  state: AutofokerState,
+  gate: GateResult,
+  protectedPaths: readonly string[],
+  resumed: ReadonlySet<string> = new Set(),
+): boolean {
   const item = state.items.find((i) => i.id === PERFORMANCE_ITEM);
   const tasks = performanceTasks({
     areas: gate.areas,
@@ -272,10 +277,11 @@ export function queueGateFixes(state: AutofokerState, gate: GateResult, protecte
   });
   // An area whose fix somebody cancelled is not queued again, also with one finding more: the gate stays blocked, and a
   // person decides.
-  const cancelled = new Set(state.items.filter((i) => i.status === 'cancelled').map((i) => requestOf(i.title)));
+  const stands = (i: AutofokerItem) => i.status === 'cancelled' && !(i.stop && resumed.has(stopKey(i.stop, i.title)));
+  const cancelled = new Set(state.items.filter(stands).map((i) => requestOf(i.title)));
   const wanted = tasks.filter((t) => !cancelled.has(requestOf(t.title)));
   if (!item || !wanted.length) return false;
-  const { added } = applyTasks(state, wanted, { defaultScope: ['**'], protectedPaths });
+  const { added } = applyTasks(state, wanted, { defaultScope: ['**'], protectedPaths, resumed });
   if (!added.length) return false;
   item.deps = [...new Set([...item.deps, ...added.map((a) => a.id)])];
   return true;

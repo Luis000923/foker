@@ -252,6 +252,26 @@ describe('leaving a pause with an authorization registry', () => {
     expect((await item())?.status).toBe('paused');
   }, 60_000);
 
+  it.each([
+    ['scope', { scope: ['**'] }],
+    ['checks', { tests: ['AC-U01-1: other'] }],
+    ['criteria', { acceptance: ['other'] }],
+  ])(
+    'refuses a signature given before the %s of the work changed',
+    async (_name, change) => {
+      const { authz, request } = await registry();
+      const authorization = await request('U01');
+      await new StateStore(root).update(async (state) => {
+        Object.assign(state.items.find((i) => i.id === 'U01') as object, change);
+      });
+      await expect(unpauseItem(root, 'U01', { authorization, authz })).rejects.toMatchObject({
+        reason: 'subject_mismatch',
+      });
+      expect((await item())?.status).toBe('paused');
+    },
+    60_000,
+  );
+
   it('refuses the signature of another item, of a weaker identity, an expired and a changed one', async () => {
     const { authz, request } = await registry();
     await pauseItem(root, 'U02', { origin: { kind: 'terminal' }, actor: 'cli:ana' });
