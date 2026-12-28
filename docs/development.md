@@ -128,6 +128,12 @@ Measured in December 2026 on the runners of GitHub, before and while changing `c
 - The default plan of 17 items is walked to `done` by `whole-plan.test.ts`, with its dependencies, agents, ledger and
   three interruptions: on Linux in every CI run, on the six platforms in `nightly.yml` (`FOKER_TEST_WHOLE_PLAN=1`). The
   other systems walk a plan of 14 items in CI, with the same kinds of item (`workflow.test.ts`).
+- **The fault tests have two levels.** They end a command at each one of its writes and repeat it (`--plan`: 130 writes,
+  `reconcile`: 63, and the migrations, which these tests do not run on Windows). Pull requests and `main`: Linux cuts every
+  write; macOS and Windows a fixed sample (25 of 130 and 16 of 63). `nightly.yml` and the CI of a stable tag set
+  `FOKER_FAULTS=all`: every write on every system, in four independent tests, each with its own limit. The step
+  "Writes that were cut" of the nightly run lists how many. A defect that only one system has, in a write outside the
+  sample, is found at night and not in the pull request. By hand: `FOKER_FAULTS=all pnpm test:ts cancelled-work`.
 - **The slow suites of Windows wait for Git.** One suite of 7 tests starts 4688 `git` processes, at about 40 ms each on
   Windows. Neither a faster disk nor a RAM disk changes that much. Fewer processes do: a capture of a
   plain repository starts 20 instead of 31 since the snapshot asks for the layout of the repository and for its

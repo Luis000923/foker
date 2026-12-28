@@ -74,6 +74,12 @@ jobs:
         env:
           # The complete default plan on every platform; `ci.yml` walks it on Linux only (whole-plan.test.ts).
           FOKER_TEST_WHOLE_PLAN: '1'
+          # Every cut on every platform; the pull requests try a sample outside Linux (packages/cli/test/fixtures/cuts.ts).
+          FOKER_FAULTS: all
+      - name: Writes that were cut (packages/cli/test/fixtures/cuts.ts)
+        if: always()
+        shell: bash
+        run: sort "$RUNNER_TEMP/cuts.txt" || true
       # Windows ARM64 is not a published platform yet (ADR-014): there is no package to install.
       - name: Packed zero-config installer
         if: matrix.os != 'windows-11-arm'
