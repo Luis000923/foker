@@ -98,7 +98,7 @@ const rules: [string, Pattern, number?][] = [
   // address because of a match. The path is the secret, whatever the scheme, the port or how the text escapes it.
   [
     'slack-webhook',
-    /hooks\.slack(?:-gov)?\.com(?::\d{1,5})?(?:(?:\\?\/|%2F)(?:services|triggers|workflows))(?:(?:\\?\/|%2F)[A-Z0-9]{1,40}){2,3}(?:\\?\/|%2F)[A-Z0-9]{24,}/gi,
+    /hooks\.slack(?:-gov)?\.com(?::\d{1,5})?(?:(?:\\?\/|%2F)(?:services|triggers|workflows))(?:(?:\\?\/|%2F)[A-Z0-9]+){2,3}(?:\\?\/|%2F)[A-Z0-9]{24,}/gi,
   ],
   ['stripe-secret', /\b[sr]k_live_[A-Za-z0-9]{24,}\b/g],
   ['google-api-key', /\bAIza[A-Za-z0-9_-]{35}\b/g],

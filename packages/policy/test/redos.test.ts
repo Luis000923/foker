@@ -90,6 +90,7 @@ describe('secret and security rule hardening', () => {
     const encoded = encodeURIComponent(`https://hooks.slack.com/services/${path}`);
     for (const text of [
       `hooks.slack.com/services/${path}`,
+      `https://hooks.slack.com/services/T${'A'.repeat(45)}/B0ABCDEFG/${secret}`,
       `http://hooks.slack.com/services/${path}`,
       `HTTPS://HOOKS.SLACK.COM/services/${path}`,
       `https://hooks.slack.com:443/services/${path}`,
@@ -111,6 +112,7 @@ describe('secret and security rule hardening', () => {
       expect(redactSecrets(text)).toBe(text);
     for (const part of ['hooks.slack.com/', 'hooks.slack.com/services/', '/services/a'])
       expect(timed(() => redactSecrets(part.repeat(40_000)))).toBeLessThan(BOUND_MS);
+    expect(timed(() => redactSecrets(`hooks.slack.com/services/${'a'.repeat(400_000)}`))).toBeLessThan(BOUND_MS);
     expect(timed(() => redactSecrets(`hooks.slack.com/services/${'a/'.repeat(200_000)}`))).toBeLessThan(BOUND_MS);
   });
   it('still detects slack webhooks', () => {

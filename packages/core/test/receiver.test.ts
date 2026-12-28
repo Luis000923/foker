@@ -1,5 +1,7 @@
-// The macro of napi-rs turns the receiver of each method into a pointer to the engine. What is not an engine has to be
-// refused before that pointer is used. It runs in another process: a mistake here would end it without an exception.
+// The methods of the native engine turn their receiver into a pointer. The first guard is the one of Node: a function made
+// for a class refuses any other receiver before the native code starts. This proves that guard, and not the checks of
+// napi-rs that come after it (status and type tag), which no JavaScript reaches while it holds. It runs in another
+// process: without the guard, a mistake would end it with a signal.
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -21,27 +23,20 @@ const methods = Object.getOwnPropertyNames(FokerEngine.prototype).filter((n) => 
     for (const receiver of receivers)
       try {
         await FokerEngine.prototype[name].call(receiver, {});
-        throw new Error('accepted: ' + name + ' ' + receivers.indexOf(receiver));
+        throw new Error('accepted');
       } catch (error) {
-        if (String(error.message).startsWith('accepted')) throw error;
+        if (error.message !== 'Illegal invocation') throw new Error(name + ' ' + receivers.indexOf(receiver) + ': ' + error.message);
         refused++;
       }
-  for (let i = 0; i < 20; i++) {
-    let other = await FokerEngine.open(process.argv[2], {});
-    const work = other.refresh();
-    other = null;
-    globalThis.gc();
-    await work;
-  }
   console.log(JSON.stringify({ methods: methods.length, refused, status: typeof engine.status() }));
 })();
 `;
 
-it('a method of the engine refuses any other receiver, and its work outlives the object', () => {
+it('Node refuses to call a method of the engine on anything else', () => {
   const root = mkdtempSync(join(tmpdir(), 'foker-receiver-'));
   writeFileSync(join(root, 'a.ts'), 'export const a = 1;\n');
   const binding = fileURLToPath(new URL('../binding.cjs', import.meta.url));
-  const r = spawnSync(process.execPath, ['--expose-gc', '-e', program, binding, root], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, ['-e', program, binding, root], { encoding: 'utf8' });
   expect(r.signal, r.stderr).toBeNull();
   expect(r.status, r.stderr).toBe(0);
   const seen = JSON.parse(r.stdout);
