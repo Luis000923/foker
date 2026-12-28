@@ -2,7 +2,7 @@
 
 use foker_map::FokerCode;
 use foker_vision::{Limits, Region, VisionError};
-use napi::bindgen_prelude::Buffer;
+use napi::bindgen_prelude::{Buffer, PromiseRaw};
 use napi_derive::napi;
 
 use crate::NativeResult;
@@ -225,25 +225,36 @@ fn analyze(bytes: &[u8], options: Option<AnalyzeImageOptions>) -> NativeResult<I
     })
 }
 
+/// The input as owned bytes, for the work off the Node thread. The size is checked before the copy.
+fn owned(bytes: &Buffer, limits: Limits) -> NativeResult<Vec<u8>> {
+    limits.check_bytes(bytes.len()).map_err(vision_error)?;
+    Ok(bytes.to_vec())
+}
+
 /// Structured description of an encoded image, off the Node thread.
 #[napi]
-pub async fn analyze_image(
+pub fn analyze_image<'env>(
+    env: &'env napi::Env,
     bytes: Buffer,
     options: Option<AnalyzeImageOptions>,
-) -> napi::Result<ImageAnalysis> {
-    let bytes = bytes.to_vec();
-    blocking(move || analyze(&bytes, options)).await
+) -> napi::Result<PromiseRaw<'env, ImageAnalysis>> {
+    let max = options.as_ref();
+    let bytes = owned(&bytes, limits(max.and_then(|o| o.max_bytes), None));
+    env.spawn_future(blocking(move || analyze(&bytes?, options)))
 }
 
 /// Pixel comparison of two encoded images, off the Node thread.
 #[napi]
-pub async fn compare_images(
+pub fn compare_images<'env>(
+    env: &'env napi::Env,
     reference: Buffer,
     actual: Buffer,
     options: Option<CompareImagesOptions>,
-) -> napi::Result<ImageComparison> {
-    let (a, b) = (reference.to_vec(), actual.to_vec());
-    blocking(move || {
+) -> napi::Result<PromiseRaw<'env, ImageComparison>> {
+    let max = limits(options.as_ref().and_then(|o| o.max_bytes), None);
+    let (a, b) = (owned(&reference, max), owned(&actual, max));
+    env.spawn_future(blocking(move || {
+        let (a, b) = (a?, b?);
         let mut wanted = foker_vision::CompareOptions::default();
         if let Some(o) = options {
             wanted.limits = limits(o.max_bytes, o.max_pixels);
@@ -269,6 +280,5 @@ pub async fn compare_images(
             regions: c.regions.into_iter().map(region).collect(),
             diff_png: c.diff_png.map(Buffer::from),
         })
-    })
-    .await
+    }))
 }
