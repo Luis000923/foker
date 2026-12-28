@@ -8,6 +8,14 @@ El detalle de cada versión, con evidencias y límites, está en [docs/versions/
 
 ## [Unreleased]
 
+### Seguridad
+
+- Aviso de privacidad: actualizar Foker no borra ni reescribe los logs de `.foker/logs`, y los de versiones anteriores pueden
+  conservar secretos. `foker log` los oculta al leer, pero el archivo no cambia. Si un programa imprimió una credencial real,
+  hay que rotarla. En Windows un log hereda los permisos de la carpeta del proyecto ([guía](docs/compact.md)).
+- La redacción y el escáner reconocen un webhook de Slack aunque su dirección vaya sin esquema, con `http`, en mayúsculas, con
+  puerto, escapada en JSON o dentro de otra URL, y también los de `triggers`, `workflows` y GovSlack.
+
 ### Añadido
 
 - Publicación automática (FKR-080): un tag estable `vX.Y.Z` publica los paquetes `@foker/*` en npm con `latest` y

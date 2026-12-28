@@ -94,7 +94,12 @@ const rules: [string, Pattern, number?][] = [
   ['github-token', /\b(?:gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{82})\b/g],
   ['gitlab-pat', /\bglpat-[A-Za-z0-9_-]{20,}\b/g],
   ['slack-token', /\bxox[abpr]-[A-Za-z0-9-]{20,}\b/g],
-  ['slack-webhook', /https:\/\/hooks\.slack\.com\/services\/[A-Za-z0-9]+\/[A-Za-z0-9]+\/[A-Za-z0-9]{24,}/g],
+  // It looks for the secret anywhere in a text, also inside another URL, so it has no anchors on purpose: it trusts no
+  // address because of a match. The path is the secret, whatever the scheme, the port or how the text escapes it.
+  [
+    'slack-webhook',
+    /hooks\.slack(?:-gov)?\.com(?::\d{1,5})?(?:(?:\\?\/|%2F)(?:services|triggers|workflows))(?:(?:\\?\/|%2F)[A-Z0-9]+){2,3}(?:\\?\/|%2F)[A-Z0-9]{24,}/gi,
+  ],
   ['stripe-secret', /\b[sr]k_live_[A-Za-z0-9]{24,}\b/g],
   ['google-api-key', /\bAIza[A-Za-z0-9_-]{35}\b/g],
   ['gcp-service-account', /"private_key_id"\s*:\s*"[^"]+"[\s\S]{0,4096}?"private_key"\s*:\s*"([^"\n]+)"/g, 1],
