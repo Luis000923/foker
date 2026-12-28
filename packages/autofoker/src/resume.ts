@@ -55,7 +55,7 @@ const find = (state: AutofokerState, id: string) => {
   return item;
 };
 
-/** What is authorized: one pause of one item. A later pause of the same item has another digest. */
+/** What is authorized: one pause of one item and its work. A later pause, or a plan that changes the work, has another digest. */
 const subjectOf = (item: AutofokerItem): ItemSubject => ({
   kind: 'item',
   item_id: item.id,
@@ -64,6 +64,7 @@ const subjectOf = (item: AutofokerItem): ItemSubject => ({
     id: item.id,
     paused_from: item.paused_from ?? null,
     attempts: item.attempts,
+    work: { title: item.title, scope: item.scope, acceptance: item.acceptance, tests: item.tests },
     stop: item.stop
       ? { cause: item.stop.cause, actor: item.stop.actor, at: item.stop.at, task_id: item.stop.task_id ?? null }
       : null,

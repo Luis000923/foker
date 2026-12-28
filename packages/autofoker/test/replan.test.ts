@@ -15,6 +15,7 @@ import {
   queueGateFixes,
   reconcile,
   reconcilePlan,
+  reopenReviews,
   resolveProject,
   StateStore,
   unpauseItem,
@@ -584,6 +585,19 @@ describe('sequences of changes', () => {
     };
     let state = stateOf(cut());
     let serial = 0;
+    // The task id of a finished unit is the moment when it finished.
+    let clock = 0;
+    const ends = (unit: AutofokerItem) => {
+      Object.assign(unit, { status: 'done', task_id: String(++clock) });
+      reopenReviews(state.items, unit);
+    };
+    const drain = () => {
+      const open = () =>
+        state.items.find(
+          (i) => i.status === 'pending' && i.deps.every((d) => state.items.find((x) => x.id === d)?.status === 'done'),
+        );
+      for (let next = open(); next; next = open()) ends(next);
+    };
     const flip = <T>(list: T[], value: T) => {
       const at = list.indexOf(value);
       if (at >= 0) list.splice(at, 1);
@@ -612,6 +626,15 @@ describe('sequences of changes', () => {
     const check = () => {
       const { items } = state;
       const where = `seed ${seed}: ${log.join(' ')}`;
+      // A finished review is newer than every finished unit that writes code.
+      if (computePhase(items) === 'done') {
+        const ended = items.filter((i) => i.status === 'done');
+        for (const review of ended.filter((i) => /^[QSOL]\d+$/.test(i.id)))
+          for (const unit of ended.filter((i) => i.origin === 'user' || /^T/.test(i.id)))
+            expect(Number(review.task_id), `${unit.id} not in ${review.id}, ${where}`).toBeGreaterThan(
+              Number(unit.task_id),
+            );
+      }
       const byId = new Map(items.map((i) => [i.id, i]));
       expect(byId.size, `unique ids, ${where}`).toBe(items.length);
       expect(dangling(items), where).toEqual([]);
@@ -654,9 +677,9 @@ describe('sequences of changes', () => {
         (i) => i.status === 'pending' && i.deps.every((d) => items.find((x) => x.id === d)?.status === 'done'),
       );
       const one = ready[pick(ready.length || 1)];
-      const what = pick(10);
+      const what = pick(11);
       if (what <= 2) {
-        for (const i of what === 0 ? ready : one ? [one] : []) i.status = 'done';
+        for (const i of what === 0 ? ready : one ? [one] : []) ends(i);
         log.push(what === 0 ? 'work-all' : `work:${one?.id}`);
       } else if (what === 3 && one) {
         Object.assign(one, { status: 'claimed', task_id: `tsk_${one.id}` });
@@ -673,6 +696,12 @@ describe('sequences of changes', () => {
       } else if (what === 5) {
         for (const i of items) if (i.status === 'paused') i.status = 'pending';
         log.push('resume');
+      } else if (what === 10) {
+        drain();
+        for (const i of state.items) if (i.status === 'paused') i.status = 'pending';
+        check();
+        drain();
+        log.push('resume-after-reviews');
       } else if (what === 6) {
         const id = `U${String(++serial).padStart(2, '0')}`;
         const on = items[pick(items.length)] as AutofokerItem;
@@ -688,7 +717,7 @@ describe('sequences of changes', () => {
         if (result.busy.length) {
           Object.assign(needs, old, { auth: old.auth ?? 'email-password' });
           // As the person would: what was in progress ends.
-          for (const i of items) if (i.status === 'claimed') i.status = 'done';
+          for (const i of items) if (i.status === 'claimed') ends(i);
           log.push(`refused:${result.busy}`);
         } else {
           const where = `seed ${seed}: ${log.join(' ')}`;
