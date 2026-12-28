@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { homedir, tmpdir, userInfo } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   COMPACT_MODES,
@@ -358,7 +358,8 @@ test('a very long word takes no quadratic time', async () => {
 // compares who may do what, and not the mark of inheritance `(I)`: Windows leaves that mark out in some folders, such as
 // the default temporary one, until somebody changes their access list.
 for (const [name, base] of [
-  ['the temporary folder', tmpdir()],
+  // On the runners this one is on another volume, where the Users group can read and the mark exists.
+  ['the temporary folder', process.env['RUNNER_TEMP'] ?? tmpdir()],
   ['the default temporary folder of the user', join(homedir(), 'AppData', 'Local', 'Temp')],
 ] as const)
   test(`on Windows a log takes the permissions of its folder, in ${name}`, {
@@ -370,12 +371,15 @@ for (const [name, base] of [
       icacls(path)
         .replace(path, '')
         .split(/\r?\n/)
-        .map((line) => line.trim().match(/^(.+?):((?:\([^)]*\))+)$/))
-        .filter((found) => found !== null)
-        .map(([, account, rights]) => ({ account: account as string, rights: rights as string }));
+        .filter((line) => line.includes(':('))
+        .map((line) => {
+          const found = line.trim().match(/^(.+?):((?:\([^)]*\))+)$/);
+          assert.ok(found, `not understood: ${line}`);
+          return { account: found[1] as string, rights: found[2] as string };
+        });
     const plain = (e: { account: string; rights: string }) =>
-      `${e.account}:${e.rights.replace(/\((?:I|OI|CI)\)/g, '')}`;
-    // What a folder gives to its files. `(IO)` stands for whoever creates the file, which is this user.
+      `${e.account}:${e.rights.replace(/\((?:I|OI|CI|IO)\)/g, '')}`;
+    // What a folder gives to its files.
     const given = () =>
       new Set(
         entries(root)
@@ -384,9 +388,10 @@ for (const [name, base] of [
       );
     const strangers = (path: string) => {
       const allowed = given();
-      const me = userInfo().username.toLowerCase();
+      // `CREATOR OWNER` in a folder becomes the user who creates the file.
+      const me = execFileSync('whoami', { encoding: 'utf8' }).trim().toLowerCase();
       return entries(path)
-        .filter((e) => !allowed.has(plain(e)) && !e.account.toLowerCase().endsWith(`\\${me}`))
+        .filter((e) => !allowed.has(plain(e)) && e.account.toLowerCase() !== me)
         .map(plain);
     };
     const saved = async () => {
