@@ -135,7 +135,7 @@ export function checkWorkflow(source, file = '') {
       job.slice(job.indexOf('run:')).trim() === notification
     )
       continue;
-    const exception = releaseException(file, name, job);
+    const exception = releaseException(file, name ?? '', job);
     if (!isolated(job) && exception !== 'call' && exception !== 'release') {
       errors.push(`${name}: requiere contenedor Rust con versión exacta o runner alojado permitido`);
     }
