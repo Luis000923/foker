@@ -1,5 +1,5 @@
 import { constants } from 'node:fs';
-import { appendFile, type FileHandle, lstat, mkdir, open } from 'node:fs/promises';
+import { type FileHandle, lstat, mkdir, open } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { atomicJson, FokerError, normalizePath, retrySharing, withLock } from '@foker/engine';
 import { type AutofokerModels, type AutofokerState, validate } from '@foker/schemas';
@@ -243,7 +243,9 @@ export class StateStore {
    */
   private async leftByCut(saved: string): Promise<string[]> {
     const target = this.abs(PATHS.events);
-    const handle = await open(target, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0)).catch(() => null);
+    // One descriptor to read and to close the line: nothing can swap the path between them.
+    const flags = constants.O_RDWR | constants.O_APPEND | (constants.O_NOFOLLOW ?? 0);
+    const handle = await open(target, flags).catch(() => null);
     if (!handle) return [];
     let text: string;
     try {
@@ -251,10 +253,10 @@ export class StateStore {
       const tail = Buffer.alloc(Math.min(size, 256 * 1024));
       const { bytesRead } = await handle.read(tail, 0, tail.length, size - tail.length);
       text = tail.toString('utf8', 0, bytesRead);
+      if (text && !text.endsWith('\n')) await handle.appendFile('\n');
     } finally {
       await handle.close();
     }
-    if (text && !text.endsWith('\n')) await appendFile(target, '\n');
     return text.split('\n').flatMap((line) => {
       try {
         const { at, ...event } = JSON.parse(line) as Record<string, unknown>;
