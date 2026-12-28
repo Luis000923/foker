@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir, userInfo } from 'node:os';
 import { join } from 'node:path';
 import {
   COMPACT_MODES,
@@ -354,18 +354,52 @@ test('a very long word takes no quadratic time', async () => {
   assert.ok(performance.now() - started < 5000);
 });
 
-// Mode bits mean nothing there. This says what the guide says: a log is as private as the folder of the project.
-test('on Windows a log takes the permissions of its folder', { skip: process.platform !== 'win32' }, async () => {
-  const root = await project();
-  const icacls = (...args: string[]) => execFileSync('icacls', args, { encoding: 'utf8' });
-  const inherited = (path: string) => (icacls(path).match(/\(I\)/g) ?? []).length;
-  const saved = async () => {
-    await compactText(root, [...passed(400), 'error: a'].join('\n'), { mode: 'balanced', env });
-    const dir = join(root, '.foker', 'logs');
-    const logs = (await readdir(dir)).filter((name) => name.endsWith('.log')).sort();
-    return join(dir, logs.at(-1) as string);
-  };
-  const before = inherited(await saved());
-  icacls(root, '/grant', '*S-1-5-32-545:(OI)(CI)R');
-  assert.equal(inherited(await saved()), before + 1);
-});
+// Mode bits mean nothing there. This says what the guide says: a log is as private as the folder of the project. Windows
+// itself says what is expected: an ordinary file made in that folder. The mark of inheritance `(I)` is not compared:
+// Windows leaves it out in some folders until somebody changes their access list.
+for (const [name, base] of [
+  // On the runners this one is on another volume, where the Users group can read.
+  ['the temporary folder', process.env['RUNNER_TEMP'] ?? tmpdir()],
+  // The tests run with a temporary home: this is the real one.
+  ['the default temporary folder of the user', join(userInfo().homedir, 'AppData', 'Local', 'Temp')],
+] as const)
+  test(`on Windows a log takes the permissions of its folder, in ${name}`, {
+    skip: process.platform !== 'win32',
+  }, async () => {
+    const root = await mkdtemp(join(base, 'foker-compact-'));
+    const icacls = (...args: string[]) => execFileSync('icacls', args, { encoding: 'utf8' });
+    const access = (path: string) => {
+      const lines = icacls(path)
+        .replace(path, '')
+        .split(/\r?\n/)
+        .filter((line) => line.includes(':('))
+        .map((line) => line.trim().replace('(I)', ''));
+      return [...new Set(lines)].sort();
+    };
+    const ordinary = async (file: string) => {
+      await writeFile(join(root, file), '');
+      return access(join(root, file));
+    };
+    const saved = async () => {
+      await compactText(root, [...passed(400), 'error: a'].join('\n'), { mode: 'balanced', env });
+      const dir = join(root, '.foker', 'logs');
+      const logs = (await readdir(dir)).filter((file) => file.endsWith('.log')).sort();
+      return join(dir, logs.at(-1) as string);
+    };
+    try {
+      const before = await ordinary('before.txt');
+      assert.ok(before.length > 0);
+      assert.deepEqual(access(await saved()), before);
+      // The guests group: no folder of a user gives it anything, so the change is only this one.
+      icacls(root, '/grant', '*S-1-5-32-546:(OI)(CI)R');
+      const after = await ordinary('after.txt');
+      assert.equal(after.length, before.length + 1);
+      const second = await saved();
+      assert.deepEqual(access(second), after);
+      // The comparison sees a right that the folder does not give.
+      icacls(second, '/grant', '*S-1-5-32-546:W');
+      assert.notDeepEqual(access(second), after);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
