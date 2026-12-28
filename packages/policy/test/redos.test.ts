@@ -84,6 +84,35 @@ describe('parseYarnField', () => {
 });
 
 describe('secret and security rule hardening', () => {
+  it('detects a slack webhook however the text writes its address', () => {
+    const secret = 'aB3dE5fG7hJ9'.repeat(2);
+    const path = ['T0ABCDEFG', 'B0ABCDEFG', secret].join('/');
+    const encoded = encodeURIComponent(`https://hooks.slack.com/services/${path}`);
+    for (const text of [
+      `hooks.slack.com/services/${path}`,
+      `http://hooks.slack.com/services/${path}`,
+      `HTTPS://HOOKS.SLACK.COM/services/${path}`,
+      `https://hooks.slack.com:443/services/${path}`,
+      `https://hooks.slack-gov.com/services/${path}`,
+      `https://hooks.slack.com/triggers/${path}`,
+      `https://hooks.slack.com/workflows/T0ABCDEFG/A0ABCDEFG/123456789012345678/${secret}`,
+      `{"url":"${`https://hooks.slack.com/services/${path}`.replaceAll('/', '\\/')}"}`,
+      `https://proxy.test/?u=https://hooks.slack.com/services/${path}`,
+      `https://proxy.test/?u=${encoded}`,
+    ]) {
+      expect(redactSecrets(text), text).not.toContain(secret);
+      expect(scanText(text).map((f) => f.rule)).toContain('secret/slack-webhook');
+    }
+    for (const text of [
+      'https://hooks.slack.com/services/T000/B000/short',
+      'https://hooks.slack.com/services/',
+      `https://api.slack.com/services/${path.toLowerCase()}`,
+    ])
+      expect(redactSecrets(text)).toBe(text);
+    for (const part of ['hooks.slack.com/', 'hooks.slack.com/services/', '/services/a'])
+      expect(timed(() => redactSecrets(part.repeat(40_000)))).toBeLessThan(BOUND_MS);
+    expect(timed(() => redactSecrets(`hooks.slack.com/services/${'a/'.repeat(200_000)}`))).toBeLessThan(BOUND_MS);
+  });
   it('still detects slack webhooks', () => {
     const path = `T${'A'.repeat(8)}/B${'B'.repeat(8)}/${'c'.repeat(24)}`;
     expect(scanText(`url=https://hooks.slack.com/services/${path}`).map((f) => f.rule)).toContain(

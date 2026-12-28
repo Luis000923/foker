@@ -7,6 +7,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const [url, out] = process.argv.slice(2);
+// What the page answers is written to `out`, so it only visits the copies that the demonstration serves here.
+if (new URL(url).hostname !== '127.0.0.1') throw new Error(`not a page of this computer: ${url}`);
 const profile = mkdtempSync(join(tmpdir(), 'foker-browser-'));
 const temporary = join(profile, 'tmp');
 mkdirSync(temporary);
@@ -71,9 +73,17 @@ try {
     await new Promise((done) => setTimeout(done, 50));
 
   const click = async (selector) => {
-    const [x, y] = await evaluate(
-      `(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`,
-    );
+    // The selector goes as an argument: no code is made out of it.
+    const { result: page } = await send('Runtime.evaluate', { expression: 'document' });
+    const place = await send('Runtime.callFunctionOn', {
+      objectId: page.objectId,
+      functionDeclaration:
+        'function (s) { const r = this.querySelector(s).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }',
+      arguments: [{ value: selector }],
+      returnByValue: true,
+    });
+    if (place.exceptionDetails) throw new Error(`cannot click ${selector}`);
+    const [x, y] = place.result.value;
     for (const type of ['mousePressed', 'mouseReleased'])
       await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
   };

@@ -157,9 +157,11 @@ const url = (port) => {
   return `http://127.0.0.1:${port}/`;
 };
 /** @param {number} port */
-const alive = async (port) => {
+export const alive = async (port) => {
+  // Outside the `try`: a port that is not valid is an error, not a registry that is off.
+  const ping = `${url(port)}-/ping`;
   try {
-    return (await fetch(`${url(port)}-/ping`, { signal: AbortSignal.timeout(2000) })).ok;
+    return (await fetch(ping, { redirect: 'error', signal: AbortSignal.timeout(2000) })).ok;
   } catch {
     return false;
   }
