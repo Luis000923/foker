@@ -41,6 +41,17 @@ import { personResumes } from '../../autofoker/test/person.js';
 const BIN = fileURLToPath(new URL('../dist/bin.js', import.meta.url));
 const FAULT = pathToFileURL(fileURLToPath(new URL('./fixtures/fault.mjs', import.meta.url))).href;
 const PERSON = { actor: 'cli:ana', origin: { kind: 'terminal' } } as const;
+/**
+ * Runs `cut` for each write, a few at a time. Each one starts two processes: Linux tries every write. The other systems,
+ * where a process starts slowly, try the first and last ones, where the state changes, and a sample.
+ */
+const each = async (writes: number, cut: (n: number) => Promise<void>) => {
+  const all = process.platform === 'linux' || process.env['FOKER_FAULTS'] === 'all';
+  const points = Array.from({ length: writes }, (_, i) => i + 1).filter(
+    (n) => all || n <= 3 || n > writes - 5 || n % 7 === 0,
+  );
+  while (points.length) await Promise.all(points.splice(0, 4).map(cut));
+};
 const dirs: string[] = [];
 afterAll(() => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
@@ -221,8 +232,7 @@ describe('work that a person cancelled', () => {
         `after write ${n}`,
       ).toEqual(expected);
     };
-    const points = Array.from({ length: writes }, (_, i) => i + 1);
-    while (points.length) await Promise.all(points.splice(0, 4).map(cut));
+    await each(writes, cut);
   }, 180_000);
 
   it('reconcile cut at each one of its writes ends as if it had not been cut', async () => {
@@ -306,7 +316,6 @@ describe('work that a person cancelled', () => {
       expect(await log(at), `events after write ${n}`).toEqual(expected.log);
       expect(ledger(at), `ledger after write ${n}`).toEqual(tasks);
     };
-    const points = Array.from({ length: Number(readFileSync(count, 'utf8')) }, (_, i) => i + 1);
-    while (points.length) await Promise.all(points.splice(0, 4).map(cut));
+    await each(Number(readFileSync(count, 'utf8')), cut);
   }, 240_000);
 });

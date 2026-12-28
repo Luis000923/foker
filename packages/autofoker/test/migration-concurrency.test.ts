@@ -33,6 +33,7 @@ type Kind = 'safe' | 'loses' | 'fails' | 'repeats' | 'refuses' | 'loses and fail
 async function app(kind: Kind, stock = 3): Promise<URL> {
   let names: string[] = [];
   let busy = 0;
+  let arrived = 0;
   const create = () =>
     createServer(async (request, response) => {
       const answer = (status: number, body: unknown) => {
@@ -50,7 +51,11 @@ async function app(kind: Kind, stock = 3): Promise<URL> {
         if (busy > 1 && kind === 'refuses') return answer(409, {});
         if (request.url === '/stock') {
           const left = stock - names.length;
-          if (kind === 'oversells') await sleep(5);
+          if (kind === 'oversells') {
+            // All of them read the stock before the first one writes it, also on a slow computer.
+            arrived++;
+            while (arrived < 8) await sleep(1);
+          }
           if (left <= 0) return answer(409, {});
           names.push(name);
           return answer(201, {});
