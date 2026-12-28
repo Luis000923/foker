@@ -20,7 +20,7 @@ import {
   StateStore,
   unpauseItem,
 } from '../src/index.js';
-import { stopKey } from '../src/tasks.js';
+import { resumedCancellations, stopKey } from '../src/tasks.js';
 import { commitAll, concrete, project, SMALL_ANSWERS, TARGET, work } from './helpers.js';
 import { asAgent, personResumes } from './person.js';
 
@@ -28,8 +28,9 @@ const REVIEWS = ['Q01', 'S01', 'O01', 'L01'];
 const terminal = { actor: 'cli:ana', origin: { kind: 'terminal' as const } };
 
 /** A planned run. The units of the plan that are not under test are marked done by hand. */
-async function start() {
+async function start(first: unknown = SMALL_ANSWERS, models?: string) {
   const env = await project();
+  if (models) env.write('foker/config/models.yaml', models);
   const store = new StateStore(env.root);
   const plan = async (answers: unknown = SMALL_ANSWERS) => {
     const out = await applyPlan(env.root, await planProject(env.root, answers, { mode: 'full', target: TARGET }), {
@@ -38,7 +39,7 @@ async function start() {
     commitAll(env.root);
     return out;
   };
-  await plan();
+  await plan(first);
   const get = async (id: string) => (await store.load()).items.find((i) => i.id === id) as AutofokerItem;
   const close = (skip: string[] = []) =>
     store.update(async (s) => {
@@ -93,6 +94,21 @@ describe('work that finishes after a review is reviewed (ADR-079, rule 9)', () =
     expect(await statuses()).toEqual(allOpen);
     // The finished unit is not in the new plan, and the plan does not bring it back.
     expect((await store.load()).items.map((i) => i.title)).not.toContain('Ruta /tasks: Por definir');
+  }, 120_000);
+
+  it('a review whose log was lost while it ran starts again', async () => {
+    const { root, store, get, close, end } = await start();
+    await close(['Q01']);
+    await claimItem(root, 'Q01');
+    writeFileSync(join(root, '.foker/autofoker/events.jsonl'), '');
+    await end('Q01');
+    expect(await get('Q01')).toMatchObject({ status: 'pending', task_id: null });
+    await claimItem(root, 'Q01');
+    await end('Q01');
+    expect((await get('Q01')).status).toBe('done');
+    expect((await store.load()).items.filter((i) => i.id.startsWith('T')).map((i) => i.status)).not.toContain(
+      'pending',
+    );
   }, 120_000);
 
   it('a review starts a new task and the ledger keeps the old one', async () => {
@@ -207,6 +223,65 @@ describe('the permission of a person for work that was cancelled', () => {
     expect((await load()).at(-1)?.status).toBe('paused');
   }, 60_000);
 
+  it('is about the work that the person resumed, not about all that the same cancellation stopped', async () => {
+    const { root, store } = await start();
+    const report = (...areas: string[]) => ({
+      areas,
+      findings: areas.map((area) => ({ id: `PERF-${area}`, area, severity: 'warning', path: `${area}/x.ts` })),
+      thresholds: { pass: false, failures: [] },
+    });
+    const failed = (...areas: string[]) =>
+      ({ ...report(...areas), pass: false, failures: [] }) as unknown as Parameters<typeof queueGateFixes>[1];
+    const ask = (...areas: string[]) =>
+      addTasks(root, performanceTasks(report(...areas) as never), { defaultScope: ['**'] });
+    await store.update(async (s) => {
+      queueGateFixes(s, failed('frontend', 'backend'), []);
+    });
+    await cancelItem(root, 'O01', terminal);
+    const [frontend] = (await ask('frontend')).to_confirm;
+    await personResumes(root, frontend as string);
+
+    const both = await ask('frontend', 'backend');
+    expect(both.added.map((a) => a.id)).toEqual(both.to_confirm);
+    expect(both.to_confirm).toHaveLength(1);
+    const waits = (await store.load()).items.find((i) => i.id === both.to_confirm[0]);
+    expect(waits).toMatchObject({ status: 'paused', title: expect.stringContaining('(backend)') });
+
+    const state = await store.load();
+    state.items = state.items.filter((i) => i.id !== waits?.id);
+    queueGateFixes(state, failed('backend'), [], await resumedCancellations(store));
+    expect(state.items.filter((i) => i.title.includes('(backend)')).map((i) => i.status)).toEqual(['cancelled']);
+  }, 60_000);
+
+  it('does not cover the other parts of a joined unit', async () => {
+    const names = (...entities: string[]) => ({
+      ...SMALL_ANSWERS,
+      app_kind: undefined,
+      acceptance: undefined,
+      requirements: {
+        ...SMALL_ANSWERS.requirements,
+        product: { type: 'blog' },
+        architecture: {
+          routes: [{ path: '/' }],
+          entities: entities.map((name) => ({ name, fields: ['title', 'slug'] })),
+        },
+      },
+    });
+    const { root, store, plan } = await start(
+      names('Post', 'Tag', 'Page', 'Category'),
+      'schema_version: 1\nexecution: { simplicity: balanced }\n',
+    );
+    const joined = (await store.load()).items.find((i) => i.joined && i.title.includes('Page')) as AutofokerItem;
+    await cancelItem(root, joined.id, terminal);
+    await plan(names('Post', 'Tag'));
+    const paused = (await store.load()).items.filter((i) => i.status === 'paused');
+    expect(paused.map((i) => i.title).join()).toContain('Post');
+    for (const i of paused) await personResumes(root, i.id);
+    const again = await addTasks(root, [scoped('Modelo Page')], { defaultScope: ['src/**'] });
+    expect(again.to_confirm).toEqual(again.added.map((a) => a.id));
+    expect(again.to_confirm).toHaveLength(1);
+  }, 60_000);
+
   it('also counts for the fixes of the performance gate', () => {
     const report = {
       areas: ['frontend'],
@@ -224,7 +299,7 @@ describe('the permission of a person for work that was cancelled', () => {
         ],
       }) as unknown as AutofokerState;
     expect(queueGateFixes(state(), gate, [])).toBe(false);
-    const resumed = new Set([stopKey(stop as never)]);
+    const resumed = new Set([stopKey(stop as never, wanted[0]?.title as string)]);
     const after = state();
     expect(queueGateFixes(after, gate, [], resumed)).toBe(true);
     expect(after.items.at(-1)?.status).toBe('pending');

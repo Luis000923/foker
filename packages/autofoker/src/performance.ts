@@ -277,7 +277,7 @@ export function queueGateFixes(
   });
   // An area whose fix somebody cancelled is not queued again, also with one finding more: the gate stays blocked, and a
   // person decides.
-  const stands = (i: AutofokerItem) => i.status === 'cancelled' && !(i.stop && resumed.has(stopKey(i.stop)));
+  const stands = (i: AutofokerItem) => i.status === 'cancelled' && !(i.stop && resumed.has(stopKey(i.stop, i.title)));
   const cancelled = new Set(state.items.filter(stands).map((i) => requestOf(i.title)));
   const wanted = tasks.filter((t) => !cancelled.has(requestOf(t.title)));
   if (!item || !wanted.length) return false;
