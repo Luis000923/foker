@@ -17,12 +17,14 @@ on:
       - scripts/verify-formal.mjs
       - scripts/lib/formal-suite.mjs
       - packages/engine/src/tasks/**
+      - packages/engine/src/observe/**
       - packages/engine/src/authz/**
       - packages/engine/src/integrity/**
       - packages/engine/src/capabilities.ts
       - packages/engine/src/delivery/**
       - packages/autofoker/src/**
       - packages/cli/src/sync-transaction.ts
+      - packages/cli/src/observe/**
       - packages/cli/src/commands/trust.ts
       - packages/install/src/state.ts
       - .github/workflows/formal.yml
@@ -33,12 +35,14 @@ on:
       - scripts/verify-formal.mjs
       - scripts/lib/formal-suite.mjs
       - packages/engine/src/tasks/**
+      - packages/engine/src/observe/**
       - packages/engine/src/authz/**
       - packages/engine/src/integrity/**
       - packages/engine/src/capabilities.ts
       - packages/engine/src/delivery/**
       - packages/autofoker/src/**
       - packages/cli/src/sync-transaction.ts
+      - packages/cli/src/observe/**
       - packages/cli/src/commands/trust.ts
       - packages/install/src/state.ts
       - .github/workflows/formal.yml
