@@ -84,6 +84,25 @@
       },
       "violates": "RefusalIsTrue",
       "defect": "A refusal is kept for a state that is not the one the gates judged."
+    },
+    {
+      "name": "diskonly",
+      "base": "TaskScopeFast.cfg",
+      "set": {
+        "Variant": "\"diskonly\"",
+        "Unseen": "{}"
+      },
+      "violates": "OutsideIsSeen",
+      "defect": "A version that is only in the index or in a commit, a mode or a submodule is not seen in a file that was clean."
+    },
+    {
+      "name": "silentloss",
+      "base": "TaskScopeFast.cfg",
+      "set": {
+        "Variant": "\"silentloss\""
+      },
+      "violates": "LossIsTold",
+      "defect": "Work of a person that had no commit is gone, and the task completes without a word."
     }
   ],
   "witnesses": [
@@ -101,6 +120,11 @@
       "name": "WitnessFailed",
       "base": "TaskScopeFast.cfg",
       "shows": "The attempts can run out."
+    },
+    {
+      "name": "WitnessLoss",
+      "base": "TaskScopeFast.cfg",
+      "shows": "A task can complete after earlier work is gone, when it is said and a person agrees."
     }
   ],
   "trace": [
@@ -115,16 +139,20 @@
     },
     {
       "property": "OutsideIsSeen",
-      "requirement": "What is written outside the scope after the task began never completes it, except in a clean file that the snapshot leaves out.",
+      "requirement": "What is written outside the scope after the task began never completes it, except what a build writes in a clean file.",
       "code": [
         "packages/engine/src/tasks/gates.ts#scope/preexisting-untouched",
-        "packages/engine/src/tasks/baseline.ts#export async function untouchedSinceBegin"
+        "packages/engine/src/tasks/baseline.ts#export async function untouchedSinceBegin",
+        "packages/engine/src/tasks/baseline.ts#export async function heldSinceBegin"
       ],
       "tests": [
         "packages/engine/test/ftie4.test.ts#what changes outside the scope after begin does not pass",
         "packages/engine/test/task-attribution.test.ts#what somebody changes again after begin is refused, whoever it was",
         "packages/engine/test/task-attribution.test.ts#a mode that changes is a change, and putting it back is heard",
-        "packages/engine/test/task-attribution.test.ts#what Git holds of the person is part of the proof"
+        "packages/engine/test/task-attribution.test.ts#what Git holds of the person is part of the proof",
+        "packages/engine/test/task-hidden-changes.test.ts#is refused outside the scope",
+        "packages/engine/test/task-hidden-changes.test.ts#a submodule: %s",
+        "packages/engine/test/task-hidden-changes.test.ts#a mode that changes in a file that was clean is refused"
       ]
     },
     {
@@ -155,6 +183,18 @@
       "code": ["packages/engine/src/tasks/repeat.ts#export async function rememberRefusal"],
       "tests": [
         "packages/engine/test/ftie4.test.ts#a correction made after the gates looked and before the refusal is written can be sent again"
+      ]
+    },
+    {
+      "property": "LossIsTold",
+      "requirement": "Work of a person that is gone is said, and what no commit has waits for a person.",
+      "code": [
+        "packages/engine/src/tasks/baseline.ts#export async function lostWork",
+        "packages/engine/src/tasks/gates.ts#scope/preexisting-gone"
+      ],
+      "tests": [
+        "packages/engine/test/task-hidden-changes.test.ts#is named when the file is back as in the commit",
+        "packages/engine/test/task-hidden-changes.test.ts#waits for a person when no commit has the file"
       ]
     }
   ]
