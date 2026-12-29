@@ -75,6 +75,15 @@
       },
       "violates": "OutsideIsSeen",
       "defect": "A file that was already changed counts as untouched when the snapshot of the tree cannot see its change."
+    },
+    {
+      "name": "blindrecord",
+      "base": "TaskScopeFast.cfg",
+      "set": {
+        "Variant": "\"blindrecord\""
+      },
+      "violates": "RefusalIsTrue",
+      "defect": "A refusal is kept for a state that is not the one the gates judged."
     }
   ],
   "witnesses": [
@@ -114,7 +123,8 @@
       "tests": [
         "packages/engine/test/ftie4.test.ts#what changes outside the scope after begin does not pass",
         "packages/engine/test/task-attribution.test.ts#what somebody changes again after begin is refused, whoever it was",
-        "packages/engine/test/task-attribution.test.ts#a mode that changes is a change, and putting it back is heard"
+        "packages/engine/test/task-attribution.test.ts#a mode that changes is a change, and putting it back is heard",
+        "packages/engine/test/task-attribution.test.ts#the index of the person is part of the proof"
       ]
     },
     {
@@ -126,7 +136,7 @@
     {
       "property": "NoSameAttempt",
       "requirement": "The same refused content never spends another attempt.",
-      "code": ["packages/engine/src/tasks/repeat.ts#export async function standingRefusal"],
+      "code": ["packages/engine/src/tasks/repeat.ts#export async function standsRefused"],
       "tests": [
         "packages/engine/test/ftie4.test.ts#a refusal that nothing changed is answered without spending an attempt"
       ]
@@ -134,9 +144,17 @@
     {
       "property": "CorrectionIsHeard",
       "requirement": "A correction can always be submitted.",
-      "code": ["packages/engine/src/tasks/repeat.ts#export async function standingRefusal"],
+      "code": ["packages/engine/src/tasks/repeat.ts#export async function standsRefused"],
       "tests": [
         "packages/engine/test/ftie4.test.ts#a refusal that nothing changed is answered without spending an attempt"
+      ]
+    },
+    {
+      "property": "RefusalIsTrue",
+      "requirement": "What is remembered as refused would really be refused.",
+      "code": ["packages/engine/src/tasks/repeat.ts#export async function rememberRefusal"],
+      "tests": [
+        "packages/engine/test/ftie4.test.ts#a correction made after the gates looked and before the refusal is written can be sent again"
       ]
     }
   ]
