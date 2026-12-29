@@ -39,6 +39,16 @@
       "types": "./dist/exec/index.d.ts",
       "default": "./dist/exec/index.js"
     },
+    "./observe": {
+      "@foker/source": "./src/observe/journal.ts",
+      "types": "./dist/observe/journal.d.ts",
+      "default": "./dist/observe/journal.js"
+    },
+    "./observe/work": {
+      "@foker/source": "./src/observe/work.ts",
+      "types": "./dist/observe/work.d.ts",
+      "default": "./dist/observe/work.js"
+    },
     "./git": {
       "@foker/source": "./src/git.ts",
       "types": "./dist/git.d.ts",

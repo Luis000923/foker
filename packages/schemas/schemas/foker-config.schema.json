@@ -336,6 +336,17 @@
         }
       }
     },
+    "experimental": {
+      "description": "Things that are being tried. All of them are off by default and can change or go away.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "observer": {
+          "description": "In Claude Code, foker sync adds hooks that open and submit a task by themselves from what changes on the disk (ADR-081). They give no permission, and every gate and check stays. Default: false.",
+          "type": "boolean"
+        }
+      }
+    },
     "commit_sanitizer": {
       "description": "Git Commit Sanitizer (ADR-045): limpia menciones internas de agentes (@claude, @codex…) de los mensajes de commit mediante los hooks prepare-commit-msg y commit-msg.",
       "type": "object",

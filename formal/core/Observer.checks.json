@@ -1,0 +1,236 @@
+{
+  "module": "Observer.tla",
+  "source": [
+    "packages/engine/src/observe/journal.ts",
+    "packages/engine/src/observe/fold.ts",
+    "packages/engine/src/observe/work.ts",
+    "packages/cli/src/observe/claude-code.ts"
+  ],
+  "configs": [
+    {
+      "cfg": "ObserverFast.cfg",
+      "profiles": ["fast", "standard", "deep", "release"],
+      "coverage": true
+    },
+    {
+      "cfg": "ObserverStandard.cfg",
+      "profiles": ["standard", "deep", "release"]
+    },
+    {
+      "cfg": "ObserverDeep.cfg",
+      "profiles": ["deep", "release"]
+    }
+  ],
+  "mutant_only_actions": [],
+  "mutants": [
+    {
+      "name": "shared",
+      "base": "ObserverFast.cfg",
+      "set": {
+        "Variant": "\"shared\""
+      },
+      "violates": "Isolated",
+      "defect": "Two sessions keep their open task in one record."
+    },
+    {
+      "name": "twice",
+      "base": "ObserverFast.cfg",
+      "set": {
+        "Variant": "\"twice\""
+      },
+      "violates": "Idempotent",
+      "defect": "An event that arrives again is told as a new one."
+    },
+    {
+      "name": "accuses",
+      "base": "ObserverFast.cfg",
+      "set": {
+        "Variant": "\"accuses\""
+      },
+      "violates": "NobodyIsAccused",
+      "defect": "A change that no tool names is said to be of the agent."
+    },
+    {
+      "name": "hidesloss",
+      "base": "ObserverFast.cfg",
+      "set": {
+        "Variant": "\"hidesloss\""
+      },
+      "violates": "NothingIsHidden",
+      "defect": "A change that no event explains is checked and not said."
+    },
+    {
+      "name": "eventsonly",
+      "base": "ObserverFast.cfg",
+      "set": {
+        "Variant": "\"eventsonly\""
+      },
+      "violates": "VerifiedIsProven",
+      "defect": "The evidence lists what the events tell and not what the disk has."
+    },
+    {
+      "name": "blindclose",
+      "base": "ObserverFast.cfg",
+      "set": {
+        "Variant": "\"blindclose\""
+      },
+      "violates": "VerifiedIsProven",
+      "defect": "The end is written without the answer of the engine."
+    },
+    {
+      "name": "approves",
+      "base": "ObserverFast.cfg",
+      "set": {
+        "Variant": "\"approves\""
+      },
+      "violates": "PauseIsKept",
+      "defect": "The observer goes on with a task that waits for a person."
+    },
+    {
+      "name": "trusts",
+      "base": "ObserverFast.cfg",
+      "set": {
+        "Variant": "\"trusts\"",
+        "Trusted": "FALSE"
+      },
+      "violates": "NoPrivilege",
+      "defect": "Without the trust of a person the work is verified."
+    },
+    {
+      "name": "reopens",
+      "base": "ObserverFast.cfg",
+      "set": {
+        "Variant": "\"reopens\""
+      },
+      "violates": "OneTask",
+      "defect": "A hook that is killed after begin leaves a second open task."
+    },
+    {
+      "name": "steals",
+      "base": "ObserverFast.cfg",
+      "set": {
+        "Variant": "\"steals\""
+      },
+      "violates": "LiveKeepsItsWork",
+      "defect": "A live session loses its open task to another one."
+    },
+    {
+      "name": "forgets",
+      "base": "ObserverFast.cfg",
+      "set": {
+        "Variant": "\"forgets\""
+      },
+      "violates": "NoOrphan",
+      "defect": "The end of a turn does not look for the task that a killed hook made, and it stays open."
+    }
+  ],
+  "witnesses": [
+    {
+      "name": "WitnessVerified",
+      "base": "ObserverFast.cfg",
+      "shows": "Work can be verified."
+    },
+    {
+      "name": "WitnessAdopted",
+      "base": "ObserverFast.cfg",
+      "shows": "A session can verify the work of one that was cut."
+    },
+    {
+      "name": "WitnessUnregistered",
+      "base": "ObserverFast.cfg",
+      "shows": "Work without a task is said."
+    }
+  ],
+  "trace": [
+    {
+      "property": "Isolated",
+      "requirement": "The open task of a session is of that session only.",
+      "code": [
+        "packages/engine/src/observe/journal.ts#export const sessionDir",
+        "packages/engine/src/observe/work.ts#export async function recoverWork"
+      ],
+      "tests": [
+        "packages/cli/test/observer.test.ts#each one has its task, and a file that the other one names is not its own"
+      ]
+    },
+    {
+      "property": "OneTask",
+      "requirement": "Repeated events and killed hooks leave one open task at most.",
+      "code": ["packages/engine/src/observe/work.ts#export async function openWork"],
+      "tests": [
+        "packages/cli/test/observer.test.ts#repeated: one task and one closing",
+        "packages/cli/test/observer.test.ts#a hook that is killed while it opens the task",
+        "packages/cli/test/observer.test.ts#twelve hooks at once lose nothing and open one task"
+      ]
+    },
+    {
+      "property": "VerifiedIsProven",
+      "requirement": "Verified needs the answer of the engine and evidence with every change of the disk.",
+      "code": ["packages/engine/src/observe/work.ts#verified: GOOD.has(state)"],
+      "tests": [
+        "packages/cli/test/observer.test.ts#registers, checks and closes the work without a word to the model or the person",
+        "packages/cli/test/observer.test.ts#nothing before the end: the work is said to be unregistered, never verified",
+        "packages/cli/test/observer.test.ts#a hook that is killed while it closes the task"
+      ]
+    },
+    {
+      "property": "NoPrivilege",
+      "requirement": "The observer adds no permission: without trust nothing is completed.",
+      "code": ["packages/engine/src/observe/work.ts#export async function closeWork"],
+      "tests": [
+        "packages/cli/test/observer.test.ts#without the trust of a person no check runs and nothing is verified",
+        "packages/cli/test/observer.test.ts#no hook ever answers about a permission"
+      ]
+    },
+    {
+      "property": "NobodyIsAccused",
+      "requirement": "A file is of the agent only when a tool that names it wrote it.",
+      "code": ["packages/engine/src/observe/fold.ts#export function fold"],
+      "tests": [
+        "packages/cli/test/observer.test.ts#a change with no tool running is not of the agent, and a mixed one is uncertain",
+        "packages/cli/test/observer.test.ts#in another order, or without one of the two ends",
+        "packages/cli/test/observer.test.ts#a person who writes a clean file just before the agent edits it is not forgotten"
+      ]
+    },
+    {
+      "property": "NothingIsHidden",
+      "requirement": "A change that no event explains is said.",
+      "code": ["packages/engine/src/observe/work.ts#function close("],
+      "tests": [
+        "packages/cli/test/observer.test.ts#in another order, or without one of the two ends",
+        "packages/cli/test/observer.test.ts#what is only in the evidence is said, and the author is not known"
+      ]
+    },
+    {
+      "property": "PauseIsKept",
+      "requirement": "Only a person ends the pause of a person.",
+      "code": ["packages/engine/src/observe/work.ts#A person decides from here"],
+      "tests": [
+        "packages/cli/test/observer.test.ts#a protected file stops the task, the pause is kept, and later work does not end it"
+      ]
+    },
+    {
+      "property": "Idempotent",
+      "requirement": "An event that arrives again changes nothing.",
+      "code": ["packages/engine/src/observe/fold.ts#done.has(call)"],
+      "tests": ["packages/cli/test/observer.test.ts#repeated: one task and one closing"]
+    },
+    {
+      "property": "LiveKeepsItsWork",
+      "requirement": "A session that is alive does not lose its task to another one.",
+      "code": ["packages/engine/src/observe/work.ts#if (!(await processEnded(process))) continue;"],
+      "tests": [
+        "packages/cli/test/observer.test.ts#a live session keeps its work when another one starts",
+        "packages/cli/test/observer.test.ts#another session goes on with the work of one that ended, and only one does"
+      ]
+    },
+    {
+      "property": "NoOrphan",
+      "requirement": "Work is said to have no task only when it has none.",
+      "code": ["packages/engine/src/observe/work.ts#async function findTask"],
+      "tests": [
+        "packages/cli/test/observer.test.ts#a hook that is killed after it made the task, and no other tool: the end of the turn finds that task"
+      ]
+    }
+  ]
+}
