@@ -16,11 +16,12 @@ direction, but they are too few to state a general effect, so this document give
 ## Decisions
 
 1. **What the task did not do is not its fault.** A path that was already changed at `begin` and is still the same does
-   not refuse the task. The sealed baseline keeps its exact mode and content. What cannot be proven to be the same (a
+   not refuse the task. The sealed baseline keeps its exact mode and content, and what the index holds for it. What cannot be proven to be the same (a
    submodule, a task that an earlier version began) keeps the strict answer. The path is named, stays under the policy and
    secret checks, and is not listed as work of the task. The strict mode with a mandatory commit does not change, because
    its commit takes the whole tree.
-2. **The same refusal is not evaluated twice.** No attempt is spent, and the end of the session does not ask for it.
+2. **The same refusal is not evaluated twice.** No attempt is spent, and the end of the session does not ask for it. Tasks
+   with a mandatory commit and units of Autofoker keep their attempts, because running out of them is what calls a person.
 3. **The hooks of the host write the record (not implemented in the product).** The baseline, the files of each tool
    call, the changes of others, the checks for an exact content and the recovery after a cut come from the start of the
    session, before and after a tool, and the end of the turn. The model gets text only when it has something to do.
@@ -31,6 +32,9 @@ direction, but they are too few to state a general effect, so this document give
 
 ## Limits
 
+- A change that is only in the index, in a file that was clean at `begin`, is not seen, as before this decision.
+- The record of a refusal is a file under `.foker/`. A process that can write there can make one submission wait until any
+  file changes; it cannot make one pass.
 - The snapshot of the tree leaves out generated folders and file modes. A change there in a file that was clean at `begin`
   is not seen, as before this decision. Files that were already changed are compared exactly.
 - A change made by somebody else while a tool of the agent runs cannot be told apart from the change of that tool.

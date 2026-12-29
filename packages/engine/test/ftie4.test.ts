@@ -16,7 +16,7 @@ import { loadSealed } from '../src/integrity/evidence.js';
 import { verifyCommit } from '../src/integrity/verify-commit.js';
 import { resolveTask } from '../src/resolve/index.js';
 import { TaskStore } from '../src/tasks/index.js';
-import { refusalFingerprint, rememberRefusal, standingRefusal } from '../src/tasks/repeat.js';
+import { rememberRefusal, standsRefused, submittedState } from '../src/tasks/repeat.js';
 import { submitTask } from '../src/tasks/transaction.js';
 
 /** Git en Windows no guarda symlinks (core.symlinks=false) ni el bit ejecutable (core.filemode=false). */
@@ -143,7 +143,7 @@ describe('FTIE-4 · Baseline Integrity Gate', () => {
     expect((await r.submit(id)).state).toBe('REJECTED');
     const { attempt } = await r.store.get(id);
     for (let i = 0; i < 4; i++)
-      await expect(r.submit(id)).rejects.toThrow(/nothing changed since it was refused.*README\.md/);
+      await expect(r.submit(id)).rejects.toThrow(/nothing changed since its scope was refused/);
     expect(await r.store.get(id)).toMatchObject({ attempt, state: 'RUNNING' });
     r.write('README.md', 'hola\n');
     r.write('src/f0.ts', 'export const v0 = 100;\n');
@@ -157,10 +157,8 @@ describe('FTIE-4 · Baseline Integrity Gate', () => {
     // Without trust the checks are blocked too.
     const untrusted = () => submitTask(r.root, id, { trustBaseDir: temp('ftie4-untrusted-') });
     expect((await untrusted()).state).toBe('REJECTED');
-    await expect(untrusted()).rejects.toThrow(/nothing changed since it was refused/);
-    expect(await standingRefusal(r.root, await new TaskStore(r.root).get(id))).toMatchObject({
-      findings: [{ rule: 'scope/out-of-scope', file: 'README.md' }],
-    });
+    await expect(untrusted()).rejects.toThrow(/nothing changed since its scope was refused/);
+    expect(await standsRefused(r.root, await new TaskStore(r.root).get(id))).toBe(true);
     // A commit of somebody else, or an unreadable record, lets it run again.
     writeFileSync(join(r.root, '.foker/state', `refused-${id}.json`), '{');
     expect((await r.submit(id)).state).toBe('REJECTED');
@@ -171,13 +169,17 @@ describe('FTIE-4 · Baseline Integrity Gate', () => {
     const id = await r.begin(['src/**']);
     r.write('README.md', 'outside\n');
     const task = await r.store.get(id);
-    const looked = await refusalFingerprint(r.root, task);
+    const looked = await submittedState(r.root, task);
     r.write('README.md', 'hola\n');
     const scope = { gate: 'scope', status: 'fail', findings: [{ rule: 'scope/out-of-scope', file: 'README.md' }] };
     await rememberRefusal(r.root, task, true, [scope] as never, looked);
-    expect(await standingRefusal(r.root, task)).toBeNull();
+    expect(await standsRefused(r.root, task)).toBe(false);
     r.write('README.md', 'outside\n');
-    expect(await standingRefusal(r.root, task)).not.toBeNull();
+    expect(await standsRefused(r.root, task)).toBe(true);
+    // Somebody wrote another file for the time of the gates only: the refusal is not about what was submitted.
+    r.write('README.md', 'hola\n');
+    await rememberRefusal(r.root, task, true, [scope] as never, await submittedState(r.root, task));
+    expect(await standsRefused(r.root, task)).toBe(false);
   });
 
   it('un cambio previo en ruta protegida bloquea', async () => {

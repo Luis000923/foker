@@ -7,7 +7,7 @@ import {
   matchGlobs,
   normalizePath,
   resolveConfig,
-  standingRefusal,
+  standsRefused,
   TaskStore,
 } from '@foker/engine';
 import type { TaskRecord } from '@foker/schemas';
@@ -507,7 +507,7 @@ export const policyCheckCommand: Command = {
       const running: TaskRecord[] = [];
       // A task whose submission would be refused again for the same reason waits for a person: asking for it is no use.
       for (const t of await new TaskStore(root).list())
-        if (t.state === 'RUNNING' && !(await standingRefusal(root, t))) running.push(t);
+        if (t.state === 'RUNNING' && !(await standsRefused(root, t))) running.push(t);
       const unfinished = running.length ? null : await unfinishedMigration(root);
       if (running.length === 0 && !unfinished) return { data: { allowed: true }, warnings: [], human: '', exitCode: 0 };
       const reason =

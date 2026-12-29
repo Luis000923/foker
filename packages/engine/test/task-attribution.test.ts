@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { hashCanonicalJson } from '@foker/core';
@@ -7,7 +7,7 @@ import type { TaskEvidence } from '@foker/schemas';
 import { afterEach, describe, expect, it } from 'vitest';
 import { approveLegacyTrust } from '../src/authz/trust.js';
 import { TaskStore } from '../src/tasks/index.js';
-import { standingRefusal } from '../src/tasks/repeat.js';
+import { standsRefused } from '../src/tasks/repeat.js';
 import { submitTask } from '../src/tasks/transaction.js';
 
 const dirs: string[] = [];
@@ -115,7 +115,7 @@ describe('what a task answers for', () => {
     const id = await p.begin();
     chmodSync(join(p.root, 'run.sh'), 0o755);
     expect((await p.submit(id)).state).toBe('REJECTED');
-    await expect(p.submit(id)).rejects.toThrow(/nothing changed since it was refused/);
+    await expect(p.submit(id)).rejects.toThrow(/nothing changed since its scope was refused/);
     chmodSync(join(p.root, 'run.sh'), 0o644);
     expect((await p.submit(id)).state).toBe('COMPLETED');
   });
@@ -180,14 +180,64 @@ describe('what a task answers for', () => {
     expect((await p.submit(id)).state).not.toBe('COMPLETED');
   });
 
+  it.each<[string, Step]>([
+    ['the working copy is staged over the version of the person', (p) => git(p.root, 'add', 'run.sh')],
+    [
+      'another content is put only in the index',
+      (p) => {
+        const oid = execFileSync('git', ['hash-object', '-w', '--stdin'], { cwd: p.root, input: 'hidden\n' });
+        git(p.root, 'update-index', '--cacheinfo', `100644,${String(oid).trim()},run.sh`);
+      },
+    ],
+    ['the version of the person is taken out of the index', (p) => git(p.root, 'reset', '-q', '--', 'run.sh')],
+  ])('the index of the person is part of the proof: %s', async (_name, later) => {
+    const p = await project();
+    p.put('run.sh', 'staged by a person\n');
+    git(p.root, 'add', 'run.sh');
+    p.put('run.sh', 'and not staged\n');
+    const id = await p.begin();
+    later(p);
+    expect((await p.submit(id)).state).toBe('REJECTED');
+  });
+
+  it.each([
+    ['a mandatory commit', { commit_required: true }],
+    ['a unit of Autofoker', { item_id: 'T-1' }],
+  ])('%s keeps its attempts: they run out and somebody is called', async (_name, extra) => {
+    const p = await project();
+    const id = await p.begin(extra);
+    p.put('run.sh', 'outside\n');
+    const states = [];
+    for (let i = 0; i < 3; i++) states.push((await p.submit(id)).state);
+    expect(states.at(-1)).toBe('FAILED');
+    expect(await standsRefused(p.root, await p.store.get(id))).toBe(false);
+  });
+
+  it('thousands of files that were there are read a few at a time', async () => {
+    const p = await project();
+    for (let i = 0; i < 400; i++) p.put(`data/${i}.txt`, `${i}\n`);
+    let open = 0;
+    let most = 0;
+    const { exactly } = await import('../src/tasks/baseline.js');
+    const paths = Array.from({ length: 400 }, (_, i) => `data/${i}.txt`);
+    const watch = setInterval(() => {
+      open = process.platform === 'linux' ? readdirSync('/proc/self/fd').length : 0;
+      most = Math.max(most, open);
+    }, 0);
+    const before = process.platform === 'linux' ? readdirSync('/proc/self/fd').length : 0;
+    expect(Object.keys(await exactly(p.root, paths))).toHaveLength(400);
+    clearInterval(watch);
+    expect(most - before).toBeLessThan(64);
+  });
+
   it('a new process still knows the refusal after an interruption, and a commit by somebody else ends it', async () => {
     const p = await project();
     const id = await p.begin();
     p.put('run.sh', 'outside\n');
     expect((await p.submit(id)).state).toBe('REJECTED');
     const again = new TaskStore(p.root);
-    expect(await standingRefusal(p.root, await again.get(id))).not.toBeNull();
+    expect(await standsRefused(p.root, await again.get(id))).toBe(true);
     git(p.root, 'commit', '-qam', 'somebody else');
-    expect(await standingRefusal(p.root, await again.get(id))).toBeNull();
+    expect(await standsRefused(p.root, await again.get(id))).toBe(false);
   });
 });

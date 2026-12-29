@@ -97,10 +97,30 @@ export function projectBaseline(baseline: TaskBaseline): TaskBaseline & {
     dirty_files_truncated: baseline.dirty_files.length > dirty_files.length,
   };
 }
-/** What a path is, exactly. Empty when it cannot be told from its parent folder (a submodule, a socket). */
-export async function exactly(root: string, path: string): Promise<string> {
-  const entry = await currentEntry(root, path, 'sha256');
-  return !entry ? 'absent' : entry.mode === 'other' ? '' : `${entry.mode}:${entry.oid}`;
+/**
+ * What each path is, exactly: mode and content of the file, and of what the index holds for it. Empty when it cannot be
+ * told (a submodule, a socket, an index that does not answer). A few at a time: a person can have thousands.
+ */
+export async function exactly(root: string, paths: readonly string[]): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
+  if (!paths.length) return out;
+  const staged = new Map<string, string>();
+  const index = await gitRead(root, ['ls-files', '--stage', '-z', '--', '.']);
+  for (const entry of index?.split('\0') ?? []) {
+    const tab = entry.indexOf('\t');
+    if (tab < 0) continue;
+    const path = entry.slice(tab + 1);
+    staged.set(path, `${staged.get(path) ?? ''} ${entry.slice(0, tab)}`);
+  }
+  for (let from = 0; from < paths.length; from += 16)
+    await Promise.all(
+      paths.slice(from, from + 16).map(async (path) => {
+        const entry = await currentEntry(root, path, 'sha256');
+        const file = !entry ? 'absent' : entry.mode === 'other' ? '' : `${entry.mode}:${entry.oid}`;
+        out[path] = file && index !== null ? `${file}${staged.get(path) ?? ' unstaged'}` : '';
+      }),
+    );
+  return out;
 }
 export async function captureBaseline(
   root: string,
@@ -118,7 +138,7 @@ export async function captureBaseline(
   const baseline: BaselineSnapshot = {
     snapshot,
     tree,
-    dirty: Object.fromEntries(await Promise.all(dirty_files.map(async (path) => [path, await exactly(root, path)]))),
+    dirty: await exactly(root, dirty_files),
     mode: ignored ? 'git' : 'none',
     exclusions: { files: [...(ignored?.files ?? [])].sort(), directories: [...(ignored?.directories ?? [])].sort() },
   };
@@ -131,10 +151,8 @@ export async function captureBaseline(
  */
 export async function untouchedSinceBegin(root: string, task: TaskRecord): Promise<Set<string>> {
   const { dirty = {} } = await loadBaseline(root, task);
-  const same = await Promise.all(
-    task.baseline.dirty_files.map(async (path) => !!dirty[path] && dirty[path] === (await exactly(root, path))),
-  );
-  return new Set(task.baseline.dirty_files.filter((_, i) => same[i]));
+  const now = await exactly(root, task.baseline.dirty_files);
+  return new Set(task.baseline.dirty_files.filter((path) => dirty[path] && dirty[path] === now[path]));
 }
 async function loadBaseline(root: string, task: TaskRecord): Promise<BaselineSnapshot> {
   let baseline: BaselineSnapshot;

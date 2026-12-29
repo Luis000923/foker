@@ -215,8 +215,6 @@ describe('recovery gate', () => {
     const two = await reconcile(env.root, opts);
     expect(two.recoveries?.[0]).toMatchObject({ allowed: true, reason: 'new_information' });
     // A new attempt that fails exactly the same way brings no new information: refused, recorded once.
-    // The file changes, because the same content outside the scope is not evaluated again (tasks/repeat.ts).
-    env.write('work.txt', 'y\n');
     expect((await submitTask(env.root, brief.task_id as string, { trustBaseDir: env.trustBaseDir })).attempt).toBe(2);
     const three = await reconcile(env.root, opts);
     expect(three.recoveries?.[0]).toMatchObject({ allowed: false, reason: 'same_fingerprint' });
