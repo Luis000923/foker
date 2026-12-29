@@ -1,0 +1,161 @@
+{
+  "module": "TaskScope.tla",
+  "source": [
+    "packages/engine/src/tasks/gates.ts",
+    "packages/engine/src/tasks/repeat.ts",
+    "packages/engine/src/tasks/baseline.ts"
+  ],
+  "configs": [
+    {
+      "cfg": "TaskScopeFast.cfg",
+      "profiles": ["fast", "standard", "deep", "release"],
+      "coverage": true
+    },
+    {
+      "cfg": "TaskScopeStandard.cfg",
+      "profiles": ["standard", "deep", "release"]
+    },
+    {
+      "cfg": "TaskScopeDeep.cfg",
+      "profiles": ["deep", "release"]
+    }
+  ],
+  "mutant_only_actions": [],
+  "mutants": [
+    {
+      "name": "refusesold",
+      "base": "TaskScopeFast.cfg",
+      "set": {
+        "Variant": "\"refusesold\""
+      },
+      "violates": "OldWorkIsNoFault",
+      "defect": "A file that was changed before the task, outside its scope and untouched, refuses it (before the fix)."
+    },
+    {
+      "name": "hidestouched",
+      "base": "TaskScopeFast.cfg",
+      "set": {
+        "Variant": "\"hidestouched\""
+      },
+      "violates": "OutsideIsSeen",
+      "defect": "A file that was changed before the task is never looked at again."
+    },
+    {
+      "name": "commitsold",
+      "base": "TaskScopeFast.cfg",
+      "set": {
+        "Variant": "\"commitsold\""
+      },
+      "violates": "OldWorkIsNotTaken",
+      "defect": "The task lists the earlier work of others as its own."
+    },
+    {
+      "name": "repeats",
+      "base": "TaskScopeFast.cfg",
+      "set": {
+        "Variant": "\"repeats\""
+      },
+      "violates": "NoSameAttempt",
+      "defect": "The same refused content spends another attempt."
+    },
+    {
+      "name": "stuck",
+      "base": "TaskScopeFast.cfg",
+      "set": {
+        "Variant": "\"stuck\""
+      },
+      "violates": "CorrectionIsHeard",
+      "defect": "A refusal stands although a file changed."
+    },
+    {
+      "name": "trustssnapshot",
+      "base": "TaskScopeFast.cfg",
+      "set": {
+        "Variant": "\"trustssnapshot\""
+      },
+      "violates": "OutsideIsSeen",
+      "defect": "A file that was already changed counts as untouched when the snapshot of the tree cannot see its change."
+    },
+    {
+      "name": "blindrecord",
+      "base": "TaskScopeFast.cfg",
+      "set": {
+        "Variant": "\"blindrecord\""
+      },
+      "violates": "RefusalIsTrue",
+      "defect": "A refusal is kept for a state that is not the one the gates judged."
+    }
+  ],
+  "witnesses": [
+    {
+      "name": "WitnessOldWork",
+      "base": "TaskScopeFast.cfg",
+      "shows": "A task completes with old work of others in the tree."
+    },
+    {
+      "name": "WitnessCorrected",
+      "base": "TaskScopeFast.cfg",
+      "shows": "A refused task is corrected and completes."
+    },
+    {
+      "name": "WitnessFailed",
+      "base": "TaskScopeFast.cfg",
+      "shows": "The attempts can run out."
+    }
+  ],
+  "trace": [
+    {
+      "property": "OldWorkIsNoFault",
+      "requirement": "Work that was there and nobody touched is never the reason of a refusal.",
+      "code": ["packages/engine/src/tasks/gates.ts#scope/preexisting-untouched"],
+      "tests": [
+        "packages/engine/test/ftie4.test.ts#a file that was already changed and stays the same is named",
+        "packages/engine/test/task-attribution.test.ts#earlier work is kept, named and not refused"
+      ]
+    },
+    {
+      "property": "OutsideIsSeen",
+      "requirement": "What is written outside the scope after the task began never completes it, except in a clean file that the snapshot leaves out.",
+      "code": [
+        "packages/engine/src/tasks/gates.ts#scope/preexisting-untouched",
+        "packages/engine/src/tasks/baseline.ts#export async function untouchedSinceBegin"
+      ],
+      "tests": [
+        "packages/engine/test/ftie4.test.ts#what changes outside the scope after begin does not pass",
+        "packages/engine/test/task-attribution.test.ts#what somebody changes again after begin is refused, whoever it was",
+        "packages/engine/test/task-attribution.test.ts#a mode that changes is a change, and putting it back is heard",
+        "packages/engine/test/task-attribution.test.ts#what Git holds of the person is part of the proof"
+      ]
+    },
+    {
+      "property": "OldWorkIsNotTaken",
+      "requirement": "The task never lists earlier work of others as its own.",
+      "code": ["packages/engine/src/tasks/gates.ts#!foreign.has(c.path)"],
+      "tests": ["packages/engine/test/ftie4.test.ts#a file that was already changed and stays the same is named"]
+    },
+    {
+      "property": "NoSameAttempt",
+      "requirement": "The same refused content never spends another attempt.",
+      "code": ["packages/engine/src/tasks/repeat.ts#export async function standsRefused"],
+      "tests": [
+        "packages/engine/test/ftie4.test.ts#a refusal that nothing changed is answered without spending an attempt"
+      ]
+    },
+    {
+      "property": "CorrectionIsHeard",
+      "requirement": "A correction can always be submitted.",
+      "code": ["packages/engine/src/tasks/repeat.ts#export async function standsRefused"],
+      "tests": [
+        "packages/engine/test/ftie4.test.ts#a refusal that nothing changed is answered without spending an attempt"
+      ]
+    },
+    {
+      "property": "RefusalIsTrue",
+      "requirement": "What is remembered as refused would really be refused.",
+      "code": ["packages/engine/src/tasks/repeat.ts#export async function rememberRefusal"],
+      "tests": [
+        "packages/engine/test/ftie4.test.ts#a correction made after the gates looked and before the refusal is written can be sent again"
+      ]
+    }
+  ]
+}

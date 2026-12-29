@@ -165,6 +165,17 @@ that the code was proved.
 | `NoStolenJournal` | Nobody consumes the journal of a creation in progress. | `nolock` | engine/src/tasks/index.ts: this.locked(id | engine/test/task-begin-formal.test.ts: writes the first transaction under the lock of the task |
 | `BeginAnswers` | Every creation ends with a task or an error. | `nolock-live` | engine/src/tasks/index.ts: async begin( | engine/test/task-begin-formal.test.ts: before the event: nothing was created |
 
+## TaskScope
+
+| Property | Requirement | Mutants detected | Code | Tests |
+| --- | --- | --- | --- | --- |
+| `OldWorkIsNoFault` | Work that was there and nobody touched is never the reason of a refusal. | `refusesold` | engine/src/tasks/gates.ts: scope/preexisting-untouched | engine/test/ftie4.test.ts: a file that was already changed and stays the same is named<br>engine/test/task-attribution.test.ts: earlier work is kept, named and not refused |
+| `OutsideIsSeen` | What is written outside the scope after the task began never completes it, except in a clean file that the snapshot leaves out. | `hidestouched`, `trustssnapshot` | engine/src/tasks/gates.ts: scope/preexisting-untouched<br>engine/src/tasks/baseline.ts: export async function untouchedSinceBegin | engine/test/ftie4.test.ts: what changes outside the scope after begin does not pass<br>engine/test/task-attribution.test.ts: what somebody changes again after begin is refused, whoever it was<br>engine/test/task-attribution.test.ts: a mode that changes is a change, and putting it back is heard<br>engine/test/task-attribution.test.ts: what Git holds of the person is part of the proof |
+| `OldWorkIsNotTaken` | The task never lists earlier work of others as its own. | `commitsold` | engine/src/tasks/gates.ts: !foreign.has(c.path) | engine/test/ftie4.test.ts: a file that was already changed and stays the same is named |
+| `NoSameAttempt` | The same refused content never spends another attempt. | `repeats` | engine/src/tasks/repeat.ts: export async function standsRefused | engine/test/ftie4.test.ts: a refusal that nothing changed is answered without spending an attempt |
+| `CorrectionIsHeard` | A correction can always be submitted. | `stuck` | engine/src/tasks/repeat.ts: export async function standsRefused | engine/test/ftie4.test.ts: a refusal that nothing changed is answered without spending an attempt |
+| `RefusalIsTrue` | What is remembered as refused would really be refused. | `blindrecord` | engine/src/tasks/repeat.ts: export async function rememberRefusal | engine/test/ftie4.test.ts: a correction made after the gates looked and before the refusal is written can be sent again |
+
 ## TaskTxn
 
 | Property | Requirement | Mutants detected | Code | Tests |

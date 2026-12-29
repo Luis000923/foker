@@ -5,6 +5,8 @@ import { DEFAULT_POLICY } from '@foker/policy';
 import type { TaskBaseline, TaskChange, TaskRecord } from '@foker/schemas';
 import { loadConfig } from '../config.js';
 import { type GitIgnored, gitDirtyFiles, gitIgnoredPaths, gitRead } from '../git.js';
+import { currentEntry } from '../integrity/baseline-gate.js';
+import { gitRaw, splitZ } from '../integrity/git-io.js';
 import { pathInScope } from '../scope.js';
 import { atomicJson } from './storage.js';
 export interface BaselineSnapshot {
@@ -12,6 +14,8 @@ export interface BaselineSnapshot {
   tree: Record<string, string>;
   mode?: 'git' | 'none';
   exclusions?: { files: string[]; directories: string[] };
+  /** Mode and content of each path that was already changed; `tree` has no mode and leaves out generated folders. */
+  dirty?: Record<string, string>;
 }
 export class BaselineTamperedError extends Error {
   constructor() {
@@ -94,6 +98,49 @@ export function projectBaseline(baseline: TaskBaseline): TaskBaseline & {
     dirty_files_truncated: baseline.dirty_files.length > dirty_files.length,
   };
 }
+/** What Git holds for each path: its entry in HEAD and in the index, with the flags that hide a change from `git status`. */
+async function heldByGit(root: string, paths: readonly string[]): Promise<Map<string, string>> {
+  // Reading a partial clone never goes to the network.
+  const read = async (args: string[]) => splitZ((await gitRaw(root, args, { env: { GIT_NO_LAZY_FETCH: '1' } })).stdout);
+  const held = new Map<string, string>();
+  // Only the paths that are asked for, and as many as every system admits in one command.
+  for (let from = 0; from < paths.length; ) {
+    const batch: string[] = [];
+    for (let size = 0; from < paths.length && size < 16_000; from++) {
+      batch.push(`:(literal)${paths[from]}`);
+      size += (paths[from] as string).length * 2 + 16;
+    }
+    const [head, index] = await Promise.all([
+      read(['ls-tree', '-z', 'HEAD', '--', ...batch]),
+      read(['ls-files', '--stage', '-v', '-z', '--', ...batch]),
+    ]);
+    for (const [where, entries] of Object.entries({ head, index }))
+      for (const entry of entries) {
+        const tab = entry.indexOf('\t');
+        const path = entry.slice(tab + 1);
+        if (tab > 0) held.set(path, `${held.get(path) ?? ''} ${where} ${entry.slice(0, tab)}`);
+      }
+  }
+  return held;
+}
+/**
+ * What each path is, exactly: mode and content of the file, and what Git holds for it. Empty when it cannot be told (a
+ * submodule, a socket, a Git that does not answer): nothing is proven then. A few at a time: a person can have thousands.
+ * @param gitRoot the project of the person, when `root` is a copy of it that has an index of its own
+ */
+export async function exactly(root: string, paths: readonly string[], gitRoot = root): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
+  const held = await heldByGit(gitRoot, paths).catch(() => null);
+  for (let from = 0; from < paths.length; from += 16)
+    await Promise.all(
+      paths.slice(from, from + 16).map(async (path) => {
+        const entry = await currentEntry(root, path, 'sha256');
+        const file = !entry ? 'absent' : entry.mode === 'other' ? '' : `${entry.mode}:${entry.oid}`;
+        out[path] = file && held ? `${file}${held.get(path) ?? ''}` : '';
+      }),
+    );
+  return out;
+}
 export async function captureBaseline(
   root: string,
   id: string,
@@ -110,13 +157,23 @@ export async function captureBaseline(
   const baseline: BaselineSnapshot = {
     snapshot,
     tree,
+    dirty: await exactly(root, dirty_files),
     mode: ignored ? 'git' : 'none',
     exclusions: { files: [...(ignored?.files ?? [])].sort(), directories: [...(ignored?.directories ?? [])].sort() },
   };
   await atomicJson(join(root, '.foker/tasks', `${id}.baseline.json`), baseline);
   return { git_head, dirty_files, snapshot_hash: hash(baseline) };
 }
-export async function diffSinceBaseline(root: string, task: TaskRecord, configPath?: string): Promise<TaskChange[]> {
+/**
+ * Paths that were already changed at `begin` and are proven to be the same now. What cannot be proven is not in it: a
+ * submodule, or a task that an earlier version began.
+ */
+export async function untouchedSinceBegin(root: string, task: TaskRecord, gitRoot = root): Promise<Set<string>> {
+  const { dirty = {} } = await loadBaseline(root, task);
+  const now = await exactly(root, task.baseline.dirty_files, gitRoot);
+  return new Set(task.baseline.dirty_files.filter((path) => dirty[path] && dirty[path] === now[path]));
+}
+async function loadBaseline(root: string, task: TaskRecord): Promise<BaselineSnapshot> {
   let baseline: BaselineSnapshot;
   try {
     baseline = JSON.parse(
@@ -139,6 +196,10 @@ export async function diffSinceBaseline(root: string, task: TaskRecord, configPa
       !Array.isArray(baseline.exclusions?.directories))
   )
     throw new BaselineTamperedError();
+  return baseline;
+}
+export async function diffSinceBaseline(root: string, task: TaskRecord, configPath?: string): Promise<TaskChange[]> {
+  const baseline = await loadBaseline(root, task);
   const ignored =
     baseline.mode === 'git'
       ? ((await gitIgnoredPaths(root)) ?? {

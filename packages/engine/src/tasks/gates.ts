@@ -32,7 +32,7 @@ import { pathInScope } from '../scope.js';
 import { checkSecurity } from '../security.js';
 import { effectiveWritePaths, loadSkill } from '../skills/index.js';
 import { checkSyntax, type SyntaxReport, summarizeSyntax } from '../syntax.js';
-import { BaselineTamperedError, diffSinceBaseline, treeSnapshot } from './baseline.js';
+import { BaselineTamperedError, diffSinceBaseline, treeSnapshot, untouchedSinceBegin } from './baseline.js';
 import { acquireLock } from './storage.js';
 
 export type Options = { trustBaseDir?: string; configPath?: string };
@@ -378,6 +378,8 @@ export async function evaluate(
   const started_at = new Date().toISOString();
   const gates: GateResult[] = [];
   let changes: TaskChange[] = [];
+  const untouched = new Set<string>();
+  const foreign = new Set<string>();
   let map_hash = hash({});
   let secretFixOnly = false;
   try {
@@ -400,6 +402,9 @@ export async function evaluate(
         )
       ).filter((c) => !ctx.dropChanges?.has(c.path));
       if (ctx.out) ctx.out.preexisting = preexisting;
+      // Still as `begin` found it: the task did not do it. With a mandatory commit the tree of the task takes it.
+      if (!task.commit_required)
+        for (const path of await untouchedSinceBegin(root, task, ctx.trustRoot)) untouched.add(path);
       changes = [...changes, ...preexisting.map(({ path, change }) => ({ path, change }))].sort((a, b) =>
         a.path < b.path ? -1 : a.path > b.path ? 1 : 0,
       );
@@ -479,7 +484,17 @@ export async function evaluate(
     let dependencyChange = false;
     for (const change of changes) {
       const inScope = effectiveWritePaths(task.scope.paths, skill?.permissions ?? {})(change.path);
-      if (!inScope && !approvedPaths.has(change.path)) {
+      if (!inScope && untouched.has(change.path)) {
+        // It is not refused and it is not part of the task either; policy and secrets still look at it below.
+        foreign.add(change.path);
+        scope.findings.push({
+          file: change.path,
+          rule: 'scope/preexisting-untouched',
+          severity: 'warning',
+          message:
+            'Changed before the task began and untouched since: not part of this task, a person decides about it',
+        });
+      } else if (!inScope && !approvedPaths.has(change.path)) {
         const approval = change.change === 'deleted' && loaded.policy.approval_required.file_deletions_outside_scope;
         if (!approval || scope.status === 'pass') scope.status = approval ? 'approval_required' : 'fail';
         scope.findings.push({ file: change.path, rule: 'scope/out-of-scope', message: 'Archivo fuera de alcance' });
@@ -650,7 +665,7 @@ export async function evaluate(
     started_at,
     finished_at: new Date().toISOString(),
     map_hash,
-    changes,
+    changes: changes.filter((c) => !foreign.has(c.path)),
     gates,
     result,
   };

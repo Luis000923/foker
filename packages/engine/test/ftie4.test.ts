@@ -16,6 +16,7 @@ import { loadSealed } from '../src/integrity/evidence.js';
 import { verifyCommit } from '../src/integrity/verify-commit.js';
 import { resolveTask } from '../src/resolve/index.js';
 import { TaskStore } from '../src/tasks/index.js';
+import { rememberRefusal, standsRefused, submittedState } from '../src/tasks/repeat.js';
 import { submitTask } from '../src/tasks/transaction.js';
 
 /** Git en Windows no guarda symlinks (core.symlinks=false) ni el bit ejecutable (core.filemode=false). */
@@ -81,6 +82,8 @@ const reason = (p: Promise<unknown>) =>
     (e: unknown) => (e instanceof AuthorizationError ? e.reason : String((e as Error).message)),
   );
 
+type Repo = Awaited<ReturnType<typeof repo>>;
+
 describe('FTIE-4 · Baseline Integrity Gate', () => {
   it('regresión FTIE-3: 45 cambios previos a begin entran en el delta y en la evidencia', async () => {
     const r = await repo();
@@ -95,15 +98,88 @@ describe('FTIE-4 · Baseline Integrity Gate', () => {
     expect(sealed.preexisting?.trusted_base).toBe(git(r.root, 'rev-parse', 'HEAD'));
   });
 
-  it('un cambio previo fuera de alcance no se excluye por abrir la tarea después', async () => {
+  it('a file that was already changed and stays the same is named, not refused, and is not of the task', async () => {
     const r = await repo();
-    r.write('README.md', 'cambiado antes de begin\n');
+    r.write('README.md', 'changed before begin\n');
+    r.write('notes.json', '{}\n');
     const id = await r.begin(['src/**']);
+    r.write('src/f0.ts', 'export const v0 = 100;\n');
     const out = await r.submit(id);
-    expect(out.state).toBe('REJECTED');
+    expect(out.state).toBe('COMPLETED');
     const v1 = JSON.parse(readFileSync(join(r.root, out.evidence as string), 'utf8')) as TaskEvidence;
+    expect(v1.changes.map((c) => c.path)).toEqual(['src/f0.ts']);
     const scope = v1.gates.find((g) => g.gate === 'scope');
-    expect(scope?.findings.map((f) => f.file)).toContain('README.md');
+    expect(scope?.findings.map((f) => [f.file, f.rule, f.severity])).toEqual([
+      ['README.md', 'scope/preexisting-untouched', 'warning'],
+      ['notes.json', 'scope/preexisting-untouched', 'warning'],
+    ]);
+    const sealed = await sealedOf(r.root, out.evidence as string);
+    expect(sealed.preexisting?.changes.map((c) => c.path)).toEqual(['README.md', 'notes.json']);
+  });
+
+  it.each([
+    ['edited again', 'REJECTED', (r: Repo) => r.write('README.md', 'and again\n')],
+    ['deleted', 'AWAITING_APPROVAL', (r: Repo) => rmSync(join(r.root, 'README.md'))],
+    ['another file, new', 'REJECTED', (r: Repo) => r.write('other.txt', 'x\n')],
+  ])('what changes outside the scope after begin does not pass: %s', async (_name, state, change) => {
+    const r = await repo();
+    r.write('README.md', 'changed before begin\n');
+    const id = await r.begin(['src/**']);
+    change(r);
+    expect((await r.submit(id)).state).toBe(state);
+  });
+
+  it('a secret in a file that was already changed still blocks', async () => {
+    const r = await repo();
+    r.write('README.md', `token = "ghp_${'a1B2'.repeat(9)}"\n`);
+    const id = await r.begin(['src/**']);
+    expect((await r.submit(id)).state).toBe('BLOCKED');
+  });
+
+  it('a refusal that nothing changed is answered without spending an attempt, until something changes', async () => {
+    const r = await repo();
+    const id = await r.begin(['src/**']);
+    r.write('README.md', 'outside\n');
+    expect((await r.submit(id)).state).toBe('REJECTED');
+    const { attempt } = await r.store.get(id);
+    for (let i = 0; i < 4; i++)
+      await expect(r.submit(id)).rejects.toThrow(/nothing changed since its scope was refused/);
+    expect(await r.store.get(id)).toMatchObject({ attempt, state: 'RUNNING' });
+    r.write('README.md', 'hola\n');
+    r.write('src/f0.ts', 'export const v0 = 100;\n');
+    expect((await r.submit(id)).state).toBe('COMPLETED');
+  });
+
+  it('another failed gate does not make the same refusal spend attempts, and a new process remembers it', async () => {
+    const r = await repo();
+    const id = await r.begin(['src/**']);
+    r.write('README.md', 'outside\n');
+    // Without trust the checks are blocked too.
+    const untrusted = () => submitTask(r.root, id, { trustBaseDir: temp('ftie4-untrusted-') });
+    expect((await untrusted()).state).toBe('REJECTED');
+    await expect(untrusted()).rejects.toThrow(/nothing changed since its scope was refused/);
+    expect(await standsRefused(r.root, await new TaskStore(r.root).get(id))).toBe(true);
+    // A commit of somebody else, or an unreadable record, lets it run again.
+    writeFileSync(join(r.root, '.foker/state', `refused-${id}.json`), '{');
+    expect((await r.submit(id)).state).toBe('REJECTED');
+  });
+
+  it('a correction made after the gates looked and before the refusal is written can be sent again', async () => {
+    const r = await repo();
+    const id = await r.begin(['src/**']);
+    r.write('README.md', 'outside\n');
+    const task = await r.store.get(id);
+    const looked = await submittedState(r.root, task);
+    r.write('README.md', 'hola\n');
+    const scope = { gate: 'scope', status: 'fail', findings: [{ rule: 'scope/out-of-scope', file: 'README.md' }] };
+    await rememberRefusal(r.root, task, true, [scope] as never, looked);
+    expect(await standsRefused(r.root, task)).toBe(false);
+    r.write('README.md', 'outside\n');
+    expect(await standsRefused(r.root, task)).toBe(true);
+    // Somebody wrote another file for the time of the gates only: the refusal is not about what was submitted.
+    r.write('README.md', 'hola\n');
+    await rememberRefusal(r.root, task, true, [scope] as never, await submittedState(r.root, task));
+    expect(await standsRefused(r.root, task)).toBe(false);
   });
 
   it('un cambio previo en ruta protegida bloquea', async () => {

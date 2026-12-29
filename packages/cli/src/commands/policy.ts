@@ -7,8 +7,10 @@ import {
   matchGlobs,
   normalizePath,
   resolveConfig,
+  standsRefused,
   TaskStore,
 } from '@foker/engine';
+import type { TaskRecord } from '@foker/schemas';
 import { findProjectRoot, PROJECT_MARKER } from '../root.js';
 import { type Command, flag } from '../types.js';
 import { judgeSearch, SAFE_FORMS } from './search-guard.js';
@@ -502,7 +504,10 @@ export const policyCheckCommand: Command = {
 
     if (hook && (ctx.flags['event'] === 'stop' || input.hook_event_name === 'Stop')) {
       if (input.stop_hook_active) return { data: { allowed: true }, warnings: [], human: '', exitCode: 0 };
-      const running = (await new TaskStore(root).list()).filter((t) => t.state === 'RUNNING');
+      const running: TaskRecord[] = [];
+      // A task whose submission would be refused again for the same reason waits for a person: asking for it is no use.
+      for (const t of await new TaskStore(root).list())
+        if (t.state === 'RUNNING' && !(await standsRefused(root, t))) running.push(t);
       const unfinished = running.length ? null : await unfinishedMigration(root);
       if (running.length === 0 && !unfinished) return { data: { allowed: true }, warnings: [], human: '', exitCode: 0 };
       const reason =

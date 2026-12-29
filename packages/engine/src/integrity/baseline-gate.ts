@@ -63,7 +63,8 @@ export async function probePath(path: string, readData: boolean): Promise<PathPr
   }
 }
 
-async function currentEntry(root: string, path: string, format: 'sha1' | 'sha256') {
+/** Type, mode and Git object of a path as it is now; `null` when it is not there. */
+export async function currentEntry(root: string, path: string, format: 'sha1' | 'sha256') {
   const full = join(root, path);
   const probe = await probePath(full, true);
   if (probe.kind === 'missing') return null;

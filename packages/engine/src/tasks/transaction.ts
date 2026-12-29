@@ -53,6 +53,7 @@ import {
   withFloor,
 } from './gates.js';
 import { TaskStore } from './index.js';
+import { rememberRefusal, standsRefused, submittedState } from './repeat.js';
 
 /**
  * Validation Transaction Engine (FTIE-2).
@@ -529,6 +530,12 @@ export async function submitTask(
           throw error;
       }
     }
+    if (await standsRefused(root, initial, options.configPath))
+      throw new FokerError(
+        'FKR-TSK-002',
+        `Not submitted again: nothing changed since its scope was refused, so the answer is the same and no attempt was spent. The files are in the evidence of the last attempt (foker task status ${taskId}). Correct them, or leave the task as it is, tell the person and go on with other work.`,
+      );
+    const submitted = await submittedState(root, initial, options.configPath).catch(() => null);
     const task = await store.submit(taskId, true);
     const outcome = await runTransaction(root, task, { ...options, purpose: 'submit' });
     const evidence = outcome.v1;
@@ -541,6 +548,7 @@ export async function submitTask(
         ? 'baseline_tampered'
         : 'validation');
     const record = await store.finishValidation(taskId, evidence, reason);
+    await rememberRefusal(root, record, evidence.result === 'REJECTED', evidence.gates, submitted);
     const files = await readdir(join(root, `.foker/runs/${taskId}/${task.attempt}`));
     const refs = files
       .filter((f) => /^evidence(?:\.\d+)?\.json$/.test(f))
