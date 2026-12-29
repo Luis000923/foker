@@ -124,7 +124,7 @@
         "packages/engine/test/ftie4.test.ts#what changes outside the scope after begin does not pass",
         "packages/engine/test/task-attribution.test.ts#what somebody changes again after begin is refused, whoever it was",
         "packages/engine/test/task-attribution.test.ts#a mode that changes is a change, and putting it back is heard",
-        "packages/engine/test/task-attribution.test.ts#the index of the person is part of the proof"
+        "packages/engine/test/task-attribution.test.ts#what Git holds of the person is part of the proof"
       ]
     },
     {
