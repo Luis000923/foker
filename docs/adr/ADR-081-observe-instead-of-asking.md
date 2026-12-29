@@ -49,6 +49,32 @@ direction, but they are too few to state a general effect, so this document give
 - A minimal core that is written again: the same effect for the model, with the cost of a migration and of proving again
   the guarantees of the present core.
 
+## Experimental observer
+
+`experimental: { observer: true }` in `foker.config.yaml`, then `foker sync`. Off by default; without it nothing changes.
+Claude Code only. The external launcher (ADR-066) is not supported yet and keeps the present behaviour.
+
+- **Journal** (`packages/engine/src/observe/journal.ts`): each hook appends one line to the journal of its session, with
+  what the disk shows at that moment (`git status` and the size, time and mode of the files). It loads Node built-ins
+  only, takes no lock and has no state that a killed process can leave half written.
+- **Meaning** (`fold.ts`): a pure function of the journal. A file is of the `agent` only when a tool that names it wrote it
+  and both ends of the call were seen. A change during a command, or with an event missing, is `uncertain`. A change with
+  no tool running is `outside`. What another session names is `other_session`. A missing event is an incident, and it is
+  written in the closing.
+- **Work** (`work.ts`): before the first tool that can write, a task is opened; when the turn ends it is submitted. It is
+  the same task, with the same gates, trust and evidence. `verified` is only said with a completed task and its evidence.
+  When a person has to decide, the person is told and the observer does not touch that task again; every later closing
+  names it. A task that ended by hand is compared with the disk: if something changed since then, it is not `verified`.
+- **Host** (`packages/cli/src/observe/claude-code.ts`): the only part that knows Claude Code. It never answers about a
+  permission. The policy hooks stay as they are.
+- `formal/core/Observer.tla` checks isolation, idempotence, lost and repeated events, killed hooks and sessions, that no
+  permission is added and that nothing is said to be verified without evidence.
+
+Limits: what a person writes in the file of an edit while that same call is running, for example while its permission is
+pending, is taken as part of the edit; so is a change that `assume-unchanged` hides from Git; a subagent has the session of its parent, so their files are not told apart; a process that a command leaves running
+makes later changes uncertain; files that Git ignores are not seen; two sessions in one folder check the same tree, so the
+work of one can make the checks of the other fail. A turn that ends asks for the checks of the project, as a submission does.
+
 ## Consequences
 
 Decisions 3 to 5 need a measured comparison before they are accepted. No saving is claimed here.

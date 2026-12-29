@@ -505,9 +505,18 @@ export const policyCheckCommand: Command = {
     if (hook && (ctx.flags['event'] === 'stop' || input.hook_event_name === 'Stop')) {
       if (input.stop_hook_active) return { data: { allowed: true }, warnings: [], human: '', exitCode: 0 };
       const running: TaskRecord[] = [];
+      // The observer submits its own tasks, while it is on.
+      const observed = await loadConfig(root)
+        .then(({ config }) => config.experimental?.observer === true)
+        .catch(() => false);
       // A task whose submission would be refused again for the same reason waits for a person: asking for it is no use.
       for (const t of await new TaskStore(root).list())
-        if (t.state === 'RUNNING' && !(await standsRefused(root, t))) running.push(t);
+        if (
+          t.state === 'RUNNING' &&
+          !(observed && t.client_token?.startsWith('observer:')) &&
+          !(await standsRefused(root, t))
+        )
+          running.push(t);
       const unfinished = running.length ? null : await unfinishedMigration(root);
       if (running.length === 0 && !unfinished) return { data: { allowed: true }, warnings: [], human: '', exitCode: 0 };
       const reason =

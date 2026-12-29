@@ -219,6 +219,13 @@ Los defaults de objetos resumen la configuración efectiva sin archivo. `<nombre
 | integrations.language | "es" / "en" | Sin default | Idioma en que los agentes se comunican con el usuario de este proyecto (es o en). Sin valor, sync no fija idioma y cada anfitrión conserva su comportamiento. Se cambia con foker language --project; sin esa opción, foker language guarda una preferencia de la persona, que prevalece. Opcional. Valores: ["es","en"]. |
 | integrations.launcher | "project" / "external" | Sin default | Cómo arrancan Foker los anfitriones. project (por defecto): desde las devDependencies del proyecto, con npx. external: desde una carpeta de la persona, con foker/run.mjs, sin package.json ni node_modules en el proyecto (ADR-066). Lo elige npx @foker/install. Opcional. Valores: ["project","external"]. |
 
+## experimental
+
+| Clave | Tipo | Default | Descripción |
+|---|---|---|---|
+| experimental | object | Sin default | Things that are being tried. All of them are off by default and can change or go away. Opcional. |
+| experimental.observer | boolean | Sin default | In Claude Code, foker sync adds hooks that open and submit a task by themselves from what changes on the disk (ADR-081). They give no permission, and every gate and check stays. Default: false. Opcional. |
+
 ## commit_sanitizer
 
 | Clave | Tipo | Default | Descripción |

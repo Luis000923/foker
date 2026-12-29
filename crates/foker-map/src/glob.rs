@@ -6,6 +6,8 @@
 //!   (`.env` casa con `.env` y con `apps/web/.env`), como en `.gitignore`.
 //! - Un glob que termina en `/**` casa con todo lo que hay bajo ese directorio.
 
+use std::cell::RefCell;
+
 use globset::{GlobBuilder, GlobSet, GlobSetBuilder};
 
 /// Error al compilar un glob.
@@ -70,7 +72,79 @@ impl GlobMatcher {
     }
 }
 
+/// How many lists of globs are kept compiled. The engine uses a few fixed lists, each of them for every file.
+const KEPT: usize = 32;
+thread_local! {
+    /// Most recent last. The key is the whole list, so a hit gives what compiling it again would give.
+    static COMPILED: RefCell<Vec<(Vec<String>, GlobMatcher)>> = const { RefCell::new(Vec::new()) };
+}
+
 /// `true` si algún glob de `globs` casa con `id`. Globs inválidos → `Err`.
 pub fn match_globs<S: AsRef<str>>(id: &str, globs: &[S]) -> Result<bool, GlobError> {
-    Ok(GlobMatcher::new(globs, false)?.is_match(id))
+    let same = |kept: &[String]| {
+        kept.len() == globs.len() && kept.iter().zip(globs).all(|(a, b)| a == b.as_ref())
+    };
+    COMPILED.with_borrow_mut(|kept| {
+        if let Some(at) = kept.iter().position(|(list, _)| same(list)) {
+            kept[at..].rotate_left(1);
+        } else {
+            // An invalid list is not kept: it fails each time.
+            let matcher = GlobMatcher::new(globs, false)?;
+            if kept.len() == KEPT {
+                kept.remove(0);
+            }
+            kept.push((
+                globs.iter().map(|g| g.as_ref().to_owned()).collect(),
+                matcher,
+            ));
+        }
+        Ok(kept.last().is_some_and(|(_, matcher)| matcher.is_match(id)))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_kept_list_answers_as_a_new_one() {
+        let ids = [
+            "src/a.ts",
+            "src/x/b.rs",
+            ".env",
+            "apps/web/.env",
+            "data/1",
+            "a,b",
+        ];
+        // More lists than are kept, asked for in turns, and lists that differ only in order, case or division.
+        let mut lists: Vec<Vec<String>> =
+            (0..KEPT + 8).map(|n| vec![format!("data/{n}")]).collect();
+        for list in [
+            &["src/**", ".env"][..],
+            &[".env", "src/**"],
+            &["SRC/**"],
+            &["a,b"],
+            &["a", "b"],
+            &[],
+        ] {
+            lists.push(list.iter().map(|g| (*g).to_owned()).collect());
+        }
+        for _ in 0..3 {
+            for list in &lists {
+                for id in ids {
+                    let fresh = GlobMatcher::new(list, false).unwrap().is_match(id);
+                    assert_eq!(match_globs(id, list).unwrap(), fresh, "{id} {list:?}");
+                }
+            }
+        }
+        assert!(COMPILED.with_borrow(|kept| kept.len()) <= KEPT);
+    }
+
+    #[test]
+    fn an_invalid_list_fails_each_time() {
+        for _ in 0..2 {
+            assert!(match_globs("a", &["ok", "[z-a]"]).is_err());
+        }
+        assert!(match_globs("a", &["a"]).unwrap());
+    }
 }

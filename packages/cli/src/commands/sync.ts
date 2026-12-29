@@ -130,6 +130,7 @@ export async function runSync(
       claudeEffort: roleEfforts(catalog, roles),
       protectedPaths: config.policy.protected_paths ?? [],
       secretGlobs: config.policy.secret_globs ?? [],
+      ...(config.experimental?.observer === true ? { observer: true } : {}),
       ...(config.integrations.language ? { language: config.integrations.language } : {}),
       ...(config.integrations.launcher === 'external'
         ? { launcher: { kind: 'external' as const, version: versionInfo().coreVersion } }

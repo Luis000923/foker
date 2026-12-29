@@ -4,6 +4,7 @@ import {
   claudeBlock,
   devCommandFile,
   MCP_ARGS,
+  OBSERVED,
   roleBody,
   skillFiles,
   yamlString,
@@ -48,21 +49,68 @@ export function claudeDenyRules(input: SyncInput): string[] {
   ];
 }
 
+/** Skills that say how to administer a task. */
+const ADMINISTRATION = ['foker-workflow', 'autofoker'];
+/** Tools that can write. A server of the project can do anything, so its tools count as a command. */
+const WRITERS = 'Edit|MultiEdit|Write|NotebookEdit|Bash|PowerShell|Monitor|mcp__.*';
+/**
+ * Hooks of the experimental observer (ADR-081). Without a shell and without npx: node starts in 20 ms and npx in 150.
+ * They give no decision about a permission: the policy hook above stays as it is.
+ */
+export function observerHooks() {
+  const at = (event: string, moment: string, extra: { matcher?: string; timeout?: number } = {}) => ({
+    pointer: ['hooks', event],
+    values: [
+      {
+        ...(extra.matcher ? { matcher: extra.matcher } : {}),
+        hooks: [
+          {
+            type: 'command',
+            command: 'node',
+            // biome-ignore lint/suspicious/noTemplateCurlyInString: a placeholder of the host
+            args: ['${CLAUDE_PROJECT_DIR}/node_modules/@foker/cli/dist/observe/claude-code.js', moment],
+            timeout: extra.timeout ?? 60,
+          },
+        ],
+      },
+    ],
+  });
+  return [
+    at('SessionStart', 'session'),
+    at('UserPromptSubmit', 'prompt'),
+    at('PreToolUse', 'before', { matcher: WRITERS }),
+    at('PostToolUse', 'after', { matcher: WRITERS }),
+    at('PostToolUseFailure', 'after', { matcher: WRITERS }),
+    at('Stop', 'stop', { timeout: 600 }),
+  ];
+}
+
 export const claudeCode: HostAdapter = {
   id: 'claude-code',
   detect: (exists) => exists('CLAUDE.md') || exists('.claude') || exists('.mcp.json'),
   plan(input) {
+    const observer = input.observer === true && input.launcher?.kind !== 'external';
+    // The other hosts have no observer: their instructions stay in the file that they share, and this one says its own.
+    const alone = observer && input.targets.length === 1;
+    const own = !observer
+      ? claudeBlock()
+      : alone
+        ? 'The Foker section of AGENTS.md applies here.\n'
+        : ['In Claude Code, instead of the steps above:', '', ...OBSERVED].join('\n');
     const desired: Desired[] = [
-      { kind: 'block', path: 'AGENTS.md', body: agentsBlock(input.language) },
-      { kind: 'block', path: 'CLAUDE.md', body: claudeBlock(), header: '@AGENTS.md' },
+      { kind: 'block', path: 'AGENTS.md', body: agentsBlock(input.language, alone) },
+      { kind: 'block', path: 'CLAUDE.md', body: own, header: '@AGENTS.md' },
       {
         kind: 'json',
         path: '.mcp.json',
-        set: [
-          // Claude Code 2.1.289 no expande ${CLAUDE_PROJECT_DIR} al lanzar el servidor (smoke FKR-011):
-          // la raíz es el directorio de trabajo del anfitrión, como en los demás targets.
-          { pointer: ['mcpServers', 'foker'], value: { command: 'npx', args: [...MCP_ARGS, '.'] } },
-        ],
+        // The command line still has every operation.
+        set: observer
+          ? []
+          : [
+              // Claude Code 2.1.289 no expande ${CLAUDE_PROJECT_DIR} al lanzar el servidor (smoke FKR-011):
+              // la raíz es el directorio de trabajo del anfitrión, como en los demás targets.
+              { pointer: ['mcpServers', 'foker'], value: { command: 'npx', args: [...MCP_ARGS, '.'] } },
+            ],
         arrays: [],
       },
       {
@@ -75,6 +123,9 @@ export const claudeCode: HostAdapter = {
           ...input.skills
             .filter((s) => s.listing === 'name')
             .map((s) => ({ pointer: ['skillOverrides', s.name], value: 'name-only', soft: true as const })),
+          ...(observer ? ADMINISTRATION : [])
+            .filter((name) => input.skills.some((s) => s.name === name))
+            .map((name) => ({ pointer: ['skillOverrides', name], value: 'off', soft: true as const })),
         ],
         arrays: [
           { pointer: ['permissions', 'deny'], values: claudeDenyRules(input) },
@@ -87,6 +138,7 @@ export const claudeCode: HostAdapter = {
             ],
           },
           { pointer: ['hooks', 'Stop'], values: [{ hooks: [{ type: 'command', command: `${HOOK} --event stop` }] }] },
+          ...(observer ? observerHooks() : []),
         ],
       },
     ];

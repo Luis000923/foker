@@ -54,12 +54,19 @@ export const LANGUAGE_INSTRUCTION: Record<Language, string> = {
 /** Valor de `language` en `.claude/settings.json` (nombre del idioma, p. ej. "spanish"). */
 export const CLAUDE_LANGUAGE: Record<Language, string> = { es: 'spanish', en: 'english' };
 
+/** With the experimental observer there is nothing to administer, so nothing is asked. */
+export const OBSERVED = [
+  'Foker records and checks the work by itself: there is no task to open, send or ask about. Never edit `.foker/`,',
+  '`foker/`, `foker.config.yaml` or agent configuration. Never retry a denial by another route.',
+  '',
+];
+
 /** Bloque gestionado de AGENTS.md: instrucciones comunes a todos los anfitriones. */
-export function agentsBlock(language?: Language): string {
+export function agentsBlock(language?: Language, observed = false): string {
   return [
     '## Foker',
     '',
-    ...essentialLines(),
+    ...(observed ? OBSERVED : essentialLines()),
     'Code, comments, tests, commits and handoffs: English. Replies: the language of the project or of the user. Text of the',
     'application: what the product asks for.',
     ...(language ? ['', LANGUAGE_INSTRUCTION[language]] : []),

@@ -63,6 +63,8 @@ export interface SyncInput {
   language?: Language;
   /** `external`: Foker is not in the project and the hosts start it through `foker/run.mjs` (ADR-066). */
   launcher?: { kind: 'project' } | { kind: 'external'; version: string };
+  /** Experimental (ADR-081): the hooks of Claude Code open and submit the task. */
+  observer?: boolean;
 }
 
 /** Lo que un adaptador quiere que exista en el proyecto. */

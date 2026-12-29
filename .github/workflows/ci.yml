@@ -189,6 +189,18 @@ jobs:
           key: ${{ steps.key.outputs.addon }}
       - name: Build TypeScript
         run: pnpm build
+      # The real client with a false model service on this machine: no account, no key and no model (ADR-081). The runner
+      # is thrown away; on Linux the same script runs in the sandbox of the repository, by hand.
+      - name: Experimental observer with the real Claude Code
+        if: matrix.extra && !startsWith(matrix.os, 'ubuntu')
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/client" && cd "$RUNNER_TEMP/client"
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund --save-exact @anthropic-ai/claude-code@2.1.358
+          cd "$GITHUB_WORKSPACE"
+          node scripts/observer-client.mjs prepare "$RUNNER_TEMP/observer"
+          node scripts/observer-client.mjs run "$RUNNER_TEMP/observer" "$RUNNER_TEMP/client"
       # T11/T12: reglas deterministas FKR-DEP-001..008 sobre el propio repo, en cada sistema operativo.
       - name: Seguridad de dependencias de terceros (foker check-deps --offline)
         if: matrix.extra
