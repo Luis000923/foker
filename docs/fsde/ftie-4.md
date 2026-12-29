@@ -125,6 +125,13 @@ Validación completa contra el commit de `begin`, con adopción explícita y reg
 Nada se presume autorizado por haber sido modificado antes. Abrir la tarea después de editar no excluye
 ningún archivo de los controles.
 
+**Attribution (ADR-081, proposed).** A path outside the scope that was already changed at `begin` and is still the same
+is not work of the task: the scope gate names it (`scope/preexisting-untouched`, a warning), leaves it out of
+`changes[]` and does not refuse the task. Protected paths, required approvals and secrets are still checked in it, and
+`preexisting` still records it. The baseline keeps its exact mode and content; if it changes after `begin`, or cannot be
+compared (a submodule), the strict answer stays. With `commit_required` nothing changes: that commit takes the whole tree, so earlier work outside the scope still blocks. A task that was refused by its
+scope is not evaluated again until a file, the scope, the approvals or the configuration change.
+
 ## 4. Approval Integrity Gate (R1)
 
 `TaskStore.human('approve')` ejecuta `checkCandidateIntegrity` bajo el lock de la tarea, en legacy y en
