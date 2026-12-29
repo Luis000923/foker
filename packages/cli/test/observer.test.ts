@@ -1,9 +1,18 @@
 /** The experimental observer, through the process that the host starts and the real engine. No model and no network. */
 import { type ChildProcess, execFileSync, spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { approveLegacyTrust, TaskStore } from '@foker/engine';
+import { approveLegacyTrust, submitTask, TaskStore } from '@foker/engine';
 import { sessionKey } from '@foker/engine/observe';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -26,6 +35,7 @@ interface Closing {
   verified: boolean;
   files: Record<string, { origin: string; in_evidence: boolean }>;
   incidents: string[];
+  waiting: string[];
 }
 
 async function project({
@@ -119,6 +129,16 @@ async function project({
     tasks: async () => (await new TaskStore(root).list()).map((t) => t.state).sort(),
     journal: (session = 's1') => join(root, '.foker/observe', sessionKey(session), 'journal.jsonl'),
     open: (session = 's1') => join(root, '.foker/observe', sessionKey(session), 'open.json'),
+    /** The process of the host has ended. */
+    dead: (session: string) => {
+      const gone = spawnSync(process.execPath, ['-e', '']).pid;
+      writeFileSync(join(root, '.foker/observe', sessionKey(session), 'owner.json'), JSON.stringify({ pid: gone }));
+    },
+    submit: async () => {
+      const [task] = (await new TaskStore(root).list()).filter((t) => t.state === 'RUNNING');
+      const base = process.platform === 'win32' ? env.APPDATA : env.XDG_CONFIG_HOME;
+      return submitTask(root, task?.task_id as string, { trustBaseDir: base });
+    },
     begin: (session = 's1') => {
       hook('session', { source: 'startup' }, session);
       hook('prompt', {}, session);
@@ -174,7 +194,10 @@ describe('the normal case', () => {
     const answer = p.hook('stop');
     expect(answer.decision).toBe('block');
     expect(answer.reason).toContain('BROKEN bad.js');
-    expect(p.hook('stop', { stop_hook_active: true })).toBeNull();
+    // The model is not told again. The person is told that the task is open.
+    const second = p.hook('stop', { stop_hook_active: true });
+    expect(second.decision).toBeUndefined();
+    expect(second.systemMessage).toContain('is still open');
     expect(await p.tasks()).toEqual(['RUNNING']);
     expect(p.ledger()).toEqual([]);
     p.command(() => rmSync(join(p.root, 'src/bad.js')));
@@ -508,4 +531,140 @@ describe('it gives no permission', () => {
       ).toBeNull();
     expect(readFileSync(HOOK, 'utf8')).not.toContain('permissionDecision');
   });
+});
+
+describe('what is said is about what is there', () => {
+  it('a change after the task was submitted by hand is not verified', async () => {
+    const p = await project();
+    p.begin();
+    p.edit('src/a.js', '2\n');
+    expect((await p.submit()).state).toBe('COMPLETED');
+    p.edit('src/bad.js', '2\n');
+    expect(p.hook('stop').systemMessage).toContain('was not checked');
+    expect(p.ledger()).toMatchObject([{ verified: false, incidents: ['changed_after_evidence'] }]);
+    expect(p.ledger()[0]?.files['src/bad.js']?.in_evidence).toBe(false);
+  });
+
+  it('submitted by hand and nothing after: verified', async () => {
+    const p = await project();
+    p.begin();
+    p.edit('src/a.js', '2\n');
+    await p.submit();
+    expect(p.hook('stop')).toBeNull();
+    expect(p.ledger()).toMatchObject([{ state: 'COMPLETED', verified: true }]);
+  });
+
+  it('a correction that arrives while the checks run is checked at the next stop', async () => {
+    const p = await project({
+      check:
+        "const bad = require('fs').existsSync('src/bad.js'); require('fs').writeFileSync('.foker/checking', ''); setTimeout(() => process.exit(bad ? 1 : 0), 900);",
+    });
+    p.begin();
+    p.edit('src/bad.js', '2\n');
+    const e = { tool_name: 'Bash', tool_input: { command: 'x' }, tool_use_id: 'slow' };
+    p.hook('before', e);
+    const stop = p.start('stop');
+    while (!existsSync(join(p.root, '.foker/checking'))) await new Promise((r) => setTimeout(r, 5));
+    rmSync(join(p.root, 'src/bad.js'));
+    p.put('src/good.js', '1\n');
+    p.hook('after', e);
+    await stop.done;
+    p.hook('stop');
+    expect(await p.tasks()).toEqual(['COMPLETED']);
+    expect(p.ledger()).toMatchObject([{ verified: true }]);
+  });
+
+  it('a failure that a command mends outside of Git is checked once more', async () => {
+    const p = await project({ check: "process.exit(require('fs').existsSync('.foker/installed') ? 0 : 1);" });
+    p.begin();
+    p.edit('src/a.js', '2\n');
+    expect(p.hook('stop').decision).toBe('block');
+    p.command(() => p.put('.foker/installed', ''));
+    expect(p.hook('stop')).toBeNull();
+    expect(p.ledger()).toMatchObject([{ verified: true }]);
+  });
+
+  it('commands that mend nothing do not spend the attempts or tell the model again', async () => {
+    const p = await project();
+    p.begin();
+    p.edit('src/bad.js', '2\n');
+    expect(p.hook('stop').decision).toBe('block');
+    for (let i = 0; i < 4; i++) {
+      p.command(() => {});
+      expect(p.hook('stop').decision).toBeUndefined();
+    }
+    expect(await p.tasks()).toEqual(['RUNNING']);
+  });
+
+  it('work that was undone, or that Git ignores, is closed and not forgotten', async () => {
+    const p = await project();
+    p.begin();
+    p.edit('src/a.js', '2\n');
+    p.git('checkout', '-q', 'src/a.js');
+    p.hook('stop');
+    expect(p.ledger()).toMatchObject([{ state: 'CANCELLED', verified: false }]);
+    expect(Object.keys(p.ledger()[0]?.files ?? {})).toEqual(['src/a.js']);
+  });
+
+  it('a pause is named by every later closing, also when what it holds was committed', async () => {
+    const p = await project();
+    p.begin();
+    p.edit('AGENTS.md', 'x\n');
+    p.git('add', '-A');
+    p.git('commit', '-qm', 'agents');
+    p.hook('stop');
+    const [first] = p.ledger();
+    expect(first?.verified).toBe(false);
+    p.edit('src/a.js', '2\n');
+    expect(p.hook('stop').systemMessage).toContain(first?.task);
+    expect(p.ledger()[1]?.waiting).toEqual([first?.task]);
+  });
+});
+
+describe('a person who writes just before a tool', () => {
+  it.each([
+    ['a file with an old time', (p) => (p.put('src/b.js', 'person\n'), utimesSync(join(p.root, 'src/b.js'), 1, 1))],
+    ['a file that the person deleted', (p) => rmSync(join(p.root, 'src/b.js'))],
+  ] as [string, (p: Awaited<ReturnType<typeof project>>) => void][])('%s', async (_name, person) => {
+    const p = await project();
+    p.begin();
+    person(p);
+    p.edit('src/b.js', 'both\n');
+    p.hook('stop');
+    expect(origins(p.ledger()[0])['src/b.js']).toBe('uncertain');
+  });
+});
+
+it('every session that was cut finds an heir, one for each session that starts', async () => {
+  const p = await project();
+  for (const [s, path] of [
+    ['a', 'src/a.js'],
+    ['c', 'src/b.js'],
+  ] as const) {
+    p.begin(s);
+    p.edit(path, '2\n', s);
+  }
+  p.dead('a');
+  p.dead('c');
+  const next = (session: string, source: string) =>
+    p.hook('session', { source }, session)?.hookSpecificOutput.additionalContext as string;
+  const told = [next('b', 'startup')];
+  p.hook('stop', {}, 'b');
+  told.push(next('b', 'resume'));
+  p.hook('stop', {}, 'b');
+  expect(told.filter((x) => x.includes('src/a.js')).length).toBeGreaterThan(0);
+  expect(told.filter((x) => x.includes('src/b.js')).length).toBeGreaterThan(0);
+  expect(await p.tasks()).toEqual(['COMPLETED', 'COMPLETED']);
+  expect(p.hook('session', { source: 'startup' }, 'e')).toBeNull();
+});
+
+it('a session that was killed while it took over leaves the work where it was', async () => {
+  const p = await project();
+  p.begin('a');
+  p.edit('src/a.js', '2\n', 'a');
+  p.dead('a');
+  writeFileSync(join(dirname(p.open('a')), 'adopted'), JSON.stringify({ by: sessionKey('gone'), id: 'x' }));
+  expect(p.hook('session', { source: 'startup' }, 'b')).not.toBeNull();
+  p.hook('stop', {}, 'b');
+  expect(await p.tasks()).toEqual(['COMPLETED']);
 });

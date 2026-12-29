@@ -8,7 +8,14 @@ import type { Line, Look } from './journal.js';
  * - `other_session`: a tool of another observed session names it. Only the closing of the work says it.
  */
 export type Origin = 'agent' | 'uncertain' | 'outside' | 'other_session';
-export type Incident = 'start_missing' | 'unreadable_line' | 'after_without_before' | 'call_without_end' | 'not_looked';
+export type Incident =
+  | 'start_missing'
+  | 'unreadable_line'
+  | 'after_without_before'
+  | 'call_without_end'
+  | 'not_looked'
+  /** The task ended, and what is on the disk is not what its evidence is about. */
+  | 'changed_after_evidence';
 export interface Observed {
   task: string | null;
   /** How many tasks have ended: part of the token of the next one. */
@@ -18,11 +25,12 @@ export interface Observed {
   incidents: Set<Incident>;
   /** The last answer about the open task was a failure, and nothing was seen to change since then. */
   stands: boolean;
+  /** A failure about this version was already said to the model. */
+  told: boolean;
+  /** How many changes were seen. An answer is about the version that was there when it was asked for. */
+  version: number;
   unregistered: string | null;
 }
-
-/** Milliseconds since 1970 of the last write, from what `lookAt` gives. */
-const writtenAt = (look: string | null) => Number(look?.split(':')[1] ?? Number.NaN) / 1e6;
 
 export function fold(lines: readonly (Line | null)[]): Observed {
   const out: Observed = {
@@ -31,20 +39,29 @@ export function fold(lines: readonly (Line | null)[]): Observed {
     files: new Map(),
     incidents: new Set(),
     stands: false,
+    told: false,
+    version: 0,
     unregistered: null,
   };
   const known = new Map<string, string | null>();
   const open = new Map<string, { tool: string; look: string | null | undefined }>();
   const done = new Set<string>();
   let started = false;
-  let looked = Number.NaN;
+  /** Failures that were already said about this version. */
+  let said = 0;
   let background = false;
   const running = () => background || [...open.values()].some((o) => o.tool === 'command');
+  const renew = () => {
+    out.version += 1;
+    out.stands = false;
+    said = 0;
+    out.told = false;
+  };
   const changed = (files: Look | undefined, origin: Origin) => {
     for (const [path, look] of Object.entries(files ?? {})) {
       if (known.has(path) && known.get(path) === look) continue;
       known.set(path, look);
-      out.stands = false;
+      renew();
       out.files.set(path, (out.files.get(path) ?? new Set()).add(origin));
     }
   };
@@ -57,7 +74,17 @@ export function fold(lines: readonly (Line | null)[]): Observed {
       if (line.do === 'begin') out.task = line.task;
       else if (line.do === 'unregistered') out.unregistered = line.error;
       else if (line.do === 'judged') {
-        if (line.task === out.task) out.stands = line.stands;
+        if (line.task !== out.task || line.version !== out.version) continue;
+        out.stands = line.stands;
+        if (line.stands) said += 1;
+        out.told = said > 0;
+      } else if (line.do === 'adopt') {
+        // What the other session left, as it was then. Its journal is not read again.
+        out.task = line.task ?? out.task;
+        for (const [path, origins] of Object.entries(line.files))
+          out.files.set(path, new Set([...(out.files.get(path) ?? []), ...(origins as Origin[])]));
+        for (const incident of line.incidents) out.incidents.add(incident as Incident);
+        renew();
       } else if (line.do === 'end' || line.do === 'handed') {
         // The end of another task than the open one is an old line that was written twice.
         if (line.do === 'end' && line.task !== out.task) continue;
@@ -79,16 +106,13 @@ export function fold(lines: readonly (Line | null)[]): Observed {
     }
     if (line.tool !== 'edit' && files === undefined) {
       out.incidents.add('not_looked');
-      out.stands = false;
+      renew();
     }
-    if (line.tool !== 'edit' && files !== undefined) looked = Date.parse(line.at);
     const call = line.id ?? (line.path === undefined ? '' : `path:${line.path}`);
     if (moment === 'before') {
-      // A file that was clean in the last whole look is not known. Its time says if somebody wrote it since then.
-      if (line.path !== undefined && !known.has(line.path)) {
-        const look = files?.[line.path] ?? null;
-        if (!(writtenAt(look) > looked)) known.set(line.path, look);
-      }
+      // A file that no look listed was as Git has it. If it is still so, nobody touched it.
+      if (line.path !== undefined && !known.has(line.path) && line.clean === true)
+        known.set(line.path, files?.[line.path] ?? null);
       changed(files, running() ? 'uncertain' : 'outside');
       if (!done.has(call))
         open.set(call, { tool: line.tool ?? 'command', look: line.path ? files?.[line.path] : undefined });
@@ -103,11 +127,13 @@ export function fold(lines: readonly (Line | null)[]): Observed {
         const wrote = path !== undefined && begun?.tool === 'edit' && !line.failed && begun.look !== files?.[path];
         if (wrote && path !== undefined) {
           known.set(path, files?.[path] ?? null);
-          out.stands = false;
+          renew();
           out.files.set(path, (out.files.get(path) ?? new Set()).add('agent'));
         } else changed(files, 'uncertain');
       } else changed(files, 'uncertain');
       if (line.background) background = true;
+      // A command can mend what Git does not show, such as an installation: the same content is checked once more.
+      if (line.tool !== 'edit' && said === 1) out.stands = false;
       open.delete(call);
       // Without an identifier the same call cannot be told from the next one.
       if (line.id) done.add(call);

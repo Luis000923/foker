@@ -3,18 +3,20 @@
  * write, and submits it when the turn ends. It uses the same task, gates, trust and evidence as a person or a model would:
  * it approves nothing, it permits nothing, and what it cannot prove it says that it cannot.
  */
+import { randomUUID } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { FokerError } from '@foker/core';
 import type { TaskEvidence, TaskRecord } from '@foker/schemas';
 import { loadConfig } from '../config.js';
+import { completedCandidateIntact } from '../integrity/approval.js';
 import { splitScope } from '../scope.js';
 import { diffSinceBaseline } from '../tasks/baseline.js';
 import { TaskStore } from '../tasks/index.js';
 import { type ProcessIdentity, processEnded, processIdentity, processStartTime, withLock } from '../tasks/storage.js';
 import { submitTask, type TransactionOptions } from '../tasks/transaction.js';
 import { fold, type Incident, type Observed, type Origin, originOf } from './fold.js';
-import { adoptedPath, append, hasOpen, type Line, observeDir, openPath, readJournal, sessionDir } from './journal.js';
+import { adoptedPath, append, hasOpen, lookAt, observeDir, openPath, readJournal, sessionDir } from './journal.js';
 
 /** The first words of the token of a task that the observer opened. Nobody has to submit it. */
 export const OBSERVER_TOKEN = 'observer:';
@@ -31,6 +33,8 @@ export interface Closing {
   evidence: string | null;
   files: Record<string, { origin: Origin; seen: Origin[]; in_evidence: boolean }>;
   incidents: Incident[];
+  /** Other observed tasks that wait for a person. What they hold is not part of this answer. */
+  waiting: string[];
 }
 /** What has to be said, and to whom. Nothing in the normal case. */
 export interface Answer {
@@ -42,30 +46,24 @@ type Options = Pick<TransactionOptions, 'trustBaseDir' | 'mode'>;
 const lock = <T>(root: string, key: string, body: () => Promise<T>) =>
   withLock(join(sessionDir(root, key), 'lock'), body, { waitMs: 60_000 });
 
-/** The journal of a session, after the one of the session whose work it went on with. */
-export function history(root: string, key: string, seen: readonly string[] = []): (Line | null)[] {
-  const own = readJournal(root, key);
-  const from = own.flatMap((l) => (l?.do === 'adopt' ? [l.from] : [])).find((f) => !seen.includes(f) && f !== key);
-  if (!from) return own;
-  const earlier = history(root, from, [...seen, key]);
-  const handed = earlier.findIndex((l) => l?.do === 'handed');
-  return [...(handed < 0 ? earlier : earlier.slice(0, handed)), ...own];
-}
-const adopter = (root: string, key: string): string | null => {
+/** The session that went on with the work of this one. It counts only when that session wrote it down. */
+function adopter(root: string, key: string): string | null {
   try {
-    return readFileSync(adoptedPath(root, key), 'utf8');
+    const { by, id } = JSON.parse(readFileSync(adoptedPath(root, key), 'utf8')) as { by: string; id: string };
+    return readJournal(root, by).some((l) => l?.do === 'adopt' && l.id === id) ? by : null;
   } catch {
     return null;
   }
-};
-/** The work of a session that another one went on with is not of this one any more. */
+}
+/** The work of a session that another one went on with is not of this one any more. Under the lock of the session. */
 function current(root: string, key: string): Observed {
   const to = adopter(root, key);
-  if (to && !readJournal(root, key).some((l) => l?.do === 'handed')) {
+  if (to) {
     append(root, key, { do: 'handed', to });
     release(root, key);
+    rmSync(adoptedPath(root, key), { force: true });
   }
-  return fold(history(root, key));
+  return fold(readJournal(root, key));
 }
 /** The process that runs the session. The observer is its child. It is written before anything else is done for it. */
 const ownerPath = (root: string, key: string) => join(sessionDir(root, key), 'owner.json');
@@ -101,8 +99,8 @@ export async function openWork(root: string, key: string): Promise<void> {
   const config = await enabled(root);
   if (!config) return;
   await lock(root, key, async () => {
-    if (hasOpen(root, key) && !adopter(root, key)) return;
     const now = current(root, key);
+    if (hasOpen(root, key)) return;
     const store = new TaskStore(
       root,
       config.policy.tasks?.max_active ? { maxActive: config.policy.tasks.max_active } : {},
@@ -140,51 +138,61 @@ export async function recoverWork(root: string, key: string): Promise<Answer> {
           model: `An earlier session was cut and its work was not checked: ${describe(files)}. Look at the difference before going on.`,
         }
       : {};
-  const own = current(root, key);
+  const own = await lock(root, key, async () => {
+    const now = current(root, key);
+    if (now.task || now.files.size) claim(root, key);
+    return now;
+  });
   if (own.task || own.files.size) return told(own.files);
-  for (const other of readdirSync(observeDir(root)).sort()) {
-    if (other === key || !/^[0-9a-f]{32}$/.test(other) || !existsSync(ownerPath(root, other))) continue;
-    const by = adopter(root, other);
-    if (by && by !== key) continue;
-    let process: ProcessIdentity;
-    try {
-      process = JSON.parse(readFileSync(ownerPath(root, other), 'utf8')) as ProcessIdentity;
-    } catch {
-      continue;
-    }
-    // A live session, or one that may be: its work is not touched.
-    if (!(await processEnded(process))) continue;
-    const left = current(root, other);
-    await findTask(root, other, left, new TaskStore(root));
-    if (!left.task && !left.files.size) continue;
-    // One session only, also when two start at once.
-    if (!by)
+  for (const other of others(root, key)) {
+    if (!existsSync(ownerPath(root, other))) continue;
+    // One session only, also when two start at once: the lock is of the session that was cut.
+    const left = await lock(root, other, async () => {
+      let owner: ProcessIdentity;
       try {
-        writeFileSync(adoptedPath(root, other), key, { flag: 'wx' });
+        owner = JSON.parse(readFileSync(ownerPath(root, other), 'utf8')) as ProcessIdentity;
       } catch {
-        continue;
+        return null;
       }
-    return lock(root, key, async () => {
-      if (!readJournal(root, key).some((l) => l?.do === 'adopt')) append(root, key, { do: 'adopt', from: other });
-      release(root, other);
+      // A live session, or one that may be: its work is not touched.
+      if (!(await processEnded(owner))) return null;
+      const now = current(root, other);
+      const task = await findTask(root, other, now, new TaskStore(root));
+      if (!task && !now.files.size) {
+        release(root, other);
+        return null;
+      }
       claim(root, key);
-      const now = current(root, key);
-      if (now.task) writeFileSync(openPath(root, key), JSON.stringify({ task: now.task }));
-      return told(now.files);
+      const files = Object.fromEntries([...now.files].map(([path, origins]) => [path, [...origins]]));
+      // First who, then the work: killed between the two, the work is still of the other session.
+      const id = randomUUID();
+      writeFileSync(adoptedPath(root, other), JSON.stringify({ by: key, id }));
+      append(root, key, { do: 'adopt', id, from: other, task, files, incidents: [...now.incidents] });
+      if (task) writeFileSync(openPath(root, key), JSON.stringify({ task }));
+      current(root, other);
+      return now;
     });
+    // A session has one task. The next one that was cut is for the next session that starts.
+    if (left) return told(left.files);
   }
   return {};
 }
 
-/** Files that another session wrote with a tool that names them, since this moment. */
-function ofOthers(root: string, key: string, since: string): Set<string> {
+const others = (root: string, key: string) =>
+  readdirSync(observeDir(root))
+    .filter((name) => name !== key && /^[0-9a-f]{32}$/.test(name))
+    .sort();
+
+/** Whether a tool of another session left the file as it is now. */
+function ofOthers(root: string, key: string, files: Observed['files']): Set<string> {
   const out = new Set<string>();
-  for (const other of readdirSync(observeDir(root))) {
-    if (other === key || !/^[0-9a-f]{32}$/.test(other)) continue;
+  const asked = [...files].filter(([, origins]) => !origins.has('agent')).map(([path]) => path);
+  if (!asked.length) return out;
+  const looks = new Map(asked.map((path) => [path, lookAt(root, path)]));
+  for (const other of others(root, key))
     for (const line of readJournal(root, other))
-      if (line && line.do === undefined && line.at >= since && line.moment === 'after' && line.path && !line.failed)
-        out.add(line.path);
-  }
+      if (line && line.do === undefined && line.moment === 'after' && line.tool === 'edit' && line.path && !line.failed)
+        if (looks.has(line.path) && looks.get(line.path) === line.files?.[line.path]) out.add(line.path);
   return out;
 }
 
@@ -192,7 +200,15 @@ const GOOD = new Set(['COMPLETED', 'VALIDATED', 'APPROVED']);
 const LEDGER = 'ledger.jsonl';
 export const ledgerPath = (root: string) => join(observeDir(root), LEDGER);
 
-function close(root: string, key: string, now: Observed, task: string | null, state: string, evidence: string | null) {
+const WAITING = new Set(['AWAITING_APPROVAL', 'BLOCKED']);
+async function close(
+  root: string,
+  key: string,
+  now: Observed,
+  task: string | null,
+  state: string,
+  evidence: string | null,
+) {
   let changes: string[] = [];
   let result: string | null = null;
   try {
@@ -202,6 +218,10 @@ function close(root: string, key: string, now: Observed, task: string | null, st
   } catch {
     // Without evidence nothing is verified.
   }
+  for (const path of ofOthers(root, key, now.files)) now.files.set(path, new Set(['other_session']));
+  const waiting = (await new TaskStore(root).list())
+    .filter((t) => isObserved(t) && WAITING.has(t.state) && t.task_id !== task)
+    .map((t) => t.task_id);
   const files = Object.fromEntries(
     [...new Set([...now.files.keys(), ...changes])].sort().map((path) => {
       const seen = [...(now.files.get(path) ?? [])];
@@ -216,15 +236,22 @@ function close(root: string, key: string, now: Observed, task: string | null, st
     session: key,
     task,
     state,
-    verified: GOOD.has(state) && result !== null && GOOD.has(result),
+    verified: GOOD.has(state) && result !== null && GOOD.has(result) && !now.incidents.has('changed_after_evidence'),
     evidence,
     files,
     incidents: [...now.incidents],
+    waiting,
   };
   mkdirSync(observeDir(root), { recursive: true });
   appendFileSync(ledgerPath(root), `\n${JSON.stringify(closing)}\n`);
   return closing;
 }
+
+/** A pause is not forgotten because later work went well. */
+const reminder = (closing: Closing | null) =>
+  closing?.waiting.length ? ` Still waiting for a person: ${closing.waiting.join(', ')}.` : '';
+const withReminder = (closing: Closing | null): Answer =>
+  closing?.waiting.length ? { person: `Foker:${reminder(closing)}` } : {};
 
 function endWork(root: string, key: string, task: string | null, state: string): void {
   append(root, key, { do: 'end', task, state });
@@ -272,9 +299,11 @@ export async function closeWork(root: string, key: string, options: Options = {}
     const id = await findTask(root, key, now, store);
     if (!id) {
       const open = hasOpen(root, key);
+      // What another observed session did is said by that session.
+      for (const path of ofOthers(root, key, now.files)) now.files.delete(path);
       if (!open && !now.files.size) return {};
       // Something changed and no task was open: it is said as it is, and nothing is made up afterwards.
-      if (now.files.size) close(root, key, now, null, 'NOT_REGISTERED', null);
+      if (now.files.size) await close(root, key, now, null, 'NOT_REGISTERED', null);
       endWork(root, key, null, 'NOT_REGISTERED');
       return now.files.size && now.unregistered
         ? { person: `Foker did not register this work: ${now.unregistered}` }
@@ -289,16 +318,27 @@ export async function closeWork(root: string, key: string, options: Options = {}
     };
     // Submitted, cancelled or approved elsewhere, or by a process that was killed before it wrote the end.
     if (!['RUNNING', 'VALIDATING'].includes(task.state)) {
-      if (task.state !== 'CANCELLED' || now.files.size) close(root, key, now, id, task.state, last());
+      // Its evidence can be older than the last change. Any doubt is said as a change.
+      if (GOOD.has(task.state) && !(await completedCandidateIntact(root, task, await store.ledger(id))))
+        now.incidents.add('changed_after_evidence');
+      const closing =
+        task.state !== 'CANCELLED' || now.files.size ? await close(root, key, now, id, task.state, last()) : null;
       endWork(root, key, id, task.state);
-      return {};
+      return now.incidents.has('changed_after_evidence')
+        ? { person: `Foker: something changed after task ${id} ended, and it was not checked.${reminder(closing)}` }
+        : withReminder(closing);
     }
-    // The same content gets the same answer, and it was already said. The task stays open.
-    if (task.state === 'RUNNING' && now.stands) return {};
+    // The same content gets the same answer. The model heard it; the task is still open, so the person hears that.
+    const open = () => ({
+      person: `Foker: task ${id} is still open, because the checks of the project did not pass. \`npx foker task submit ${id}\` checks again.`,
+    });
+    if (task.state === 'RUNNING' && now.stands) return open();
     if (task.state === 'RUNNING' && !(await diffSinceBaseline(root, task)).length) {
+      // What was seen and is not in the difference was undone, or Git ignores it.
+      const closing = now.files.size ? await close(root, key, now, id, 'CANCELLED', null) : null;
       await store.cancel(id, 'observer: nothing changed');
       endWork(root, key, id, 'CANCELLED');
-      return {};
+      return withReminder(closing);
     }
     let out: Awaited<ReturnType<typeof submitTask>>;
     try {
@@ -307,22 +347,26 @@ export async function closeWork(root: string, key: string, options: Options = {}
       if (out.state === 'RUNNING' && !failures(out.gates)) out = await submitInTurn(root, id, options);
     } catch (error) {
       const message = error instanceof FokerError ? `${error.code}: ${error.message}` : (error as Error).message;
-      append(root, key, { do: 'judged', task: id, state: 'ERROR', stands: false });
+      append(root, key, { do: 'judged', task: id, state: 'ERROR', stands: false, version: now.version });
       return { person: `Foker could not check this work: ${message.slice(0, 500)}` };
     }
     task = await store.get(id);
-    append(root, key, { do: 'judged', task: id, state: out.state, stands: failures(out.gates) !== '' });
+    append(root, key, {
+      do: 'judged',
+      task: id,
+      state: out.state,
+      stands: failures(out.gates) !== '',
+      version: now.version,
+    });
     if (task.state === 'RUNNING' && !failures(out.gates)) return {};
+    if (task.state === 'RUNNING' && now.told) return open();
     if (task.state === 'RUNNING')
       return {
         model: `The checks of the project did not pass. Correct this, or tell the person why not:\n${failures(out.gates)}`,
       };
-    const others = ofOthers(root, key, task.created_at);
-    for (const path of others)
-      if (now.files.has(path) && !now.files.get(path)?.has('agent')) now.files.set(path, new Set(['other_session']));
-    const closing = close(root, key, now, id, out.state, out.evidence);
+    const closing = await close(root, key, now, id, out.state, out.evidence);
     endWork(root, key, id, out.state);
-    if (closing.verified) return {};
+    if (closing.verified) return withReminder(closing);
     // A person decides from here. The observer does not submit, approve or cancel this task again.
     return {
       person: `Foker: task ${id} is ${out.state}. ${out.state === 'FAILED' ? 'It has no attempts left.' : 'It waits for a person.'}\n${failures(out.gates)}`,

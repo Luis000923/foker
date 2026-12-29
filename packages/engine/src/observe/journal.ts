@@ -32,11 +32,11 @@ export type Look = Record<string, string | null>;
 export type Control =
   | { do: 'begin'; task: string }
   | { do: 'unregistered'; error: string }
-  | { do: 'judged'; task: string; state: string; stands: boolean }
+  | { do: 'judged'; task: string; state: string; stands: boolean; version: number }
   | { do: 'end'; task: string | null; state: string }
-  | { do: 'adopt'; from: string }
+  | { do: 'adopt'; id: string; from: string; task: string | null; files: Record<string, string[]>; incidents: string[] }
   | { do: 'handed'; to: string };
-export type Told = Omit<Happening, 'session'> & { files?: Look; first?: boolean; do?: undefined };
+export type Told = Omit<Happening, 'session'> & { files?: Look; first?: boolean; clean?: boolean; do?: undefined };
 export type Line = { at: string } & (Told | Control);
 
 export const sessionKey = (session: string) => createHash('sha256').update(session).digest('hex').slice(0, 32);
@@ -69,11 +69,11 @@ export function readJournal(root: string, key: string): (Line | null)[] {
   });
 }
 
-/** Size, time and mode. The engine compares contents later; here it is enough to know that something wrote. */
+/** Size, times and mode. The time of the change of the entry is there because `cp -p` and `mv` keep the other one. The engine compares contents later; here it is enough to know that something wrote. */
 export function lookAt(root: string, path: string): string | null {
   try {
     const s = lstatSync(join(root, path), { bigint: true });
-    return s.isDirectory() ? 'folder' : `${s.size}:${s.mtimeNs}:${s.ino}:${s.mode.toString(8)}`;
+    return s.isDirectory() ? 'folder' : `${s.size}:${s.mtimeNs}:${s.ctimeNs}:${s.ino}:${s.mode.toString(8)}`;
   } catch {
     return null;
   }
@@ -149,7 +149,23 @@ export function note(root: string, event: Happening): string {
   const { session: _session, ...rest } = event;
   // An edit names its file: nothing else is looked at. What others write is found in the next whole look.
   if (event.tool === 'edit') {
-    append(root, key, { ...rest, ...(event.path ? { files: { [event.path]: lookAt(root, event.path) } } : {}) }, at);
+    const { path } = event;
+    // Before it, Git says if the file is as it was committed: a person can have written or deleted it since the last look.
+    const listed =
+      path && event.moment === 'before'
+        ? git(root, [
+            '--literal-pathspecs',
+            'status',
+            '--porcelain',
+            '-z',
+            '--untracked-files=all',
+            '--no-renames',
+            '--',
+            path,
+          ])
+        : undefined;
+    const clean = listed === undefined ? {} : { clean: listed === '' };
+    append(root, key, { ...rest, ...(path ? { files: { [path]: lookAt(root, path) }, ...clean } : {}) }, at);
     return key;
   }
   const look = wholeLook(root, key);

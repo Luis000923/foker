@@ -122,6 +122,33 @@
       },
       "violates": "NoOrphan",
       "defect": "The end of a turn does not look for the task that a killed hook made, and it stays open."
+    },
+    {
+      "name": "stale",
+      "base": "ObserverStandard.cfg",
+      "set": {
+        "Variant": "\"stale\""
+      },
+      "violates": "NotStale",
+      "defect": "A failure is taken as the answer about what was written while the checks ran."
+    },
+    {
+      "name": "oldproof",
+      "base": "ObserverStandard.cfg",
+      "set": {
+        "Variant": "\"oldproof\""
+      },
+      "violates": "VerifiedIsProven",
+      "defect": "Evidence that is older than the disk makes the work verified."
+    },
+    {
+      "name": "drops",
+      "base": "ObserverFast.cfg",
+      "set": {
+        "Variant": "\"drops\""
+      },
+      "violates": "NobodyIsLost",
+      "defect": "A session that was cut is let go and no other one has its task."
     }
   ],
   "witnesses": [
@@ -170,7 +197,8 @@
       "tests": [
         "packages/cli/test/observer.test.ts#registers, checks and closes the work without a word to the model or the person",
         "packages/cli/test/observer.test.ts#nothing before the end: the work is said to be unregistered, never verified",
-        "packages/cli/test/observer.test.ts#a hook that is killed while it closes the task"
+        "packages/cli/test/observer.test.ts#a hook that is killed while it closes the task",
+        "packages/cli/test/observer.test.ts#a change after the task was submitted by hand is not verified"
       ]
     },
     {
@@ -218,7 +246,7 @@
     {
       "property": "LiveKeepsItsWork",
       "requirement": "A session that is alive does not lose its task to another one.",
-      "code": ["packages/engine/src/observe/work.ts#if (!(await processEnded(process))) continue;"],
+      "code": ["packages/engine/src/observe/work.ts#if (!(await processEnded(owner))) return null;"],
       "tests": [
         "packages/cli/test/observer.test.ts#a live session keeps its work when another one starts",
         "packages/cli/test/observer.test.ts#another session goes on with the work of one that ended, and only one does"
@@ -230,6 +258,23 @@
       "code": ["packages/engine/src/observe/work.ts#async function findTask"],
       "tests": [
         "packages/cli/test/observer.test.ts#a hook that is killed after it made the task, and no other tool: the end of the turn finds that task"
+      ]
+    },
+    {
+      "property": "NobodyIsLost",
+      "requirement": "Work that is not finished can be found by another session.",
+      "code": ["packages/engine/src/observe/work.ts#export async function recoverWork"],
+      "tests": [
+        "packages/cli/test/observer.test.ts#every session that was cut finds an heir, one for each session that starts",
+        "packages/cli/test/observer.test.ts#a session that was killed while it took over leaves the work where it was"
+      ]
+    },
+    {
+      "property": "NotStale",
+      "requirement": "A failure is only the answer about the content that was refused.",
+      "code": ["packages/engine/src/observe/fold.ts#line.version !== out.version"],
+      "tests": [
+        "packages/cli/test/observer.test.ts#a correction that arrives while the checks run is checked at the next stop"
       ]
     }
   ]

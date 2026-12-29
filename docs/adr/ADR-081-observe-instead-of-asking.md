@@ -63,13 +63,15 @@ Claude Code only. The external launcher (ADR-066) is not supported yet and keeps
   written in the closing.
 - **Work** (`work.ts`): before the first tool that can write, a task is opened; when the turn ends it is submitted. It is
   the same task, with the same gates, trust and evidence. `verified` is only said with a completed task and its evidence.
-  When a person has to decide, the person is told once and the observer does not touch that task again.
+  When a person has to decide, the person is told and the observer does not touch that task again; every later closing
+  names it. A task that ended by hand is compared with the disk: if something changed since then, it is not `verified`.
 - **Host** (`packages/cli/src/observe/claude-code.ts`): the only part that knows Claude Code. It never answers about a
   permission. The policy hooks stay as they are.
 - `formal/core/Observer.tla` checks isolation, idempotence, lost and repeated events, killed hooks and sessions, that no
   permission is added and that nothing is said to be verified without evidence.
 
-Limits: a subagent has the session of its parent, so their files are not told apart; a process that a command leaves running
+Limits: what a person writes in the file of an edit while that same call is running, for example while its permission is
+pending, is taken as part of the edit; a subagent has the session of its parent, so their files are not told apart; a process that a command leaves running
 makes later changes uncertain; files that Git ignores are not seen; two sessions in one folder check the same tree, so the
 work of one can make the checks of the other fail. A turn that ends asks for the checks of the project, as a submission does.
 
