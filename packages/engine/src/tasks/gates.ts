@@ -1,4 +1,4 @@
-import { lstat, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import {
   type Engine,
@@ -27,7 +27,7 @@ import { type LanguageCoverage, languageCoverage, summarizeCoverage, toolchainMi
 import { dependencyGateFindings, runDependencyCheck } from '../dependencies.js';
 import { type FindingParser, runProfileCheck } from '../findings/index.js';
 import { gitDirtyFiles, gitRead } from '../git.js';
-import { type PreexistingChange, preexistingChanges } from '../integrity/baseline-gate.js';
+import { type PreexistingChange, preexistingChanges, probePath } from '../integrity/baseline-gate.js';
 import { pathInScope } from '../scope.js';
 import { checkSecurity } from '../security.js';
 import { effectiveWritePaths, loadSkill } from '../skills/index.js';
@@ -324,8 +324,11 @@ async function baselineText(root: string, task: Pick<TaskRecord, 'baseline'>, pa
   return gitRead(root, ['show', `${task.baseline.git_head}:${path}`]);
 }
 /** `null` when there is no regular file: it is only in the index, or it is a link or another repository. */
-const textOf = async (path: string) =>
-  (await lstat(path).catch(() => null))?.isFile() ? readFile(path, 'utf8') : null;
+const textOf = async (path: string) => {
+  // One descriptor: it is not a link and it is a regular file when it is read, not just before.
+  const probe = await probePath(path, true);
+  return probe.kind === 'file' ? (probe.data ?? Buffer.alloc(0)).toString('utf8') : null;
+};
 async function added(root: string, task: Pick<TaskRecord, 'baseline'>, change: TaskChange) {
   if (change.change === 'deleted') return [];
   // Los enlaces participan en G1/G2 por su ruta, sin leer el contenido de su destino.
@@ -561,17 +564,15 @@ export async function evaluate(
       let dependencies = /(^|\/)(pnpm-lock.yaml|package-lock.json|yarn.lock)$/.test(change.path);
       if (/(^|\/)package.json$/.test(change.path)) {
         const before = await baselineText(root, task, change.path);
-        const isLink =
-          change.change !== 'deleted' &&
-          (await lstat(join(root, change.path)).catch(() => null))?.isSymbolicLink() === true;
-        const now = change.change === 'deleted' || isLink ? null : await textOf(join(root, change.path));
+        const now = change.change === 'deleted' ? null : await textOf(join(root, change.path));
         const extract = (text: string) =>
           Object.fromEntries(
             Object.entries(JSON.parse(text) as Record<string, unknown>).filter(([key]) => /dependencies/i.test(key)),
           );
         try {
           dependencies =
-            isLink ||
+            // A link, or a file that is only in the index: what it declares is not what the disk shows.
+            (change.change !== 'deleted' && now === null) ||
             (before === null
               ? change.change !== 'added' || [now ?? '{}', ...versions].some((t) => Object.keys(extract(t)).length > 0)
               : [now ?? '{}', ...versions].some((t) => hash(extract(before)) !== hash(extract(t))));
