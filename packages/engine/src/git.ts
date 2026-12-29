@@ -215,6 +215,13 @@ export async function gitIgnoredPaths(root: string): Promise<GitIgnored | null> 
   return { files, directories };
 }
 
+/** Git did not answer, and a task cannot be judged without that answer. */
+export const gitSilent = (command: string) =>
+  new FokerError(
+    'FKR-MAP-001',
+    `${command} failed, so the changes of the task cannot be told. Run it in the project: it says what is wrong with the repository or its configuration.`,
+  );
+
 /**
  * What `git status` lists. For a task (`everything`) also the source of a rename, and a submodule whatever its
  * configuration hides.
@@ -223,18 +230,18 @@ export async function gitDirtyFiles(root: string, everything = false): Promise<s
   const prefixOut = await gitRead(root, ['rev-parse', '--show-prefix']);
   if (prefixOut === null) return [];
   const prefix = separators(prefixOut.trim());
-  const entries =
-    (
-      await gitRead(root, [
-        'status',
-        '--porcelain',
-        '-z',
-        '--untracked-files=all',
-        ...(everything ? ['--ignore-submodules=none'] : []),
-        '--',
-        '.',
-      ])
-    )?.split('\0') ?? [];
+  const listed = await gitRead(root, [
+    'status',
+    '--porcelain',
+    '-z',
+    '--untracked-files=all',
+    ...(everything ? ['--ignore-submodules=none'] : []),
+    '--',
+    '.',
+  ]);
+  // For a task, no answer is not the same as no changes.
+  if (listed === null && everything) throw gitSilent('git status');
+  const entries = listed?.split('\0') ?? [];
   const files: string[] = [];
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i];

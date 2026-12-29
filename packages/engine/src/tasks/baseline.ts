@@ -4,8 +4,9 @@ import { FokerError, hashBytes, hashCanonicalJson, matchGlobs } from '@foker/cor
 import { DEFAULT_POLICY } from '@foker/policy';
 import type { TaskBaseline, TaskChange, TaskRecord } from '@foker/schemas';
 import { loadConfig } from '../config.js';
-import { type GitIgnored, gitDirtyFiles, gitIgnoredPaths, gitRead } from '../git.js';
+import { type GitIgnored, gitDirtyFiles, gitIgnoredPaths, gitRead, gitSilent } from '../git.js';
 import { currentEntry } from '../integrity/baseline-gate.js';
+import { readBlobs } from '../integrity/environment.js';
 import { gitRaw, splitZ } from '../integrity/git-io.js';
 import { treeEntries } from '../integrity/snapshot.js';
 import { pathInScope } from '../scope.js';
@@ -214,6 +215,7 @@ export async function heldSinceBegin(gitRoot: string, task: TaskRecord): Promise
   const held = new Set(await gitDirtyFiles(gitRoot, true));
   const args = ['diff', '--name-only', '-z', '--no-renames', '--ignore-submodules=none', '--relative'];
   const committed = git_head ? await gitRead(gitRoot, [...args, git_head, 'HEAD', '--', '.']) : null;
+  if (git_head && committed === null) throw gitSilent('git diff');
   for (const path of committed?.split('\0') ?? []) if (path) held.add(path);
   return held;
 }
@@ -329,6 +331,7 @@ export async function hiddenVersions(
   const { git_head } = task.baseline;
   if (!paths.length || !git_head) return out;
   const base = await treeEntries(gitRoot, git_head);
+  const hidden: [string, string][] = [];
   for (const [path, entries] of await heldByGit(gitRoot, paths)) {
     const ids = new Set(
       [...entries.matchAll(/ (?:100\d{3}|120000) (?:blob )?([0-9a-f]{40,64})/g)].map((m) => m[1] as string),
@@ -338,10 +341,18 @@ export async function hiddenVersions(
     const now = await currentEntry(root, path, git_head.length === 40 ? 'sha1' : 'sha256');
     for (const id of ids) {
       if (id === now?.oid || id === now?.lf) continue;
-      const text = (await gitRaw(gitRoot, ['cat-file', 'blob', id])).stdout.toString('utf8');
-      out.set(path, [...(out.get(path) ?? []), text]);
+      hidden.push([path, id]);
     }
   }
+  // All of them in one process: a commit of the task can have thousands.
+  const blobs = hidden.length
+    ? await readBlobs(
+        gitRoot,
+        hidden.map(([, id]) => id),
+      )
+    : new Map<string, Buffer>();
+  for (const [path, id] of hidden)
+    out.set(path, [...(out.get(path) ?? []), (blobs.get(id) as Buffer).toString('utf8')]);
   return out;
 }
 

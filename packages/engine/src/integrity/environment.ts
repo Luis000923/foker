@@ -71,13 +71,19 @@ async function lsTree(root: string, tree: string) {
 }
 
 /** Lee blobs con `cat-file --batch` (bytes crudos, sin conversiones). */
-async function readBlobs(root: string, oids: string[]): Promise<Map<string, Buffer>> {
+export async function readBlobs(root: string, oids: string[]): Promise<Map<string, Buffer>> {
   const blobs = new Map<string, Buffer>();
   const unique = [...new Set(oids)];
   for (let i = 0; i < unique.length; i += 2000) {
     const chunk = unique.slice(i, i + 2000);
-    const out = (await gitRaw(root, ['cat-file', '--batch'], { input: `${chunk.join('\n')}\n`, timeoutMs: 300_000 }))
-      .stdout;
+    const out = (
+      await gitRaw(root, ['cat-file', '--batch'], {
+        input: `${chunk.join('\n')}\n`,
+        timeoutMs: 300_000,
+        // Reading a partial clone never goes to the network.
+        env: { GIT_NO_LAZY_FETCH: '1' },
+      })
+    ).stdout;
     let offset = 0;
     for (const oid of chunk) {
       const nl = out.indexOf(10, offset);

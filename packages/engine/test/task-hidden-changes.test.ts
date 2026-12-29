@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import type { TaskEvidence } from '@foker/schemas';
 import { afterEach, describe, expect, it } from 'vitest';
 import { approveLegacyTrust } from '../src/authz/trust.js';
+import { heldSinceBegin } from '../src/tasks/baseline.js';
 import { TaskStore } from '../src/tasks/index.js';
 import { submitTask } from '../src/tasks/transaction.js';
 
@@ -301,4 +302,47 @@ describe.each(['in_place', 'snapshot'] as const)('core.autocrlf=true (%s)', (iso
     expect(out.state).toBe(state);
     expect(out.named('scope/index-differs')).toEqual([]);
   });
+});
+
+describe('Git that does not answer', () => {
+  const broken: Step = (p) => p.git('config', 'status.showUntrackedFiles', 'bogus');
+  it('a change that only Git shows is never taken as no change', async () => {
+    const staged: Step = (p) => {
+      p.put('run.sh', 'mine\n');
+      p.git('add', 'run.sh');
+      p.put('run.sh', 'zero\n');
+      broken(p);
+    };
+    for (const isolation of ['in_place', 'snapshot'] as const)
+      await expect(task(nothing, staged, isolation)).rejects.toThrow('git status failed');
+  });
+  it('a task is not opened without knowing what was changed before', async () => {
+    await expect(task(broken, nothing, 'in_place')).rejects.toThrow('git status failed');
+  });
+  it('the commit of begin that is not there any more is not taken as no change', async () => {
+    const gone: Step = (p) => {
+      p.git('checkout', '-q', '--orphan', 'other');
+      p.git('commit', '-qm', 'other');
+      for (const branch of p.git('for-each-ref', '--format=%(refname:short)', 'refs/heads').split('\n'))
+        if (branch && branch !== 'other') p.git('branch', '-qD', branch);
+      p.git('reflog', 'expire', '--expire=now', '--all');
+      p.git('gc', '-q', '--prune=now');
+    };
+    await expect(task(nothing, gone, 'in_place')).rejects.toThrow('git diff failed');
+  });
+});
+
+it('a committed change is found by the difference between the two commits, and not only by the status', async () => {
+  const p = files(temp('committed-'));
+  p.put('run.sh', 'zero\n');
+  p.put('.gitignore', '.foker/\n');
+  p.git('init', '-q');
+  p.git('add', '-A');
+  p.git('commit', '-qm', 'base');
+  const opened = await new TaskStore(p.root).begin({ description: 't', scope: { paths: ['src/**'] } });
+  p.put('run.sh', 'mine\n');
+  p.git('commit', '-qam', 'mine');
+  // The status is clean: only the commits say it.
+  expect(p.git('status', '--porcelain')).toBe('');
+  expect([...(await heldSinceBegin(p.root, opened))]).toEqual(['run.sh']);
 });
