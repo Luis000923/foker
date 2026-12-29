@@ -112,8 +112,8 @@ async function run() {
     console.log(`  ${good ? 'ok  ' : 'FAIL'} ${what}${good ? '' : `: ${JSON.stringify(got)?.slice(0, 1500)}`}`);
     if (!good) problems.push(what);
   };
-  /** @type {Record<string, any[]>} */
-  const requests = {};
+  /** @type {Map<string, any[]>} */
+  const requests = new Map();
   let root = '';
   const server = createServer((question, answer) => {
     let body = '';
@@ -129,7 +129,7 @@ async function run() {
       const name = /SCENARIO-(\w+)/.exec(JSON.stringify(message.messages))?.[1] ?? '';
       const main = (message.tools?.length ?? 0) > 3 && name in scripts(root);
       const step = message.messages.filter((/** @type {any} */ m) => m.role === 'assistant').length;
-      if (main) requests[name] = [...(requests[name] ?? []), message];
+      if (main) requests.set(name, [...(requests.get(name) ?? []), message]);
       const use = main ? scripts(root)[name]?.[step] : null;
       const block = use
         ? { type: 'tool_use', id: `toolu_${name}_${step}`, name: use.name, input: {} }
@@ -252,16 +252,20 @@ async function run() {
     'origins',
     origins(ledger()[0]),
   );
-  expect(requests['normal']?.length === 3, 'no call to the model was added', requests['normal']?.length);
+  expect(requests.get('normal')?.length === 3, 'no call to the model was added', requests.get('normal')?.length);
   // After the first answer: before it there are the client's own texts, which say `hook` in other senses.
-  const sent = requests['normal']?.at(-1)?.messages ?? [];
+  const sent = requests.get('normal')?.at(-1)?.messages ?? [];
   const later = JSON.stringify(sent.slice(sent.findIndex((/** @type {any} */ m) => m.role === 'assistant')));
   expect(
     !/hook|observer|tsk_|foker/i.test(later.replaceAll('observer-client-', '')),
     'no text was added to the conversation',
     later,
   );
-  expect(!JSON.stringify(requests['normal']?.[0]?.tools ?? '').includes('foker_'), 'no tool of Foker is offered', '');
+  expect(
+    !JSON.stringify(requests.get('normal')?.[0]?.tools ?? '').includes('foker_'),
+    'no tool of Foker is offered',
+    '',
+  );
   clean();
 
   console.log('fails: the check fails, and the correction closes the same task');
@@ -269,9 +273,9 @@ async function run() {
   out = String(await start('fails').done);
   expect(ledger().length === 1 && ledger()[0]?.verified === true, 'closed once, verified', [ledger(), out.slice(-600)]);
   expect(
-    JSON.stringify(requests['fails']?.at(-1)?.messages ?? '').includes('BROKEN'),
+    JSON.stringify(requests.get('fails')?.at(-1)?.messages ?? '').includes('BROKEN'),
     'the model saw the failure',
-    requests['fails']?.length,
+    requests.get('fails')?.length,
   );
   clean();
 
@@ -279,14 +283,15 @@ async function run() {
   fresh('cut');
   const cut = start('cut');
   const limit = performance.now() + 60_000;
-  while ((requests['cut']?.length ?? 0) < 2 && performance.now() < limit) await new Promise((r) => setTimeout(r, 100));
+  while ((requests.get('cut')?.length ?? 0) < 2 && performance.now() < limit)
+    await new Promise((r) => setTimeout(r, 100));
   await new Promise((r) => setTimeout(r, 2500));
   cut.child.kill('SIGKILL');
   await Promise.race([cut.done, new Promise((r) => setTimeout(r, 3000))]);
   expect(ledger().length === 0, 'nothing was closed by the session that was cut', ledger());
   out = String(await start('after').done);
   expect(
-    JSON.stringify(requests['after']?.[0] ?? '').includes('src/cut.js'),
+    JSON.stringify(requests.get('after')?.[0] ?? '').includes('src/cut.js'),
     'the new session was told',
     out.slice(-600),
   );
