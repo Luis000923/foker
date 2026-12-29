@@ -140,6 +140,19 @@ export const hasOpen = (root: string, key: string) => existsSync(openPath(root, 
 /** The file that says which session went on with the work of this one. */
 export const adoptedPath = (root: string, key: string) => join(sessionDir(root, key), 'adopted');
 
+/** Whether the file is as the task found it: nothing pending, and no commit since `begin` changed it. */
+function asAtBegin(root: string, key: string, path: string): boolean {
+  const at = ['--literal-pathspecs'];
+  const status = ['status', '--porcelain', '-z', '--untracked-files=all', '--no-renames', '--', path];
+  if (git(root, [...at, ...status]) !== '') return false;
+  try {
+    const { head } = JSON.parse(readFileSync(openPath(root, key), 'utf8')) as { head?: string | null };
+    return !head || git(root, [...at, 'diff', '--name-only', '--no-ext-diff', '--no-renames', head, '--', path]) === '';
+  } catch {
+    return false;
+  }
+}
+
 /** Writes down that something happened, with what the disk says at that moment. */
 export function note(root: string, event: Happening): string {
   // Before the look: what is written while it runs is newer than the line, and `fold` counts it.
@@ -151,20 +164,7 @@ export function note(root: string, event: Happening): string {
   if (event.tool === 'edit') {
     const { path } = event;
     // Before it, Git says if the file is as it was committed: a person can have written or deleted it since the last look.
-    const listed =
-      path && event.moment === 'before'
-        ? git(root, [
-            '--literal-pathspecs',
-            'status',
-            '--porcelain',
-            '-z',
-            '--untracked-files=all',
-            '--no-renames',
-            '--',
-            path,
-          ])
-        : undefined;
-    const clean = listed === undefined ? {} : { clean: listed === '' };
+    const clean = path && event.moment === 'before' ? { clean: asAtBegin(root, key, path) } : {};
     append(root, key, { ...rest, ...(path ? { files: { [path]: lookAt(root, path) }, ...clean } : {}) }, at);
     return key;
   }

@@ -20,6 +20,8 @@ interface HookInput {
   tool_use_id?: string;
   tool_input?: { file_path?: string; notebook_path?: string; run_in_background?: boolean };
   hook_event_name?: string;
+  /** The model is still working because a Stop hook asked for it. */
+  stop_hook_active?: boolean;
 }
 const EDITS = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit']);
 const MOMENTS = new Set<string>(['session', 'prompt', 'before', 'after', 'stop']);
@@ -85,6 +87,8 @@ async function run(moment: Moment): Promise<string> {
     }
     if (moment === 'stop') {
       const { model, person } = await (await engine()).closeWork(root, key);
+      // Once for each turn. A check that writes files would look like new work each time, and the turn would never end.
+      if (model && input.stop_hook_active) return JSON.stringify({ systemMessage: `Foker: ${model}` });
       if (model) return JSON.stringify({ decision: 'block', reason: model });
       if (person) return JSON.stringify({ systemMessage: person });
     }

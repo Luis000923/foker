@@ -88,6 +88,11 @@ async function findTask(root: string, key: string, now: Observed, store: TaskSto
   if (found) append(root, key, { do: 'begin', task: found });
   return found;
 }
+/** The task of the session, and the commit that it began from. */
+async function mark(root: string, key: string, task: string | null, store: TaskStore): Promise<void> {
+  const head = task ? (await store.get(task)).baseline.git_head : null;
+  writeFileSync(openPath(root, key), JSON.stringify({ task, head }));
+}
 const tokenOf = (key: string, now: Observed) => `${OBSERVER_TOKEN}${key}:${now.ended}`;
 const enabled = async (root: string) => {
   const { config } = await loadConfig(root);
@@ -119,7 +124,7 @@ export async function openWork(root: string, key: string): Promise<void> {
       append(root, key, { do: 'unregistered', error: (error as Error).message.slice(0, 300) });
     }
     // Also without a task: one failure is enough for a turn, and the end of the turn says it.
-    writeFileSync(openPath(root, key), JSON.stringify({ task }));
+    await mark(root, key, task, store);
   });
 }
 
@@ -168,7 +173,7 @@ export async function recoverWork(root: string, key: string): Promise<Answer> {
       const id = randomUUID();
       writeFileSync(adoptedPath(root, other), JSON.stringify({ by: key, id }));
       append(root, key, { do: 'adopt', id, from: other, task, files, incidents: [...now.incidents] });
-      if (task) writeFileSync(openPath(root, key), JSON.stringify({ task }));
+      if (task) await mark(root, key, task, new TaskStore(root));
       current(root, other);
       return now;
     });
@@ -200,6 +205,13 @@ const GOOD = new Set(['COMPLETED', 'VALIDATED', 'APPROVED']);
 const LEDGER = 'ledger.jsonl';
 export const ledgerPath = (root: string) => join(observeDir(root), LEDGER);
 
+function evidenceOf(root: string, path: string | null): TaskEvidence | null {
+  try {
+    return JSON.parse(readFileSync(join(root, path ?? ''), 'utf8')) as TaskEvidence;
+  } catch {
+    return null;
+  }
+}
 const WAITING = new Set(['AWAITING_APPROVAL', 'BLOCKED']);
 async function close(
   root: string,
@@ -209,15 +221,10 @@ async function close(
   state: string,
   evidence: string | null,
 ) {
-  let changes: string[] = [];
-  let result: string | null = null;
-  try {
-    const read = JSON.parse(readFileSync(join(root, evidence ?? ''), 'utf8')) as TaskEvidence;
-    changes = read.changes.map((c) => c.path);
-    result = read.result;
-  } catch {
-    // Without evidence nothing is verified.
-  }
+  // Without evidence nothing is verified.
+  const read = evidenceOf(root, evidence);
+  const changes = read?.changes.map((c) => c.path) ?? [];
+  const result = read?.result ?? null;
   for (const path of ofOthers(root, key, now.files)) now.files.set(path, new Set(['other_session']));
   const waiting = (await new TaskStore(root).list())
     .filter((t) => isObserved(t) && WAITING.has(t.state) && t.task_id !== task)
@@ -319,8 +326,13 @@ export async function closeWork(root: string, key: string, options: Options = {}
     // Submitted, cancelled or approved elsewhere, or by a process that was killed before it wrote the end.
     if (!['RUNNING', 'VALIDATING'].includes(task.state)) {
       // Its evidence can be older than the last change. Any doubt is said as a change.
-      if (GOOD.has(task.state) && !(await completedCandidateIntact(root, task, await store.ledger(id))))
-        now.incidents.add('changed_after_evidence');
+      if (GOOD.has(task.state)) {
+        // The candidate leaves out the files with secrets and what is only in the index. The difference has them.
+        const proven = new Set(evidenceOf(root, last())?.changes.map((c) => c.path));
+        const more = (await diffSinceBaseline(root, task)).some((c) => !proven.has(c.path));
+        if (more || !(await completedCandidateIntact(root, task, await store.ledger(id))))
+          now.incidents.add('changed_after_evidence');
+      }
       const closing =
         task.state !== 'CANCELLED' || now.files.size ? await close(root, key, now, id, task.state, last()) : null;
       endWork(root, key, id, task.state);

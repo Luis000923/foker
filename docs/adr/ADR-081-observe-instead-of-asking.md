@@ -71,7 +71,7 @@ Claude Code only. The external launcher (ADR-066) is not supported yet and keeps
   permission is added and that nothing is said to be verified without evidence.
 
 Limits: what a person writes in the file of an edit while that same call is running, for example while its permission is
-pending, is taken as part of the edit; a subagent has the session of its parent, so their files are not told apart; a process that a command leaves running
+pending, is taken as part of the edit; so is a change that `assume-unchanged` hides from Git; a subagent has the session of its parent, so their files are not told apart; a process that a command leaves running
 makes later changes uncertain; files that Git ignores are not seen; two sessions in one folder check the same tree, so the
 work of one can make the checks of the other fail. A turn that ends asks for the checks of the project, as a submission does.
 

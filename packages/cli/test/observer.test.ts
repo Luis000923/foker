@@ -606,6 +606,36 @@ describe('what is said is about what is there', () => {
     expect(Object.keys(p.ledger()[0]?.files ?? {})).toEqual(['src/a.js']);
   });
 
+  it.each([
+    ['a file with secrets', (p) => p.put('.env', 'A=1\n')],
+    ['the index only', (p) => (p.put('src/b.js', 'hid\n'), p.git('add', 'src/b.js'), p.put('src/b.js', '1\n'))],
+  ] as [string, (p: Awaited<ReturnType<typeof project>>) => void][])(
+    'a change of %s after the task ended is not verified',
+    async (_name, change) => {
+      const p = await project();
+      p.begin();
+      p.edit('src/a.js', '2\n');
+      await p.submit();
+      change(p);
+      p.hook('stop');
+      expect(p.ledger()).toMatchObject([{ verified: false, incidents: ['changed_after_evidence'] }]);
+    },
+  );
+
+  it('a check that writes a file and fails does not keep the turn going', async () => {
+    const p = await project({
+      check: "require('fs').writeFileSync('report.txt', String(Date.now())); process.exit(1);",
+    });
+    p.begin();
+    p.edit('src/a.js', '2\n');
+    expect(p.hook('stop').decision).toBe('block');
+    for (let i = 0; i < 3; i++) {
+      const again = p.hook('stop', { stop_hook_active: true });
+      expect(again.decision).toBeUndefined();
+      expect(again.systemMessage).toContain('Foker');
+    }
+  });
+
   it('a pause is named by every later closing, also when what it holds was committed', async () => {
     const p = await project();
     p.begin();
@@ -624,10 +654,12 @@ describe('what is said is about what is there', () => {
 describe('a person who writes just before a tool', () => {
   it.each([
     ['a file with an old time', (p) => (p.put('src/b.js', 'person\n'), utimesSync(join(p.root, 'src/b.js'), 1, 1))],
+    ['a file that the person committed', (p) => (p.put('src/b.js', 'person\n'), p.git('commit', '-qam', 'person'))],
     ['a file that the person deleted', (p) => rmSync(join(p.root, 'src/b.js'))],
   ] as [string, (p: Awaited<ReturnType<typeof project>>) => void][])('%s', async (_name, person) => {
     const p = await project();
     p.begin();
+    p.edit('src/a.js', '2\n');
     person(p);
     p.edit('src/b.js', 'both\n');
     p.hook('stop');
