@@ -387,7 +387,7 @@ export class TaskStore {
       await this.move(task, 'VALIDATING', this.actor, 'submit');
       if (!deferBaselineCheck) {
         try {
-          await diffSinceBaseline(this.root, task, this.options.configPath);
+          await diffSinceBaseline(this.root, task, this.options.configPath, { held: false });
         } catch (error) {
           if (!(error instanceof BaselineTamperedError)) throw error;
           task.last_gates = [{ gate: 'policy', status: 'blocked', findings: [] }];

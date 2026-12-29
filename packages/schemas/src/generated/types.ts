@@ -62,6 +62,10 @@ export type Glob = string
  */
 export type Actor = string
 /**
+ * Path of a change in a task, as Git and the disk name it. Unlike `fileId`, it admits a backslash, which is part of a name outside Windows.
+ */
+export type TaskPath = string
+/**
  * Qué debe hacer el agente o la persona a continuación.
  */
 export type NextAction = ("work_and_submit" | "fix_and_resubmit" | "await_human_approval" | "blocked_contact_human" | "commit" | "done" | "failed" | "cancelled")
@@ -738,7 +742,7 @@ paths: [Glob, ...(Glob)[]]
 }
 export interface TaskBaseline {
 git_head: (string | null)
-dirty_files: FileId[]
+dirty_files: TaskPath[]
 snapshot_hash: Hash
 }
 export interface TaskApproval {
@@ -765,7 +769,7 @@ export interface Finding {
  * Regla, p. ej. tsc/TS2322, secret/aws-access-key, scope/out-of-scope.
  */
 rule?: string
-file?: FileId
+file?: TaskPath
 /**
  * Base 1, como lo muestran las herramientas.
  */
@@ -855,7 +859,7 @@ result: ("COMPLETED" | "REJECTED" | "BLOCKED" | "AWAITING_APPROVAL" | "INVALIDAT
 }
 }
 export interface TaskChange {
-path: FileId
+path: TaskPath
 change: ("added" | "modified" | "deleted")
 }
 /**

@@ -22,7 +22,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { AuthorizationError } from '../authz/model.js';
 import { faultPoint } from '../tasks/storage.js';
-import { gitOptional, gitRaw } from './git-io.js';
+import { gitCommonDir, gitOptional, gitRaw } from './git-io.js';
 
 export const NOTES_REF = 'refs/notes/foker-attest';
 const TEMP_PREFIX = 'refs/notes/foker-tmp/';
@@ -76,7 +76,7 @@ async function refOid(root: string, ref: string): Promise<string | null> {
 
 /** Lock de la ref de notas presente ahora (files o reftable): contención transitoria, no un fallo de permisos. */
 async function refLocked(root: string): Promise<boolean> {
-  const common = await gitOptional(root, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
+  const common = await gitCommonDir(root);
   if (!common) return false;
   for (const lock of [`${NOTES_REF}.lock`, 'packed-refs.lock', 'reftable/tables.list.lock']) {
     if (

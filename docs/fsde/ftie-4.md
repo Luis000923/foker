@@ -129,11 +129,20 @@ ningún archivo de los controles.
 same is not work of the task: the scope gate names it (`scope/preexisting-untouched`, a warning), leaves it out of
 `changes[]` and does not refuse the task. Protected paths, required approvals and secrets are still checked in it, and
 `preexisting` still records it. The baseline keeps its exact mode and content and its entries in the index and in
-`HEAD`; if it changes after `begin`, or cannot be compared (a submodule), the strict answer stays. With
-`commit_required` nothing changes: that commit takes the whole tree, so earlier work outside the scope still blocks. A
-task that was refused by its scope is not evaluated again until a file, the index, the scope, the approvals, the
-skill, the configuration or the version of Foker change. Tasks with a mandatory commit and units of Autofoker are, and
-spend their attempts.
+`HEAD`; if it changes after `begin`, or cannot be compared, the strict answer stays. With `commit_required` nothing
+changes: that commit takes the whole tree, so earlier work outside the scope still blocks. A task that was refused by
+its scope is not evaluated again until a file, the index, the scope, the approvals, the skill, the configuration or
+the version of Foker change. Tasks with a mandatory commit and units of Autofoker are, and spend their attempts.
+
+**What the disk does not show.** The snapshot of the tree compares contents. `git status` and the difference between
+the commit of `begin` and `HEAD` add the rest: a version that is only in the index or in a later commit, a mode, and a
+submodule or another repository inside this one that is at another commit. Secrets are also looked for in those
+versions. In the scope, a version in the index that is not the one in the disk is named (`scope/index-differs`, a
+warning), because the checks ran on the disk. What a build writes is still left out.
+
+**Work that is gone.** When a file outside the scope had changes without a commit at `begin` and is now as in that
+commit, the gate names it (`scope/preexisting-gone`, a warning). When no commit has the file and it is deleted, the
+task waits for the approval of a person, as for any deletion outside the scope. The gate does not say who did it.
 
 ## 4. Approval Integrity Gate (R1)
 

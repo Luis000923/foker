@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { readlink } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import { FokerError } from '@foker/core';
 
 /**
@@ -68,6 +69,12 @@ export function gitRaw(
 
 export async function gitText(root: string, args: string[], env?: NodeJS.ProcessEnv): Promise<string> {
   return (await gitRaw(root, args, env ? { env } : {})).stdout.toString('utf8').trim();
+}
+
+/** The folder that all the worktrees share. `--path-format` is newer than some Git, which repeats it as if it were a path. */
+export async function gitCommonDir(root: string): Promise<string | null> {
+  const dir = await gitOptional(root, ['rev-parse', '--git-common-dir']);
+  return dir ? resolve(root, dir) : null;
 }
 
 /** `null` si la revisión no existe (salida 1 o 128 con `--verify -q`). */

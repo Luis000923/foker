@@ -25,6 +25,22 @@ import { applyUiLanguage } from './ui-language.js';
 const exec = promisify(execFile);
 
 /** Evalúa reglas en orden cuando Git no puede consultar el repositorio. */
+/** The oldest Git that the tests of the engine pass with. Older ones ignore GIT_CONFIG_GLOBAL, which isolates a copy. */
+const OLDEST_GIT = [2, 32] as const;
+export function gitVersionStatus(output: string): { status: 'ok' | 'warn'; message: string; hint?: string } {
+  const message = output.trim();
+  const [major, minor] = (/(\d+)\.(\d+)/.exec(message) ?? []).slice(1).map(Number);
+  if (major === undefined || minor === undefined) return { status: 'warn', message, hint: 'Unknown version of Git' };
+  const old = major < OLDEST_GIT[0] || (major === OLDEST_GIT[0] && minor < OLDEST_GIT[1]);
+  return old
+    ? {
+        status: 'warn',
+        message,
+        hint: `Install Git ${OLDEST_GIT.join('.')} or later: tasks can stay blocked with this one`,
+      }
+    : { status: 'ok', message };
+}
+
 export function fallbackIgnored(text: string): boolean {
   let ignored = false;
   for (const line of text.split(/\r?\n/)) {
@@ -195,7 +211,7 @@ export async function runDoctor(
   }
   try {
     const { stdout } = await exec('git', ['--version'], { timeout: 5000 });
-    add({ id: 'git', status: 'ok', message: stdout.trim() });
+    add({ id: 'git', ...gitVersionStatus(stdout) });
   } catch {
     add({
       id: 'git',

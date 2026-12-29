@@ -118,7 +118,7 @@ El detalle está en el [CHANGELOG](CHANGELOG.md) y en [docs/versions/0.1.6.md](d
 
 ## Inicio rápido
 
-Requisitos: Node.js 22.14 o superior y Git, en macOS, Linux (glibc) o Windows x64. Un solo comando, desde la raíz
+Requisitos: Node.js 22.14 o superior y Git 2.32 o superior, en macOS, Linux (glibc) o Windows x64. Un solo comando, desde la raíz
 del proyecto:
 
 ```sh

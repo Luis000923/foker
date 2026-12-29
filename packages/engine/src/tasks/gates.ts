@@ -32,7 +32,15 @@ import { pathInScope } from '../scope.js';
 import { checkSecurity } from '../security.js';
 import { effectiveWritePaths, loadSkill } from '../skills/index.js';
 import { checkSyntax, type SyntaxReport, summarizeSyntax } from '../syntax.js';
-import { BaselineTamperedError, diffSinceBaseline, treeSnapshot, untouchedSinceBegin } from './baseline.js';
+import {
+  BaselineTamperedError,
+  diffSinceBaseline,
+  heldSinceBegin,
+  hiddenVersions,
+  lostWork,
+  treeSnapshot,
+  untouchedSinceBegin,
+} from './baseline.js';
 import { acquireLock } from './storage.js';
 
 export type Options = { trustBaseDir?: string; configPath?: string };
@@ -315,12 +323,15 @@ async function baselineText(root: string, task: Pick<TaskRecord, 'baseline'>, pa
   if (!task.baseline.git_head) return null;
   return gitRead(root, ['show', `${task.baseline.git_head}:${path}`]);
 }
+/** `null` when there is no regular file: it is only in the index, or it is a link or another repository. */
+const textOf = async (path: string) =>
+  (await lstat(path).catch(() => null))?.isFile() ? readFile(path, 'utf8') : null;
 async function added(root: string, task: Pick<TaskRecord, 'baseline'>, change: TaskChange) {
   if (change.change === 'deleted') return [];
   // Los enlaces participan en G1/G2 por su ruta, sin leer el contenido de su destino.
-  if ((await lstat(join(root, change.path))).isSymbolicLink()) return [];
   // El id viene del recorrido del árbol; en POSIX una barra invertida es parte del nombre.
-  const text = await readFile(join(root, change.path), 'utf8');
+  const text = await textOf(join(root, change.path));
+  if (text === null) return [];
   if (change.change !== 'added' && (await baselineText(root, task, change.path)) !== null) {
     const diff = await gitRead(root, [
       'diff',
@@ -378,12 +389,14 @@ export async function evaluate(
   const started_at = new Date().toISOString();
   const gates: GateResult[] = [];
   let changes: TaskChange[] = [];
+  const gone = new Set<string>();
   const untouched = new Set<string>();
   const foreign = new Set<string>();
   let map_hash = hash({});
   let secretFixOnly = false;
   try {
-    changes = await diffSinceBaseline(root, task, options.configPath);
+    const gitRoot = ctx.trustRoot ?? root;
+    changes = await diffSinceBaseline(root, task, options.configPath, { gitRoot });
     if (ctx.dropChanges) changes = changes.filter((c) => !ctx.dropChanges?.has(c.path));
     // Baseline Integrity Gate (FTIE-4): lo modificado antes de begin que sigue en el candidato se evalúa
     // igual que el trabajo de la tarea. Abrir la tarea tarde no excluye nada de scope, policy ni secretos.
@@ -392,21 +405,27 @@ export async function evaluate(
     if (task.baseline.dirty_files.length) {
       const dirty = new Set(task.baseline.dirty_files);
       changes = changes.filter((c) => !dirty.has(c.path));
+      const held = await heldSinceBegin(gitRoot, task);
       const preexisting = (
         await preexistingChanges(
-          ctx.trustRoot ?? root,
+          gitRoot,
           root,
           task.baseline.git_head,
           task.baseline.dirty_files,
           new Set(changes.map((c) => c.path)),
+          held,
         )
       ).filter((c) => !ctx.dropChanges?.has(c.path));
       if (ctx.out) ctx.out.preexisting = preexisting;
       // Still as `begin` found it: the task did not do it. With a mandatory commit the tree of the task takes it.
       if (!task.commit_required)
         for (const path of await untouchedSinceBegin(root, task, ctx.trustRoot)) untouched.add(path);
-      changes = [...changes, ...preexisting.map(({ path, change }) => ({ path, change }))].sort((a, b) =>
-        a.path < b.path ? -1 : a.path > b.path ? 1 : 0,
+      // Work that a person had without a commit and that is not there any more. The gate cannot tell who removed it.
+      const there = new Set(preexisting.map((c) => c.path));
+      const lost = await lostWork(gitRoot, root, task, there, options.configPath);
+      for (const path of lost.back) gone.add(path);
+      changes = [...changes, ...lost.deleted, ...preexisting.map(({ path, change }) => ({ path, change }))].sort(
+        (a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0),
       );
     }
   } catch (error) {
@@ -481,6 +500,20 @@ export async function evaluate(
     const scope: GateResult = { gate: 'scope', status: 'pass', findings: [] };
     const secretFindings: Finding[] = [];
     const policy: GateResult = { gate: 'policy', status: 'pass', findings: [] };
+    for (const path of gone)
+      if (!effectiveWritePaths(task.scope.paths, skill?.permissions ?? {})(path))
+        scope.findings.push({
+          file: path,
+          rule: 'scope/preexisting-gone',
+          severity: 'warning',
+          message: 'It had changes without a commit when the task began, and now it is as in that commit',
+        });
+    const hidden = await hiddenVersions(
+      root,
+      ctx.trustRoot ?? root,
+      task,
+      changes.map((c) => c.path),
+    );
     let dependencyChange = false;
     for (const change of changes) {
       const inScope = effectiveWritePaths(task.scope.paths, skill?.permissions ?? {})(change.path);
@@ -503,7 +536,23 @@ export async function evaluate(
         policy.status = 'blocked';
         policy.findings.push({ file: change.path, rule: 'policy/protected-path', message: 'Cambio en ruta protegida' });
       }
-      const secrets = scanAddedLines([{ file: change.path, lines: await added(root, task, change) }]);
+      const lines = await added(root, task, change);
+      const versions = hidden.get(change.path) ?? [];
+      if (versions.length) {
+        const known = new Set((await baselineText(root, task, change.path))?.split(/\r?\n/));
+        for (const text of versions)
+          text.split(/\r?\n/).forEach((t, i) => {
+            if (!known.has(t)) lines.push({ line: i + 1, text: t });
+          });
+        if (inScope)
+          scope.findings.push({
+            file: change.path,
+            rule: 'scope/index-differs',
+            severity: 'warning',
+            message: 'The index or a commit has a version that is not the one in the disk; the checks ran on the disk',
+          });
+      }
+      const secrets = scanAddedLines([{ file: change.path, lines }]);
       secretFindings.push(...secrets);
       if (secrets.length) {
         policy.status = 'blocked';
@@ -512,8 +561,10 @@ export async function evaluate(
       let dependencies = /(^|\/)(pnpm-lock.yaml|package-lock.json|yarn.lock)$/.test(change.path);
       if (/(^|\/)package.json$/.test(change.path)) {
         const before = await baselineText(root, task, change.path);
-        const isLink = change.change !== 'deleted' && (await lstat(join(root, change.path))).isSymbolicLink();
-        const after = change.change === 'deleted' || isLink ? '{}' : await readFile(join(root, change.path), 'utf8');
+        const isLink =
+          change.change !== 'deleted' &&
+          (await lstat(join(root, change.path)).catch(() => null))?.isSymbolicLink() === true;
+        const now = change.change === 'deleted' || isLink ? null : await textOf(join(root, change.path));
         const extract = (text: string) =>
           Object.fromEntries(
             Object.entries(JSON.parse(text) as Record<string, unknown>).filter(([key]) => /dependencies/i.test(key)),
@@ -522,8 +573,8 @@ export async function evaluate(
           dependencies =
             isLink ||
             (before === null
-              ? change.change !== 'added' || Object.keys(extract(after)).length > 0
-              : hash(extract(before)) !== hash(extract(after)));
+              ? change.change !== 'added' || [now ?? '{}', ...versions].some((t) => Object.keys(extract(t)).length > 0)
+              : [now ?? '{}', ...versions].some((t) => hash(extract(before)) !== hash(extract(t))));
         } catch {
           dependencies = true;
         }

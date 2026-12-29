@@ -64,13 +64,26 @@ export async function probePath(path: string, readData: boolean): Promise<PathPr
 }
 
 /** Type, mode and Git object of a path as it is now; `null` when it is not there. */
-export async function currentEntry(root: string, path: string, format: 'sha1' | 'sha256') {
+export async function currentEntry(
+  root: string,
+  path: string,
+  format: 'sha1' | 'sha256',
+): Promise<{ mode: string; oid: string; lf?: string } | null> {
   const full = join(root, path);
   const probe = await probePath(full, true);
   if (probe.kind === 'missing') return null;
   if (probe.kind === 'symlink') return { mode: '120000', oid: blobOid(await readLinkGit(full), format) };
+  if (probe.kind === 'directory') {
+    // Another repository is one entry for Git. Any other folder is not: its files are listed one by one.
+    if (!(await lstat(join(full, '.git')).catch(() => null))) return null;
+    return { mode: '160000', oid: (await gitOptional(full, ['rev-parse', '--verify', '-q', 'HEAD'])) ?? '' };
+  }
   if (probe.kind !== 'file') return { mode: 'other', oid: '' };
-  return { mode: probe.mode & 0o111 ? '100755' : '100644', oid: blobOid(probe.data ?? Buffer.alloc(0), format) };
+  const data = probe.data ?? Buffer.alloc(0);
+  const mode = probe.mode & 0o111 ? '100755' : '100644';
+  if (!data.includes('\r\n')) return { mode, oid: blobOid(data, format) };
+  const lf = Buffer.from(data.toString('latin1').replaceAll('\r\n', '\n'), 'latin1');
+  return { mode, oid: blobOid(data, format), lf: blobOid(lf, format) };
 }
 
 /**
@@ -78,6 +91,7 @@ export async function currentEntry(root: string, path: string, format: 'sha1' | 
  * @param gitRoot repositorio donde se lee la referencia confiable (el working tree real).
  * @param contentRoot raíz cuyo contenido se evalúa (el working tree o el snapshot aislado).
  * @param seen rutas que el delta de la tarea ya contiene.
+ * @param held what Git says that differs now from the trusted commit: the disk can be equal and the index not.
  */
 export async function preexistingChanges(
   gitRoot: string,
@@ -85,6 +99,7 @@ export async function preexistingChanges(
   trustedBase: string | null,
   dirtyAtBegin: readonly string[],
   seen: ReadonlySet<string>,
+  held: ReadonlySet<string> = new Set(),
 ): Promise<PreexistingChange[]> {
   const pending = dirtyAtBegin.filter((p) => !seen.has(p));
   if (!pending.length) return [];
@@ -95,9 +110,17 @@ export async function preexistingChanges(
   const out: PreexistingChange[] = [];
   for (const path of [...new Set(pending)].sort()) {
     const before = base.get(path) ?? null;
-    const now = await currentEntry(contentRoot, path, format);
-    if (!before && !now) continue;
-    if (before && now && before.mode === now.mode && before.oid === now.oid) continue;
+    // A copy does not hold the repositories that are inside: they are read where they are.
+    const inside = await currentEntry(gitRoot, path, format);
+    const now = inside?.mode === '160000' ? inside : await currentEntry(contentRoot, path, format);
+    if (!held.has(path)) {
+      if (!before && !now) continue;
+      if (before && now && before.mode === now.mode) {
+        if (before.oid === now.oid) continue;
+        // `core.autocrlf` writes other line endings than the ones that Git holds.
+        if (now.lf === before.oid) continue;
+      }
+    }
     out.push({
       path,
       change: !before ? 'added' : !now ? 'deleted' : 'modified',
