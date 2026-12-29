@@ -109,7 +109,7 @@
       "required": ["git_head", "dirty_files", "snapshot_hash"],
       "properties": {
         "git_head": { "type": ["string", "null"], "pattern": "^[0-9a-f]{40,64}$" },
-        "dirty_files": { "type": "array", "items": { "$ref": "../common/v1.json#/$defs/fileId" } },
+        "dirty_files": { "type": "array", "items": { "$ref": "../common/v1.json#/$defs/taskPath" } },
         "snapshot_hash": {
           "description": "Hash de los hashes de archivos en alcance al empezar.",
           "$ref": "../common/v1.json#/$defs/hash"
@@ -191,7 +191,7 @@
       "additionalProperties": false,
       "required": ["path", "change"],
       "properties": {
-        "path": { "$ref": "../common/v1.json#/$defs/fileId" },
+        "path": { "$ref": "../common/v1.json#/$defs/taskPath" },
         "change": { "enum": ["added", "modified", "deleted"] }
       }
     },

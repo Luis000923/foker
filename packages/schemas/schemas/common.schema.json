@@ -13,6 +13,13 @@
       "type": "string",
       "pattern": "^blake3:[0-9a-f]{64}$"
     },
+    "taskPath": {
+      "description": "Path of a change in a task, as Git and the disk name it. Unlike `fileId`, it admits a backslash, which is part of a name outside Windows.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4096,
+      "pattern": "^(?!/)(?![A-Za-z]:)(?!.*//)(?!.*/$)(?!(?:.*/)?\\.\\.?(?:/|$))[^\\u0000]+$"
+    },
     "fileId": {
       "description": "Ruta normalizada (REQ-XPLAT-001): POSIX, relativa al root, sin segmentos . ni .., sin barra inicial ni final.",
       "type": "string",
@@ -84,7 +91,7 @@
           "description": "Regla, p. ej. tsc/TS2322, secret/aws-access-key, scope/out-of-scope.",
           "type": "string"
         },
-        "file": { "$ref": "#/$defs/fileId" },
+        "file": { "$ref": "#/$defs/taskPath" },
         "line": { "description": "Base 1, como lo muestran las herramientas.", "type": "integer", "minimum": 1 },
         "col": { "description": "Base 1.", "type": "integer", "minimum": 1 },
         "code": { "type": "string" },

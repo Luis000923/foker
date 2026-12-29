@@ -36,7 +36,7 @@ El núcleo nativo llega como un paquete por plataforma (`@foker/core-<plataforma
 Sin binario, `@foker/core` lanza `FKR-INT-003`; se puede compilar desde el código fuente con
 `pnpm build:native` (requiere Rust). Si `foker doctor` indica que falta el addon, revisa esta tabla.
 
-Requisitos: Node.js 22.14 o superior y Git.
+Requisitos: Node.js 22.14 o superior y Git 2.32 o superior.
 
 ## Instalación local desde el código fuente
 

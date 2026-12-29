@@ -300,7 +300,11 @@ export async function runTransaction(
           await readFile(join(root, '.foker/tasks', `${task.task_id}.baseline.json`)),
         ).catch(() => {});
         // Ausentes del snapshot por estar ignorados en el working tree: no forman parte del candidato.
-        const absent = (await diffSinceBaseline(evalRoot, task, options.configPath).catch(() => [] as TaskChange[]))
+        const absent = (
+          await diffSinceBaseline(evalRoot, task, options.configPath, { gitRoot: root, held: false }).catch(
+            () => [] as TaskChange[],
+          )
+        )
           .filter((c) => c.change === 'deleted' && !env?.entries.has(c.path))
           .map((c) => c.path);
         ctx.dropChanges = await ignoredInWorktree(root, absent);
@@ -350,7 +354,10 @@ export async function runTransaction(
         // Lo que `prepare` crea o modifica fuera del árbol candidato (dist/, plantillas copiadas, ...) es
         // derivado del candidato, no contenido suyo: no entra en el delta de la tarea. Los checks posteriores
         // no pueden aprovechar esta exclusión porque el delta se calcula antes de ejecutarlos.
-        const derived = (await diffSinceBaseline(evalRoot, task, options.configPath).catch(() => [] as TaskChange[]))
+        // The copy alone is looked at: a repository inside the project is not in it, and nothing derives it.
+        const derived = (
+          await diffSinceBaseline(evalRoot, task, options.configPath, { held: false }).catch(() => [] as TaskChange[])
+        )
           .filter((c) => c.change !== 'deleted' && !env?.entries.has(c.path))
           .map((c) => c.path);
         for (const path of derived) ctx.dropChanges?.add(path);

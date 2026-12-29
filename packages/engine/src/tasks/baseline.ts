@@ -4,9 +4,11 @@ import { FokerError, hashBytes, hashCanonicalJson, matchGlobs } from '@foker/cor
 import { DEFAULT_POLICY } from '@foker/policy';
 import type { TaskBaseline, TaskChange, TaskRecord } from '@foker/schemas';
 import { loadConfig } from '../config.js';
-import { type GitIgnored, gitDirtyFiles, gitIgnoredPaths, gitRead } from '../git.js';
+import { type GitIgnored, gitDirtyFiles, gitIgnoredPaths, gitRead, gitSilent } from '../git.js';
 import { currentEntry } from '../integrity/baseline-gate.js';
+import { readBlobs } from '../integrity/environment.js';
 import { gitRaw, splitZ } from '../integrity/git-io.js';
+import { treeEntries } from '../integrity/snapshot.js';
 import { pathInScope } from '../scope.js';
 import { atomicJson } from './storage.js';
 export interface BaselineSnapshot {
@@ -125,7 +127,7 @@ async function heldByGit(root: string, paths: readonly string[]): Promise<Map<st
 }
 /**
  * What each path is, exactly: mode and content of the file, and what Git holds for it. Empty when it cannot be told (a
- * submodule, a socket, a Git that does not answer): nothing is proven then. A few at a time: a person can have thousands.
+ * socket, a Git that does not answer): nothing is proven then. A few at a time: a person can have thousands.
  * @param gitRoot the project of the person, when `root` is a copy of it that has an index of its own
  */
 export async function exactly(root: string, paths: readonly string[], gitRoot = root): Promise<Record<string, string>> {
@@ -134,8 +136,14 @@ export async function exactly(root: string, paths: readonly string[], gitRoot = 
   for (let from = 0; from < paths.length; from += 16)
     await Promise.all(
       paths.slice(from, from + 16).map(async (path) => {
-        const entry = await currentEntry(root, path, 'sha256');
-        const file = !entry ? 'absent' : entry.mode === 'other' ? '' : `${entry.mode}:${entry.oid}`;
+        const inside = await currentEntry(gitRoot, path, 'sha256');
+        const entry = inside?.mode === '160000' ? inside : await currentEntry(root, path, 'sha256');
+        let file = !entry ? 'absent' : entry.mode === 'other' ? '' : `${entry.mode}:${entry.oid}`;
+        // Of a repository inside this one: its commit and its index. The snapshot of the tree has its files.
+        if (entry?.mode === '160000') {
+          const index = await gitRaw(join(gitRoot, path), ['ls-files', '--stage', '-v', '-z']).catch(() => null);
+          file = index ? `${file}:${hashBytes(index.stdout)}` : '';
+        }
         out[path] = file && held ? `${file}${held.get(path) ?? ''}` : '';
       }),
     );
@@ -198,7 +206,85 @@ async function loadBaseline(root: string, task: TaskRecord): Promise<BaselineSna
     throw new BaselineTamperedError();
   return baseline;
 }
-export async function diffSinceBaseline(root: string, task: TaskRecord, configPath?: string): Promise<TaskChange[]> {
+/**
+ * What Git says that is not as in the commit of `begin`: in the disk, the index or a later commit. The snapshot of the
+ * tree has contents only, so a version that is staged and not in the disk, a mode or a submodule are only seen here.
+ */
+export async function heldSinceBegin(gitRoot: string, task: TaskRecord): Promise<Set<string>> {
+  const { git_head } = task.baseline;
+  const held = new Set(await gitDirtyFiles(gitRoot, true));
+  const args = ['diff', '--name-only', '-z', '--no-renames', '--ignore-submodules=none', '--relative'];
+  const committed = git_head ? await gitRead(gitRoot, [...args, git_head, 'HEAD', '--', '.']) : null;
+  if (git_head && committed === null) throw gitSilent('git diff');
+  for (const path of committed?.split('\0') ?? []) if (path) held.add(path);
+  return held;
+}
+/** The changes that only Git shows, in files that were clean at `begin`. */
+async function heldChanges(root: string, task: TaskRecord, known: Set<string>, configPath?: string) {
+  const dirty = new Set(task.baseline.dirty_files);
+  const globs = await sensitiveGlobs(root, configPath);
+  const paths = [...(await heldSinceBegin(root, task))].filter((path) => {
+    const names = path.split('/');
+    if (dirty.has(path) || known.has(path) || names.some((n) => ['.git', '.foker', 'node_modules'].includes(n)))
+      return false;
+    // What a build writes is left out, as in the snapshot.
+    const generated =
+      names.slice(0, -1).some((n) => GENERATED_DIRECTORIES.has(n)) || GENERATED.test(names.at(-1) ?? '');
+    return !generated || matchGlobs(path, globs);
+  });
+  if (!paths.length) return [];
+  const { git_head } = task.baseline;
+  const base = git_head ? await treeEntries(root, git_head) : new Map<string, { mode: string; oid: string }>();
+  const index = await heldByGit(root, paths);
+  const out: TaskChange[] = [];
+  for (const path of paths) {
+    const before = base.get(path);
+    const now = await currentEntry(root, path, before && before.oid.length > 40 ? 'sha256' : 'sha1');
+    // The files of a submodule are in the snapshot; the submodule itself changes when its commit does.
+    const same = before && now?.mode === '160000' && now.oid === before.oid;
+    if (same && !(index.get(path) ?? '').replaceAll(before.oid, '').match(/[0-9a-f]{40}/)) continue;
+    out.push({ path, change: !before ? 'added' : now ? 'modified' : 'deleted' });
+  }
+  return out;
+}
+/**
+ * The files of the repositories that are inside the project. A copy of the project does not hold them, so they would look
+ * deleted: they are read where they are.
+ */
+async function insideRepositories(gitRoot: string, paths: Iterable<string>, configPath?: string) {
+  const tree: Record<string, string> = {};
+  const known = new Map<string, boolean>();
+  const isRepository = async (path: string) => {
+    if (!known.has(path))
+      known.set(path, (await currentEntry(gitRoot, path, 'sha1').catch(() => null))?.mode === '160000');
+    return known.get(path) === true;
+  };
+  const found = new Set<string>();
+  for (const path of paths) {
+    const names = path.split('/');
+    for (let n = 1; n <= names.length; n++) {
+      const folder = names.slice(0, n).join('/');
+      if (!(await isRepository(folder))) continue;
+      found.add(folder);
+      break;
+    }
+  }
+  const nothing: GitIgnored = { files: new Set(), directories: new Set() };
+  for (const folder of found)
+    for (const [path, hash] of Object.entries(await treeSnapshot(join(gitRoot, folder), nothing, configPath)))
+      tree[`${folder}/${path}`] = hash;
+  return tree;
+}
+/**
+ * @param gitRoot the project of the person, when `root` is a copy of it
+ * @param held also the changes that only Git shows
+ */
+export async function diffSinceBaseline(
+  root: string,
+  task: TaskRecord,
+  configPath?: string,
+  { gitRoot = root, held = true }: { gitRoot?: string; held?: boolean } = {},
+): Promise<TaskChange[]> {
   const baseline = await loadBaseline(root, task);
   const ignored =
     baseline.mode === 'git'
@@ -208,17 +294,90 @@ export async function diffSinceBaseline(root: string, task: TaskRecord, configPa
         })
       : null;
   const current = await treeSnapshot(root, ignored, configPath);
-  // También consulta git: incluye renombres y cambios desde HEAD; el hash decide si hubo cambio tras begin.
-  await gitDirtyFiles(root, true);
-  if (task.baseline.git_head) await gitRead(root, ['diff', '--name-status', task.baseline.git_head, '--', '.']);
-  return [...new Set([...Object.keys(baseline.tree), ...Object.keys(current)])].sort().flatMap((path): TaskChange[] =>
-    baseline.tree[path] === current[path]
-      ? []
-      : [
-          {
-            path,
-            change: baseline.tree[path] === undefined ? 'added' : current[path] === undefined ? 'deleted' : 'modified',
-          },
-        ],
-  );
+  if (gitRoot !== root) {
+    const absent = Object.keys(baseline.tree).filter((path) => current[path] === undefined);
+    const more = held && baseline.mode !== 'none' ? await heldSinceBegin(gitRoot, task) : [];
+    Object.assign(current, await insideRepositories(gitRoot, [...absent, ...more], configPath));
+  }
+  const seen = [...new Set([...Object.keys(baseline.tree), ...Object.keys(current)])]
+    .sort()
+    .flatMap((path): TaskChange[] =>
+      baseline.tree[path] === current[path]
+        ? []
+        : [
+            {
+              path,
+              change:
+                baseline.tree[path] === undefined ? 'added' : current[path] === undefined ? 'deleted' : 'modified',
+            },
+          ],
+    );
+  if (!held || baseline.mode === 'none') return seen;
+  const more = await heldChanges(gitRoot, task, new Set(seen.map((c) => c.path)), configPath);
+  return [...seen, ...more].sort((a, b) => (a.path < b.path ? -1 : 1));
+}
+
+/**
+ * The versions of a file that Git holds, in the index or in a later commit, and that are neither the one of `begin` nor
+ * the one in the disk. Nobody sees them in the project, and the next commit takes them.
+ */
+export async function hiddenVersions(
+  root: string,
+  gitRoot: string,
+  task: Pick<TaskRecord, 'baseline'>,
+  paths: readonly string[],
+): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>();
+  const { git_head } = task.baseline;
+  if (!paths.length || !git_head) return out;
+  const base = await treeEntries(gitRoot, git_head);
+  const hidden: [string, string][] = [];
+  for (const [path, entries] of await heldByGit(gitRoot, paths)) {
+    const ids = new Set(
+      [...entries.matchAll(/ (?:100\d{3}|120000) (?:blob )?([0-9a-f]{40,64})/g)].map((m) => m[1] as string),
+    );
+    ids.delete(base.get(path)?.oid ?? '');
+    if (!ids.size) continue;
+    const now = await currentEntry(root, path, git_head.length === 40 ? 'sha1' : 'sha256');
+    for (const id of ids) {
+      if (id === now?.oid || id === now?.lf) continue;
+      hidden.push([path, id]);
+    }
+  }
+  // All of them in one process: a commit of the task can have thousands.
+  const blobs = hidden.length
+    ? await readBlobs(
+        gitRoot,
+        hidden.map(([, id]) => id),
+      )
+    : new Map<string, Buffer>();
+  for (const [path, id] of hidden)
+    out.set(path, [...(out.get(path) ?? []), (blobs.get(id) as Buffer).toString('utf8')]);
+  return out;
+}
+
+/** Files that were changed at `begin` and are not now: back as in the commit, or deleted when no commit has them. */
+export async function lostWork(
+  gitRoot: string,
+  root: string,
+  task: TaskRecord,
+  there: ReadonlySet<string>,
+  configPath?: string,
+): Promise<{ back: string[]; deleted: TaskChange[] }> {
+  const { snapshot, dirty = {} } = await loadBaseline(root, task);
+  const { git_head, dirty_files } = task.baseline;
+  const lost = dirty_files.filter((path) => !there.has(path) && dirty[path]);
+  if (!lost.length) return { back: [], deleted: [] };
+  const base = git_head ? await treeEntries(gitRoot, git_head) : new Map<string, unknown>();
+  const ignored = await gitIgnoredPaths(gitRoot);
+  const globs = await sensitiveGlobs(root, configPath);
+  const back: string[] = [];
+  const deleted: TaskChange[] = [];
+  for (const path of lost) {
+    if (base.has(path)) back.push(path);
+    // Only what the snapshot had: what a build writes and removes is not work of a person.
+    else if (snapshot[path] !== undefined && (!ignored?.files.has(path) || matchGlobs(path, globs)))
+      deleted.push({ path, change: 'deleted' });
+  }
+  return { back, deleted };
 }

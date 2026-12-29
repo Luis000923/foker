@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { approveLegacyTrust } from '../src/authz/trust.js';
 import { TaskStore } from '../src/tasks/index.js';
 import { standsRefused } from '../src/tasks/repeat.js';
-import { submitTask } from '../src/tasks/transaction.js';
+import { submitTask, type TransactionOptions } from '../src/tasks/transaction.js';
 
 const dirs: string[] = [];
 const temp = (name: string) => {
@@ -56,7 +56,7 @@ async function project(prepare: (root: string) => void = () => {}, place?: (root
     put: (path: string, text: string) => put(root, path, text),
     begin: async (extra = {}) =>
       (await store.begin({ description: 'x', scope: { paths: ['src/**'] } }, undefined, extra)).task_id,
-    submit: (id: string, options = {}) => submitTask(root, id, { trustBaseDir, ...options }),
+    submit: (id: string, options: TransactionOptions = {}) => submitTask(root, id, { trustBaseDir, ...options }),
     evidence: (path: string | null | undefined) =>
       JSON.parse(readFileSync(join(root, path as string), 'utf8')) as TaskEvidence,
   };
@@ -162,10 +162,10 @@ describe('what a task answers for', () => {
     expect(p.evidence(out.evidence).changes.map((c) => c.path)).toEqual(['src/a.ts']);
   });
 
-  it.each<[string, Step]>([
-    ['the same', nothing],
-    ['another content', (p) => writeFileSync(join(p.root, 'lib/s.txt'), '2\n')],
-  ])('a submodule that was already changed cannot be proven, so the task does not complete: %s', async (_n, later) => {
+  it.each<[string, Step, string]>([
+    ['the same', nothing, 'COMPLETED'],
+    ['another content', (p) => writeFileSync(join(p.root, 'lib/s.txt'), '2\n'), 'REJECTED'],
+  ])('a submodule that was already changed: %s', async (_n, later, state) => {
     const p = await project((main) => {
       const lib = temp('attribution-lib-');
       writeFileSync(join(lib, 's.txt'), '0\n');
@@ -177,7 +177,7 @@ describe('what a task answers for', () => {
     p.put('lib/s.txt', '1\n');
     const id = await p.begin();
     later(p);
-    expect((await p.submit(id)).state).not.toBe('COMPLETED');
+    expect((await p.submit(id)).state).toBe(state);
   });
 
   it.each<[string, Step]>([
@@ -218,7 +218,7 @@ describe('what a task answers for', () => {
     earlier(p);
     const id = await p.begin();
     p.put('src/a.ts', 'export const a = 2;\n');
-    const out = await p.submit(id, { isolation: 'snapshot' });
+    const out = await p.submit(id, { mode: 'snapshot' });
     expect(out.state).toBe('COMPLETED');
     expect(p.evidence(out.evidence).changes.map((c) => c.path)).toEqual(['src/a.ts']);
   });

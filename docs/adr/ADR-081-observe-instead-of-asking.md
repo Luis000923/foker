@@ -32,11 +32,12 @@ direction, but they are too few to state a general effect, so this document give
 
 ## Limits
 
-- A change that is only in the index, in a file that was clean at `begin`, is not seen, as before this decision.
 - The record of a refusal is a file under `.foker/`. A process that can write there can make one submission wait until any
   file changes; it cannot make one pass.
-- The snapshot of the tree leaves out generated folders and file modes. A change there in a file that was clean at `begin`
-  is not seen, as before this decision. Files that were already changed are compared exactly.
+- What a build writes (`dist`, `.next`, `.turbo`, `coverage`) is left out in a file that was clean at `begin`, also when it
+  is staged or committed, as before this decision. Files that were already changed are compared exactly.
+- Work without a commit that is gone is said, and a deleted file that no commit has waits for a person. The gate cannot
+  tell who removed it, and it cannot bring it back.
 - A change made by somebody else while a tool of the agent runs cannot be told apart from the change of that tool.
   The record says which call it was seen in, not who wrote it.
 - Hooks are local and can be turned off by the person or missing in a host. Without them, the present commands remain.

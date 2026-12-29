@@ -16,7 +16,7 @@ import { FokerError } from '@foker/core';
 import type { AuthzChallenge, TaskSubject } from '../authz/challenge.js';
 import { listConsuming, settleMarker } from '../authz/replay.js';
 import { NOTES_REF } from '../integrity/commit.js';
-import { gitOptional } from '../integrity/git-io.js';
+import { gitCommonDir, gitOptional } from '../integrity/git-io.js';
 import { type TaskStore, taskIds } from './index.js';
 import { lockVerdict, readLockOwner } from './storage.js';
 
@@ -87,7 +87,7 @@ export async function recoverRepository(
   }
 
   // Autorizaciones: marcadores `consuming`.
-  const commonDir = await gitOptional(root, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
+  const commonDir = await gitCommonDir(root);
   if (commonDir) {
     for (const { marker, challenge } of await listConsuming(commonDir)) {
       const subject = (challenge as AuthzChallenge | null)?.subject;
