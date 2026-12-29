@@ -403,7 +403,8 @@ export async function evaluate(
       ).filter((c) => !ctx.dropChanges?.has(c.path));
       if (ctx.out) ctx.out.preexisting = preexisting;
       // Still as `begin` found it: the task did not do it. With a mandatory commit the tree of the task takes it.
-      if (!task.commit_required) for (const path of await untouchedSinceBegin(root, task)) untouched.add(path);
+      if (!task.commit_required)
+        for (const path of await untouchedSinceBegin(root, task, ctx.trustRoot)) untouched.add(path);
       changes = [...changes, ...preexisting.map(({ path, change }) => ({ path, change }))].sort((a, b) =>
         a.path < b.path ? -1 : a.path > b.path ? 1 : 0,
       );

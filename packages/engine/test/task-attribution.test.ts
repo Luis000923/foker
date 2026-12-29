@@ -56,7 +56,7 @@ async function project(prepare: (root: string) => void = () => {}, place?: (root
     put: (path: string, text: string) => put(root, path, text),
     begin: async (extra = {}) =>
       (await store.begin({ description: 'x', scope: { paths: ['src/**'] } }, undefined, extra)).task_id,
-    submit: (id: string) => submitTask(root, id, { trustBaseDir }),
+    submit: (id: string, options = {}) => submitTask(root, id, { trustBaseDir, ...options }),
     evidence: (path: string | null | undefined) =>
       JSON.parse(readFileSync(join(root, path as string), 'utf8')) as TaskEvidence,
   };
@@ -190,7 +190,10 @@ describe('what a task answers for', () => {
       },
     ],
     ['the version of the person is taken out of the index', (p) => git(p.root, 'reset', '-q', '--', 'run.sh')],
-  ])('the index of the person is part of the proof: %s', async (_name, later) => {
+    ['it is committed, and the file and the index stay the same', (p) => git(p.root, 'commit', '-qm', 'agent')],
+    ['its change is hidden from git status', (p) => git(p.root, 'update-index', '--assume-unchanged', 'run.sh')],
+    ['its change is hidden as not in the tree', (p) => git(p.root, 'update-index', '--skip-worktree', 'run.sh')],
+  ])('what Git holds of the person is part of the proof: %s', async (_name, later) => {
     const p = await project();
     p.put('run.sh', 'staged by a person\n');
     git(p.root, 'add', 'run.sh');
@@ -198,6 +201,39 @@ describe('what a task answers for', () => {
     const id = await p.begin();
     later(p);
     expect((await p.submit(id)).state).toBe('REJECTED');
+  });
+
+  it.each<[string, Step]>([
+    ['not staged', (p) => p.put('run.sh', 'one\n')],
+    ['not tracked', (p) => p.put('notes.txt', 'mine\n')],
+    [
+      'staged',
+      (p) => {
+        p.put('run.sh', 'staged\n');
+        git(p.root, 'add', 'run.sh');
+      },
+    ],
+  ])('the evaluation in a copy looks at the index of the person: %s', async (_name, earlier) => {
+    const p = await project();
+    earlier(p);
+    const id = await p.begin();
+    p.put('src/a.ts', 'export const a = 2;\n');
+    const out = await p.submit(id, { isolation: 'snapshot' });
+    expect(out.state).toBe('COMPLETED');
+    expect(p.evidence(out.evidence).changes.map((c) => c.path)).toEqual(['src/a.ts']);
+  });
+
+  it('only the paths of the person are asked to Git, also when a name looks like a pattern', async () => {
+    const p = await project();
+    const names = ['data/[a].txt', 'data/a.txt', 'data/ñ and space.txt', ':(top)x.txt'].filter(
+      (n) => process.platform !== 'win32' || !n.includes(':'),
+    );
+    for (const n of names) p.put(n, 'x\n');
+    git(p.root, 'add', '-A');
+    const { exactly } = await import('../src/tasks/baseline.js');
+    const found = await exactly(p.root, names);
+    for (const n of names) expect(found[n], n).toMatch(/^100644:\w+ index H 100644 \w+ 0$/);
+    expect((await exactly(p.root, ['src/a.ts']))['src/a.ts']).toMatch(/ head 100644 blob \w+ index H 100644 /);
   });
 
   it.each([

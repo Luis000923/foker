@@ -16,7 +16,7 @@ direction, but they are too few to state a general effect, so this document give
 ## Decisions
 
 1. **What the task did not do is not its fault.** A path that was already changed at `begin` and is still the same does
-   not refuse the task. The sealed baseline keeps its exact mode and content, and what the index holds for it. What cannot be proven to be the same (a
+   not refuse the task. The sealed baseline keeps its exact mode and content, and what the index and `HEAD` hold for it. What cannot be proven to be the same (a
    submodule, a task that an earlier version began) keeps the strict answer. The path is named, stays under the policy and
    secret checks, and is not listed as work of the task. The strict mode with a mandatory commit does not change, because
    its commit takes the whole tree.
